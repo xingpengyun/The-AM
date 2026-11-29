@@ -1,9 +1,9 @@
-/* ECharts 调色盘：清新多色，与 tailwind.css 中的 --chart-* 令牌保持一致 */
-export const CHART_COLORS = ['#0EA5E9', '#10B981', '#8B5CF6', '#F59E0B', '#F43F5E', '#14B8A6'] as const
+/* ECharts 调色盘：品牌蓝紫 + 语义绿 / 琥珀 / 红，与设计令牌保持一致 */
+export const CHART_COLORS = ['#3E63DD', '#7C4EE0', '#299764', '#B7791F', '#E5484D', '#5B8DEF'] as const
 
-/* 状态语义色：正向 / 负向 / 提醒，与强调色令牌一致 */
+/* 状态语义色：正向 / 负向 / 提醒 */
 export const STATUS_COLORS = {
-  positive: '#10B981',
-  negative: '#F43F5E',
-  warning: '#F59E0B'
+  positive: '#299764',
+  negative: '#E5484D',
+  warning: '#B7791F'
 } as const

@@ -1,30 +1,486 @@
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
+import TaskStatusBadge from '@/components/TaskStatusBadge'
+import {
+  departmentByKey,
+  departments,
+  processes,
+  stageByKey,
+  stages
+} from '@/data/org'
+import { getAllTaskRecords } from '@/data/task-records'
+import { standardTasks, tasksOf, tasksOfDepartment } from '@/data/tasks'
+import type { StageKey, TaskStatus } from '@/types/domain'
 
-/* 总览：全局视图占位页，业务内容待接入 */
+type ViewMode = 'departments' | 'pipeline'
+
 export default function OverviewView() {
-  return (
-    <div className="page-dense">
-      <div className="page-head">
-        <div>
-          <div className="page-kicker">
-            <Ico name="sparkle" size={10} /> BONBON BUSINESS · 全局
-          </div>
-          <div className="page-title-row">
-            <h1>总览</h1>
-            <Badge variant="mint">跨部门 · 全局视图</Badge>
-          </div>
-        </div>
-      </div>
+  const navigate = useNavigate()
+  const [viewMode, setViewMode] = useState<ViewMode>('departments')
+  const [selectedStage, setSelectedStage] = useState<StageKey | null>(null)
+  const [deptQuery, setDeptQuery] = useState('')
 
-      <Card tone="mint" className="placeholder">
-        <div className="ph-art">
-          <Ico name="grid" size={28} />
+  const records = useMemo(() => getAllTaskRecords(), [])
+  const statusOf = (taskId: string): TaskStatus => records[taskId]?.status ?? 'todo'
+
+  const summary = useMemo(() => {
+    const total = standardTasks.length
+    let done = 0
+    let active = 0
+    let todo = 0
+    for (const task of standardTasks) {
+      const s = statusOf(task.id)
+      if (s === 'done') done += 1
+      else if (s === 'todo') todo += 1
+      else active += 1
+    }
+    const pct = total ? Math.round((done / total) * 100) : 0
+    return { total, done, active, todo, pct }
+  }, [records])
+
+  const stageStats = useMemo(() => {
+    return stages.map((stage) => {
+      const tasks = standardTasks.filter((t) => t.stage === stage.key)
+      const done = tasks.filter((t) => statusOf(t.id) === 'done').length
+      const deptKeys = Array.from(new Set(tasks.map((t) => t.dept)))
+      const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0
+      return { stage, tasks, done, deptKeys, pct }
+    })
+  }, [records])
+
+  const deptCards = useMemo(() => {
+    const q = deptQuery.trim().toLowerCase()
+    return departments
+      .map((dept) => {
+        const allTasks = tasksOfDepartment(dept.key)
+        const scopedTasks = selectedStage
+          ? allTasks.filter((t) => t.stage === selectedStage)
+          : allTasks
+        const done = scopedTasks.filter((t) => statusOf(t.id) === 'done').length
+        const stageList = stages.filter((s) => tasksOf(dept.key, s.key).length > 0)
+        const pct = scopedTasks.length ? Math.round((done / scopedTasks.length) * 100) : 0
+        return { dept, tasks: scopedTasks, done, stageList, pct }
+      })
+      .filter((item) => {
+        if (selectedStage && item.tasks.length === 0) return false
+        if (!q) return true
+        return (
+          item.dept.name.toLowerCase().includes(q) ||
+          item.dept.short.toLowerCase().includes(q) ||
+          item.dept.duty.toLowerCase().includes(q)
+        )
+      })
+  }, [records, selectedStage, deptQuery])
+
+  const selectedStageObj = selectedStage ? stageByKey[selectedStage] : null
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+        <div>
+          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
+            全周期运营总览
+          </h1>
+          <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
+            {departments.length} 个业务部门 · {summary.total} 项标准任务 · {processes.length} 项跨部门工序
+          </p>
         </div>
-        <h2>总览 · 全局视图</h2>
-        <p>该模块待业务接入</p>
-      </Card>
+
+        <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+          <button
+            type="button"
+            onClick={() => setViewMode('departments')}
+            className={`rounded-[6px] px-4 py-1.5 text-[12px] font-semibold transition-all ${
+              viewMode === 'departments'
+                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+            }`}
+          >
+            部门矩阵
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('pipeline')}
+            className={`rounded-[6px] px-4 py-1.5 text-[12px] font-semibold transition-all ${
+              viewMode === 'pipeline'
+                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+            }`}
+          >
+            阶段流水线
+          </button>
+        </div>
+      </header>
+
+      {/* 核心悬浮磨砂总览卡：顶部居中凹形梯形阶段坞 + 4 枚纯白指标仓 */}
+      <section className="min-flow-shell">
+        <div className="min-flow-top-band">
+          <div className="min-flow-wing is-left">
+            <div className="min-flow-title">
+              <h2>S1 – S11 全周期脉络</h2>
+              <span>点击阶段圆环可即时联动筛选下方部门与任务</span>
+            </div>
+          </div>
+
+          <svg
+            className="min-notch-shoulder is-left"
+            viewBox="0 0 42 50"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,0 C14,0 16,9 19,19 L23,31 C26,41 28,50 42,50 L0,50 Z"
+              fill="var(--min-flow-surface)"
+            />
+          </svg>
+
+          <div className="min-notch-bay">
+            <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
+              {stageStats.map(({ stage, tasks }) => {
+                const active = selectedStage === stage.key
+                return (
+                  <button
+                    key={stage.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`min-dock-node${active ? ' is-on' : ''}${tasks.length === 0 ? ' opacity-45' : ''}`}
+                    onClick={() => setSelectedStage(active ? null : stage.key)}
+                    title={`${stage.no} ${stage.name} · ${tasks.length} 项任务`}
+                  >
+                    <span className="min-dock-circle">{stage.no}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <svg
+            className="min-notch-shoulder is-right"
+            viewBox="0 0 42 50"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M42,0 C28,0 26,9 23,19 L19,31 C16,41 14,50 0,50 L42,50 Z"
+              fill="var(--min-flow-surface)"
+            />
+          </svg>
+
+          <div className="min-flow-wing is-right">
+            {selectedStage ? (
+              <button
+                type="button"
+                className="min-pill-btn"
+                onClick={() => setSelectedStage(null)}
+              >
+                查看全部 ×
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-flow-body">
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="min-pod p-4">
+            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准任务总量</span>
+            <div className="mt-2 flex items-baseline gap-2">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.total}
+              </b>
+              <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                10 有效阶段
+              </span>
+            </div>
+          </div>
+
+          <div className="min-pod p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已完成任务</span>
+              <span className="text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
+                {summary.pct}%
+              </span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.done}
+              </b>
+              <span className="text-[12px] text-[var(--min-ink-3)]">/ {summary.total}</span>
+            </div>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+              <div
+                className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
+                style={{ width: `${summary.pct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="min-pod p-4">
+            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">待启动办理</span>
+            <div className="mt-2 flex items-baseline gap-2">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.todo}
+              </b>
+              <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+                待推进
+              </span>
+            </div>
+          </div>
+
+          <div className="min-pod p-4">
+            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">进行与审核中</span>
+            <div className="mt-2 flex items-baseline gap-2">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.active}
+              </b>
+              <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                协同处理
+              </span>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      {viewMode === 'departments' ? (
+        <section className="min-frosted-card p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                {selectedStageObj
+                  ? `${selectedStageObj.no} ${selectedStageObj.name} · 参与部门`
+                  : '业务部门工作台'}
+              </h2>
+              <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                共 {deptCards.length} 个部门 · 点击阶段胶囊或卡片进入任务流
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {selectedStageObj ? (
+                <button
+                  type="button"
+                  className="min-pill-btn"
+                  onClick={() => setSelectedStage(null)}
+                >
+                  清除 {selectedStageObj.no} 筛选 ×
+                </button>
+              ) : null}
+              <div className="min-search-pill">
+                <Ico name="search" size={14} className="min-search-ico" />
+                <input
+                  value={deptQuery}
+                  onChange={(e) => setDeptQuery(e.target.value)}
+                  placeholder="筛选部门或职责…"
+                />
+                {deptQuery ? (
+                  <button
+                    type="button"
+                    className="min-search-clear"
+                    onClick={() => setDeptQuery('')}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {deptCards.length === 0 ? (
+            <div className="min-pod p-10 text-center">
+              <p className="text-[13.5px] font-semibold text-[var(--min-ink)]">没有匹配的部门</p>
+              <button
+                type="button"
+                className="min-pill-btn mt-3"
+                onClick={() => {
+                  setDeptQuery('')
+                  setSelectedStage(null)
+                }}
+              >
+                重置筛选
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {deptCards.map(({ dept, tasks, done, stageList, pct }) => (
+                <article
+                  key={dept.key}
+                  className="min-pod min-pod-hover group flex flex-col p-5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--min-pod-soft)] text-[var(--min-ink)] transition-colors group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]">
+                        <Ico name={dept.icon} size={17} />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[14.5px] font-bold text-[var(--min-ink)]">
+                          {dept.name}
+                        </h3>
+                        <span className="text-[11px] text-[var(--min-ink-3)]">
+                          {stageList.length} 个阶段 · {tasks.length} 项任务
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[var(--min-ink)]">
+                      {done}/{tasks.length}
+                    </span>
+                  </div>
+
+                  <p className="mt-3.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--min-ink-2)]">
+                    {dept.duty}
+                  </p>
+
+                  <div className="mt-3.5 flex flex-wrap gap-1.5">
+                    {stageList.slice(0, 6).map((st) => (
+                      <button
+                        key={st.key}
+                        type="button"
+                        onClick={() => navigate(`/dept/${dept.key}/stage/${st.key}`)}
+                        className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                          selectedStage === st.key
+                            ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                            : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]'
+                        }`}
+                      >
+                        {st.no} {st.name}
+                      </button>
+                    ))}
+                    {stageList.length > 6 ? (
+                      <span className="px-1 text-[10.5px] text-[var(--min-ink-3)]">
+                        +{stageList.length - 6}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-auto pt-4">
+                    <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--min-blue)] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/dept/${dept.key}/todo`)}
+                        className="text-[11.5px] font-semibold text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
+                      >
+                        待办队列
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            selectedStage
+                              ? `/dept/${dept.key}/stage/${selectedStage}`
+                              : `/dept/${dept.key}`
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-all group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]"
+                      >
+                        <span>进入工作台</span>
+                        <span aria-hidden="true">→</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="space-y-4">
+          {stageStats
+            .filter(({ stage }) => !selectedStage || stage.key === selectedStage)
+            .map(({ stage, tasks, done, deptKeys, pct }) => (
+              <div key={stage.key} className="min-frosted-card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--min-black)] font-mono text-[12px] font-bold text-[var(--min-black-ink)]">
+                      {stage.no}
+                    </span>
+                    <div>
+                      <h3 className="text-[15px] font-bold text-[var(--min-ink)]">{stage.name}</h3>
+                      <p className="text-[11.5px] text-[var(--min-ink-3)]">{stage.hint}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="rounded-full bg-[var(--min-pod)] px-3 py-1 text-[11.5px] font-bold tabular-nums text-[var(--min-ink)]">
+                      完成 {done}/{tasks.length} · {pct}%
+                    </span>
+                  </div>
+                </div>
+
+                {deptKeys.length === 0 ? (
+                  <div className="mt-4 rounded-2xl bg-[var(--min-pod)] px-4 py-3 text-[12px] text-[var(--min-ink-3)]">
+                    该阶段暂未配置标准任务
+                  </div>
+                ) : (
+                  <div className="mt-4 grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                    {deptKeys.map((deptKey) => {
+                      const dept = departmentByKey[deptKey]
+                      const deptStageTasks = tasks.filter((t) => t.dept === deptKey)
+                      return (
+                        <div key={deptKey} className="min-pod p-4">
+                          <div className="mb-2.5 flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/dept/${dept.key}/stage/${stage.key}`)}
+                              className="inline-flex items-center gap-2 text-[12.5px] font-bold text-[var(--min-ink)] hover:opacity-75"
+                            >
+                              <Ico name={dept.icon} size={14} />
+                              <span>{dept.name}</span>
+                            </button>
+                            <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[10.5px] font-bold tabular-nums text-[var(--min-ink-2)]">
+                              {deptStageTasks.length}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1">
+                            {deptStageTasks.slice(0, 4).map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() =>
+                                  navigate(
+                                    `/dept/${dept.key}/stage/${stage.key}/task/${encodeURIComponent(t.code)}`
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-[var(--min-pod-soft)]"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="font-mono text-[10px] font-bold text-[var(--min-ink-3)]">
+                                    {t.code}
+                                  </span>
+                                  <span className="truncate font-medium text-[var(--min-ink)]">
+                                    {t.name}
+                                  </span>
+                                </span>
+                                <TaskStatusBadge status={statusOf(t.id)} />
+                              </button>
+                            ))}
+                            {deptStageTasks.length > 4 ? (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/dept/${dept.key}/stage/${stage.key}`)}
+                                className="px-2.5 pt-1 text-[11px] font-semibold text-[var(--min-blue-ink)] hover:underline"
+                              >
+                                查看全部 {deptStageTasks.length} 项 →
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+        </section>
+      )}
     </div>
   )
 }

@@ -8,8 +8,10 @@ import PermissionsView from '@/views/PermissionsView'
 import DeptOverview from '@/views/DeptOverview'
 import DeptTodo from '@/views/DeptTodo'
 import StageBoard from '@/views/StageBoard'
+import TaskFormView from '@/views/TaskFormView'
 import OverviewView from '@/views/OverviewView'
 import { toast } from '@/lib/toast'
+import { lastRoute } from '@/lib/route-memory'
 import { getSession, isLoggedIn } from '@/utils/auth'
 import {
   defaultDepartmentKey,
@@ -97,6 +99,12 @@ function DeptGuard({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+/* 根路径 / 未知路径：优先回到刷新前停留的页面，避免被重置 */
+function RestoreRoute() {
+  const saved = lastRoute()
+  return <Navigate to={saved ?? '/home'} replace />
+}
+
 export default function AppRoutes() {
   return (
     <Routes>
@@ -104,18 +112,22 @@ export default function AppRoutes() {
       <Route path="/register" element={<PublicOnly><RegisterView /></PublicOnly>} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<Navigate to="/home" replace />} />
+          <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />
           <Route path="/dept/:dept/stage/:stage" element={<DeptGuard><StageBoard /></DeptGuard>} />
+          <Route
+            path="/dept/:dept/stage/:stage/task/:code"
+            element={<DeptGuard><TaskFormView /></DeptGuard>}
+          />
           <Route path="/dept/:dept/todo" element={<DeptGuard><DeptTodo /></DeptGuard>} />
           <Route path="/settings" element={<SettingsView />} />
           <Route
             path="/settings/permissions"
             element={<AdminGuard><PermissionsView /></AdminGuard>}
           />
-          <Route path="*" element={<Navigate to="/home" replace />} />
+          <Route path="*" element={<RestoreRoute />} />
         </Route>
       </Route>
     </Routes>

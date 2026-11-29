@@ -1,25 +1,29 @@
 import type { ComponentProps } from 'react'
-import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
 import { cn } from '@/lib/utils'
 
-export interface CheckboxProps
-  extends Omit<ComponentProps<typeof CheckboxPrimitive.Root>, 'checked' | 'onCheckedChange'> {
+export interface CheckboxProps extends Omit<ComponentProps<'button'>, 'onChange'> {
   checked?: boolean
   onCheckedChange?: (checked: boolean) => void
 }
 
+/* 原生 button 实现的勾选框，不依赖任何组件库；保持与登录页一致的视觉 */
 export function Checkbox({ checked = false, onCheckedChange, className, ...props }: CheckboxProps) {
   return (
-    <CheckboxPrimitive.Root
-      checked={checked}
-      onCheckedChange={(value) => onCheckedChange?.(value === true)}
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
       className={cn(
-        'peer grid h-4 w-4 shrink-0 place-items-center rounded-[4px] border border-login-border bg-login-field text-primary-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary',
+        'peer grid h-4 w-4 shrink-0 place-items-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        checked
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-login-border bg-login-field',
         className
       )}
+      onClick={() => onCheckedChange?.(!checked)}
       {...props}
     >
-      <CheckboxPrimitive.Indicator className="grid place-items-center">
+      {checked ? (
         <svg
           viewBox="0 0 24 24"
           className="h-3 w-3"
@@ -32,7 +36,7 @@ export function Checkbox({ checked = false, onCheckedChange, className, ...props
         >
           <path d="M20 6 9 17l-5-5" />
         </svg>
-      </CheckboxPrimitive.Indicator>
-    </CheckboxPrimitive.Root>
+      ) : null}
+    </button>
   )
 }

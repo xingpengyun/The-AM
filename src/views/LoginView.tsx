@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { ensureSeeded, login } from '@/utils/auth'
 
@@ -22,6 +23,7 @@ const fieldClass =
 export default function LoginView() {
   const location = useLocation()
   const navigate = useNavigate()
+  const theme = useTheme()
 
   /* WebGL2 与指针能力探测：触屏 / 不支持时回退静态渐变 */
   const [holoReady, setHoloReady] = useState(false)
@@ -179,8 +181,18 @@ export default function LoginView() {
 
       {/* 登录卡片：相对整个视口居中 */}
       <section className="auth-panel">
+        <button
+          type="button"
+          className="auth-theme-btn"
+          aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+          onClick={toggleTheme}
+        >
+          <Ico name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
+          <span>{theme === 'dark' ? '浅色' : '深色'}</span>
+        </button>
+
         <div className="auth-card">
-          {/* 外沿流光：单条等宽描边，颜色由沿光束方向的三段色标渐变承载 */}
+          {/* 外沿流光：圆角与卡片完全贴合 */}
           <svg className="auth-beam" aria-hidden="true" focusable="false">
             <defs>
               <linearGradient id="authBeamGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -195,7 +207,7 @@ export default function LoginView() {
               y="0"
               width="100%"
               height="100%"
-              rx="26"
+              rx="28"
               pathLength="100"
               stroke="url(#authBeamGradient)"
             />
@@ -292,12 +304,24 @@ export default function LoginView() {
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-[12px] text-login-ink">
-            还没有账号？
-            <button type="button" className="auth-link" onClick={goRegister}>
-              立即注册
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11.5px] text-muted-foreground">
+            <button
+              type="button"
+              className="text-left transition-colors hover:text-foreground"
+              onClick={() => {
+                setModel((prev) => ({ ...prev, account: 'admin', password: '123' }))
+                setErrors({ account: '', password: '' })
+              }}
+            >
+              演示账号：<span className="font-mono font-semibold text-foreground">admin / 123</span>
             </button>
-          </p>
+            <span>
+              还没有账号？
+              <button type="button" className="auth-link ml-1" onClick={goRegister}>
+                立即注册
+              </button>
+            </span>
+          </div>
         </div>
       </section>
     </div>

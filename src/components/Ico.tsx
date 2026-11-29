@@ -11,7 +11,7 @@ export default function Ico({ name, size = 16, className }: IcoProps) {
   return (
     <svg
       className={cn('ico', className)}
-      viewBox="0 0 24 24"
+      viewBox="0 0 20 20"
       width={size}
       height={size}
       fill="none"
@@ -20,7 +20,9 @@ export default function Ico({ name, size = 16, className }: IcoProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: icons[name] || '' }}
+      dangerouslySetInnerHTML={{
+        __html: `<g transform="scale(0.8333333)">${icons[name] || ''}</g>`
+      }}
     />
   )
 }

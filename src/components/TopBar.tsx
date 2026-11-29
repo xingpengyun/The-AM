@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import { DropdownMenu, type MenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/lib/toast'
-import { toggleTheme, useTheme } from '@/lib/theme'
+import { toggleWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { departmentOfParam, stageOfParam } from '@/data/org'
 import { getSession, logout } from '@/utils/auth'
 
@@ -17,29 +15,65 @@ function parseStageParam(pathname: string): string | undefined {
   return pathname.match(/^\/dept\/[^/]+\/stage\/([^/]+)/)?.[1]
 }
 
+function parseTaskCode(pathname: string): string | undefined {
+  const raw = pathname.match(/^\/dept\/[^/]+\/stage\/[^/]+\/task\/([^/]+)/)?.[1]
+  return raw ? decodeURIComponent(raw) : undefined
+}
+
+interface CrumbItem {
+  label: string
+  to?: string
+}
+
 export default function TopBar() {
   const location = useLocation()
   const navigate = useNavigate()
-  const theme = useTheme()
+  const theme = useWorkspaceTheme()
 
-  /* 顶栏展示当前登录人（来自本地会话） */
+  const isHome = location.pathname === '/home'
+
+  const crumbs = ((): CrumbItem[] => {
+    const { pathname } = location
+    if (pathname === '/home') return [{ label: '全国门店分布看板' }]
+    if (pathname === '/overview') return [{ label: '总览' }]
+    if (pathname === '/settings/permissions') {
+      return [
+        { label: '设置', to: '/settings' },
+        { label: '人员权限' }
+      ]
+    }
+    if (pathname.startsWith('/settings')) return [{ label: '设置' }]
+    if (pathname.startsWith('/dept/')) {
+      const dept = departmentOfParam(parseDeptParam(pathname))
+      const stage = stageOfParam(parseStageParam(pathname))
+      const taskCode = parseTaskCode(pathname)
+      if (pathname.endsWith('/todo')) {
+        return [
+          { label: dept.name, to: `/dept/${dept.key}` },
+          { label: '我的待办' }
+        ]
+      }
+      if (stage && taskCode) {
+        return [
+          { label: dept.name, to: `/dept/${dept.key}` },
+          { label: `${stage.no} ${stage.name}`, to: `/dept/${dept.key}/stage/${stage.key}` },
+          { label: taskCode }
+        ]
+      }
+      if (stage) {
+        return [
+          { label: dept.name, to: `/dept/${dept.key}` },
+          { label: `${stage.no} ${stage.name}` }
+        ]
+      }
+      return [{ label: dept.name }]
+    }
+    return [{ label: '工作台' }]
+  })()
+
   const session = getSession()
   const userName = session?.displayName ?? '邢鹏昀'
   const userInitial = userName.slice(0, 1)
-  const userRole = session?.role === 'admin' ? '超级管理员' : '成员'
-  const [topSearch, setTopSearch] = useState('')
-  const searchRef = useRef<HTMLInputElement | null>(null)
-
-  const isHome = location.pathname === '/home'
-  const isOverview = location.pathname === '/overview'
-  const isSettings = location.pathname.startsWith('/settings')
-  const isPermissions = location.pathname === '/settings/permissions'
-  const dept = departmentOfParam(parseDeptParam(location.pathname))
-  const stage = stageOfParam(parseStageParam(location.pathname))
-
-  function goHome(): void {
-    if (!isHome) navigate('/home')
-  }
 
   const noticeOptions: MenuItem[] = [
     { key: 'n1', label: '订单 BB202611210089 已完成支付', icon: 'check' },
@@ -50,22 +84,14 @@ export default function TopBar() {
   ]
 
   const userOptions: MenuItem[] = [
-    { key: 'profile', label: '个人中心', icon: 'user' },
-    { key: 'settings', label: '账号设置', icon: 'settings' },
+    { key: 'profile', label: `${userName} · 个人设置`, icon: 'user' },
+    { key: 'settings', label: '系统设置', icon: 'settings' },
     { key: 'd2', separator: true },
     { key: 'logout', label: '退出登录', icon: 'logout' }
   ]
 
   function notify(text: string): void {
     toast(text)
-  }
-
-  function onSearch(): void {
-    if (!topSearch.trim()) {
-      toast('请输入搜索关键词', 'warning')
-      return
-    }
-    notify(`搜索「${topSearch.trim()}」（示例）`)
   }
 
   function onNotice(key: string): void {
@@ -80,119 +106,63 @@ export default function TopBar() {
       navigate('/login', { replace: true })
       return
     }
-    notify(`「${key === 'profile' ? '个人中心' : '账号设置'}」为示例入口`)
-  }
-
-  useEffect(() => {
-    function onKeydown(e: KeyboardEvent): void {
-      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') {
-        e.preventDefault()
-        searchRef.current?.focus()
-      }
+    if (key === 'settings' || key === 'profile') {
+      navigate('/settings')
     }
-    window.addEventListener('keydown', onKeydown)
-    return () => window.removeEventListener('keydown', onKeydown)
-  }, [])
+  }
 
   return (
     <header className="topbar">
-      <div className="crumb">
-        <nav className="flex items-center gap-1.5 text-[12px] text-muted-foreground" aria-label="面包屑">
-          <a className="crumb-link" href="/home" onClick={(e) => { e.preventDefault(); goHome() }}>
-            首页
-          </a>
-          {isSettings ? (
-            <>
-              <span className="opacity-60">/</span>
-              {isPermissions ? (
-                <a
-                  className="crumb-link"
-                  href="/settings"
-                  onClick={(e) => { e.preventDefault(); navigate('/settings') }}
-                >
-                  设置
-                </a>
+      {isHome || crumbs.length <= 1 ? (
+        <div className="top-title">{crumbs[0]?.label ?? '工作台'}</div>
+      ) : (
+        <nav className="top-crumbs" aria-label="面包屑导航">
+          {crumbs.map((item, idx) => (
+            <span key={`${item.label}-${idx}`} className="inline-flex min-w-0 items-center gap-1.5">
+              {idx > 0 ? <span className="top-crumb-sep">/</span> : null}
+              {item.to ? (
+                <button type="button" className="top-crumb-btn" onClick={() => navigate(item.to!)}>
+                  {item.label}
+                </button>
               ) : (
-                <span className="text-foreground">设置</span>
+                <span className="top-crumb-current">{item.label}</span>
               )}
-              {isPermissions ? (
-                <>
-                  <span className="opacity-60">/</span>
-                  <span className="text-foreground">人员权限</span>
-                </>
-              ) : null}
-            </>
-          ) : isOverview ? (
-            <>
-              <span className="opacity-60">/</span>
-              <span className="text-foreground">总览</span>
-            </>
-          ) : !isHome ? (
-            <>
-              <span className="opacity-60">/</span>
-              <span className="text-foreground">{dept.name}</span>
-            </>
-          ) : null}
-          {!isHome && !isOverview && !isSettings && stage ? (
-            <>
-              <span className="opacity-60">/</span>
-              <span className="text-foreground">{stage.no} {stage.name}</span>
-            </>
-          ) : null}
+            </span>
+          ))}
         </nav>
-      </div>
-
-      <div className="topsearch relative flex-1">
-        <Ico
-          name="search"
-          size={15}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          ref={searchRef}
-          value={topSearch}
-          onChange={(e) => setTopSearch(e.target.value)}
-          placeholder="搜索订单、客户或功能…"
-          className="h-[34px] bg-muted pl-8 pr-16"
-          onEnter={onSearch}
-        />
-        <span className="kbd pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">Ctrl K</span>
-      </div>
+      )}
 
       <div className="top-actions">
-        <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>
-          <button
-            className="icon-btn theme-toggle"
-            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
-            onClick={toggleTheme}
-          >
-            <Ico name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
-          </button>
-        </Tooltip>
-
         <Tooltip content="帮助中心">
-          <button className="icon-btn" aria-label="帮助中心" onClick={() => notify('帮助中心为示例交互')}>
-            <Ico name="help" size={17} />
+          <button
+            className="top-icon"
+            aria-label="帮助中心"
+            onClick={() => notify('提示：左侧导航可进入各部门与阶段，页内右上角可查看当前任务的填报与记录')}
+          >
+            <Ico name="help" size={16} />
           </button>
         </Tooltip>
 
         <DropdownMenu items={noticeOptions} onSelect={onNotice}>
-          <button className="icon-btn" aria-label="通知">
-            <Ico name="bell" size={17} />
+          <button className="top-icon" aria-label="通知">
+            <Ico name="bell" size={16} />
             <span className="dot"></span>
           </button>
         </DropdownMenu>
 
-        <span className="top-divider"></span>
+        <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>
+          <button
+            className="top-icon"
+            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+            onClick={toggleWorkspaceTheme}
+          >
+            <Ico name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+          </button>
+        </Tooltip>
 
         <DropdownMenu items={userOptions} onSelect={onUser}>
-          <button className="user">
+          <button className="top-avatar" aria-label={`账号：${userName}`}>
             <span className="user-initial">{userInitial}</span>
-            <span className="user-meta">
-              <b>{userName}</b>
-              <i>{userRole}</i>
-            </span>
-            <Ico name="chevron-down" size={13} className="user-chev" />
           </button>
         </DropdownMenu>
       </div>

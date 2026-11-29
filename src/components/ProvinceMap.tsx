@@ -3,8 +3,7 @@ import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import Ico from '@/components/Ico'
 import { toast } from '@/lib/toast'
 import { fmtMoneyShort, fmtNum, provinceByShort, provinceStoreByShort } from '@/data/business'
-import { CHART_COLORS } from '@/lib/palette'
-import { useTheme, type Theme } from '@/lib/theme'
+import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import type { GeoCollection, MapState } from '@/types/domain'
 /* 直接打进包体，避免部署环境缺少 public 文件或返回 HTML 导致地图整块失败 */
 import chinaGeoRaw from '@/assets/china.json?raw'
@@ -26,12 +25,12 @@ const METRICS: { key: MetricKey; label: string }[] = [
 type HubProvince = '北京' | '上海' | '广东'
 
 const HUB_COLORS: Record<HubProvince, string> = {
-  北京: CHART_COLORS[0],
-  上海: CHART_COLORS[2],
-  广东: CHART_COLORS[3]
+  北京: '#B7A6F8',
+  上海: '#7DD3E8',
+  广东: '#93E4BF'
 }
 
-const LEAF_COLOR = CHART_COLORS[1]
+const LEAF_COLOR = '#7DD3E8'
 
 /* 各省会坐标：一个省一个节点，枢纽节点加大 */
 interface ProvinceSeed {
@@ -210,19 +209,19 @@ interface MapInk {
 function mapInk(theme: Theme): MapInk {
   const dark = theme === 'dark'
   return {
-    tooltipBg: dark ? 'rgba(24,24,27,.96)' : 'rgba(255,255,255,.98)',
-    tooltipBorder: dark ? 'rgba(255,255,255,.12)' : 'rgba(24,24,27,.10)',
-    tooltipShadow: dark ? 'rgba(0,0,0,.7)' : 'rgba(24,24,27,.35)',
-    muted: dark ? '#9AA3AD' : '#7A8C95',
-    strong: dark ? '#D6DEE6' : '#334155',
-    area: dark ? '#151A21' : '#F7FBFC',
-    border: dark ? '#2B3540' : '#DCE8ED',
-    shadow: dark ? 'rgba(0,0,0,.55)' : 'rgba(24,24,27,.08)',
-    emphasisArea: dark ? '#1E2B38' : '#E8F4F9',
-    emphasisBorder: dark ? '#3E6B85' : '#B8D9E6',
-    emphasisLabel: dark ? '#7DD3FC' : '#0369A1',
-    mapLabel: dark ? '#8B98A6' : '#7A8C99',
-    nodeBorder: dark ? '#0B0B0E' : '#FFFFFF'
+    tooltipBg: dark ? 'rgba(13,14,23,.98)' : 'rgba(255,255,255,.98)',
+    tooltipBorder: dark ? 'rgba(255,255,255,.1)' : '#E7E8EE',
+    tooltipShadow: dark ? 'rgba(0,0,0,.7)' : 'rgba(23,24,28,.14)',
+    muted: dark ? '#B7B3BE' : '#5B5F6B',
+    strong: dark ? '#F2F0F5' : '#17181C',
+    area: dark ? '#0B0D15' : '#F7F8FA',
+    border: dark ? '#262834' : '#E7E8EE',
+    shadow: dark ? 'rgba(0,0,0,.55)' : 'rgba(23,24,28,.06)',
+    emphasisArea: dark ? '#181A25' : '#E8EDFF',
+    emphasisBorder: dark ? '#7D96FF' : '#C9D5FF',
+    emphasisLabel: dark ? '#C3D0FF' : '#3E63DD',
+    mapLabel: dark ? '#85818D' : '#96969C',
+    nodeBorder: dark ? '#05060E' : '#FFFFFF'
   }
 }
 
@@ -372,7 +371,7 @@ export default function ProvinceMap() {
   const mapEl = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<ReturnType<typeof echarts.init> | null>(null)
   const resizeObserverRef = useRef<ResizeObserver | null>(null)
-  const theme = useTheme()
+  const theme = useWorkspaceTheme()
   const [mapState, setMapState] = useState<MapState>('loading')
   const [mapError, setMapError] = useState('')
   const [metric, setMetric] = useState<MetricKey>('stores')
@@ -500,7 +499,7 @@ export default function ProvinceMap() {
               {mapState === 'error' ? (
                 <>
                   <span className="map-overlay-art">
-                    <Ico name="map" size={22} />
+                    <Ico name="map" size={16} />
                   </span>
                   <b>地图无法绘制</b>
                   <span>{mapError}</span>

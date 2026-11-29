@@ -3,39 +3,101 @@
  * ------------------------------------------------------------------
  * 部门：9 个真实部门，左侧导航按此顺序渲染。
  *       key 同时作为路由 slug（/dept/:dept），避免出现旧部门拼音残留。
- * 阶段：S1–S11，顶部阶段轴按此顺序渲染。
+ * 阶段：S1–S11，顶部阶段轴按此顺序渲染；S9–S11 名称与加盟商全周期 HTML 对齐。
  * 工序：每个阶段下的工序及其主责部门（owner）与协办部门（co）。
- *       S1–S9 阶段名来自需求；S10 / S11 为补齐 11 段链路预留的名称，
- *       工序条目为样张占位，接真实业务数据时只改本文件即可。
+ *       S10 承接续约、转让与退出，S11 复盘沉淀暂无工序，待业务补齐。
  */
 import type { Department, DepartmentKey, Process, Stage, StageKey } from '@/types/domain'
 
 export const departments: Department[] = [
-  { key: 'zhaoshang', name: '招商中心', short: '招商', icon: 'megaphone' },
-  { key: 'yingjian', name: '营建空间设计部', short: '营建', icon: 'box' },
-  { key: 'shichang', name: '总部市场部', short: '市场', icon: 'sparkle' },
-  { key: 'kefu', name: '运营中心客服部', short: '客服', icon: 'users' },
-  { key: 'peixun', name: '运营中心培训部', short: '培训', icon: 'trophy' },
-  { key: 'quyu', name: '运营中心区域运营部', short: '区域', icon: 'map' },
-  { key: 'yunnan-online', name: '云南线上运营部', short: '云线', icon: 'pulse' },
-  { key: 'yunnan-sysops', name: '云南系统运维部', short: '运维', icon: 'sliders' },
-  { key: 'compliance', name: '运营中心合规管理部', short: '合规', icon: 'shield' }
+  {
+    key: 'zhaoshang',
+    name: '招商中心',
+    short: '招商',
+    icon: 'megaphone',
+    duty: '线索招募 / 意向评级 / 资质准入 + 选址落位 → 签约授权移交、闭店解约、保证金退还与归档结项',
+    handoff: '意向加盟商 → 招商中心 →（签约生效）→ 客服部建群对接'
+  },
+  {
+    key: 'yingjian',
+    name: '营建空间设计部',
+    short: '营建',
+    icon: 'box',
+    duty: '围挡设计（与总部市场部共办）、平面 / 效果 / 施工图',
+    handoff: '客服群登记 → 营建设计出图 → 区督平面图动线评估模拟 → 加盟商开始施工'
+  },
+  {
+    key: 'shichang',
+    name: '总部市场部',
+    short: '市场',
+    icon: 'sparkle',
+    duty: '围挡设计共办、开业广告物料设计制作、品牌物料包、达人 / 自采画面、公司 / 区域活动下发执行、全国活动效果复盘',
+    handoff: '品牌活动确认 / 督导物料申请 → 平面设计出稿 → 客服部上传微盘'
+  },
+  {
+    key: 'kefu',
+    name: '运营中心客服部',
+    short: '客服',
+    icon: 'users',
+    duty: '建群统筹、招聘 / 办证 / 证照、首批物料、收发、售后处理工单',
+    handoff: '招商移交 → 客服建群（全周期衔接点）→ 筹建各节点 → 开业后售后工单'
+  },
+  {
+    key: 'peixun',
+    name: '运营中心培训部',
+    short: '培训',
+    icon: 'trophy',
+    duty: '训前工服与培训易开通；学员接收、培训安排与结果、补训复训、培训任务下发追踪、经营中培训学习任务下发',
+    handoff: '客服移交学员信息 → 培训部培训认证 → 区督考核结果确认 → 经营中培训问题机会点抓取 → 补训闭环'
+  },
+  {
+    key: 'quyu',
+    name: '运营中心区域运营部',
+    short: '区域',
+    icon: 'map',
+    duty: '开店督导指派、平面图审图、开业前审与开业报告、QSC 稽核、单店活动提报 / 执行复盘、经营诊断与续约',
+    handoff: '建店后指派督导 → 区域运营 / 督导全程跟进 → 开业交接 → 经营期诊断 → 续约 / 闭店'
+  },
+  {
+    key: 'yunnan-online',
+    name: '云南线上运营部',
+    short: '云线',
+    icon: 'pulse',
+    duty: '平台建档与上线、投流预算接收与投放、品牌 / 单店活动线上执行、效果追踪',
+    handoff: '门店建档 + 证照齐全 → 线上平台上线 → 投放执行 → 效果追踪'
+  },
+  {
+    key: 'yunnan-sysops',
+    name: '云南系统运维部',
+    short: '运维',
+    icon: 'sliders',
+    duty: '收银 / 订货账号开通、闭店全平台下线解绑',
+    handoff: '客服三项核对 → 系统建档 → 账号开通 → 闭店账号清除'
+  },
+  {
+    key: 'compliance',
+    name: '运营中心合规管理部',
+    short: '合规',
+    icon: 'shield',
+    duty: '稽核与巡店监控、食安与评价、订货异常监控、赋能动作复盘、亏损报警',
+    handoff: '巡店任务下发 / 线上监控 → 差评提取 → 督导辅导追踪 → 合规率复盘与周排名 → 赋能动作沉淀'
+  }
 ]
 
 export const defaultDepartmentKey: DepartmentKey = 'zhaoshang'
 
 export const stages: Stage[] = [
-  { key: 's1', no: 'S1', name: '招商', hint: '线索获取与意向转化' },
-  { key: 's2', no: 'S2', name: '资质评估', hint: '加盟商资质与资信审核' },
+  { key: 's1', no: 'S1', name: '招募获客', hint: '线索获取与意向转化' },
+  { key: 's2', no: 'S2', name: '资源评估', hint: '加盟商资源与资信评估' },
   { key: 's3', no: 'S3', name: '选址落位', hint: '商圈调研与点位评估' },
   { key: 's4', no: 'S4', name: '签约授权', hint: '合同签署与授权建档' },
   { key: 's5', no: 'S5', name: '筹建交付', hint: '设计施工与物料交付' },
   { key: 's6', no: 'S6', name: '培训认证', hint: '课程培训与开业认证' },
-  { key: 's7', no: 'S7', name: '开业运营', hint: '开业筹备与首日保障' },
+  { key: 's7', no: 'S7', name: '开业首营', hint: '开业筹备与首日保障' },
   { key: 's8', no: 'S8', name: '运营管理诊断', hint: '经营诊断与巡检督导' },
-  { key: 's9', no: 'S9', name: '运营策略', hint: '活动策划与线上投放' },
-  { key: 's10', no: 'S10', name: '门店焕新', hint: '形象升级与焕新验收' },
-  { key: 's11', no: 'S11', name: '续约退出', hint: '续约评估与退出交接' }
+  { key: 's9', no: 'S9', name: '经营赋能', hint: '经营诊断、策略下发与效果追踪' },
+  { key: 's10', no: 'S10', name: '续约转让退出', hint: '续约、转让与闭店退出' },
+  { key: 's11', no: 'S11', name: '复盘沉淀', hint: '全周期经营复盘与经验沉淀' }
 ]
 
 export const processes: Process[] = [
@@ -76,13 +138,9 @@ export const processes: Process[] = [
   { id: 'p-s9-2', stage: 's9', name: '线上投放', owner: 'yunnan-online', co: ['shichang'] },
   { id: 'p-s9-3', stage: 's9', name: '策略下发', owner: 'quyu', co: ['shichang'] },
 
-  { id: 'p-s10-1', stage: 's10', name: '焕新评估', owner: 'yingjian', co: ['quyu'] },
-  { id: 'p-s10-2', stage: 's10', name: '形象升级', owner: 'yingjian', co: [] },
-  { id: 'p-s10-3', stage: 's10', name: '焕新验收', owner: 'quyu', co: ['yingjian'] },
-
-  { id: 'p-s11-1', stage: 's11', name: '续约评估', owner: 'zhaoshang', co: ['quyu'] },
-  { id: 'p-s11-2', stage: 's11', name: '合同续签', owner: 'compliance', co: [] },
-  { id: 'p-s11-3', stage: 's11', name: '退出交接', owner: 'yunnan-sysops', co: ['quyu'] }
+  { id: 'p-s10-1', stage: 's10', name: '续约评估', owner: 'zhaoshang', co: ['quyu'] },
+  { id: 'p-s10-2', stage: 's10', name: '合同续签', owner: 'compliance', co: [] },
+  { id: 'p-s10-3', stage: 's10', name: '退出交接', owner: 'yunnan-sysops', co: ['quyu'] }
 ]
 
 export const departmentByKey = Object.fromEntries(departments.map((d) => [d.key, d])) as Record<DepartmentKey, Department>

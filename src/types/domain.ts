@@ -24,6 +24,10 @@ export interface Department {
   name: string
   short: string
   icon: IconName
+  /* 部门职责（来源：加盟商全周期管理系统任务库） */
+  duty: string
+  /* 上下游交接链路 */
+  handoff: string
 }
 
 /* ---------------- 阶段 S1–S11 ---------------- */
@@ -71,6 +75,36 @@ export interface Process {
   owner: DepartmentKey
   /* 协办部门（只读来源） */
   co: DepartmentKey[]
+}
+
+/* ---------------- 标准任务（加盟商全周期） ---------------- */
+
+export type TaskStatus = 'todo' | 'doing' | 'review' | 'late' | 'done'
+
+export type TaskResult = 'pass' | 'conditional' | 'rework' | 'reject'
+
+export interface StandardTask {
+  /* 稳定标识：dept:stage:code */
+  id: string
+  /* 原任务编码，如 L2a / D4-N1 */
+  code: string
+  stage: StageKey
+  dept: DepartmentKey
+  name: string
+  /* 执行动作 */
+  action: string
+  /* 交接界面 */
+  iface: string
+  /* 触发与流转规则 */
+  trigger: string
+  /* 交付物 */
+  deliverable: string
+  /* 协同方（展示文案） */
+  partner: string
+  /* 备注 */
+  note: string
+  /* 父任务编码（L2a → L2）；顶层任务为 null */
+  parent: string | null
 }
 
 /* ---------------- 省份 / 地图 ---------------- */

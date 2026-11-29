@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import Ico from '@/components/Ico'
 import { cn } from '@/lib/utils'
 import type { MenuItem } from './types'
@@ -12,35 +12,101 @@ export interface DropdownMenuProps {
   children: ReactNode
 }
 
+interface MenuPos {
+  top: number
+  left?: number
+  right?: number
+  transform?: string
+}
+
+/* 轻量下拉菜单：Portal + fixed 定位，支持点击外部/Esc 关闭，不依赖组件库 */
 export function DropdownMenu({ items, align = 'end', className, onSelect, children }: DropdownMenuProps) {
+  const triggerRef = useRef<HTMLSpanElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<MenuPos | null>(null)
+
+  useEffect(() => {
+    if (!pos) return
+    function onPointerDown(e: MouseEvent): void {
+      const target = e.target as Node
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setPos(null)
+    }
+    function onKeyDown(e: KeyboardEvent): void {
+      if (e.key === 'Escape') setPos(null)
+    }
+    function onReflow(): void {
+      setPos(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [pos])
+
+  function toggle(): void {
+    if (pos) {
+      setPos(null)
+      return
+    }
+    const el = triggerRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (align === 'start') {
+      setPos({ top: r.bottom + 8, left: r.left })
+    } else if (align === 'center') {
+      setPos({ top: r.bottom + 8, left: r.left + r.width / 2, transform: 'translateX(-50%)' })
+    } else {
+      setPos({ top: r.bottom + 8, right: window.innerWidth - r.right })
+    }
+  }
+
   return (
-    <DropdownMenuPrimitive.Root>
-      <DropdownMenuPrimitive.Trigger asChild>{children}</DropdownMenuPrimitive.Trigger>
-      <DropdownMenuPrimitive.Portal>
-        <DropdownMenuPrimitive.Content
-          align={align}
-          sideOffset={8}
-          className={cn(
-            'z-[120] min-w-[196px] rounded-[10px] border border-border bg-popover p-1.5 text-popover-foreground shadow-pop focus:outline-none',
-            className
-          )}
-        >
-          {items.map((item) =>
-            item.separator ? (
-              <DropdownMenuPrimitive.Separator key={item.key} className="-mx-1 my-1 h-px bg-border" />
-            ) : (
-              <DropdownMenuPrimitive.Item
-                key={item.key}
-                className="flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-2 text-[12.5px] font-medium text-foreground outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
-                onSelect={() => onSelect?.(item.key)}
-              >
-                {item.icon ? <Ico name={item.icon} size={15} className="text-muted-foreground" /> : null}
-                <span>{item.label}</span>
-              </DropdownMenuPrimitive.Item>
-            )
-          )}
-        </DropdownMenuPrimitive.Content>
-      </DropdownMenuPrimitive.Portal>
-    </DropdownMenuPrimitive.Root>
+    <span ref={triggerRef} className="inline-flex" onClick={toggle}>
+      {children}
+      {pos
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              className={cn(
+                'min-pop-in fixed z-[120] min-w-[196px] rounded-[10px] border border-[var(--border)] bg-[var(--popover)] p-1.5 text-[var(--popover-foreground)] shadow-[var(--elevation-pop)]',
+                className
+              )}
+              style={{ top: pos.top, left: pos.left, right: pos.right, transform: pos.transform }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {items.map((item) =>
+                item.separator ? (
+                  <div key={item.key} className="-mx-1 my-1 h-px bg-[var(--border)]" />
+                ) : (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full cursor-pointer select-none items-center gap-2 rounded-[7px] px-2 py-2 text-left text-[12.5px] font-medium text-[var(--foreground)] outline-none transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)]"
+                    onClick={() => {
+                      onSelect?.(item.key)
+                      setPos(null)
+                    }}
+                  >
+                    {item.icon ? (
+                      <Ico name={item.icon} size={16} className="text-[var(--muted-foreground)]" />
+                    ) : null}
+                    <span>{item.label}</span>
+                  </button>
+                )
+              )}
+            </div>,
+            document.body
+          )
+        : null}
+    </span>
   )
 }

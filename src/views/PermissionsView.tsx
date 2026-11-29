@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { toast } from '@/lib/toast'
 import { departmentName, departmentShort, departments } from '@/data/org'
 import {
@@ -17,6 +17,8 @@ import type { DepartmentKey } from '@/types/domain'
 import './PermissionsView.css'
 
 const ACCOUNT_STORAGE_KEY = 'bonbon.accounts.v1'
+
+type PermFilter = 'all' | 'active' | 'pending' | 'disabled'
 
 function statusVariant(permission: AccountPermission): 'mint' | 'lemon' | 'sakura' {
   if (permission === 'active') return 'mint'
@@ -57,15 +59,30 @@ function scopeText(row: AccountSummary): string {
 }
 
 export default function PermissionsView() {
+  const navigate = useNavigate()
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState<PermFilter>('all')
   const [scopeUser, setScopeUser] = useState<AccountSummary | null>(null)
   const [scopeDraft, setScopeDraft] = useState<DepartmentKey[]>([])
 
+  const stats = useMemo(() => {
+    const total = accounts.length
+    const active = accounts.filter((a) => a.role !== 'admin' && a.permission === 'active').length
+    const pending = accounts.filter((a) => a.permission === 'pending').length
+    const disabled = accounts.filter((a) => a.permission === 'disabled').length
+    return { total, active, pending, disabled }
+  }, [accounts])
+
   const filteredAccounts = useMemo(() => {
     const query = keyword.trim().toLowerCase()
-    if (!query) return accounts
     return accounts.filter((row) => {
+      if (statusFilter === 'active' && (row.role === 'admin' || row.permission !== 'active')) {
+        return false
+      }
+      if (statusFilter === 'pending' && row.permission !== 'pending') return false
+      if (statusFilter === 'disabled' && row.permission !== 'disabled') return false
+      if (!query) return true
       const department = row.department
         ? `${departmentName(row.department)} ${departmentShort(row.department)}`
         : '全部部门'
@@ -74,14 +91,7 @@ export default function PermissionsView() {
         value.toLowerCase().includes(query)
       )
     })
-  }, [accounts, keyword])
-
-  const stats = useMemo(() => {
-    const total = accounts.length
-    const active = accounts.filter((a) => a.role !== 'admin' && a.permission === 'active').length
-    const pending = accounts.filter((a) => a.permission === 'pending').length
-    return { total, active, pending }
-  }, [accounts])
+  }, [accounts, keyword, statusFilter])
 
   function refresh(): void {
     setAccounts(listAccounts())
@@ -138,6 +148,12 @@ export default function PermissionsView() {
     setScopeDraft(departments.map((item) => item.key))
   }
 
+  function invertScope(): void {
+    setScopeDraft((prev) =>
+      departments.filter((item) => !prev.includes(item.key)).map((item) => item.key)
+    )
+  }
+
   function clearScope(): void {
     setScopeDraft([])
   }
@@ -158,50 +174,99 @@ export default function PermissionsView() {
   }
 
   return (
-    <div>
+    <div className="perm-page">
       <div className="page-head">
         <div>
-          <div className="page-kicker">
-            <Ico name="sparkle" size={10} /> BONBON BUSINESS · 系统设置
-          </div>
           <div className="page-title-row">
-            <h1>人员权限</h1>
-            <Badge variant="lavender">仅管理员</Badge>
+            <h1>人员权限管理</h1>
           </div>
           <p className="page-sub">
-            <span className="live-dot"></span> 自助注册人员需开通权限后才能登录
+            自助注册成员需经管理员审核开通后方可登录，支持按部门精细授权
           </p>
         </div>
         <div className="page-actions">
+          <Button variant="outline" size="sm" onClick={() => navigate('/settings')}>
+            返回设置
+          </Button>
           <Button variant="outline" size="sm" onClick={refresh}>
-            <Ico name="refresh" size={13} className="mr-1.5" />刷新
+            <Ico name="refresh" size={14} />
+            刷新列表
           </Button>
         </div>
       </div>
 
       <div className="perm-stats">
-        <div className="perm-stat">
-          <span>账号总数</span>
-          <b className="sky">{stats.total}</b>
-        </div>
-        <div className="perm-stat">
-          <span>已开通成员</span>
-          <b className="mint">{stats.active}</b>
-        </div>
-        <div className="perm-stat">
-          <span>待开通成员</span>
-          <b className="lemon">{stats.pending}</b>
-        </div>
-      </div>
-
-      <Card className="perm-card">
-        <div className="perm-head">
-          <div className="perm-head-title">
-            <h2>账号列表</h2>
-            <span>
-              {keyword.trim() ? `筛选 ${filteredAccounts.length} / ${accounts.length}` : '注册后默认待开通'}
+        <button
+          type="button"
+          className={`perm-stat${statusFilter === 'all' ? ' on' : ''}`}
+          onClick={() => setStatusFilter('all')}
+        >
+          <div className="perm-stat-top">
+            <span>账号总数</span>
+            <span className="perm-stat-ico is-sky">
+              <Ico name="users" size={14} />
             </span>
           </div>
+          <b>{stats.total}</b>
+          <em>点击查看全部账号</em>
+        </button>
+
+        <button
+          type="button"
+          className={`perm-stat${statusFilter === 'active' ? ' on' : ''}`}
+          onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+        >
+          <div className="perm-stat-top">
+            <span>已开通成员</span>
+            <span className="perm-stat-ico is-mint">
+              <Ico name="check" size={14} />
+            </span>
+          </div>
+          <b>{stats.active}</b>
+          <em>正常访问授权部门</em>
+        </button>
+
+        <button
+          type="button"
+          className={`perm-stat${statusFilter === 'pending' ? ' on' : ''}`}
+          onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
+        >
+          <div className="perm-stat-top">
+            <span>待开通审核</span>
+            <span className="perm-stat-ico is-lemon">
+              <Ico name="bell" size={14} />
+            </span>
+          </div>
+          <b>{stats.pending}</b>
+          <em>{stats.pending > 0 ? '需管理员审核开通' : '当前无待审申请'}</em>
+        </button>
+      </div>
+
+      <div className="perm-card">
+        <div className="perm-head">
+          <div className="perm-tabs" role="tablist" aria-label="账号状态筛选">
+            {(
+              [
+                { key: 'all', label: '全部', count: stats.total },
+                { key: 'active', label: '已开通', count: stats.active },
+                { key: 'pending', label: '待开通', count: stats.pending },
+                { key: 'disabled', label: '已停用', count: stats.disabled }
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === item.key}
+                className={`perm-tab${statusFilter === item.key ? ' on' : ''}`}
+                onClick={() => setStatusFilter(item.key)}
+              >
+                <span>{item.label}</span>
+                <em>{item.count}</em>
+              </button>
+            ))}
+          </div>
+
           <div className="perm-search">
             <svg
               className="perm-search-ico"
@@ -218,7 +283,7 @@ export default function PermissionsView() {
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               type="text"
-              placeholder="搜索姓名、手机号或部门"
+              placeholder="搜索姓名、手机号或部门…"
               aria-label="搜索人员"
             />
             {keyword ? (
@@ -239,9 +304,9 @@ export default function PermissionsView() {
             <thead>
               <tr>
                 <th>姓名 / 账号</th>
-                <th>部门</th>
+                <th>所属部门</th>
                 <th>性别</th>
-                <th>状态</th>
+                <th>权限状态</th>
                 <th>可查看范围</th>
                 <th>注册时间</th>
                 <th className="right">操作</th>
@@ -252,7 +317,9 @@ export default function PermissionsView() {
                 <tr key={row.username}>
                   <td>
                     <div className="perm-user">
-                      <span className="perm-avatar">{row.displayName.slice(0, 1)}</span>
+                      <span className={`perm-avatar${row.role === 'admin' ? ' is-admin' : ''}`}>
+                        {row.displayName.slice(0, 1)}
+                      </span>
                       <div className="perm-user-meta">
                         <b>{row.displayName}</b>
                         <span>{row.phone ?? row.username}</span>
@@ -263,24 +330,35 @@ export default function PermissionsView() {
                   <td>{genderText(row.gender)}</td>
                   <td>
                     {row.role === 'admin' ? (
-                      <Badge variant="lavender">管理员</Badge>
+                      <Badge variant="lavender">超级管理员</Badge>
                     ) : (
-                      <Badge variant={statusVariant(row.permission)}>{statusText(row.permission)}</Badge>
+                      <Badge variant={statusVariant(row.permission)}>
+                        {statusText(row.permission)}
+                      </Badge>
                     )}
                   </td>
                   <td>
-                    <span className="scope-text" title={scopeTitle(row)}>
-                      {scopeText(row)}
-                    </span>
+                    {row.role === 'admin' ? (
+                      <span className="scope-text muted">全部部门</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="scope-pill-btn"
+                        title={`点击调整：${scopeTitle(row)}`}
+                        onClick={() => openScope(row)}
+                      >
+                        <span className="scope-text">{scopeText(row)}</span>
+                      </button>
+                    )}
                   </td>
                   <td className="muted">{dateText(row.createdAt)}</td>
                   <td className="right">
                     {row.role === 'admin' ? (
-                      <span className="muted">—</span>
+                      <span className="muted">系统内置</span>
                     ) : (
                       <div className="perm-actions">
                         <Button size="sm" variant="outline" onClick={() => openScope(row)}>
-                          权限设置
+                          部门范围
                         </Button>
                         <Button
                           size="sm"
@@ -297,7 +375,7 @@ export default function PermissionsView() {
               {filteredAccounts.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="perm-no-match">
-                    没有匹配的人员
+                    没有匹配的人员记录
                   </td>
                 </tr>
               ) : null}
@@ -306,22 +384,37 @@ export default function PermissionsView() {
         </div>
 
         {accounts.length <= 1 ? (
-          <p className="perm-empty">暂无自助注册人员，注册后会显示在这里。</p>
+          <p className="perm-empty">暂无自助注册人员，成员在注册页提交后会自动出现在这里。</p>
         ) : null}
-      </Card>
+      </div>
 
       {scopeUser
         ? createPortal(
-            <div className="scope-mask" onClick={(e) => { if (e.target === e.currentTarget) closeScope() }}>
-              <div className="scope-modal" role="dialog" aria-modal="true" aria-label="设置可查看部门">
+            <div
+              className="scope-mask"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeScope()
+              }}
+            >
+              <div
+                className="scope-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="设置可查看部门"
+              >
                 <div className="scope-modal-head">
                   <div>
-                    <h2>设置可查看部门</h2>
+                    <h2>设置可查看部门范围</h2>
                     <p>
                       {scopeUser.displayName} · {scopeUser.phone ?? scopeUser.username}
                     </p>
                   </div>
-                  <button type="button" className="scope-close" aria-label="关闭" onClick={closeScope}>
+                  <button
+                    type="button"
+                    className="scope-close"
+                    aria-label="关闭"
+                    onClick={closeScope}
+                  >
                     ×
                   </button>
                 </div>
@@ -330,35 +423,44 @@ export default function PermissionsView() {
                   <button type="button" onClick={selectAllScope}>
                     全选
                   </button>
+                  <button type="button" onClick={invertScope}>
+                    反选
+                  </button>
                   <button type="button" onClick={clearScope}>
                     清空
                   </button>
                   <span>
-                    已选 {scopeDraft.length} / {departments.length}
+                    已选 <b>{scopeDraft.length}</b> / {departments.length} 个部门
                   </span>
                 </div>
 
                 <div className="scope-grid">
-                  {departments.map((d) => (
-                    <label key={d.key} className={`scope-item${scopeDraft.includes(d.key) ? ' on' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={scopeDraft.includes(d.key)}
-                        onChange={() => toggleScope(d.key)}
-                      />
-                      <span>{d.name}</span>
-                    </label>
-                  ))}
+                  {departments.map((d) => {
+                    const checked = scopeDraft.includes(d.key)
+                    return (
+                      <label key={d.key} className={`scope-item${checked ? ' on' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleScope(d.key)}
+                        />
+                        <Ico name={d.icon} size={14} className="scope-item-ico" />
+                        <span>{d.name}</span>
+                      </label>
+                    )
+                  })}
                 </div>
 
-                {scopeDraft.length === 0 ? <p className="scope-error">请至少选择一个部门</p> : null}
+                {scopeDraft.length === 0 ? (
+                  <p className="scope-error">请至少选择一个可查看部门</p>
+                ) : null}
 
                 <div className="scope-foot">
                   <Button variant="outline" size="sm" onClick={closeScope}>
                     取消
                   </Button>
                   <Button size="sm" disabled={scopeDraft.length === 0} onClick={saveScope}>
-                    保存范围
+                    保存授权范围
                   </Button>
                 </div>
               </div>

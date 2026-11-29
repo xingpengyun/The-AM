@@ -10,52 +10,8 @@
   flex: 1;
 }
 
-/* ------------------------------ 导航选中胶囊 ------------------------------ */
-/* 选中块填充 = 主界面底色 --paper，不写死色值 */
-.nav-pill-shape {
-  fill: var(--nav-pill-bg);
-}
-
-/* ------------------------------ 首页入口 ------------------------------ */
-.nav-home {
-  padding: 4px 0 12px 8px;
-  margin-bottom: 6px;
-}
-.nav-home-btn {
-  position: relative;
-  width: 100%;
-  height: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--rail-ink);
-  cursor: pointer;
-  transition: color 0.22s var(--ease);
-}
-.nav-home-btn:hover {
-  color: var(--rail-ink-strong);
-}
-.nav-home-btn.active {
-  color: var(--nav-active-ink);
-  background: transparent;
-  box-shadow: none;
-  z-index: 2;
-}
-.nav-home-btn > .ico,
-.nav-home-btn > .nav-home-label {
-  position: relative;
-  z-index: 1;
-}
-.nav-home-label {
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-}
+/* ------------------------------ 导航 ------------------------------ */
+/* 导航与选中态样式统一在 base.css 中维护 */
 
 /* 面包屑首页可点击 */
 .crumb-link {
@@ -64,50 +20,25 @@
   cursor: pointer;
 }
 .crumb-link:hover {
-  color: var(--tone-indigo-ink);
+  color: var(--brand-deep);
 }
 
-/* 导航选中块由按钮自身绘制：只需把图标抬到胶囊上层 */
-.nav-item .nav-ico {
-  position: relative;
-  z-index: 1;
-}
-.nav-item .nav-badge {
-  z-index: 1;
-}
-
-/* ------------------------------ 阶段轴 ------------------------------ */
+/* ------------------------------ 阶段标签（顶部横向 Tab） ------------------------------ */
 .stage-axis {
   position: sticky;
   top: 62px;
   z-index: 25;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 9px 30px;
+  padding: 10px 30px;
   background: var(--stagebar-bg);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(18px) saturate(112%);
-  -webkit-backdrop-filter: blur(18px) saturate(112%);
-}
-.stage-axis-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  font-size: 9.5px;
-  font-weight: 750;
-  letter-spacing: 0.14em;
-  color: var(--ink-3);
 }
 .stage-track {
-  flex: 1;
-  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   overflow-x: auto;
   padding: 2px;
+  scrollbar-width: none;
 }
 .stage-track::-webkit-scrollbar {
   height: 0;
@@ -116,14 +47,14 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
+  gap: 5px;
+  height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -137,45 +68,31 @@
   font-variant-numeric: tabular-nums;
 }
 .stage-chip:hover {
-  background: var(--tone-indigo-soft);
-  border-color: rgba(79, 70, 229, 0.24);
-  color: var(--tone-indigo-ink);
+  background: var(--brand-soft);
+  color: var(--brand-deep);
 }
 .stage-chip.dim {
-  opacity: 0.45;
+  opacity: 0.38;
+}
+.stage-chip.dim:hover {
+  background: transparent;
+  color: var(--ink-3);
 }
 .stage-chip.on {
-  background: linear-gradient(135deg, var(--tone-indigo) 0%, var(--tone-violet) 100%);
-  border-color: transparent;
-  color: #FFFFFF;
-  box-shadow: 0 8px 18px -12px rgba(79, 70, 229, 0.55);
+  background: var(--brand-soft);
+  border-color: #DCDCFF;
+  color: var(--brand-deep);
+  box-shadow: none;
 }
 .stage-chip.on b {
-  color: rgba(255, 255, 255, 0.72);
+  color: inherit;
+  opacity: 0.62;
 }
 .stage-all {
   font-weight: 700;
 }
-.stage-axis-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 0 auto;
-  font-size: 10.5px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.stage-axis-meta b {
-  color: var(--ink-2);
-  font-weight: 700;
-}
 
 /* ------------------------------ 响应式 ------------------------------ */
-@media (max-width: 1280px) {
-  .stage-axis-meta {
-    display: none;
-  }
-}
 @media (max-width: 1080px) {
   .stage-axis {
     padding: 9px 20px;
@@ -185,9 +102,6 @@
   .stage-axis {
     top: 0;
     padding: 8px 16px;
-  }
-  .stage-axis-label {
-    display: none;
   }
 }
 
@@ -580,11 +494,8 @@
   transition: background 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease),
     transform 0.16s var(--ease);
 }
-.stage-chip:hover {
-  transform: scale(1.02);
-}
 .stage-chip:active {
-  transform: scale(0.97);
+  transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-chip:hover,
@@ -593,3 +504,100 @@
   }
 }
 
+/* ------------------------------ 登录 / 注册：超清新极简大圆角卡片 ------------------------------ */
+.auth-panel {
+  background: radial-gradient(120% 90% at 15% 0%, #F4F6FA 0%, #EAEFF6 52%, #E1E8F5 100%);
+  border-left: 0;
+}
+[data-theme="dark"] .auth-panel {
+  background: radial-gradient(120% 90% at 15% 0%, #141925 0%, #0E121B 52%, #0B0F19 100%);
+}
+.auth-theme-btn {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px -4px rgba(30, 41, 59, 0.1);
+  transition: all 0.16s var(--ease);
+}
+[data-theme="dark"] .auth-theme-btn {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(25, 33, 50, 0.85);
+}
+.auth-theme-btn:hover {
+  transform: translateY(-1px);
+  color: var(--ink);
+}
+.auth-right {
+  background: var(--surface);
+  box-shadow: none;
+}
+.auth-card {
+  background: #FFFFFF;
+  border: 0;
+  border-radius: 28px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 24px 60px -30px rgba(30, 41, 59, 0.18);
+}
+[data-theme='dark'] .auth-card {
+  background: #192132;
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.72);
+}
+.auth-card-register {
+  max-width: 560px;
+  padding: 36px 38px 28px;
+}
+.auth-submit {
+  border-radius: 999px !important;
+}
+.auth-logo {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+
+/* ------------------------------ 登录 / 注册：锁定原有黑白色板 ------------------------------ */
+/* 主界面切换为清新浅色后，登录注册仍保持原视觉，不受主色影响 */
+.auth-page {
+  --primary: #18181B;
+  --primary-hover: #27272A;
+  --primary-active: #09090B;
+  --primary-foreground: #FAFAFA;
+  --ring: #A1A1AA;
+  --destructive: #DC2626;
+  --destructive-soft: #FEE2E2;
+  --destructive-ink: #991B1B;
+  /* 登录/注册页品牌色保持原有翡翠绿，不随主界面换色 */
+  --brand: #059669;
+  --brand-deep: #047857;
+  --brand-soft: #ECFDF5;
+}
+[data-theme="dark"] .auth-page {
+  --primary: #FAFAFA;
+  --primary-hover: #E4E4E7;
+  --primary-active: #FFFFFF;
+  --primary-foreground: #18181B;
+  --ring: #52525B;
+  --destructive: #F87171;
+  --destructive-soft: #2A1416;
+  --destructive-ink: #FCA5A5;
+  --brand: #34D399;
+  --brand-deep: #6EE7B7;
+  --brand-soft: rgba(16, 185, 129, .14);
+}

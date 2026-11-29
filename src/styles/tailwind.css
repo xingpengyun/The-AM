@@ -11,79 +11,81 @@
  * 组件里只引用语义化类名 / CSS 变量，不再散落十六进制色值。
  */
 :root {
-  --background: #fafafa;
-  --foreground: #18181b;
+  /* Stripe 纸白：冷灰画布 + 纯白容器 + 品牌紫 #635BFF */
+  --background: #f6f9fc;
+  --foreground: #0a2540;
 
   --card: #ffffff;
-  --card-foreground: #18181b;
+  --card-foreground: #0a2540;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
+  --popover-foreground: #0a2540;
 
-  --primary: #18181b;
-  --primary-hover: #27272a;
-  --primary-active: #09090b;
-  --primary-foreground: #fafafa;
+  --primary: #635bff;
+  --primary-hover: #4f46e5;
+  --primary-active: #4338ca;
+  --primary-foreground: #ffffff;
 
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
+  --secondary: #f6f9fc;
+  --secondary-foreground: #4a5c75;
+  --muted: #f6f9fc;
+  --muted-foreground: #8792a2;
+  --accent: #f1f0ff;
+  --accent-foreground: #4f46e5;
 
-  --destructive: #dc2626;
+  --destructive: #df4b4b;
   --destructive-foreground: #ffffff;
-  --destructive-soft: #fee2e2;
-  --destructive-ink: #991b1b;
+  --destructive-soft: #fdecec;
+  --destructive-ink: #b32e2e;
 
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --input-hover: #d4d4d8;
-  --ring: #a1a1aa;
+  --border: #e6ebf1;
+  --input: #e6ebf1;
+  --input-hover: #c9d4e0;
+  --ring: #635bff;
 
-  /* 图表色：清新多色，与 lib/palette.ts 的 CHART_COLORS 保持一致 */
-  --chart-1: #0ea5e9;
-  --chart-2: #10b981;
-  --chart-3: #8b5cf6;
-  --chart-4: #f59e0b;
-  --chart-5: #f43f5e;
+  /* 图表色：品牌紫 / 青 / 绿 / 琥珀，与 lib/palette.ts 的 CHART_COLORS 一致 */
+  --chart-1: #635bff;
+  --chart-2: #00b8d9;
+  --chart-3: #00b37e;
+  --chart-4: #f5a623;
+  --chart-5: #df4b4b;
 
   /*
    * 强调色：仅用于关键指标、状态标签与入口按钮。
-   * 青绿=增长，天蓝=数据，紫=会员，琥珀=排名，玫红=负向状态，靛蓝=交互入口。
+   * 品牌紫=交互与履约；青=数据；绿=正向；琥珀=提醒；红=负向状态。
    */
-  --tone-jade: #10b981;
-  --tone-jade-ink: #047857;
-  --tone-jade-soft: #ecfdf5;
-  --tone-sky: #0ea5e9;
-  --tone-sky-ink: #0369a1;
-  --tone-sky-soft: #e0f2fe;
-  --tone-violet: #8b5cf6;
-  --tone-violet-ink: #6d28d9;
-  --tone-violet-soft: #f3e8ff;
-  --tone-amber: #f59e0b;
-  --tone-amber-ink: #b45309;
-  --tone-amber-soft: #fef3c7;
-  --tone-rose: #f43f5e;
-  --tone-rose-ink: #be123c;
-  --tone-rose-soft: #ffe4e6;
-  --tone-indigo: #4f46e5;
-  --tone-indigo-ink: #4338ca;
-  --tone-indigo-soft: #eef2ff;
+  --tone-jade: #00b37e;
+  --tone-jade-ink: #007a56;
+  --tone-jade-soft: #e6f7f1;
+  --tone-sky: #00b8d9;
+  --tone-sky-ink: #007a93;
+  --tone-sky-soft: #e6fafd;
+  --tone-violet: #635bff;
+  --tone-violet-ink: #4f46e5;
+  --tone-violet-soft: #f1f0ff;
+  --tone-amber: #f5a623;
+  --tone-amber-ink: #a86800;
+  --tone-amber-soft: #fef5e6;
+  --tone-rose: #df4b4b;
+  --tone-rose-ink: #b32e2e;
+  --tone-rose-soft: #fdecec;
+  /* 交互强调统一指向品牌紫（保留旧令牌名，避免组件散落改色） */
+  --tone-indigo: #635bff;
+  --tone-indigo-ink: #4f46e5;
+  --tone-indigo-soft: #f1f0ff;
 
-  /* 卡片糖果色：浅底 + 深一点的文字色，保证对比度 */
-  --candy-mint: #ecfdf5;
-  --candy-mint-ink: #047857;
-  --candy-peach: #fff1e8;
-  --candy-peach-ink: #c2410c;
-  --candy-lemon: #fef3c7;
-  --candy-lemon-ink: #a16207;
-  --candy-sakura: #fce7f3;
-  --candy-sakura-ink: #be185d;
-  --candy-lavender: #f3e8ff;
-  --candy-lavender-ink: #6d28d9;
-  --candy-sky: #e0f2fe;
-  --candy-sky-ink: #0369a1;
+  /* 卡片浅底：低饱和浅底 + 深字 */
+  --candy-mint: #e6f7f1;
+  --candy-mint-ink: #007a56;
+  --candy-peach: #fef3e8;
+  --candy-peach-ink: #a85410;
+  --candy-lemon: #fef7e0;
+  --candy-lemon-ink: #8a5b00;
+  --candy-sakura: #fdecec;
+  --candy-sakura-ink: #b32e2e;
+  --candy-lavender: #f1f0ff;
+  --candy-lavender-ink: #4f46e5;
+  --candy-sky: #e6fafd;
+  --candy-sky-ink: #007a93;
 
   /* 登录页玻璃卡上的输入控件 */
   --login-field: rgba(255, 255, 255, 0.62);
@@ -95,12 +97,12 @@
   --login-focus: #18181b;
   --login-ring: rgba(24, 24, 27, 0.18);
 
-  --radius: 24px;
+  --radius: 8px;
 
   /* 阴影原始值：避免与 --shadow-* 工具类命名空间冲突 */
-  --elevation-card: 0 2px 4px rgba(24, 24, 27, 0.05), 0 30px 60px -42px rgba(24, 24, 27, 0.22);
-  --elevation-pop: 0 18px 38px -24px rgba(24, 24, 27, 0.3), 0 2px 6px rgba(24, 24, 27, 0.06);
-  --elevation-button: 0 10px 20px -14px rgba(24, 24, 27, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --elevation-card: 0 1px 2px rgba(10, 37, 64, 0.04);
+  --elevation-pop: 0 8px 24px -12px rgba(10, 37, 64, 0.18), 0 1px 3px rgba(10, 37, 64, 0.06);
+  --elevation-button: 0 1px 2px rgba(99, 91, 255, 0.24);
 }
 
 @theme inline {
@@ -181,8 +183,8 @@
   --color-login-focus: var(--login-focus);
   --color-login-ring: var(--login-ring);
 
-  --radius-sm: calc(var(--radius) - 10px);
-  --radius-md: calc(var(--radius) - 6px);
+  --radius-sm: 4px;
+  --radius-md: 6px;
   --radius-lg: var(--radius);
 
   --shadow-card: var(--elevation-card);
