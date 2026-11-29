@@ -88,7 +88,7 @@ export default function LoginView() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="auth-page auth-login">
       {/* 全屏全息背景层：马赛克铺满整个视口 */}
       <div className="auth-holo">
         {holoReady ? (

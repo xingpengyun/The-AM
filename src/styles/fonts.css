@@ -61,6 +61,12 @@
     'Microsoft YaHei', sans-serif;
 }
 
+/* 登录页仅替换字体为得意黑，布局与配色不变 */
+.auth-login,
+.auth-login * {
+  font-family: var(--font-card) !important;
+}
+
 /* 仅时间线阶段卡片（L1/L2/L3 单卡与子任务格）内的文字使用得意黑 */
 .min-single-pod,
 .min-single-pod *,
