@@ -5,19 +5,23 @@
  * 修改 localStorage 绕过，因此这里**不能**当作生产环境鉴权使用，只适合
  * 演示与内部试用。
  *
- * 接入真实后端时：
- *   1. 删除本文件的账号存储与校验逻辑，改为调用登录接口（例如
- *      POST /api/login，服务端负责哈希比对与签发 token）；
- *   2. 只保留 isLoggedIn / getSession / logout 的签名，内部改为校验
- *      服务端签发的 token 或 cookie；
- *   3. 路由守卫、登录页、退出登录都通过本模块访问登录态，无需改动。
+ * 三级权限模型：
+ *   1. 原始管理员（role: 'admin'，唯一初始管理员）：
+ *      拥有全局视野与全部任务权限，可任命 / 撤销部门管理员，管理全部门成员。
+ *   2. 部门管理员（role: 'dept_admin'，由原始管理员任命）：
+ *      仅可见并进入本人所管辖部门，仅可管理本部门普通成员及其任务流程（L 节点）权限。
+ *   3. 部门成员（role: 'staff'）：
+ *      仅可见并进入本人所属部门；部门内仅被授权的 taskIds 可正常操作，其余节点置灰锁定。
  */
 
+import { defaultDepartmentKey, isDepartmentKey } from '@/data/org'
+import { standardTasks } from '@/data/tasks'
 import type { DepartmentKey } from '@/types/domain'
 
 const ACCOUNT_KEY = 'bonbon.accounts.v1'
 const SESSION_KEY = 'bonbon.session.v1'
 const GUARD_KEY = 'bonbon.login-guard.v1'
+const DEMO_STAFF_SEED_KEY = 'bonbon.demo-staff-seeded.v1'
 
 /* PBKDF2 参数：迭代次数随记录存储，便于以后无痛升级 */
 const DEFAULT_ITERATIONS = 150_000
@@ -39,14 +43,16 @@ export const DEFAULT_DISPLAY_NAME = '邢鹏昀'
 export const PHONE_RE = /^1[3-9]\d{9}$/
 export const MIN_PASSWORD_LENGTH = 6
 
-export type AccountRole = 'admin' | 'staff'
+export type AccountRole = 'admin' | 'dept_admin' | 'staff'
 export type AccountPermission = 'pending' | 'active' | 'disabled'
 export type Gender = 'male' | 'female'
+
 /*
  * 初始密码刻意设为极短的 123，仅用于演示与内部试用：泄露风险极高，
  * 首次登录必须通过引导修改；生产环境不存在默认密码，账号由后端下发。
  */
 export const DEFAULT_PASSWORD = '123'
+export const DEMO_MEMBER_PASSWORD = '123456'
 
 export interface StoredAccount {
   username: string
@@ -57,13 +63,15 @@ export interface StoredAccount {
   iterations: number
   createdAt: string
   updatedAt: string
-  /* 以下字段由自助注册写入；管理员账号可以没有 */
+  /* 以下字段由自助注册或管理员创建写入；原始管理员账号可以没有 */
   phone?: string
   department?: DepartmentKey
   gender?: Gender
   permission?: AccountPermission
-  /* 可查看部门；缺省表示不限制（历史账号） */
+  /* 可查看 / 管辖部门；原始管理员缺省表示全部部门 */
   departments?: DepartmentKey[]
+  /* 授权可操作的标准任务 ID 列表（如 zhaoshang:s1:L1）；部门成员未包含的任务置灰锁定 */
+  taskIds?: string[]
 }
 
 /* 对外安全视图：不暴露 salt / hash */
@@ -76,6 +84,7 @@ export interface AccountSummary {
   gender?: Gender
   permission: AccountPermission
   departments?: DepartmentKey[]
+  taskIds?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -88,16 +97,29 @@ export interface RegisterInput {
   gender: Gender
 }
 
+export interface CreateMemberInput {
+  name: string
+  phone: string
+  password: string
+  department: DepartmentKey
+  gender: Gender
+  role?: 'dept_admin' | 'staff'
+  taskIds?: string[]
+}
+
 export interface Session {
   token: string
   username: string
   displayName: string
-  role: StoredAccount['role']
+  role: AccountRole
   issuedAt: number
   expiresAt: number
   remember: boolean
-  /* 登录时快照的可查看部门；undefined 表示全部部门（管理员或未限制账号） */
+  department?: DepartmentKey
+  /* 登录时同步的可查看/管辖部门；undefined 仅代表原始管理员（全部部门） */
   departments?: DepartmentKey[]
+  /* 登录时同步的已授权任务节点 ID；部门成员按此判断节点是否置灰 */
+  taskIds?: string[]
 }
 
 export class AuthError extends Error {
@@ -105,6 +127,16 @@ export class AuthError extends Error {
     super(message)
     this.name = 'AuthError'
   }
+}
+
+const validTaskIdSet = new Set(standardTasks.map((t) => t.id))
+const taskDeptMap = new Map(standardTasks.map((t) => [t.id, t.dept]))
+
+/* 仅管理员（原始管理员 / 部门管理员）可访问的任务节点，普通员工始终置灰禁点 */
+export const ADMIN_ONLY_TASK_IDS = new Set<string>(['zhaoshang:s1:L1'])
+
+export function isAdminOnlyTask(taskId: string): boolean {
+  return ADMIN_ONLY_TASK_IDS.has(taskId)
 }
 
 const encoder = new TextEncoder()
@@ -158,38 +190,205 @@ function findAccount(username: string): StoredAccount | undefined {
 }
 
 function permissionOf(account: StoredAccount): AccountPermission {
-  /* 历史账号没有 permission 字段，视为已开通 */
   return account.permission ?? 'active'
 }
 
+/* 归一化非原始管理员的所属/管辖部门列表，保证始终收敛在有效部门内 */
+function resolveAccountDepartments(account: StoredAccount): DepartmentKey[] | undefined {
+  if (account.role === 'admin') return undefined
+  const fromList = (account.departments ?? []).filter(isDepartmentKey)
+  if (fromList.length > 0) return [...new Set(fromList)]
+  if (account.department && isDepartmentKey(account.department)) return [account.department]
+  return [defaultDepartmentKey]
+}
+
+function sanitizeTaskIds(
+  taskIds: string[] | undefined,
+  allowedDepts?: DepartmentKey[],
+  excludeAdminOnly = true
+): string[] {
+  if (!taskIds?.length) return []
+  const deptSet = allowedDepts ? new Set(allowedDepts) : null
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const id of taskIds) {
+    if (!validTaskIdSet.has(id) || seen.has(id)) continue
+    if (excludeAdminOnly && isAdminOnlyTask(id)) continue
+    const dept = taskDeptMap.get(id)
+    if (deptSet && (!dept || !deptSet.has(dept))) continue
+    seen.add(id)
+    result.push(id)
+  }
+  return result
+}
+
 function toSummary(account: StoredAccount): AccountSummary {
+  const departments = resolveAccountDepartments(account)
   return {
     username: account.username,
     displayName: account.displayName,
     role: account.role,
     phone: account.phone,
-    department: account.department,
+    department: account.department ?? departments?.[0],
     gender: account.gender,
     permission: permissionOf(account),
-    departments: account.departments ? [...account.departments] : undefined,
+    departments,
+    taskIds:
+      account.role === 'admin'
+        ? undefined
+        : account.taskIds !== undefined
+          ? sanitizeTaskIds(account.taskIds, departments)
+          : account.role === 'staff'
+            ? []
+            : undefined,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt
   }
 }
 
-/* 人员权限列表：管理员置顶，其次按待开通 → 已开通 → 已停用排序 */
-export function listAccounts(): AccountSummary[] {
-  const order: Record<AccountPermission, number> = { pending: 0, active: 1, disabled: 2 }
-  return readAccounts()
-    .map(toSummary)
-    .sort((a, b) => {
-      if (a.role !== b.role) return a.role === 'admin' ? -1 : 1
-      if (a.permission !== b.permission) return order[a.permission] - order[b.permission]
-      return b.createdAt.localeCompare(a.createdAt)
-    })
+/* ---------------- 角色与权限判定辅助函数 ---------------- */
+
+export function isSuperAdmin(
+  target?: Pick<Session, 'role' | 'username'> | AccountSummary | null
+): boolean {
+  return Boolean(target && target.role === 'admin')
 }
 
-/* 自助注册：手机号即账号，默认待管理员开通 */
+export function isAnyAdmin(
+  target?: Pick<Session, 'role'> | AccountSummary | null
+): boolean {
+  return Boolean(target && (target.role === 'admin' || target.role === 'dept_admin'))
+}
+
+export function roleLabel(role?: AccountRole): string {
+  if (role === 'admin') return '原始管理员'
+  if (role === 'dept_admin') return '部门管理员'
+  return '部门成员'
+}
+
+/**
+ * 当前会话允许访问的部门列表：
+ * - 原始管理员返回 null（代表不限制，可访问全局首页、总览及全部 9 个部门）
+ * - 部门管理员与普通成员返回其所属/管辖的部门数组
+ */
+export function allowedDepartmentsOf(session?: Session | null): DepartmentKey[] | null {
+  const s = session === undefined ? getSession() : session
+  if (!s) return []
+  if (s.role === 'admin') return null
+  const valid = (s.departments ?? []).filter(isDepartmentKey)
+  if (valid.length > 0) return valid
+  if (s.department && isDepartmentKey(s.department)) return [s.department]
+  return [defaultDepartmentKey]
+}
+
+/**
+ * 判断当前登录人是否有权操作某个标准任务节点（如 zhaoshang:s1:L1）：
+ * - 原始管理员：全部门全节点放行
+ * - 部门管理员：管辖部门内默认全部节点放行（若显式配置了 taskIds 则按配置）
+ * - 部门成员：必须属于授权部门，且 taskId 在其 taskIds 白名单中；否则置灰锁定
+ */
+export function canAccessTask(
+  taskId: string,
+  deptKey?: DepartmentKey,
+  session?: Session | null
+): boolean {
+  const s = session === undefined ? getSession() : session
+  if (!s) return false
+  if (s.role === 'admin') return true
+
+  const targetDept = deptKey ?? taskDeptMap.get(taskId)
+  const scope = allowedDepartmentsOf(s)
+  if (targetDept && scope && !scope.includes(targetDept)) return false
+
+  if (s.role === 'dept_admin') {
+    return s.taskIds ? s.taskIds.includes(taskId) : true
+  }
+
+  if (isAdminOnlyTask(taskId)) return false
+
+  return Boolean(s.taskIds && s.taskIds.includes(taskId))
+}
+
+/**
+ * 判断管理员 operator 是否可管理目标账号 target：
+ * - 原始管理员可管理除自身外的全部账号
+ * - 部门管理员仅可管理所属部门与自己管辖部门有交集的普通成员（不可管理原始管理员或其他部门管理员）
+ */
+export function canManageAccount(
+  operator: Session | null,
+  target: Pick<AccountSummary, 'role' | 'departments' | 'department'>
+): boolean {
+  if (!operator) return false
+  if (target.role === 'admin') return false
+  if (operator.role === 'admin') return true
+  if (operator.role !== 'dept_admin') return false
+  if (target.role !== 'staff') return false
+
+  const opDepts = new Set(allowedDepartmentsOf(operator) ?? [])
+  const targetDepts =
+    target.departments && target.departments.length > 0
+      ? target.departments
+      : target.department
+        ? [target.department]
+        : []
+  return targetDepts.some((d) => opDepts.has(d))
+}
+
+function assertOperatorForTarget(target: StoredAccount): {
+  operator: Session
+  opDepts: Set<DepartmentKey> | null
+} {
+  const operator = getSession()
+  if (!operator || !isAnyAdmin(operator)) {
+    throw new AuthError('仅管理员可执行此操作')
+  }
+  if (target.role === 'admin') {
+    throw new AuthError('原始管理员权限不可修改')
+  }
+  if (operator.role === 'admin') {
+    return { operator, opDepts: null }
+  }
+  if (target.role !== 'staff') {
+    throw new AuthError('部门管理员不能修改其他管理员账号')
+  }
+  const opScope = allowedDepartmentsOf(operator) ?? []
+  const opDepts = new Set(opScope)
+  const targetDepts = resolveAccountDepartments(target) ?? []
+  if (!targetDepts.some((d) => opDepts.has(d))) {
+    throw new AuthError('仅可管理本部门成员')
+  }
+  return { operator, opDepts }
+}
+
+/* 人员权限列表：原始管理员 → 部门管理员 → 普通成员；部门管理员仅返回本部门相关账号 */
+export function listAccounts(): AccountSummary[] {
+  const operator = getSession()
+  const roleOrder: Record<AccountRole, number> = { admin: 0, dept_admin: 1, staff: 2 }
+  const permOrder: Record<AccountPermission, number> = { pending: 0, active: 1, disabled: 2 }
+
+  let list = readAccounts().map(toSummary)
+
+  if (operator && operator.role === 'dept_admin') {
+    const opDepts = new Set(allowedDepartmentsOf(operator) ?? [])
+    list = list.filter((item) => {
+      if (item.role === 'admin') return false
+      const itemDepts = item.departments?.length
+        ? item.departments
+        : item.department
+          ? [item.department]
+          : []
+      return itemDepts.some((d) => opDepts.has(d))
+    })
+  }
+
+  return list.sort((a, b) => {
+    if (a.role !== b.role) return roleOrder[a.role] - roleOrder[b.role]
+    if (a.permission !== b.permission) return permOrder[a.permission] - permOrder[b.permission]
+    return b.createdAt.localeCompare(a.createdAt)
+  })
+}
+
+/* 自助注册：手机号即账号，默认待管理员开通，任务权限初始为空（待管理员按 L 节点分配） */
 export async function registerAccount(input: RegisterInput): Promise<AccountSummary> {
   await ensureSeeded()
   const name = input.name.trim()
@@ -218,6 +417,7 @@ export async function registerAccount(input: RegisterInput): Promise<AccountSumm
     gender: input.gender,
     permission: 'pending',
     departments: [input.department],
+    taskIds: [],
     createdAt: now,
     updatedAt: now
   }
@@ -225,7 +425,99 @@ export async function registerAccount(input: RegisterInput): Promise<AccountSumm
   return toSummary(account)
 }
 
-/* 管理员开通 / 停用人员权限；管理员账号本身不允许修改 */
+/* 管理员直接新增成员账号（免审核直接开通，可同步指定任务节点） */
+export async function createMemberAccount(input: CreateMemberInput): Promise<AccountSummary> {
+  await ensureSeeded()
+  const operator = getSession()
+  if (!operator || !isAnyAdmin(operator)) {
+    throw new AuthError('仅管理员可新增成员')
+  }
+
+  const name = input.name.trim()
+  const phone = input.phone.trim()
+  if (!name) throw new AuthError('请输入姓名')
+  if (name.length > 20) throw new AuthError('姓名不能超过 20 个字符')
+  if (!PHONE_RE.test(phone)) throw new AuthError('请输入正确的 11 位手机号')
+  if (input.password.length < MIN_PASSWORD_LENGTH) {
+    throw new AuthError(`密码至少 ${MIN_PASSWORD_LENGTH} 位`)
+  }
+  if (findAccount(phone)) throw new AuthError('该手机号已存在')
+
+  const targetRole: 'dept_admin' | 'staff' =
+    operator.role === 'admin' && input.role === 'dept_admin' ? 'dept_admin' : 'staff'
+  if (input.role === 'dept_admin' && operator.role !== 'admin') {
+    throw new AuthError('仅原始管理员可任命部门管理员')
+  }
+
+  if (operator.role === 'dept_admin') {
+    const opScope = allowedDepartmentsOf(operator) ?? []
+    if (!opScope.includes(input.department)) {
+      throw new AuthError('部门管理员仅可新增本部门成员')
+    }
+  }
+
+  const saltBytes = new Uint8Array(SALT_BYTES)
+  crypto.getRandomValues(saltBytes)
+  const salt = toBase64(saltBytes)
+  const now = new Date().toISOString()
+  const departments: DepartmentKey[] = [input.department]
+  const account: StoredAccount = {
+    username: phone,
+    displayName: name,
+    role: targetRole,
+    salt,
+    hash: await deriveHash(input.password, salt, DEFAULT_ITERATIONS),
+    iterations: DEFAULT_ITERATIONS,
+    phone,
+    department: input.department,
+    gender: input.gender,
+    permission: 'active',
+    departments,
+    taskIds: targetRole === 'staff' ? sanitizeTaskIds(input.taskIds, departments) : undefined,
+    createdAt: now,
+    updatedAt: now
+  }
+  writeAccounts([...readAccounts(), account])
+  return toSummary(account)
+}
+
+/* 原始管理员任命 / 撤销部门管理员 */
+export function setAccountRole(
+  username: string,
+  nextRole: 'dept_admin' | 'staff'
+): AccountSummary {
+  const operator = getSession()
+  if (!operator || operator.role !== 'admin') {
+    throw new AuthError('仅原始管理员可设置或撤销其他管理员')
+  }
+
+  const accounts = readAccounts()
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+  const current = accounts[index]
+  if (current.role === 'admin') throw new AuthError('原始管理员身份不可修改')
+
+  const depts = resolveAccountDepartments(current) ?? [defaultDepartmentKey]
+  const updated: StoredAccount = {
+    ...current,
+    role: nextRole,
+    permission: nextRole === 'dept_admin' ? 'active' : permissionOf(current),
+    department: current.department ?? depts[0],
+    departments: depts,
+    taskIds:
+      nextRole === 'dept_admin'
+        ? undefined
+        : sanitizeTaskIds(current.taskIds, depts),
+    updatedAt: new Date().toISOString()
+  }
+  accounts[index] = updated
+  writeAccounts(accounts)
+  return toSummary(updated)
+}
+
+/* 管理员开通 / 停用人员权限 */
 export function setAccountPermission(
   username: string,
   permission: AccountPermission
@@ -235,7 +527,7 @@ export function setAccountPermission(
     (a) => a.username.toLowerCase() === username.trim().toLowerCase()
   )
   if (index < 0) throw new AuthError('账号不存在')
-  if (accounts[index].role === 'admin') throw new AuthError('管理员账号权限不可修改')
+  assertOperatorForTarget(accounts[index])
 
   const updated: StoredAccount = {
     ...accounts[index],
@@ -247,23 +539,39 @@ export function setAccountPermission(
   return toSummary(updated)
 }
 
-/* 管理员设置账号的可查看部门；空数组表示不授权，直接拒绝保存 */
+/* 管理员设置账号的可查看 / 管辖部门 */
 export function updateAccountDepartments(
   username: string,
   departments: DepartmentKey[]
 ): AccountSummary {
-  if (departments.length === 0) throw new AuthError('请至少选择一个部门')
+  const uniqueDepts = [...new Set(departments.filter(isDepartmentKey))]
+  if (uniqueDepts.length === 0) throw new AuthError('请至少选择一个部门')
 
   const accounts = readAccounts()
   const index = accounts.findIndex(
     (a) => a.username.toLowerCase() === username.trim().toLowerCase()
   )
   if (index < 0) throw new AuthError('账号不存在')
-  if (accounts[index].role === 'admin') throw new AuthError('管理员默认拥有全部部门权限')
+  const current = accounts[index]
+  const { opDepts } = assertOperatorForTarget(current)
+
+  if (opDepts) {
+    const outOfRange = uniqueDepts.some((d) => !opDepts.has(d))
+    if (outOfRange) throw new AuthError('部门管理员仅可授权自身管辖范围内的部门')
+  }
 
   const updated: StoredAccount = {
-    ...accounts[index],
-    departments: [...new Set(departments)],
+    ...current,
+    department: uniqueDepts.includes(current.department ?? uniqueDepts[0])
+      ? (current.department ?? uniqueDepts[0])
+      : uniqueDepts[0],
+    departments: uniqueDepts,
+    taskIds:
+      current.taskIds !== undefined
+        ? sanitizeTaskIds(current.taskIds, uniqueDepts)
+        : current.role === 'staff'
+          ? []
+          : undefined,
     updatedAt: new Date().toISOString()
   }
   accounts[index] = updated
@@ -271,56 +579,198 @@ export function updateAccountDepartments(
   return toSummary(updated)
 }
 
-/* 首次使用时初始化默认账号（内部管理系统习惯：不开放自助注册） */
-export async function ensureSeeded(): Promise<void> {
+/* 管理员设置成员可操作的标准任务节点（以 L1 / L2 等任务流程编码为基准） */
+export function updateAccountTasks(
+  username: string,
+  taskIds: string[]
+): AccountSummary {
   const accounts = readAccounts()
-  if (accounts.length > 0) {
-    let dirty = false
-    let displayNameChanged = false
-    const migrated = accounts.map((a) => {
-      let next = a
-      if (!next.permission) {
-        next = { ...next, permission: 'active' }
-        dirty = true
-      }
-      if (next.role === 'admin' && next.permission !== 'active') {
-        next = { ...next, permission: 'active' }
-        dirty = true
-      }
-      if (next.username === DEFAULT_USERNAME && next.displayName === '运营管理员') {
-        next = { ...next, displayName: DEFAULT_DISPLAY_NAME, updatedAt: new Date().toISOString() }
-        dirty = true
-        displayNameChanged = true
-      }
-      return next
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+  const current = accounts[index]
+  const { opDepts } = assertOperatorForTarget(current)
+
+  const targetDepts = resolveAccountDepartments(current) ?? [defaultDepartmentKey]
+  let mergedTaskIds: string[]
+
+  if (opDepts) {
+    /* 部门管理员只替换自己管辖部门下的任务节点，保留该成员在其他部门已有的任务（若有） */
+    const preservedOtherDeptTasks = sanitizeTaskIds(current.taskIds, targetDepts).filter((id) => {
+      const d = taskDeptMap.get(id)
+      return d ? !opDepts.has(d) : false
     })
-    if (dirty) {
-      writeAccounts(migrated)
-      if (displayNameChanged) {
-        const session = getSession()
-        if (session && session.username === DEFAULT_USERNAME) {
-          persistSession({ ...session, displayName: DEFAULT_DISPLAY_NAME })
-        }
-      }
+    const allowedEditDepts = targetDepts.filter((d) => opDepts.has(d))
+    const nextInManaged = sanitizeTaskIds(taskIds, allowedEditDepts)
+    mergedTaskIds = [...new Set([...preservedOtherDeptTasks, ...nextInManaged])]
+  } else {
+    mergedTaskIds = sanitizeTaskIds(taskIds, targetDepts)
+  }
+
+  const updated: StoredAccount = {
+    ...current,
+    taskIds: mergedTaskIds,
+    updatedAt: new Date().toISOString()
+  }
+  accounts[index] = updated
+  writeAccounts(accounts)
+  return toSummary(updated)
+}
+
+async function buildDemoAccounts(now: string): Promise<StoredAccount[]> {
+  const presets: Array<{
+    phone: string
+    name: string
+    dept: DepartmentKey
+    gender: Gender
+    role: 'dept_admin' | 'staff'
+    taskIds?: string[]
+  }> = [
+    {
+      phone: '13800138001',
+      name: '李澈',
+      dept: 'zhaoshang',
+      gender: 'male',
+      role: 'dept_admin'
+    },
+    {
+      phone: '13800138002',
+      name: '张岚',
+      dept: 'zhaoshang',
+      gender: 'female',
+      role: 'staff',
+      taskIds: ['zhaoshang:s1:L2', 'zhaoshang:s1:L2a']
+    },
+    {
+      phone: '13800138003',
+      name: '陈亦',
+      dept: 'zhaoshang',
+      gender: 'male',
+      role: 'staff',
+      taskIds: [
+        'zhaoshang:s1:L2b',
+        'zhaoshang:s1:L2c',
+        'zhaoshang:s1:L2d',
+        'zhaoshang:s1:L3'
+      ]
+    },
+    {
+      phone: '13800138004',
+      name: '何谦',
+      dept: 'kefu',
+      gender: 'male',
+      role: 'staff',
+      taskIds: ['kefu:s5:2', 'kefu:s5:D4-N4']
     }
+  ]
+
+  const result: StoredAccount[] = []
+  for (const item of presets) {
+    const saltBytes = new Uint8Array(SALT_BYTES)
+    crypto.getRandomValues(saltBytes)
+    const salt = toBase64(saltBytes)
+    result.push({
+      username: item.phone,
+      displayName: item.name,
+      role: item.role,
+      salt,
+      hash: await deriveHash(DEMO_MEMBER_PASSWORD, salt, DEFAULT_ITERATIONS),
+      iterations: DEFAULT_ITERATIONS,
+      phone: item.phone,
+      department: item.dept,
+      gender: item.gender,
+      permission: 'active',
+      departments: [item.dept],
+      taskIds: item.role === 'staff' ? item.taskIds ?? [] : undefined,
+      createdAt: now,
+      updatedAt: now
+    })
+  }
+  return result
+}
+
+/* 首次使用时初始化默认原始管理员与部门角色演示账号 */
+export async function ensureSeeded(): Promise<void> {
+  let accounts = readAccounts()
+  const now = new Date().toISOString()
+
+  if (accounts.length === 0) {
+    const saltBytes = new Uint8Array(SALT_BYTES)
+    crypto.getRandomValues(saltBytes)
+    const salt = toBase64(saltBytes)
+    const adminAccount: StoredAccount = {
+      username: DEFAULT_USERNAME,
+      displayName: DEFAULT_DISPLAY_NAME,
+      role: 'admin',
+      salt,
+      hash: await deriveHash(DEFAULT_PASSWORD, salt, DEFAULT_ITERATIONS),
+      iterations: DEFAULT_ITERATIONS,
+      permission: 'active',
+      createdAt: now,
+      updatedAt: now
+    }
+    const demoStaff = await buildDemoAccounts(now)
+    writeAccounts([adminAccount, ...demoStaff])
+    localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
     return
   }
-  const saltBytes = new Uint8Array(SALT_BYTES)
-  crypto.getRandomValues(saltBytes)
-  const salt = toBase64(saltBytes)
-  const now = new Date().toISOString()
-  const account: StoredAccount = {
-    username: DEFAULT_USERNAME,
-    displayName: DEFAULT_DISPLAY_NAME,
-    role: 'admin',
-    salt,
-    hash: await deriveHash(DEFAULT_PASSWORD, salt, DEFAULT_ITERATIONS),
-    iterations: DEFAULT_ITERATIONS,
-    permission: 'active',
-    createdAt: now,
-    updatedAt: now
+
+  let dirty = false
+  let displayNameChanged = false
+  accounts = accounts.map((a) => {
+    let next = a
+    if (!next.permission) {
+      next = { ...next, permission: 'active' }
+      dirty = true
+    }
+    if (next.role === 'admin' && next.permission !== 'active') {
+      next = { ...next, permission: 'active' }
+      dirty = true
+    }
+    if (next.username === DEFAULT_USERNAME && next.displayName === '运营管理员') {
+      next = { ...next, displayName: DEFAULT_DISPLAY_NAME, updatedAt: now }
+      dirty = true
+      displayNameChanged = true
+    }
+    if (next.role !== 'admin' && (!next.departments || next.departments.length === 0)) {
+      next = { ...next, departments: resolveAccountDepartments(next) }
+      dirty = true
+    }
+    if (next.role === 'staff' && next.taskIds === undefined) {
+      next = { ...next, taskIds: [] }
+      dirty = true
+    }
+    if (next.role === 'staff' && next.taskIds?.some((id) => isAdminOnlyTask(id))) {
+      next = {
+        ...next,
+        taskIds: next.taskIds.filter((id) => !isAdminOnlyTask(id))
+      }
+      dirty = true
+    }
+    return next
+  })
+
+  if (!localStorage.getItem(DEMO_STAFF_SEED_KEY)) {
+    const existingNames = new Set(accounts.map((a) => a.username.toLowerCase()))
+    const demoStaff = await buildDemoAccounts(now)
+    const additions = demoStaff.filter((d) => !existingNames.has(d.username.toLowerCase()))
+    if (additions.length > 0) {
+      accounts = [...accounts, ...additions]
+      dirty = true
+    }
+    localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
   }
-  writeAccounts([account])
+
+  if (dirty) {
+    writeAccounts(accounts)
+    if (displayNameChanged) {
+      const session = getSession()
+      if (session && session.username === DEFAULT_USERNAME) {
+        persistSession({ ...session, displayName: DEFAULT_DISPLAY_NAME })
+      }
+    }
+  }
 }
 
 /* 登录页展示默认演示账号提示 */
@@ -378,6 +828,29 @@ function persistSession(session: Session): void {
   }
 }
 
+function buildSessionFromAccount(
+  account: StoredAccount,
+  base: Pick<Session, 'token' | 'issuedAt' | 'expiresAt' | 'remember'>
+): Session {
+  const departments = resolveAccountDepartments(account)
+  return {
+    ...base,
+    username: account.username,
+    displayName: account.displayName,
+    role: account.role,
+    department: account.department ?? departments?.[0],
+    departments,
+    taskIds:
+      account.role === 'admin'
+        ? undefined
+        : account.taskIds !== undefined
+          ? sanitizeTaskIds(account.taskIds, departments)
+          : account.role === 'staff'
+            ? []
+            : undefined
+  }
+}
+
 /**
  * 登录：本地校验 PBKDF2 哈希。
  * 账号不存在与密码错误统一提示，避免枚举账号；锁定提示同样对不存在的账号生效。
@@ -414,19 +887,12 @@ export async function login(
   if (permission === 'disabled') throw new AuthError('账号权限已停用，请联系管理员')
 
   const now = Date.now()
-  const session: Session = {
+  const session = buildSessionFromAccount(account, {
     token: randomToken(),
-    username: account.username,
-    displayName: account.displayName,
-    role: account.role,
     issuedAt: now,
     expiresAt: now + (remember ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_MS),
-    remember,
-    departments:
-      account.role === 'admin' || !account.departments?.length
-        ? undefined
-        : [...account.departments]
-  }
+    remember
+  })
   persistSession(session)
   return session
 }
@@ -441,7 +907,7 @@ export function getSession(): Session | null {
       return null
     }
 
-    /* 每次读取时与账号表对齐：管理员改权限 / 范围后，下一次导航立即生效 */
+    /* 每次读取时与账号表对齐：管理员改角色 / 部门 / 任务权限后立即生效 */
     const account = findAccount(session.username)
     if (!account) {
       clearSession()
@@ -452,15 +918,12 @@ export function getSession(): Session | null {
       return null
     }
 
-    return {
-      ...session,
-      role: account.role,
-      displayName: account.displayName,
-      departments:
-        account.role === 'admin' || !account.departments?.length
-          ? undefined
-          : [...account.departments]
-    }
+    return buildSessionFromAccount(account, {
+      token: session.token,
+      issuedAt: session.issuedAt,
+      expiresAt: session.expiresAt,
+      remember: session.remember
+    })
   } catch {
     clearSession()
     return null

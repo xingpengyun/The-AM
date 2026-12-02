@@ -8,6 +8,12 @@
   margin-bottom: 0;
   padding: 2px 4px 0;
 }
+.perm-page .page-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .perm-page .page-title-row h1 {
   font-size: 28px;
   font-weight: 750;
@@ -229,6 +235,10 @@
   background: var(--brand);
   color: var(--primary-foreground);
 }
+.perm-avatar.is-dept-admin {
+  background: var(--min-blue-soft);
+  color: var(--min-blue-ink);
+}
 .perm-user-meta {
   display: flex;
   flex-direction: column;
@@ -262,6 +272,14 @@
   transition: all 0.15s var(--ease);
 }
 .scope-pill-btn:hover {
+  background: var(--brand);
+  color: var(--primary-foreground);
+}
+.scope-pill-btn.is-empty-warn {
+  background: var(--min-coral-soft);
+  color: var(--min-coral-ink);
+}
+.scope-pill-btn.is-empty-warn:hover {
   background: var(--brand);
   color: var(--primary-foreground);
 }
@@ -304,6 +322,12 @@
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 28px 64px -24px rgba(15, 23, 42, 0.32);
+}
+.scope-modal.is-wide {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
 }
 .scope-modal-head {
   display: flex;
@@ -415,9 +439,318 @@
   border-top: 1px solid var(--line-soft);
 }
 
+/* ---------------- 任务节点（L 流程）授权弹窗 ---------------- */
+.perm-dept-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+.perm-dept-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.perm-dept-tab.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--primary-foreground);
+}
+.perm-dept-tab em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.scope-toolbar.is-task-bar {
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.perm-task-bar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.perm-task-mini-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-3);
+}
+.perm-task-mini-search input {
+  width: 170px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11.5px;
+}
+.perm-task-mini-search button {
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.perm-task-stages {
+  margin-top: 14px;
+  max-height: 48vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.perm-stage-sec {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-2);
+  padding: 12px 14px;
+}
+.perm-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.perm-stage-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.perm-stage-no {
+  display: inline-grid;
+  place-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--brand);
+  color: var(--primary-foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.perm-stage-title b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.perm-stage-title em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.perm-stage-toggle {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 9px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.perm-stage-toggle:hover {
+  border-color: var(--brand);
+  color: var(--ink);
+}
+
+.perm-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perm-task-group {
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  padding: 8px 10px;
+}
+.perm-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.perm-task-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.perm-task-label input,
+.perm-child-item input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.perm-task-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--min-blue-soft);
+  color: var(--min-blue-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 750;
+  flex: 0 0 auto;
+}
+.perm-task-code.is-sm {
+  height: 18px;
+  font-size: 10.5px;
+}
+.perm-task-row.is-off .perm-task-code,
+.perm-child-item.is-off .perm-task-code {
+  background: var(--paper-2);
+  color: var(--ink-3);
+}
+.perm-task-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.perm-task-row.is-off .perm-task-name {
+  color: var(--ink-3);
+}
+.perm-task-gray-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+.perm-group-link {
+  border: 0;
+  background: none;
+  color: var(--min-blue-ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.perm-group-link:hover {
+  text-decoration: underline;
+}
+
+.perm-child-grid {
+  margin-top: 8px;
+  padding-top: 8px;
+  padding-left: 22px;
+  border-top: 1px dashed var(--line-soft);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.perm-child-grid > label + label {
+  margin: 0;
+}
+.perm-child-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--paper-2);
+  cursor: pointer;
+  min-width: 0;
+}
+.perm-child-item.is-on {
+  background: var(--min-blue-soft);
+}
+.perm-child-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.perm-child-item.is-off .perm-child-name {
+  color: var(--ink-3);
+}
+
+/* ---------------- 新增成员表单 ---------------- */
+.perm-create-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.perm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.perm-field span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.perm-field input,
+.perm-field select {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 12.5px;
+  outline: none;
+}
+.perm-field input:focus,
+.perm-field select:focus {
+  border-color: var(--brand);
+}
+.perm-inline-check {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.perm-inline-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+}
+
 @media (max-width: 900px) {
   .perm-stats { grid-template-columns: 1fr; }
   .perm-search { width: 100%; }
-  .perm-table { min-width: 780px; }
-  .scope-grid { grid-template-columns: 1fr; }
+  .perm-table { min-width: 820px; }
+  .scope-grid,
+  .perm-child-grid,
+  .perm-create-grid { grid-template-columns: 1fr; }
 }

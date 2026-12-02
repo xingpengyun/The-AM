@@ -46,11 +46,11 @@
 }
 
 :root {
-  --font-sans: 'Alibaba PuHuiTi', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system,
-    BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-card: 'Smiley Sans', 'Alibaba PuHuiTi', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
-    sans-serif;
-  /* 界面内原本的等宽文本也统一交给普惠体 */
+  --font-sans: 'Inter Variable', 'Alibaba PuHuiTi', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-card: 'Smiley Sans', 'Inter Variable', 'Alibaba PuHuiTi', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  /* 界面内原本的等宽文本也统一交给常规无衬线栈 */
   --font-mono: var(--font-sans);
 }
 
@@ -61,16 +61,8 @@
     'Microsoft YaHei', sans-serif;
 }
 
-/* 登录页仅替换字体为得意黑，布局与配色不变 */
+/* 登录页保留得意黑展示字体，布局与配色不变 */
 .auth-login,
 .auth-login * {
-  font-family: var(--font-card) !important;
-}
-
-/* 仅时间线阶段卡片（L1/L2/L3 单卡与子任务格）内的文字使用得意黑 */
-.min-single-pod,
-.min-single-pod *,
-.min-task-cell,
-.min-task-cell * {
   font-family: var(--font-card) !important;
 }

@@ -1,15 +1,29 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { motion, useScroll } from 'motion/react'
+import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import DeptCustomerCalendar from '@/components/DeptCustomerCalendar'
+import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
 import ProvinceMap from '@/components/ProvinceMap'
 import TaskFormModal from '@/components/TaskFormModal'
-import TaskFormContent from '@/components/TaskFormContent'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
+import YunamanLineBanner from '@/components/YunamanLineBanner'
+import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
+import { toast } from '@/lib/toast'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import { departmentOfParam, isStageKey, stageByKey, stages } from '@/data/org'
-import { childTasksOf, taskTriggerLabels, tasksOf, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
-import { getTaskRecord, type TaskRecord } from '@/data/task-records'
+import { childTasksOf, tasksOf, tasksOfDepartment } from '@/data/tasks'
+import {
+  canViewCustomerCase,
+  getCustomerCases,
+  removeCustomerCase,
+  upsertCustomerCase,
+  type CustomerCase,
+  type CustomerStepData
+} from '@/data/customer-pipeline'
+import { pushLeadAssignNotification } from '@/data/notifications'
+import { getTaskRecord } from '@/data/task-records'
+import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
 import {
   fmtNum,
@@ -73,15 +87,6 @@ const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digi
 /* ------------------------------ 小图表 ------------------------------ */
 
 const axisPointerLabel = { backgroundColor: '#14151E', borderRadius: 4, fontSize: 10 }
-
-/* 子任务分支连线：每个子任务一条线，颜色逐一对应 */
-const BRANCH_LINE_COLORS = [
-  'var(--min-lavender)',
-  'var(--min-blue)',
-  'var(--min-mint)',
-  'var(--min-amber)',
-  'var(--min-coral)'
-]
 
 /* 图表里的浮层与空槽色：跟随主题，避免深色下白底/浅灰条刺眼 */
 function chartInk(theme: Theme) {
@@ -261,7 +266,6 @@ export interface DeptOverviewProps {
 
 export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const location = useLocation()
-  const navigate = useNavigate()
   const { dept: deptParam } = useParams()
   const theme = useWorkspaceTheme()
 
@@ -279,17 +283,23 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const stageQuery = searchParams.get('stage')
   const defaultStageKey = deptStages[0]?.key ?? null
 
-  const [taskQuery, setTaskQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'active' | 'done'>('all')
   const [focusedStageKey, setFocusedStageKey] = useState<string | null>(() =>
     stageQuery && isStageKey(stageQuery) && deptStages.some((s) => s.key === stageQuery)
       ? stageQuery
       : defaultStageKey
   )
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const [detailMode, setDetailMode] = useState<'list' | 'record'>('list')
   const [modalTask, setModalTask] = useState<StandardTask | null>(null)
   const [recordVersion, setRecordVersion] = useState(0)
+  const [customerCases, setCustomerCases] = useState<CustomerCase[]>(() =>
+    dept ? getCustomerCases(dept.key) : []
+  )
+  const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
+
+  /* 右侧任务流独立滚动 + Motion 圆形进度指示 */
+  const flowCanvasRef = useRef<HTMLDivElement | null>(null)
+  const [flowHasOverflow, setFlowHasOverflow] = useState(false)
+  const { scrollYProgress } = useScroll({ container: flowCanvasRef })
 
   /*
    * 阶段选择写入 URL（?stage=s1），刷新后停在同一阶段。
@@ -307,61 +317,40 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     }
   }, [isGlobal, stageQuery, dept?.key])
 
-  /* 切换部门时重置局域选中态 */
+  /* 切换部门时重置局域选中态并加载该部门客户记录 */
   useEffect(() => {
-    setTaskQuery('')
-    setStatusFilter('all')
     setSelectedTaskId(null)
-    setDetailMode('list')
     setModalTask(null)
+    setActiveCaseId(null)
+    setCustomerCases(dept ? getCustomerCases(dept.key) : [])
   }, [dept?.key])
 
   const selectTaskRecord = (task: StandardTask) => {
+    if (!canAccessTask(task.id, task.dept)) {
+      return
+    }
+    if (task.dept === 'zhaoshang' && task.code === 'L1') {
+      setActiveCaseId(null)
+    }
     setSelectedTaskId(task.id)
-    setDetailMode('record')
   }
 
   const openTaskModal = (task: StandardTask) => {
+    if (!canAccessTask(task.id, task.dept)) {
+      return
+    }
     setSelectedTaskId(task.id)
     setModalTask(task)
   }
 
-  const query = taskQuery.trim().toLowerCase()
   const taskRecordOf = (taskId: string) => {
     void recordVersion
     return getTaskRecord(taskId)
   }
   const taskStatusOf = (taskId: string): TaskStatus => taskRecordOf(taskId)?.status ?? 'todo'
 
-  const statusCounts = deptTasks.reduce(
-    (acc, task) => {
-      const s = taskStatusOf(task.id)
-      acc[s] += 1
-      return acc
-    },
-    { todo: 0, doing: 0, review: 0, late: 0, done: 0 } as Record<TaskStatus, number>
-  )
-  const activeCount = statusCounts.doing + statusCounts.review + statusCounts.late
-
-  const matchesSearch = (task: (typeof deptTasks)[number]): boolean => {
-    if (!query) return true
-    return (
-      task.name.toLowerCase().includes(query) ||
-      task.code.toLowerCase().includes(query) ||
-      (task.partner ?? '').toLowerCase().includes(query)
-    )
-  }
-
-  const matchesAll = (task: (typeof deptTasks)[number]): boolean => {
-    if (!matchesSearch(task)) return false
-    const s = taskStatusOf(task.id)
-    if (statusFilter === 'todo') return s === 'todo'
-    if (statusFilter === 'done') return s === 'done'
-    if (statusFilter === 'active') return s === 'doing' || s === 'review' || s === 'late'
-    return true
-  }
-
-  const visibleTasks = deptTasks.filter(matchesAll)
+  const focusedStage =
+    focusedStageKey && isStageKey(focusedStageKey) ? stageByKey[focusedStageKey] : null
   const flowStages = focusedStageKey
     ? deptStages.filter((s) => s.key === focusedStageKey)
     : deptStages
@@ -369,50 +358,195 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   /* 将流转阶段展平为顺序卡片流：每个顶层任务一张卡片（如 L1、L2、L3），有子任务则紧跟分支卡片（如 L2a–L2d） */
   const flowSteps = flowStages.flatMap((stage) => {
     const stageTasksAll = dept ? tasksOf(dept.key, stage.key) : []
-    const topTasks = stageTasksAll.filter((t) => !t.parent && matchesSearch(t))
+    const topTasks = stageTasksAll.filter((t) => !t.parent)
     return topTasks.map((task) => ({
       stage,
       task,
-      children: childTasksOf(task).filter(matchesSearch)
+      children: childTasksOf(task)
     }))
   })
 
+  /* 供三栏客户流转使用的有序节点清单（含 L1、L2、L2a~L2d、L3...） */
+  const pipelineTasks = flowSteps.flatMap((step) => [step.task, ...step.children])
+  const session = getSession()
+  const visibleCases = customerCases.filter((c) => canViewCustomerCase(c, session))
+  const activeCase = visibleCases.find((c) => c.id === activeCaseId) ?? null
+
+  const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
+    if (!dept || !selectedTask) return
+    if (!canAccessTask(selectedTask.id, dept.key)) {
+      toast('当前账号无权操作该任务节点', 'warning')
+      return
+    }
+    const now = new Date().toISOString()
+    const isLeadL1 = selectedTask.dept === 'zhaoshang' && selectedTask.code === 'L1'
+    const idx = pipelineTasks.findIndex((t) => t.id === selectedTask.id)
+    const nextTask =
+      advanceToNext && idx >= 0 && idx < pipelineTasks.length - 1 ? pipelineTasks[idx + 1] : null
+    const nextAllowed = nextTask ? canAccessTask(nextTask.id, dept.key) : false
+
+    /* L1 为初始线索登记：每次提交都新建独立客户并分配流转到 L2，绝不覆盖旧客户，也不在 L1 挂载当前客户 */
+    if (!isLeadL1 && activeCase) {
+      const updatedTitle =
+        selectedTask.id === pipelineTasks[0]?.id && data.a
+          ? data.a
+          : activeCase.title || data.a || `客户 #${customerCases.length + 1}`
+      const updated: CustomerCase = {
+        ...activeCase,
+        title: updatedTitle,
+        assignee: data.assignee ?? activeCase.assignee,
+        currentTaskId: nextTask ? nextTask.id : activeCase.currentTaskId,
+        steps: {
+          ...activeCase.steps,
+          [selectedTask.id]: data
+        },
+        updatedAt: now
+      }
+      setCustomerCases(upsertCustomerCase(dept.key, updated))
+      if (nextTask) {
+        const assignPrefix = data.assignee ? `已分配给 ${data.assignee}，` : '已保存并'
+        if (nextAllowed) {
+          setSelectedTaskId(nextTask.id)
+          toast(`${assignPrefix}推进至 ${nextTask.code} ${nextTask.name}`, 'success')
+        } else {
+          toast(`${assignPrefix}移交至 ${nextTask.code}（下一节点需由对应权限成员跟进）`, 'success')
+        }
+      } else {
+        toast(`已保存 ${selectedTask.code} 记录`, 'success')
+      }
+      return
+    }
+
+    const newId = `case-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const created: CustomerCase = {
+      id: newId,
+      dept: dept.key,
+      title: data.a || `客户 #${customerCases.length + 1}`,
+      assignee: data.assignee,
+      currentTaskId: nextTask ? nextTask.id : selectedTask.id,
+      steps: {
+        [selectedTask.id]: data
+      },
+      createdAt: now,
+      updatedAt: now
+    }
+    setCustomerCases(upsertCustomerCase(dept.key, created))
+
+    if (isLeadL1 && data.assignee) {
+      pushLeadAssignNotification({
+        recipientName: data.assignee,
+        caseId: newId,
+        customerTitle: created.title,
+        note: data.note,
+        assignedBy: session?.displayName ?? '管理员',
+        dept: dept.key
+      })
+    }
+
+    if (isLeadL1) {
+      /* L1 提交后清空选中客户，流转至 L2 下方列表登记，随时可继续录下一位新客户 */
+      setActiveCaseId(null)
+      if (nextTask && nextAllowed) {
+        setSelectedTaskId(nextTask.id)
+        toast(`已分配给 ${data.assignee ?? '招商人员'}，客户已进入 ${nextTask.code} ${nextTask.name}`, 'success')
+      } else {
+        toast(`已登记并分配给 ${data.assignee ?? '招商人员'}`, 'success')
+      }
+      return
+    }
+
+    setActiveCaseId(newId)
+    if (nextTask) {
+      const assignPrefix = data.assignee ? `已分配给 ${data.assignee}，并` : '已登记并'
+      if (nextAllowed) {
+        setSelectedTaskId(nextTask.id)
+        toast(`${assignPrefix}进入 ${nextTask.code} ${nextTask.name}`, 'success')
+      } else {
+        toast(`${assignPrefix}移交至 ${nextTask.code}（下一节点需由对应权限成员跟进）`, 'success')
+      }
+    } else {
+      toast(`已登记新客户「${created.title}」`, 'success')
+    }
+  }
+
+  const handleReturnCurrentStage = (item: CustomerCase) => {
+    if (dept && !canAccessTask(item.currentTaskId, dept.key)) {
+      return
+    }
+    setActiveCaseId(item.id)
+    setSelectedTaskId(item.currentTaskId)
+    const cur = pipelineTasks.find((t) => t.id === item.currentTaskId)
+    toast(
+      cur ? `已返回「${item.title}」当前阶段：${cur.code} ${cur.name}` : `已加载「${item.title}」`,
+      'info'
+    )
+  }
+
+  const handleAdvanceCase = (item: CustomerCase) => {
+    if (!dept) return
+    if (!canAccessTask(item.currentTaskId, dept.key)) {
+      toast('当前节点不属于您的权限范围，不可推进', 'warning')
+      return
+    }
+    const idx = pipelineTasks.findIndex((t) => t.id === item.currentTaskId)
+    if (idx < 0 || idx >= pipelineTasks.length - 1) {
+      toast('该客户已在当前阶段的最后一个节点', 'info')
+      return
+    }
+    const nextTask = pipelineTasks[idx + 1]
+    const nextAllowed = canAccessTask(nextTask.id, dept.key)
+    const updated: CustomerCase = {
+      ...item,
+      currentTaskId: nextTask.id,
+      updatedAt: new Date().toISOString()
+    }
+    setCustomerCases(upsertCustomerCase(dept.key, updated))
+    setActiveCaseId(updated.id)
+    if (nextAllowed) {
+      setSelectedTaskId(nextTask.id)
+      toast(`「${item.title}」已推进至 ${nextTask.code} ${nextTask.name}`, 'success')
+    } else {
+      toast(`「${item.title}」已移交至 ${nextTask.code} ${nextTask.name}`, 'success')
+    }
+  }
+
+  const handleDeleteCase = (item: CustomerCase) => {
+    if (!dept) return
+    setCustomerCases(removeCustomerCase(dept.key, item.id))
+    if (activeCaseId === item.id) setActiveCaseId(null)
+    toast(`已移除记录「${item.title}」`, 'info')
+  }
+
+  /* 检测右侧任务流是否产生溢出滚动 */
+  const syncFlowScroll = () => {
+    const el = flowCanvasRef.current
+    if (!el) return
+    setFlowHasOverflow(el.scrollHeight - el.clientHeight > 6)
+  }
+
+  useEffect(() => {
+    if (isGlobal) return
+    const el = flowCanvasRef.current
+    if (!el) return
+    el.scrollTop = 0
+    syncFlowScroll()
+    const ro = new ResizeObserver(() => syncFlowScroll())
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [isGlobal, dept?.key, focusedStageKey, flowSteps.length])
+
+  const firstAccessibleTask =
+    dept ? pipelineTasks.find((t) => canAccessTask(t.id, dept.key)) ?? null : null
   const selectedTask =
-    deptTasks.find((t) => t.id === selectedTaskId) ?? visibleTasks[0] ?? deptTasks[0] ?? null
-  const totalDone = statusCounts.done
-  /*
-   * 右侧记录流：普通填报按任务一条；L2 的每次沟通单独成条，
-   * 保证「提交一次沟通 = 多一条记录」，并按时间倒序混排。
-   */
-  type RecordFeedItem =
-    | { kind: 'record'; key: string; task: (typeof deptTasks)[number]; rec: TaskRecord; at: string }
-    | {
-        kind: 'comm'
-        key: string
-        task: (typeof deptTasks)[number]
-        rec: TaskRecord
-        comm: NonNullable<TaskRecord['communications']>[number]
-        at: string
-      }
-  const deptRecordFeed: RecordFeedItem[] = deptTasks
-    .flatMap<RecordFeedItem>((task) => {
-      const rec = taskRecordOf(task.id)
-      if (!rec) return []
-      const comms = rec.communications ?? []
-      const items: RecordFeedItem[] = comms.map((comm) => ({
-        kind: 'comm',
-        key: comm.id,
-        task,
-        rec,
-        comm,
-        at: comm.at
-      }))
-      if (comms.length === 0 || Boolean(rec.summary || rec.note)) {
-        items.push({ kind: 'record', key: task.id, task, rec, at: rec.submittedAt })
-      }
-      return items
-    })
-    .sort((a, b) => b.at.localeCompare(a.at))
+    (selectedTaskId
+      ? pipelineTasks.find(
+          (t) => t.id === selectedTaskId && (!dept || canAccessTask(t.id, dept.key))
+        )
+      : null) ??
+    firstAccessibleTask ??
+    pipelineTasks[0] ??
+    null
 
   const salesEl = useRef<HTMLDivElement | null>(null)
   const memberEl = useRef<HTMLDivElement | null>(null)
@@ -703,27 +837,22 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
         </>
       ) : (
         <div className="min-dept-page">
-          {/* 主视觉区域：顶部带“凹下去的梯形”缺口的悬浮磨砂大卡片 */}
+          <YunamanLineBanner deptName={dept?.name} />
+
+          {/* 主视觉区域：顶部带“凹下去的梯形”缺口的三段式悬浮大卡片 */}
           <section className="min-flow-shell">
-            {/* 顶部三段式凹形梯形顶边：左磨砂翼 + 左凹斜坡 + 中间凹陷梯形坞(S1 S2...) + 右凹斜坡 + 右磨砂翼 */}
+            {/* 顶部三段式凹形梯形顶边：左翼 + 左凹斜坡 + 中间凹陷梯形坞(S1 S2...) + 右凹斜坡 + 右翼 */}
             <div className="min-flow-top-band">
-              <div className="min-flow-wing is-left">
-                <div className="min-flow-title">
-                  <h2>全周期任务流</h2>
-                  <span>
-                    {deptStages.length} 个参与阶段 · {deptTasks.length} 项标准任务
-                  </span>
-                </div>
-              </div>
+              <div className="min-flow-wing is-left" />
 
               <svg
                 className="min-notch-shoulder is-left"
-                viewBox="0 0 42 50"
+                viewBox="0 0 44 50"
                 preserveAspectRatio="none"
                 aria-hidden="true"
               >
                 <path
-                  d="M0,0 C25,0 17,50 42,50 L0,50 Z"
+                  d="M0,0 C12,0 22,10 22,22 L22,28 C22,40 32,50 44,50 L0,50 Z"
                   fill="var(--min-flow-surface)"
                 />
               </svg>
@@ -731,24 +860,74 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               {/* 凹下去的梯形槽：放置 S1 / S2... */}
               <div className="min-notch-bay">
                 <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
-                  {deptStages.map((st) => {
+                  {deptStages.length > 0 ? (() => {
+                    const nodeW = 38
+                    const gapW = 18
+                    const totalW = deptStages.length * nodeW + Math.max(0, deptStages.length - 1) * gapW
+                    const r = 6.25
+                    const pad = 0.75
+                    const topSegs: string[] = []
+                    const bottomSegs: string[] = []
+                    const dockLines: string[] = []
+                    deptStages.forEach((_, idx) => {
+                      const xStart = idx * (nodeW + gapW)
+                      const xLeft = xStart + pad
+                      const xRight = xStart + nodeW - pad
+                      if (idx === 0) {
+                        topSegs.push(`M ${xLeft} 19`)
+                        bottomSegs.push(`M ${xLeft} 19`)
+                      } else {
+                        const prevRight = (idx - 1) * (nodeW + gapW) + nodeW - pad
+                        dockLines.push(`M ${prevRight} 19 H ${xLeft}`)
+                        topSegs.push(`H ${xLeft}`)
+                        bottomSegs.push(`H ${xLeft}`)
+                      }
+                      topSegs.push(
+                        `V ${pad + r} A ${r} ${r} 0 0 1 ${xLeft + r} ${pad} H ${xRight - r} A ${r} ${r} 0 0 1 ${xRight} ${pad + r} V 19`
+                      )
+                      bottomSegs.push(
+                        `V ${38 - pad - r} A ${r} ${r} 0 0 0 ${xLeft + r} ${38 - pad} H ${xRight - r} A ${r} ${r} 0 0 0 ${xRight} ${38 - pad - r} V 19`
+                      )
+                    })
+                    return (
+                      <svg
+                        className="min-dock-chain-svg"
+                        viewBox={`0 0 ${totalW} 38`}
+                        width={totalW}
+                        height="38"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        {dockLines.map((d, i) => (
+                          <path key={i} className="min-dock-line-base" d={d} />
+                        ))}
+                        <path className="min-dock-chain-glow" d={topSegs.join(' ')} pathLength={1000} />
+                        <path className="min-dock-chain-glow" d={bottomSegs.join(' ')} pathLength={1000} />
+                      </svg>
+                    )
+                  })() : null}
+                  {deptStages.map((st, idx) => {
                     const count = dept ? tasksOf(dept.key, st.key).length : 0
                     const active = focusedStageKey === st.key
                     return (
-                      <button
-                        key={st.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        className={`min-dock-node${active ? ' is-on' : ''}`}
-                        onClick={() => {
-                          setFocusedStageKey(st.key)
-                          setSearchParams({ stage: st.key }, { replace: true })
-                        }}
-                        title={`${st.no} ${st.name} · ${count} 项任务`}
-                      >
-                        <span className="min-dock-circle">{st.no}</span>
-                      </button>
+                      <Fragment key={st.key}>
+                        {idx > 0 ? <span className="min-dock-connector" aria-hidden="true" /> : null}
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={`min-dock-node${active ? ' is-on' : ''}`}
+                          onClick={() => {
+                            setFocusedStageKey(st.key)
+                            setSearchParams({ stage: st.key }, { replace: true })
+                          }}
+                          title={`${st.no} ${st.name} · ${count} 项任务`}
+                        >
+                          <span className="min-dock-circle">
+                            <span className="min-dock-code">{st.no}</span>
+                          </span>
+                        </button>
+                      </Fragment>
                     )
                   })}
                 </div>
@@ -756,12 +935,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
               <svg
                 className="min-notch-shoulder is-right"
-                viewBox="0 0 42 50"
+                viewBox="0 0 44 50"
                 preserveAspectRatio="none"
                 aria-hidden="true"
               >
                 <path
-                  d="M42,0 C17,0 25,50 0,50 L42,50 Z"
+                  d="M44,0 C32,0 22,10 22,22 L22,28 C22,40 12,50 0,50 L44,50 Z"
                   fill="var(--min-flow-surface)"
                 />
               </svg>
@@ -769,49 +948,179 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               <div className="min-flow-wing is-right" />
             </div>
 
-            {/* 下方大卡片主体：L1 -> L2 -> L2a~L2d 分支 -> L3 顺序流转 + 右侧 2×3 聚焦方格 */}
-            <div className="min-flow-body">
-              <div className="min-flow-canvas">
-                <div className="min-flow-track">
+            {/* 下方大卡片主体：左时间线 | 中表单 | 右日历看板 | 下方全宽客户列表 */}
+            <div key={focusedStageKey ?? 'all'} className="min-flow-body has-store-side">
+              {/* 中栏：竖线分隔 + 当前节点表单（无权限节点自动呈现灰色锁定面板） */}
+              <aside className="dept-stage-side">
+                <section className="dept-stage-fill">
+                  {selectedTask && dept ? (
+                    <DeptPipelineForm
+                      tasks={pipelineTasks}
+                      allDeptTasks={deptTasks}
+                      activeTask={selectedTask}
+                      activeCase={activeCase}
+                      onSelectTask={(id) => {
+                        const target = deptTasks.find((t) => t.id === id)
+                        if (target && !canAccessTask(target.id, target.dept)) return
+                        if (target?.dept === 'zhaoshang' && target.code === 'L1') {
+                          setActiveCaseId(null)
+                        }
+                        setSelectedTaskId(id)
+                        if (target && target.stage !== focusedStageKey) {
+                          setFocusedStageKey(target.stage)
+                          setSearchParams({ stage: target.stage }, { replace: true })
+                        }
+                      }}
+                      onSaveStep={handleSaveStep}
+                    />
+                  ) : (
+                    <div className="task-locked-panel is-compact">
+                      <div className="task-locked-emblem" aria-hidden="true">
+                        <Ico name="inbox" size={20} />
+                      </div>
+                      <h3 className="task-locked-title">当前阶段暂无本部门任务</h3>
+                      <p className="task-locked-desc">
+                        {dept?.name ?? '本部门'}在所选阶段未配置标准任务节点，请点击上方其他阶段查看与填报。
+                      </p>
+                    </div>
+                  )}
+                </section>
+              </aside>
+
+              {/* 右栏：已记录客户信息列表（每条带「查看详情」「返回当前阶段」与「去往下一阶段」） */}
+              {selectedTask && dept ? (
+                <DeptPipelineRecords
+                  tasks={pipelineTasks}
+                  allDeptTasks={deptTasks}
+                  activeTask={selectedTask}
+                  cases={visibleCases}
+                  activeCaseId={activeCaseId}
+                  onReturnCurrentStage={handleReturnCurrentStage}
+                  onAdvanceCase={handleAdvanceCase}
+                  onDeleteCase={handleDeleteCase}
+                />
+              ) : null}
+
+              <div className="min-flow-canvas-wrap">
+                <div className="min-timeline-head">
+                  <h2>{focusedStage ? focusedStage.name : '全周期任务流'}</h2>
+                  <div className="min-timeline-head-right">
+                    <span>
+                      {focusedStage
+                        ? `${focusedStage.no} 阶段 · 共 ${pipelineTasks.length} 项任务`
+                        : `共 ${deptStages.length} 个阶段 · ${deptTasks.length} 项任务`}
+                    </span>
+                    {/* Motion 圆形滚动进度指示器：置于标题栏右侧，避免遮挡文字或卡片 */}
+                    {flowHasOverflow ? (
+                      <figure className="min-scroll-ring" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r="34"
+                            pathLength={1}
+                            className="min-scroll-ring-bg"
+                          />
+                          <motion.circle
+                            cx="50"
+                            cy="50"
+                            r="34"
+                            pathLength={1}
+                            className="min-scroll-ring-indicator"
+                            style={{ pathLength: scrollYProgress }}
+                          />
+                        </svg>
+                      </figure>
+                    ) : null}
+                  </div>
+                </div>
+                <div
+                  ref={flowCanvasRef}
+                  className="min-flow-canvas"
+                  onScroll={syncFlowScroll}
+                >
+                  <div className="min-flow-track">
+                  {flowSteps.length > 0 ? (
+                    <FlowTrackBeamOverlay
+                      depsKey={`${dept?.key ?? ''}-${focusedStageKey ?? 'all'}-${flowSteps.length}`}
+                    />
+                  ) : null}
                   {flowSteps.length === 0 ? (
                     <div className="min-stage-empty">当前筛选无匹配任务</div>
                   ) : (
                     flowSteps.map(({ task, children }, stepIdx) => {
                       const status = taskStatusOf(task.id)
+                      const isLocked = dept ? !canAccessTask(task.id, dept.key) : false
                       const isSelected = selectedTask?.id === task.id
-                      const isDone = status === 'done'
+                      const isDone = !isLocked && status === 'done'
                       const hasBranch = children.length > 0
                       const showNextConnector = stepIdx < flowSteps.length - 1
+                      const cardCaseCount = isLocked
+                        ? 0
+                        : visibleCases.filter((c) => c.currentTaskId === task.id).length
+                      const cardTone = (['sky', 'violet', 'emerald'] as const)[stepIdx % 3]
 
                       return (
                         <div key={task.id} className="min-stage-group">
-                          {/* 当前顶层任务独立卡片（如 L1、L2、L3） */}
-                          <div className="min-stage-pod-wrap min-single-pod-wrap">
+                          {/* 当前顶层任务独立卡片（无权限时自动置灰锁定） */}
+                          <div className="min-single-pod-wrap">
                             <div
-                              className={`min-pod min-stage-pod min-single-pod${isSelected ? ' is-selected' : ''}`}
-                              onClick={() => selectTaskRecord(task)}
+                              className={`min-pod min-stage-pod min-single-pod is-tone-${cardTone}${isSelected ? ' is-selected' : ''}${isLocked ? ' is-locked' : ''}`}
+                              aria-disabled={isLocked}
+                              title={
+                                isLocked
+                                  ? isAdminOnlyTask(task.id)
+                                    ? '仅管理员可操作'
+                                    : '无该任务节点权限'
+                                  : undefined
+                              }
+                              onClick={() => {
+                                if (isLocked) return
+                                selectTaskRecord(task)
+                              }}
                             >
                               <div className="min-single-head">
                                 <span className={`min-node-medallion is-${status}`}>
                                   {task.code}
                                 </span>
                                 <div className="min-node-icons">
-                                  {isDone ? (
-                                    <span className="min-node-check" title="已完成">
-                                      <Ico name="check" size={12} />
+                                  {isLocked ? (
+                                    <span
+                                      className="min-locked-pill"
+                                      title={
+                                        isAdminOnlyTask(task.id)
+                                          ? '仅管理员可操作'
+                                          : '无该任务节点权限'
+                                      }
+                                    >
+                                      <Ico name="lock" size={11} />
+                                      <span>{isAdminOnlyTask(task.id) ? '仅管理员' : '无权限'}</span>
                                     </span>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    className="min-node-go"
-                                    title="弹窗填报"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      openTaskModal(task)
-                                    }}
-                                  >
-                                    <Ico name="calendar" size={12} />
-                                  </button>
+                                  ) : (
+                                    <>
+                                      {cardCaseCount > 0 ? (
+                                        <span className="min-card-count-pill">
+                                          {cardCaseCount} 位客户
+                                        </span>
+                                      ) : null}
+                                      {isDone ? (
+                                        <span className="min-node-check" title="已完成">
+                                          <Ico name="check" size={12} />
+                                        </span>
+                                      ) : null}
+                                      <button
+                                        type="button"
+                                        className="min-node-go"
+                                        title="弹窗填报"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          openTaskModal(task)
+                                        }}
+                                      >
+                                        <Ico name="calendar" size={12} />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               </div>
 
@@ -827,43 +1136,53 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                             </div>
                           </div>
 
-                          {/* 若当前任务有子任务（如 L2 → L2a/L2b/L2c/L2d），从卡片位置分叉指出 */}
+                          {/* 子任务：纵向下缩进到父卡片右侧，用折线表达从属关系 */}
                           {hasBranch ? (
-                            <>
-                              <div className="min-flow-connector is-branch" aria-hidden="true">
-                                <svg viewBox="0 0 28 168" fill="none">
-                                  <circle cx="2" cy="84" r="2.5" fill="var(--min-ink-3)" opacity="0.7" />
-                                  {children.map((child, ci) => {
-                                    const y = (168 / (children.length + 1)) * (ci + 1)
-                                    const color = BRANCH_LINE_COLORS[ci % BRANCH_LINE_COLORS.length]
-                                    return (
-                                      <g key={child.id}>
-                                        <path
-                                          d={`M5 84 C14 84 12 ${y} 26 ${y}`}
-                                          stroke={color}
-                                          strokeWidth="1.3"
-                                          opacity="0.8"
-                                        />
-                                        <circle cx="26" cy={y} r="2" fill={color} />
-                                      </g>
-                                    )
-                                  })}
-                                </svg>
-                              </div>
-
-                              <div className="min-stage-pod-wrap">
-                                <div className="min-pod min-stage-pod min-child-pod">
-                                  {/* 四个子任务 2×2 等宽等高排布；归属关系由左侧分支箭头表达 */}
-                                  <div className="min-child-grid">
-                                    {children.map((child) => {
+                            <div className="min-branch-wrap">
+                              <svg
+                                className="min-branch-elbow"
+                                viewBox="0 0 27 58"
+                                fill="none"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M1 0 V50 Q1 56 7 56 H27"
+                                  stroke="var(--min-ink-3)"
+                                  strokeWidth="1.5"
+                                  strokeLinecap="round"
+                                  opacity="0.32"
+                                />
+                                <path
+                                  className="min-branch-flow-beam"
+                                  d="M1 0 V50 Q1 56 7 56 H27"
+                                  stroke="var(--min-blue)"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  pathLength={100}
+                                />
+                              </svg>
+                              <div className="min-pod min-stage-pod min-child-pod">
+                                {/* 子任务保持 2×2 紧凑排布 */}
+                                <div className="min-child-grid">
+                                    {children.map((child, childIdx) => {
                                       const cStatus = taskStatusOf(child.id)
-                                      const cDone = cStatus === 'done'
+                                      const cLocked = dept ? !canAccessTask(child.id, dept.key) : false
+                                      const cSelected = selectedTask?.id === child.id
+                                      const cDone = !cLocked && cStatus === 'done'
+                                      const cCount = cLocked
+                                        ? 0
+                                        : visibleCases.filter((c) => c.currentTaskId === child.id)
+                                            .length
+                                      const cTone = (['mint', 'amber', 'sky', 'coral'] as const)[
+                                        childIdx % 4
+                                      ]
                                       const hasPartner = !!child.partner && child.partner !== '—'
                                       return (
                                         <button
                                           key={child.id}
                                           type="button"
-                                          className="min-task-cell"
+                                          disabled={cLocked}
+                                          className={`min-task-cell is-ctone-${cTone}${cSelected ? ' is-selected' : ''}${cLocked ? ' is-locked' : ''}`}
                                           onClick={() => selectTaskRecord(child)}
                                         >
                                           <span className="min-task-cell-top">
@@ -871,21 +1190,34 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                               {child.code}
                                             </span>
                                             <span className="min-task-cell-actions">
-                                              {cDone ? (
-                                                <span className="min-node-check" title="已完成">
-                                                  <Ico name="check" size={11} />
+                                              {cLocked ? (
+                                                <span className="min-locked-pill is-xs" title="无权限">
+                                                  <Ico name="lock" size={10} />
                                                 </span>
-                                              ) : null}
-                                              <span
-                                                className="min-task-cal"
-                                                title="弹窗填报"
-                                                onClick={(e) => {
-                                                  e.stopPropagation()
-                                                  openTaskModal(child)
-                                                }}
-                                              >
-                                                <Ico name="calendar" size={11} />
-                                              </span>
+                                              ) : (
+                                                <>
+                                                  {cCount > 0 ? (
+                                                    <span className="min-card-count-pill is-xs">
+                                                      {cCount}
+                                                    </span>
+                                                  ) : null}
+                                                  {cDone ? (
+                                                    <span className="min-node-check" title="已完成">
+                                                      <Ico name="check" size={11} />
+                                                    </span>
+                                                  ) : null}
+                                                  <span
+                                                    className="min-task-cal"
+                                                    title="弹窗填报"
+                                                    onClick={(e) => {
+                                                      e.stopPropagation()
+                                                      openTaskModal(child)
+                                                    }}
+                                                  >
+                                                    <Ico name="calendar" size={11} />
+                                                  </span>
+                                                </>
+                                              )}
                                             </span>
                                           </span>
                                           <span className="min-task-cell-name">{child.name}</span>
@@ -898,278 +1230,36 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                       )
                                     })}
                                   </div>
-                                </div>
                               </div>
-                            </>
+                            </div>
                           ) : null}
 
-                          {/* 通往下一卡片的流转箭头 */}
+                          {/* 通往下一卡片的纵向连线占位（由下一张卡片的一体化流光 SVG 绘制灰线与连续光束） */}
                           {showNextConnector ? (
-                            <div className="min-flow-connector" aria-hidden="true">
-                              <svg viewBox="0 0 28 24" fill="none">
-                                <path
-                                  d="M2 12 H20"
-                                  stroke="var(--min-blue)"
-                                  strokeWidth="1.4"
-                                  strokeLinecap="round"
-                                  opacity="0.72"
-                                />
-                                <path
-                                  d="M16 7 L22 12 L16 17"
-                                  stroke="var(--min-blue)"
-                                  strokeWidth="1.4"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  opacity="0.72"
-                                />
-                              </svg>
-                            </div>
+                            <div className="min-flow-connector is-down" aria-hidden="true" />
                           ) : null}
                         </div>
                       )
                     })
                   )}
+                  </div>
                 </div>
               </div>
+
+              {dept ? (
+                <DeptCustomerCalendar
+                  cases={visibleCases}
+                  allDeptTasks={deptTasks}
+                  scopeLabel={
+                    isAnyAdmin(session)
+                      ? `${dept.name} · 全部人员`
+                      : `${session?.displayName ?? '当前员工'} · 我的客户`
+                  }
+                />
+              ) : null}
             </div>
           </section>
 
-          {/* 底部双栏轻柔便当格：左极简清单表 + 右柔彩大圆环进度 */}
-          <div className="min-bento-row">
-            {/* 左卡：点击卡片时展示该卡片及已记录内容，否则展示标准任务清单 */}
-            <section className="min-frosted-card min-bento-card">
-              {detailMode === 'record' && selectedTask && dept ? (
-                (() => {
-                  const rec = taskRecordOf(selectedTask.id)
-                  const st = stageByKey[selectedTask.stage]
-                  return (
-                    <>
-                      <div className="min-bento-head">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="rounded-full bg-[var(--min-black)] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[var(--min-black-ink)]">
-                            {selectedTask.code}
-                          </span>
-                          <h2>{selectedTask.name}</h2>
-                          <TaskStatusBadge status={rec?.status ?? 'todo'} />
-                          <span className="w-full">
-                            {st.no} {st.name}
-                            {selectedTask.partner && selectedTask.partner !== '—'
-                              ? ` · 协同 ${selectedTask.partner}`
-                              : ''}
-                          </span>
-                        </div>
-                        <div className="min-bento-actions">
-                          <button
-                            type="button"
-                            className="min-pill-btn"
-                            onClick={() => setDetailMode('list')}
-                          >
-                            全部清单
-                          </button>
-                        </div>
-                      </div>
-
-                      <TaskFormContent
-                        key={selectedTask.id}
-                        task={selectedTask}
-                        stage={st}
-                        dept={dept}
-                        embedded
-                        onSubmitted={() => setRecordVersion((v) => v + 1)}
-                      />
-                    </>
-                  )
-                })()
-              ) : (
-                <>
-              <div className="min-bento-head">
-                <div>
-                  <h2>标准任务清单</h2>
-                  <span>
-                    {statusFilter !== 'all' || query
-                      ? `已筛选 ${visibleTasks.length} / ${deptTasks.length} 项`
-                      : `共 ${deptTasks.length} 项标准任务 · 点击直接办理`}
-                  </span>
-                </div>
-                <div className="min-bento-actions">
-                  {statusFilter !== 'all' || query ? (
-                    <button
-                      type="button"
-                      className="min-pill-btn"
-                      onClick={() => {
-                        setStatusFilter('all')
-                        setTaskQuery('')
-                      }}
-                    >
-                      重置筛选
-                    </button>
-                  ) : null}
-                  {dept && deptStages[0] ? (
-                    <button
-                      type="button"
-                      className="min-circle-btn"
-                      title="前往阶段看板"
-                      onClick={() =>
-                        navigate(`/dept/${dept.key}/stage/${focusedStageKey ?? deptStages[0].key}`)
-                      }
-                    >
-                      <Ico name="file" size={14} />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="min-table-wrap">
-                <table className="min-table">
-                  <thead>
-                    <tr>
-                      <th>任务名称</th>
-                      <th>状态</th>
-                      <th>所属阶段</th>
-                      <th>协同方</th>
-                      <th>触发方式</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleTasks.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="min-table-empty">
-                          暂无符合条件的任务
-                        </td>
-                      </tr>
-                    ) : (
-                      visibleTasks.map((task) => {
-                        const taskStage = stageByKey[task.stage]
-                        const rec = taskRecordOf(task.id)
-                        const status = rec?.status ?? 'todo'
-                        const trigger = triggerTypeOf(task)
-                        const filledSummary = rec
-                          ? rec.summary ||
-                            rec.note ||
-                            `执行人：${rec.executor || '—'}${rec.completedAt ? ` · ${rec.completedAt}` : ''}`
-                          : ''
-                        return (
-                          <tr
-                            key={task.id}
-                            className={selectedTask?.id === task.id ? 'is-focused' : ''}
-                            onClick={() => selectTaskRecord(task)}
-                          >
-                            <td>
-                              <div className="min-td-task">
-                                <span className="min-td-code">{task.code}</span>
-                                <div className="min-w-0">
-                                  <b>{task.name}</b>
-                                  {filledSummary ? (
-                                    <div className="mt-1 rounded-lg bg-[var(--min-pod-soft)] px-2 py-0.5 text-[11px] font-normal text-[var(--min-ink-2)]">
-                                      {filledSummary}
-                                    </div>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <TaskStatusBadge status={status} />
-                            </td>
-                            <td className="min-td-muted">
-                              {taskStage.no} {taskStage.name}
-                            </td>
-                            <td className="min-td-muted">
-                              {task.partner && task.partner !== '—' ? task.partner : '—'}
-                            </td>
-                            <td className="min-td-muted">
-                              {trigger ? taskTriggerLabels[trigger] : '—'}
-                            </td>
-                          </tr>
-                        )
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-                </>
-              )}
-            </section>
-
-            {/* 右卡：已填写记录列表（点击可回到对应任务继续填写） */}
-            <section className="min-frosted-card min-bento-card">
-              <div className="min-bento-head">
-                <div>
-                  <h2>填报记录</h2>
-                  <span>
-                    已完成 {totalDone} · 待启动 {statusCounts.todo} · 推进中 {activeCount}
-                  </span>
-                </div>
-                <span className="min-pct-pill">{deptRecordFeed.length} 条</span>
-              </div>
-
-              {deptRecordFeed.length > 0 ? (
-                <div className="min-record-list">
-                  {deptRecordFeed.map((item) => {
-                    const active =
-                      item.task.id === selectedTaskId && detailMode === 'record' ? ' is-active' : ''
-                    if (item.kind === 'comm') {
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          className={`min-record-item${active}`}
-                          onClick={() => selectTaskRecord(item.task)}
-                        >
-                          <div className="min-record-top">
-                            <span className="min-record-code">{item.task.code}</span>
-                            <b>{item.task.name}</b>
-                            <span className={`min-record-channel is-${item.comm.channel}`}>
-                              {item.comm.channel === 'phone' ? '电话沟通' : '微信沟通'}
-                            </span>
-                          </div>
-                          <div className="min-record-meta">
-                            {new Date(item.comm.at).toLocaleString('zh-CN')} ·{' '}
-                            {item.rec.executor || '未指派'}
-                          </div>
-                          <p className="min-record-summary">
-                            {item.comm.summary || '本次沟通已记录'}
-                          </p>
-                        </button>
-                      )
-                    }
-                    const { task, rec } = item
-                    const summary = rec.summary || rec.note || rec.leadData?.brief || ''
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={`min-record-item${active}`}
-                        onClick={() => selectTaskRecord(task)}
-                      >
-                        <div className="min-record-top">
-                          <span className="min-record-code">{task.code}</span>
-                          <b>{task.name}</b>
-                          <TaskStatusBadge status={rec.status} />
-                        </div>
-                        <div className="min-record-meta">
-                          {rec.executor || '未指派'} · {rec.completedAt || '未填日期'} ·{' '}
-                          {new Date(rec.submittedAt).toLocaleString('zh-CN')}
-                        </div>
-                        {summary ? <p className="min-record-summary">{summary}</p> : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="min-record-empty">
-                  <div>还没有填写记录</div>
-                  <p>点击左侧任务卡片，在表单里填写并提交后，记录会汇总到这里。</p>
-                </div>
-              )}
-
-              {dept?.handoff ? (
-                <div className="min-handoff-foot">
-                  <span>交接链路</span>
-                  <p>{dept.handoff}</p>
-                </div>
-              ) : null}
-            </section>
-          </div>
         </div>
       )}
 
@@ -1179,7 +1269,15 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
           stage={modalTask ? stageByKey[modalTask.stage] : null}
           dept={dept}
           onClose={() => setModalTask(null)}
-          onSaved={() => setRecordVersion((v) => v + 1)}
+          onSaved={() => {
+            setRecordVersion((v) => v + 1)
+            if (modalTask?.dept === 'zhaoshang' && modalTask.code === 'L1') {
+              const l2 = pipelineTasks.find((t) => t.id === 'zhaoshang:s1:L2')
+              if (l2 && canAccessTask(l2.id, l2.dept)) {
+                setSelectedTaskId(l2.id)
+              }
+            }
+          }}
         />
       ) : null}
     </div>

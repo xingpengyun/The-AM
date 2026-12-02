@@ -88,15 +88,15 @@ export const defaultDepartmentKey: DepartmentKey = 'zhaoshang'
 
 export const stages: Stage[] = [
   { key: 's1', no: 'S1', name: '招募获客', hint: '线索获取与意向转化' },
-  { key: 's2', no: 'S2', name: '资源评估', hint: '加盟商资源与资信评估' },
-  { key: 's3', no: 'S3', name: '选址落位', hint: '商圈调研与点位评估' },
-  { key: 's4', no: 'S4', name: '签约授权', hint: '合同签署与授权建档' },
+  { key: 's2', no: 'S2', name: '资质评估', hint: '加盟商资质与资信评估' },
+  { key: 's3', no: 'S3', name: '地址落位', hint: '商圈调研与点位落位' },
+  { key: 's4', no: 'S4', name: '授权签约', hint: '合同签署与授权建档' },
   { key: 's5', no: 'S5', name: '筹建交付', hint: '设计施工与物料交付' },
   { key: 's6', no: 'S6', name: '培训认证', hint: '课程培训与开业认证' },
   { key: 's7', no: 'S7', name: '开业首营', hint: '开业筹备与首日保障' },
   { key: 's8', no: 'S8', name: '运营管理诊断', hint: '经营诊断与巡检督导' },
   { key: 's9', no: 'S9', name: '经营赋能', hint: '经营诊断、策略下发与效果追踪' },
-  { key: 's10', no: 'S10', name: '续约转让退出', hint: '续约、转让与闭店退出' },
+  { key: 's10', no: 'S10', name: '续约/转让/退出', hint: '续约、转让与闭店退出' },
   { key: 's11', no: 'S11', name: '复盘沉淀', hint: '全周期经营复盘与经验沉淀' }
 ]
 

@@ -71,6 +71,29 @@
   --track-strong: #DFE6EE;
   --candy-fade: #FFFFFF;
   --hover-tint: rgba(10, 37, 64, .04);
+  --locked-surface: #EFF1F5;
+  --locked-card: #F3F4F7;
+  --locked-border: #DCDFE8;
+  --locked-badge: #E3E6EE;
+  --locked-ink: #6B7280;
+  --locked-sub: #9CA3AF;
+  --sidebar-bg: #FFFFFF;
+  --sidebar-border: #E7E8EE;
+  --sidebar-hover: #F3F4F6;
+  --sidebar-ink: #52525B;
+  --sidebar-ink-strong: #18181B;
+  --sidebar-muted: #8A8E99;
+  --sidebar-active-bg: #18181B;
+  --sidebar-active-ink: #FFFFFF;
+  --yunaman-bg: #006444;
+  --yunaman-plate: #478F77;
+  --yunaman-plate-border: rgba(32, 34, 32, 0.12);
+  --yunaman-line: #F5FBF8;
+  --yunaman-detect: #7EF7D4;
+  --yunaman-ink: #F5FBF8;
+  --yunaman-ink-muted: rgba(245, 251, 248, 0.72);
+  --yunaman-pill-bg: rgba(245, 251, 248, 0.12);
+  --yunaman-pill-border: rgba(245, 251, 248, 0.24);
   /* 保留卡片主色；导航选中块填充直接用 --paper */
   color-scheme: light;
 }
@@ -88,6 +111,29 @@
   --line-soft: #16283E;
   --ink: #E6EDF7;
   --ink-2: #A8B7CB;
+  --locked-surface: #141923;
+  --locked-card: #121722;
+  --locked-border: #253042;
+  --locked-badge: #1E2736;
+  --locked-ink: #8B95A7;
+  --locked-sub: #647084;
+  --sidebar-bg: #0F1118;
+  --sidebar-border: #242634;
+  --sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-ink: #A1A1AA;
+  --sidebar-ink-strong: #F4F4F5;
+  --sidebar-muted: #71717A;
+  --sidebar-active-bg: #F4F4F5;
+  --sidebar-active-ink: #09090B;
+  --yunaman-bg: #006444;
+  --yunaman-plate: #3E8870;
+  --yunaman-plate-border: rgba(250, 250, 248, 0.18);
+  --yunaman-line: #F5FBF8;
+  --yunaman-detect: #7EF7D4;
+  --yunaman-ink: #F5FBF8;
+  --yunaman-ink-muted: rgba(245, 251, 248, 0.74);
+  --yunaman-pill-bg: rgba(245, 251, 248, 0.14);
+  --yunaman-pill-border: rgba(245, 251, 248, 0.26);
   --ink-3: #7A8CA3;
   --brand: #8A84FF;
   --brand-deep: #B3AFFF;
@@ -247,18 +293,18 @@
   --elevation-pop: 0 8px 24px -12px rgba(36, 36, 41, .16), 0 1px 3px rgba(36, 36, 41, .05);
 }
 
-/* 工作区深色：近黑蓝画布 + 深灰蓝卡片，薄荷绿主操作，柔紫数据强调 */
+/* 工作区深色：纯粹 OLED 曜石纯黑 */
 [data-theme="dark"] body.workspace-active {
-  --paper: #05060E;
-  --paper-2: #101118;
-  --surface: #0D0E17;
-  --surface-strong: #181922;
-  --line: #25252F;
-  --line-strong: #393944;
-  --line-soft: #1B1C25;
-  --ink: #F2F0F5;
-  --ink-2: #B7B3BE;
-  --ink-3: #85818D;
+  --paper: #000000;
+  --paper-2: #0A0A0D;
+  --surface: #0D0D11;
+  --surface-strong: #17171C;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  --ink: #FAFAFA;
+  --ink-2: #C4C4CC;
+  --ink-3: #7A7A86;
   --brand: #A7E8C3;
   --brand-deep: #C4F4D8;
   --brand-soft: rgba(167, 232, 195, .12);

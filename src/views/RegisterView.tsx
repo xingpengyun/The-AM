@@ -43,7 +43,7 @@ export default function RegisterView() {
   })
 
   useEffect(() => {
-    document.title = 'Bonbon Admin · 注册'
+    document.title = '云阿蛮MS · 注册'
   }, [])
 
   useEffect(() => {
@@ -149,7 +149,7 @@ export default function RegisterView() {
         <div className="auth-brand">
           <div className="auth-logo">B</div>
           <div className="auth-brand-text">
-            <b>Bonbon Admin</b>
+            <b>云阿蛮MS</b>
             <span>运营中台</span>
           </div>
         </div>

@@ -40,7 +40,7 @@ export default function LoginView() {
   const [errors, setErrors] = useState({ account: '', password: '' })
 
   useEffect(() => {
-    document.title = 'Bonbon Admin · 登录'
+    document.title = '云阿蛮MS · 登录'
   }, [])
 
   useEffect(() => {
@@ -139,7 +139,7 @@ export default function LoginView() {
         <div className="auth-brand">
           <div className="auth-logo">B</div>
           <div className="auth-brand-text">
-            <b>Bonbon Admin</b>
+            <b>云阿蛮MS</b>
             <span>运营中台</span>
           </div>
         </div>

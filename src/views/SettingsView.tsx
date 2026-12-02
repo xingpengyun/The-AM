@@ -7,14 +7,24 @@ import { setWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { departmentName, departments } from '@/data/org'
 import { clearTaskRecords, getAllTaskRecords } from '@/data/task-records'
-import { getSession, listAccounts, logout } from '@/utils/auth'
+import { standardTasks } from '@/data/tasks'
+import {
+  allowedDepartmentsOf,
+  getSession,
+  isAnyAdmin,
+  isSuperAdmin,
+  listAccounts,
+  logout,
+  roleLabel
+} from '@/utils/auth'
 import './SettingsView.css'
 
 export default function SettingsView() {
   const navigate = useNavigate()
   const theme = useWorkspaceTheme()
   const session = getSession()
-  const isAdmin = session?.role === 'admin'
+  const isAdmin = isAnyAdmin(session)
+  const isRootAdmin = isSuperAdmin(session)
 
   const [recordCount, setRecordCount] = useState(
     () => Object.keys(getAllTaskRecords()).length
@@ -29,10 +39,25 @@ export default function SettingsView() {
   }, [])
 
   const scopeSummary = useMemo(() => {
-    if (!session || session.role === 'admin' || !session.departments?.length) {
-      return `全部 ${departments.length} 个业务部门`
+    const scope = allowedDepartmentsOf(session)
+    if (!scope) {
+      return `全部 ${departments.length} 个业务部门 · 全部标准任务节点`
     }
-    return session.departments.map((k) => departmentName(k)).join('、')
+    const deptText = scope.map((k) => departmentName(k)).join('、')
+    if (session?.role === 'dept_admin') {
+      return `${deptText}（本部门全部任务节点）`
+    }
+    const taskCodeMap = new Map(standardTasks.map((t) => [t.id, t.code]))
+    const codes = (session?.taskIds ?? [])
+      .map((id) => taskCodeMap.get(id))
+      .filter((c): c is string => Boolean(c))
+    const taskSummary =
+      codes.length === 0
+        ? '未授权任务节点（进入部门显示灰色锁定界面）'
+        : codes.length <= 5
+          ? `已授权节点：${codes.join('、')}`
+          : `已授权 ${codes.length} 项节点（${codes.slice(0, 4).join('、')} 等）`
+    return `${deptText} · ${taskSummary}`
   }, [session])
 
   function openPermissions(): void {
@@ -78,8 +103,12 @@ export default function SettingsView() {
             <div className="settings-profile-meta">
               <div className="settings-profile-name">
                 <b>{displayName}</b>
-                <Badge variant={isAdmin ? 'lavender' : 'mint'}>
-                  {isAdmin ? '超级管理员' : '普通成员'}
+                <Badge
+                  variant={
+                    isRootAdmin ? 'lavender' : session?.role === 'dept_admin' ? 'sky' : 'mint'
+                  }
+                >
+                  {roleLabel(session?.role)}
                 </Badge>
               </div>
               <p>可查看范围：{scopeSummary}</p>
@@ -197,7 +226,6 @@ export default function SettingsView() {
               <div className="settings-copy">
                 <div className="settings-title-line">
                   <h2>本地任务演示档案</h2>
-                  <Badge variant="default">已提交 {recordCount} 条</Badge>
                 </div>
                 <p>
                   当前环境将标准任务表单提交记录保存在浏览器 localStorage 中，可随时重置为初始状态。

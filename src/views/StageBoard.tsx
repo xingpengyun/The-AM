@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { departmentOfParam, stageOfParam, stages } from '@/data/org'
 import { getTaskRecord } from '@/data/task-records'
 import { childTasksOf, taskTriggerLabels, tasksOf, triggerTypeOf } from '@/data/tasks'
+import { canAccessTask, isAdminOnlyTask } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
 
 type StageFilter = 'all' | 'pending' | 'done'
@@ -22,54 +22,85 @@ function StageTaskRow({
   onOpen: () => void
   isChild?: boolean
 }) {
-  const record = getTaskRecord(task.id)
+  const locked = !canAccessTask(task.id, task.dept)
+  const record = locked ? undefined : getTaskRecord(task.id)
   const status = record?.status ?? 'todo'
   const trigger = triggerTypeOf(task)
-  const hasSop = Boolean(task.action || task.deliverable || task.trigger || task.iface)
+  const hasSop = !locked && Boolean(task.action || task.deliverable || task.trigger || task.iface)
 
   return (
     <div className={isChild ? 'border-t border-[var(--line-soft)]' : ''}>
-      <div className="group flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-[var(--min-pod-soft)] sm:flex-row sm:flex-nowrap sm:items-center sm:gap-3.5 sm:px-5">
+      <div
+        className={`group flex flex-col gap-3 px-4 py-4 transition-colors sm:flex-row sm:flex-nowrap sm:items-center sm:gap-3.5 sm:px-5 ${
+          locked ? 'stage-row-locked' : 'hover:bg-[var(--min-pod-soft)]'
+        }`}
+      >
         <button
           type="button"
-          onClick={onOpen}
-          className="flex w-full min-w-0 flex-1 items-center gap-3.5 text-left"
+          disabled={locked}
+          onClick={() => {
+            if (locked) return
+            onOpen()
+          }}
+          className={`flex w-full min-w-0 flex-1 items-center gap-3.5 text-left${
+            locked ? ' cursor-not-allowed' : ''
+          }`}
         >
           <span
             className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-mono text-[10.5px] font-bold transition-colors ${
-              status === 'done'
-                ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]'
+              locked
+                ? 'bg-[var(--locked-badge)] text-[var(--locked-ink)]'
+                : status === 'done'
+                  ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                  : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]'
             }`}
           >
             {task.code}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+              <span
+                className={`text-[13.5px] font-semibold ${
+                  locked ? 'text-[var(--locked-ink)]' : 'text-[var(--min-ink)]'
+                }`}
+              >
                 {task.name}
               </span>
-              {task.partner && task.partner !== '—' ? (
-                <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--min-ink-2)]">
-                  协同 · {task.partner}
+              {locked ? (
+                <span className="min-locked-pill">
+                  <Ico name="lock" size={11} />
+                  <span>{isAdminOnlyTask(task.id) ? '仅管理员' : '无权限 · 已置灰'}</span>
                 </span>
-              ) : null}
-              {trigger ? (
-                <span className="rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--min-blue-ink)]">
-                  {taskTriggerLabels[trigger]}
-                </span>
-              ) : null}
+              ) : (
+                <>
+                  {task.partner && task.partner !== '—' ? (
+                    <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--min-ink-2)]">
+                      协同 · {task.partner}
+                    </span>
+                  ) : null}
+                  {trigger ? (
+                    <span className="rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--min-blue-ink)]">
+                      {taskTriggerLabels[trigger]}
+                    </span>
+                  ) : null}
+                </>
+              )}
             </span>
-            {task.action ? (
+            {!locked && task.action ? (
               <span className="mt-1 block line-clamp-1 text-[11.5px] text-[var(--min-ink-3)]">
                 {task.action}
+              </span>
+            ) : locked ? (
+              <span className="mt-1 block line-clamp-1 text-[11.5px] text-[var(--locked-sub)]">
+                {isAdminOnlyTask(task.id)
+                  ? '该节点仅管理员可操作，普通员工不可进入'
+                  : '当前账号未被分配该节点权限，已置灰不可进入'}
               </span>
             ) : null}
           </span>
         </button>
 
         <div className="flex flex-wrap items-center justify-end gap-2.5 sm:shrink-0 sm:flex-nowrap sm:pl-0">
-          <TaskStatusBadge status={status} />
           {hasSop ? (
             <button
               type="button"
@@ -85,10 +116,18 @@ function StageTaskRow({
           ) : null}
           <button
             type="button"
-            onClick={onOpen}
-            className="rounded-full bg-[var(--min-black)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-88"
+            disabled={locked}
+            onClick={() => {
+              if (locked) return
+              onOpen()
+            }}
+            className={
+              locked
+                ? 'cursor-not-allowed rounded-full bg-[var(--locked-badge)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--locked-ink)]'
+                : 'rounded-full bg-[var(--min-black)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-88'
+            }
           >
-            {record ? '查看' : '填报 →'}
+            {locked ? '无权限' : record ? '查看' : '填报 →'}
           </button>
         </div>
       </div>

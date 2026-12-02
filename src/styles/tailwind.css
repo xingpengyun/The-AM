@@ -97,6 +97,35 @@
   --login-focus: #18181b;
   --login-ring: rgba(24, 24, 27, 0.18);
 
+  /* 无权限置灰态语义令牌 */
+  --locked-surface: #eff1f5;
+  --locked-card: #f3f4f7;
+  --locked-border: #dcdfe8;
+  --locked-badge: #e3e6ee;
+  --locked-ink: #6b7280;
+  --locked-sub: #9ca3af;
+
+  /* 侧栏语义令牌（浅色白底 + 墨黑选中胶囊） */
+  --sidebar-bg: #ffffff;
+  --sidebar-border: #e7e8ee;
+  --sidebar-hover: #f3f4f6;
+  --sidebar-ink: #52525b;
+  --sidebar-ink-strong: #18181b;
+  --sidebar-muted: #8a8e99;
+  --sidebar-active-bg: #18181b;
+  --sidebar-active-ink: #ffffff;
+
+  /* 云阿蛮顶部竹节线场横幅令牌（背景取自上传 Logo 精确像素色 #006444） */
+  --yunaman-bg: #006444;
+  --yunaman-plate: #478f77;
+  --yunaman-plate-border: rgba(32, 34, 32, 0.12);
+  --yunaman-line: #f5fbf8;
+  --yunaman-detect: #7ef7d4;
+  --yunaman-ink: #f5fbf8;
+  --yunaman-ink-muted: rgba(245, 251, 248, 0.72);
+  --yunaman-pill-bg: rgba(245, 251, 248, 0.12);
+  --yunaman-pill-border: rgba(245, 251, 248, 0.24);
+
   --radius: 8px;
 
   /* 阴影原始值：避免与 --shadow-* 工具类命名空间冲突 */
@@ -182,6 +211,22 @@
   --color-login-placeholder: var(--login-placeholder);
   --color-login-focus: var(--login-focus);
   --color-login-ring: var(--login-ring);
+
+  --color-locked-surface: var(--locked-surface);
+  --color-locked-card: var(--locked-card);
+  --color-locked-border: var(--locked-border);
+  --color-locked-badge: var(--locked-badge);
+  --color-locked-ink: var(--locked-ink);
+  --color-locked-sub: var(--locked-sub);
+
+  --color-sidebar-bg: var(--sidebar-bg);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-sidebar-ink-strong: var(--sidebar-ink-strong);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active-bg: var(--sidebar-active-bg);
+  --color-sidebar-active-ink: var(--sidebar-active-ink);
 
   --radius-sm: 4px;
   --radius-md: 6px;
