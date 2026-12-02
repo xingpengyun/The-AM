@@ -39,7 +39,11 @@ export default function StageAxis({ inline = false }: { inline?: boolean }) {
             role="tab"
             aria-selected={isCurrent}
             className={`stage-chip${isCurrent ? ' on' : ''}${related ? '' : ' dim'}`}
-            title={related ? `${s.no} ${s.name} · ${s.hint}（${count} 项任务）` : `${s.no} ${s.name} · 该部门暂无相关任务`}
+            title={
+              related
+                ? `${s.no} ${s.name} · ${s.hint}（${count} 项任务）`
+                : `${s.no} ${s.name} · 该部门暂无相关任务`
+            }
             onClick={() => goStage(s)}
           >
             <b>{s.no}</b>

@@ -1,24 +1,39 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/lib/toast'
-import { departmentName, departmentShort, departments } from '@/data/org'
+import { departmentByKey, departmentName, departmentShort, departments, stages } from '@/data/org'
+import { childTasksOf, standardTasks, tasksOf, tasksOfDepartment } from '@/data/tasks'
 import {
+  DEMO_MEMBER_PASSWORD,
+  allowedDepartmentsOf,
+  canManageAccount,
+  createMemberAccount,
+  ensureSeeded,
+  getSession,
+  isAdminOnlyTask,
+  isSuperAdmin,
   listAccounts,
+  roleLabel,
   setAccountPermission,
+  setAccountRole,
   updateAccountDepartments,
+  updateAccountModules,
+  updateAccountTasks,
   type AccountPermission,
-  type AccountSummary
+  type AccountSummary,
+  type Gender
 } from '@/utils/auth'
-import type { DepartmentKey } from '@/types/domain'
+import type { AppModuleKey, DepartmentKey, StandardTask } from '@/types/domain'
 import './PermissionsView.css'
 
 const ACCOUNT_STORAGE_KEY = 'bonbon.accounts.v1'
+const taskByIdMap = new Map(standardTasks.map((t) => [t.id, t]))
 
-type PermFilter = 'all' | 'active' | 'pending' | 'disabled'
+type PermFilter = 'all' | 'admins' | 'active' | 'pending' | 'disabled'
 
 function statusVariant(permission: AccountPermission): 'mint' | 'lemon' | 'sakura' {
   if (permission === 'active') return 'mint'
@@ -32,63 +47,149 @@ function statusText(permission: AccountPermission): string {
   return '已停用'
 }
 
-function genderText(gender: AccountSummary['gender']): string {
-  if (gender === 'male') return '男'
-  if (gender === 'female') return '女'
-  return '—'
-}
-
-function departmentText(key: AccountSummary['department']): string {
-  return key ? departmentName(key) : '—'
-}
-
-function dateText(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('zh-CN')
+function departmentText(row: AccountSummary): string {
+  const key = row.department ?? row.departments?.[0]
+  return key ? departmentName(key) : '全局跨部门'
 }
 
 function scopeTitle(row: AccountSummary): string {
-  if (row.role === 'admin' || !row.departments?.length) return '全部部门'
-  return row.departments.map((key) => departmentName(key)).join('、')
+  if (row.role === 'admin') return '全部部门'
+  const keys = row.departments?.length
+    ? row.departments
+    : row.department
+      ? [row.department]
+      : []
+  return keys.length ? keys.map((key) => departmentName(key)).join('、') : '—'
 }
 
 function scopeText(row: AccountSummary): string {
-  if (row.role === 'admin' || !row.departments?.length) return '全部部门'
-  const names = row.departments.map((key) => departmentShort(key))
+  if (row.role === 'admin') return '全部部门'
+  const keys = row.departments?.length
+    ? row.departments
+    : row.department
+      ? [row.department]
+      : []
+  if (!keys.length) return '—'
+  const names = keys.map((key) => departmentShort(key))
   return names.length <= 3 ? names.join('、') : `${names.slice(0, 3).join('、')} 等 ${names.length} 个`
+}
+
+function totalDeptTasksCount(row: AccountSummary): number {
+  const depts = row.departments?.length
+    ? row.departments
+    : row.department
+      ? [row.department]
+      : []
+  return depts.reduce((sum, d) => sum + tasksOfDepartment(d).length, 0)
+}
+
+function taskSummaryInfo(row: AccountSummary): {
+  label: string
+  title: string
+  empty: boolean
+} {
+  if (row.role === 'admin') {
+    return { label: '全部任务节点', title: '原始管理员拥有全部部门所有标准任务权限', empty: false }
+  }
+  if (row.role === 'dept_admin') {
+    const total = totalDeptTasksCount(row)
+    return {
+      label: `本部门全部（${total} 项）`,
+      title: '部门管理员默认拥有所管辖部门全部任务节点权限',
+      empty: false
+    }
+  }
+  const total = totalDeptTasksCount(row)
+  const ids = row.taskIds ?? []
+  const codes = ids
+    .map((id) => taskByIdMap.get(id)?.code)
+    .filter((code): code is string => Boolean(code))
+
+  if (codes.length === 0) {
+    return {
+      label: `未分配（0/${total} · 全灰）`,
+      title: '尚未分配任务流程节点，该成员进入部门后所有任务均为灰色锁定界面',
+      empty: true
+    }
+  }
+  const preview = codes.length <= 3 ? codes.join('、') : `${codes.slice(0, 3).join('、')} 等`
+  return {
+    label: `${preview}（${codes.length}/${total}）`,
+    title: `已授权节点：${codes.join('、')}`,
+    empty: false
+  }
 }
 
 export default function PermissionsView() {
   const navigate = useNavigate()
+  const session = getSession()
+  const isRootAdmin = isSuperAdmin(session)
+  const operatorScope = allowedDepartmentsOf(session)
+
+  const availableDepartments = useMemo(() => {
+    if (!operatorScope) return departments
+    const allowed = new Set(operatorScope)
+    return departments.filter((d) => allowed.has(d.key))
+  }, [operatorScope])
+
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<PermFilter>('all')
+
+  /* 部门范围弹窗状态 */
   const [scopeUser, setScopeUser] = useState<AccountSummary | null>(null)
   const [scopeDraft, setScopeDraft] = useState<DepartmentKey[]>([])
 
+  /* 任务流程（L 节点）权限弹窗状态 */
+  const [taskUser, setTaskUser] = useState<AccountSummary | null>(null)
+  const [taskDraft, setTaskDraft] = useState<string[]>([])
+  const [taskModalDept, setTaskModalDept] = useState<DepartmentKey | null>(null)
+  const [taskSearch, setTaskSearch] = useState('')
+
+  /* 新增成员弹窗状态 */
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [newPassword, setNewPassword] = useState(DEMO_MEMBER_PASSWORD)
+  const [newDept, setNewDept] = useState<DepartmentKey>(
+    () => availableDepartments[0]?.key ?? departments[0].key
+  )
+  const [newGender, setNewGender] = useState<Gender>('male')
+  const [newRole, setNewRole] = useState<'staff' | 'dept_admin'>('staff')
+  const [openTasksAfterCreate, setOpenTasksAfterCreate] = useState(true)
+  const [creating, setCreating] = useState(false)
+
   const stats = useMemo(() => {
     const total = accounts.length
-    const active = accounts.filter((a) => a.role !== 'admin' && a.permission === 'active').length
+    const admins = accounts.filter((a) => a.role === 'admin' || a.role === 'dept_admin').length
+    const active = accounts.filter((a) => a.role === 'staff' && a.permission === 'active').length
     const pending = accounts.filter((a) => a.permission === 'pending').length
     const disabled = accounts.filter((a) => a.permission === 'disabled').length
-    return { total, active, pending, disabled }
+    return { total, admins, active, pending, disabled }
   }, [accounts])
 
   const filteredAccounts = useMemo(() => {
     const query = keyword.trim().toLowerCase()
     return accounts.filter((row) => {
-      if (statusFilter === 'active' && (row.role === 'admin' || row.permission !== 'active')) {
+      if (statusFilter === 'admins' && row.role !== 'admin' && row.role !== 'dept_admin') {
+        return false
+      }
+      if (statusFilter === 'active' && (row.role !== 'staff' || row.permission !== 'active')) {
         return false
       }
       if (statusFilter === 'pending' && row.permission !== 'pending') return false
       if (statusFilter === 'disabled' && row.permission !== 'disabled') return false
       if (!query) return true
-      const department = row.department
-        ? `${departmentName(row.department)} ${departmentShort(row.department)}`
+      const deptKey = row.department ?? row.departments?.[0]
+      const department = deptKey
+        ? `${departmentName(deptKey)} ${departmentShort(deptKey)}`
         : '全部部门'
       const phone = row.phone ?? row.username
-      return [row.displayName, row.username, phone, department].some((value) =>
-        value.toLowerCase().includes(query)
+      const codes = (row.taskIds ?? [])
+        .map((id) => taskByIdMap.get(id)?.code ?? '')
+        .join(' ')
+      return [row.displayName, row.username, phone, department, roleLabel(row.role), codes].some(
+        (value) => value.toLowerCase().includes(query)
       )
     })
   }, [accounts, keyword, statusFilter])
@@ -98,12 +199,16 @@ export default function PermissionsView() {
   }
 
   useEffect(() => {
-    refresh()
+    void ensureSeeded().then(refresh)
     function onStorage(event: StorageEvent): void {
       if (!event.key || event.key === ACCOUNT_STORAGE_KEY) refresh()
     }
     function onKeydown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') closeScope()
+      if (event.key === 'Escape') {
+        closeScope()
+        closeTaskModal()
+        setCreateOpen(false)
+      }
     }
     window.addEventListener('storage', onStorage)
     window.addEventListener('keydown', onKeydown)
@@ -114,12 +219,12 @@ export default function PermissionsView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function toggle(row: AccountSummary): void {
+  function togglePermission(row: AccountSummary): void {
     const next: AccountPermission = row.permission === 'active' ? 'disabled' : 'active'
     try {
       setAccountPermission(row.username, next)
       toast(
-        next === 'active' ? `已开通 ${row.displayName} 的权限` : `已停用 ${row.displayName} 的权限`,
+        next === 'active' ? `已开通 ${row.displayName} 的登录权限` : `已停用 ${row.displayName} 的权限`,
         'success'
       )
       refresh()
@@ -128,9 +233,32 @@ export default function PermissionsView() {
     }
   }
 
+  function toggleAdminRole(row: AccountSummary): void {
+    const nextRole = row.role === 'dept_admin' ? 'staff' : 'dept_admin'
+    try {
+      setAccountRole(row.username, nextRole)
+      toast(
+        nextRole === 'dept_admin'
+          ? `已将 ${row.displayName} 设为部门管理员（分管 ${scopeTitle(row)}）`
+          : `已取消 ${row.displayName} 的管理员身份，恢复为部门成员`,
+        'success'
+      )
+      refresh()
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '角色修改失败', 'warning')
+    }
+  }
+
+  /* ---------------- 部门范围弹窗逻辑 ---------------- */
+
   function openScope(row: AccountSummary): void {
+    const currentDepts = row.departments?.length
+      ? [...row.departments]
+      : row.department
+        ? [row.department]
+        : [availableDepartments[0]?.key ?? departments[0].key]
     setScopeUser(row)
-    setScopeDraft(row.departments?.length ? [...row.departments] : departments.map((item) => item.key))
+    setScopeDraft(currentDepts)
   }
 
   function closeScope(): void {
@@ -144,20 +272,6 @@ export default function PermissionsView() {
     )
   }
 
-  function selectAllScope(): void {
-    setScopeDraft(departments.map((item) => item.key))
-  }
-
-  function invertScope(): void {
-    setScopeDraft((prev) =>
-      departments.filter((item) => !prev.includes(item.key)).map((item) => item.key)
-    )
-  }
-
-  function clearScope(): void {
-    setScopeDraft([])
-  }
-
   function saveScope(): void {
     if (!scopeUser || scopeDraft.length === 0) return
     const ordered = departments
@@ -165,7 +279,12 @@ export default function PermissionsView() {
       .map((item) => item.key)
     try {
       updateAccountDepartments(scopeUser.username, ordered)
-      toast(`已更新 ${scopeUser.displayName} 的可查看部门`, 'success')
+      toast(
+        scopeUser.role === 'dept_admin'
+          ? `已更新 ${scopeUser.displayName} 的分管部门范围`
+          : `已更新 ${scopeUser.displayName} 的所属部门范围`,
+        'success'
+      )
       refresh()
       closeScope()
     } catch (err) {
@@ -173,15 +292,238 @@ export default function PermissionsView() {
     }
   }
 
+  /* ---------------- 任务流程（L 节点）权限弹窗逻辑 ---------------- */
+
+  const taskUserEditableDepts = useMemo((): DepartmentKey[] => {
+    if (!taskUser) return []
+    const userDepts = taskUser.departments?.length
+      ? taskUser.departments
+      : taskUser.department
+        ? [taskUser.department]
+        : []
+    if (!operatorScope) return userDepts
+    const opSet = new Set(operatorScope)
+    return userDepts.filter((d) => opSet.has(d))
+  }, [taskUser, operatorScope])
+
+  function openTaskModal(row: AccountSummary): void {
+    const userDepts = row.departments?.length
+      ? row.departments
+      : row.department
+        ? [row.department]
+        : []
+    const editable = operatorScope
+      ? userDepts.filter((d) => operatorScope.includes(d))
+      : userDepts
+    setTaskUser(row)
+    setTaskDraft([...(row.taskIds ?? [])])
+    setTaskModalDept(editable[0] ?? null)
+    setTaskSearch('')
+  }
+
+  function closeTaskModal(): void {
+    setTaskUser(null)
+    setTaskDraft([])
+    setTaskModalDept(null)
+    setTaskSearch('')
+  }
+
+  const currentModalDeptTasks = useMemo(() => {
+    return taskModalDept ? tasksOfDepartment(taskModalDept) : []
+  }, [taskModalDept])
+
+  const modalStageGroups = useMemo(() => {
+    if (!taskModalDept) return []
+    const q = taskSearch.trim().toLowerCase()
+    const matchTask = (t: StandardTask): boolean => {
+      if (!q) return true
+      return (
+        t.code.toLowerCase().includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        (t.action ?? '').toLowerCase().includes(q)
+      )
+    }
+
+    return stages
+      .map((stage) => {
+        const stageTasks = tasksOf(taskModalDept, stage.key)
+        if (stageTasks.length === 0) return null
+        const topTasks = stageTasks.filter((t) => !t.parent)
+        const groups = topTasks
+          .map((parent) => {
+            const children = childTasksOf(parent)
+            const matchedChildren = children.filter(matchTask)
+            if (!matchTask(parent) && matchedChildren.length === 0) return null
+            return {
+              parent,
+              children: q ? matchedChildren : children
+            }
+          })
+          .filter((g): g is { parent: StandardTask; children: StandardTask[] } => g !== null)
+
+        if (groups.length === 0) return null
+        const flatIds = groups.flatMap((g) => [g.parent.id, ...g.children.map((c) => c.id)])
+        return { stage, groups, flatIds }
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null)
+  }, [taskModalDept, taskSearch])
+
+  function toggleTaskId(taskId: string): void {
+    if (isAdminOnlyTask(taskId)) return
+    setTaskDraft((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
+    )
+  }
+
+  function toggleTaskGroupWithChildren(parent: StandardTask, children: StandardTask[]): void {
+    const groupIds = [parent.id, ...children.map((c) => c.id)].filter((id) => !isAdminOnlyTask(id))
+    if (groupIds.length === 0) return
+    setTaskDraft((prev) => {
+      const allChecked = groupIds.every((id) => prev.includes(id))
+      if (allChecked) {
+        return prev.filter((id) => !groupIds.includes(id))
+      }
+      return [...new Set([...prev, ...groupIds])]
+    })
+  }
+
+  function toggleStageAll(stageTaskIds: string[]): void {
+    const assignableIds = stageTaskIds.filter((id) => !isAdminOnlyTask(id))
+    if (assignableIds.length === 0) return
+    setTaskDraft((prev) => {
+      const allChecked = assignableIds.every((id) => prev.includes(id))
+      if (allChecked) {
+        return prev.filter((id) => !assignableIds.includes(id))
+      }
+      return [...new Set([...prev, ...assignableIds])]
+    })
+  }
+
+  function selectAllCurrentDeptTasks(): void {
+    const deptIds = currentModalDeptTasks
+      .map((t) => t.id)
+      .filter((id) => !isAdminOnlyTask(id))
+    setTaskDraft((prev) => [...new Set([...prev, ...deptIds])])
+  }
+
+  function invertCurrentDeptTasks(): void {
+    const deptIds = currentModalDeptTasks
+      .map((t) => t.id)
+      .filter((id) => !isAdminOnlyTask(id))
+    setTaskDraft((prev) => {
+      const prevSet = new Set(prev)
+      const keptOther = prev.filter((id) => !deptIds.includes(id))
+      const inverted = deptIds.filter((id) => !prevSet.has(id))
+      return [...keptOther, ...inverted]
+    })
+  }
+
+  function toggleModuleAccess(row: AccountSummary, mod: AppModuleKey): void {
+    const has = row.modules.includes(mod)
+    const next = has ? row.modules.filter((m) => m !== mod) : [...row.modules, mod]
+    try {
+      updateAccountModules(row.username, next)
+      toast(
+        `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${mod === 'inspection' ? '督导巡店' : '加盟商培训'}」权限`,
+        'success'
+      )
+      refresh()
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '模块权限更新失败', 'warning')
+    }
+  }
+
+  function clearCurrentDeptTasks(): void {
+    const deptIds = new Set(currentModalDeptTasks.map((t) => t.id))
+    setTaskDraft((prev) => prev.filter((id) => !deptIds.has(id)))
+  }
+
+  function saveTaskPermissions(): void {
+    if (!taskUser) return
+    try {
+      const updated = updateAccountTasks(taskUser.username, taskDraft)
+      const count = updated.taskIds?.length ?? 0
+      toast(
+        count > 0
+          ? `已保存 ${taskUser.displayName} 的任务权限（共授权 ${count} 项节点，其余置灰）`
+          : `已清空 ${taskUser.displayName} 的任务权限（进入部门显示灰色锁定界面）`,
+        'success'
+      )
+      refresh()
+      closeTaskModal()
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '任务权限保存失败', 'warning')
+    }
+  }
+
+  /* ---------------- 新增成员弹窗逻辑 ---------------- */
+
+  function openCreateModal(): void {
+    setNewName('')
+    setNewPhone('')
+    setNewPassword(DEMO_MEMBER_PASSWORD)
+    setNewDept(availableDepartments[0]?.key ?? departments[0].key)
+    setNewGender('male')
+    setNewRole('staff')
+    setOpenTasksAfterCreate(true)
+    setCreateOpen(true)
+  }
+
+  async function handleCreateMember(e: FormEvent<HTMLFormElement>): Promise<void> {
+    e.preventDefault()
+    if (creating) return
+    setCreating(true)
+    try {
+      const created = await createMemberAccount({
+        name: newName,
+        phone: newPhone,
+        password: newPassword,
+        department: newDept,
+        gender: newGender,
+        role: isRootAdmin ? newRole : 'staff',
+        taskIds: []
+      })
+      toast(
+        created.role === 'dept_admin'
+          ? `已创建部门管理员「${created.displayName}」（分管 ${departmentName(newDept)}）`
+          : `已创建成员「${created.displayName}」（登录账号：${created.username}）`,
+        'success'
+      )
+      refresh()
+      setCreateOpen(false)
+      if (created.role === 'staff' && openTasksAfterCreate) {
+        openTaskModal(created)
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '创建失败', 'warning')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const checkedInCurrentDeptCount = useMemo(() => {
+    const set = new Set(taskDraft)
+    return currentModalDeptTasks.filter((t) => set.has(t.id)).length
+  }, [currentModalDeptTasks, taskDraft])
+
+  const operatorScopeLabel = operatorScope
+    ? operatorScope.map((d) => departmentName(d)).join('、')
+    : '全部 9 个业务部门'
+
   return (
     <div className="perm-page">
       <div className="page-head">
         <div>
           <div className="page-title-row">
             <h1>人员权限管理</h1>
+            <Badge variant={isRootAdmin ? 'lavender' : 'sky'}>
+              {isRootAdmin ? '原始管理员视角' : `部门管理员 · ${operatorScopeLabel}`}
+            </Badge>
           </div>
           <p className="page-sub">
-            自助注册成员需经管理员审核开通后方可登录，支持按部门精细授权
+            {isRootAdmin
+              ? '您是原始管理员：可设置或撤销各部门管理员，并按部门及 L 任务流程节点为每位成员分配操作权限（无权限节点自动呈现灰色锁定界面）。'
+              : `您是部门管理员（分管：${operatorScopeLabel}）：可审核本部门成员并按任务流程节点配置每个人的操作权限。`}
           </p>
         </div>
         <div className="page-actions">
@@ -191,6 +533,10 @@ export default function PermissionsView() {
           <Button variant="outline" size="sm" onClick={refresh}>
             <Ico name="refresh" size={14} />
             刷新列表
+          </Button>
+          <Button size="sm" onClick={openCreateModal}>
+            <Ico name="user-plus" size={14} />
+            新增成员
           </Button>
         </div>
       </div>
@@ -202,13 +548,13 @@ export default function PermissionsView() {
           onClick={() => setStatusFilter('all')}
         >
           <div className="perm-stat-top">
-            <span>账号总数</span>
+            <span>{isRootAdmin ? '全部账号' : '本部门账号'}</span>
             <span className="perm-stat-ico is-sky">
               <Ico name="users" size={14} />
             </span>
           </div>
           <b>{stats.total}</b>
-          <em>点击查看全部账号</em>
+          <em>含管理员 {stats.admins} 人 · 演示成员默认密码 {DEMO_MEMBER_PASSWORD}</em>
         </button>
 
         <button
@@ -217,13 +563,13 @@ export default function PermissionsView() {
           onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
         >
           <div className="perm-stat-top">
-            <span>已开通成员</span>
+            <span>已开通部门成员</span>
             <span className="perm-stat-ico is-mint">
               <Ico name="check" size={14} />
             </span>
           </div>
           <b>{stats.active}</b>
-          <em>正常访问授权部门</em>
+          <em>按已授权任务节点操作，未授权节点置灰</em>
         </button>
 
         <button
@@ -238,7 +584,7 @@ export default function PermissionsView() {
             </span>
           </div>
           <b>{stats.pending}</b>
-          <em>{stats.pending > 0 ? '需管理员审核开通' : '当前无待审申请'}</em>
+          <em>{stats.pending > 0 ? '需管理员审核并分配任务节点' : '当前无待审申请'}</em>
         </button>
       </div>
 
@@ -248,7 +594,8 @@ export default function PermissionsView() {
             {(
               [
                 { key: 'all', label: '全部', count: stats.total },
-                { key: 'active', label: '已开通', count: stats.active },
+                { key: 'admins', label: '管理员', count: stats.admins },
+                { key: 'active', label: '已开通成员', count: stats.active },
                 { key: 'pending', label: '待开通', count: stats.pending },
                 { key: 'disabled', label: '已停用', count: stats.disabled }
               ] as const
@@ -268,22 +615,12 @@ export default function PermissionsView() {
           </div>
 
           <div className="perm-search">
-            <svg
-              className="perm-search-ico"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-            </svg>
+            <Ico name="search" size={14} className="perm-search-ico" />
             <input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               type="text"
-              placeholder="搜索姓名、手机号或部门…"
+              placeholder="搜索姓名、手机号、部门或 L 节点…"
               aria-label="搜索人员"
             />
             {keyword ? (
@@ -303,78 +640,179 @@ export default function PermissionsView() {
           <table className="perm-table">
             <thead>
               <tr>
-                <th>姓名 / 账号</th>
-                <th>所属部门</th>
-                <th>性别</th>
-                <th>权限状态</th>
-                <th>可查看范围</th>
-                <th>注册时间</th>
+                <th>姓名 / 登录账号</th>
+                <th>角色身份</th>
+                <th>所属 / 分管部门</th>
+                <th>任务流程权限（L 节点）</th>
+                <th>专项模块（巡店 / 培训）</th>
+                <th>账号状态</th>
                 <th className="right">操作</th>
               </tr>
             </thead>
             <tbody>
-              {filteredAccounts.map((row) => (
-                <tr key={row.username}>
-                  <td>
-                    <div className="perm-user">
-                      <span className={`perm-avatar${row.role === 'admin' ? ' is-admin' : ''}`}>
-                        {row.displayName.slice(0, 1)}
-                      </span>
-                      <div className="perm-user-meta">
-                        <b>{row.displayName}</b>
-                        <span>{row.phone ?? row.username}</span>
+              {filteredAccounts.map((row) => {
+                const manageable = canManageAccount(session, row)
+                const taskInfo = taskSummaryInfo(row)
+                return (
+                  <tr key={row.username}>
+                    <td>
+                      <div className="perm-user">
+                        <span
+                          className={`perm-avatar${
+                            row.role === 'admin'
+                              ? ' is-admin'
+                              : row.role === 'dept_admin'
+                                ? ' is-dept-admin'
+                                : ''
+                          }`}
+                        >
+                          {row.displayName.slice(0, 1)}
+                        </span>
+                        <div className="perm-user-meta">
+                          <b>{row.displayName}</b>
+                          <span>{row.phone ?? row.username}</span>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td>{departmentText(row.department)}</td>
-                  <td>{genderText(row.gender)}</td>
-                  <td>
-                    {row.role === 'admin' ? (
-                      <Badge variant="lavender">超级管理员</Badge>
-                    ) : (
+                    </td>
+
+                    <td>
+                      {row.role === 'admin' ? (
+                        <Badge variant="lavender">原始管理员</Badge>
+                      ) : row.role === 'dept_admin' ? (
+                        <Badge variant="sky">部门管理员</Badge>
+                      ) : (
+                        <Badge variant="default">部门成员</Badge>
+                      )}
+                    </td>
+
+                    <td>
+                      {row.role === 'admin' ? (
+                        <span className="scope-text muted">全部部门</span>
+                      ) : isRootAdmin ? (
+                        <button
+                          type="button"
+                          className="scope-pill-btn"
+                          title={`点击调整部门：${scopeTitle(row)}`}
+                          onClick={() => openScope(row)}
+                        >
+                          <span className="scope-text">{scopeText(row)}</span>
+                        </button>
+                      ) : (
+                        <span className="scope-text" title={scopeTitle(row)}>
+                          {departmentText(row)}
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
+                      {row.role === 'staff' && manageable ? (
+                        <button
+                          type="button"
+                          className={`scope-pill-btn${taskInfo.empty ? ' is-empty-warn' : ''}`}
+                          title={`点击按 L 任务节点分配权限 · ${taskInfo.title}`}
+                          onClick={() => openTaskModal(row)}
+                        >
+                          <span className="scope-text">{taskInfo.label}</span>
+                        </button>
+                      ) : (
+                        <span className="scope-text muted" title={taskInfo.title}>
+                          {taskInfo.label}
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
+                      {row.role === 'admin' ? (
+                        <span className="scope-text muted">全部开通</span>
+                      ) : manageable ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            className={`scope-pill-btn${!row.modules.includes('inspection') ? ' is-empty-warn' : ''}`}
+                            onClick={() => toggleModuleAccess(row, 'inspection')}
+                            title="点击切换「督导巡店」模块权限"
+                          >
+                            <span className="scope-text">
+                              {row.modules.includes('inspection') ? '✓ 巡店' : '+ 巡店'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`scope-pill-btn${!row.modules.includes('training') ? ' is-empty-warn' : ''}`}
+                            onClick={() => toggleModuleAccess(row, 'training')}
+                            title="点击切换「加盟商培训」模块权限"
+                          >
+                            <span className="scope-text">
+                              {row.modules.includes('training') ? '✓ 培训' : '+ 培训'}
+                            </span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="scope-text muted">
+                          {row.modules.length > 0
+                            ? row.modules.map((m) => (m === 'inspection' ? '巡店' : '培训')).join(' / ')
+                            : '未开通'}
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
                       <Badge variant={statusVariant(row.permission)}>
                         {statusText(row.permission)}
                       </Badge>
-                    )}
-                  </td>
-                  <td>
-                    {row.role === 'admin' ? (
-                      <span className="scope-text muted">全部部门</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="scope-pill-btn"
-                        title={`点击调整：${scopeTitle(row)}`}
-                        onClick={() => openScope(row)}
-                      >
-                        <span className="scope-text">{scopeText(row)}</span>
-                      </button>
-                    )}
-                  </td>
-                  <td className="muted">{dateText(row.createdAt)}</td>
-                  <td className="right">
-                    {row.role === 'admin' ? (
-                      <span className="muted">系统内置</span>
-                    ) : (
-                      <div className="perm-actions">
-                        <Button size="sm" variant="outline" onClick={() => openScope(row)}>
-                          部门范围
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={row.permission === 'active' ? 'outline' : 'default'}
-                          onClick={() => toggle(row)}
-                        >
-                          {row.permission === 'active' ? '停用' : '开通'}
-                        </Button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+
+                    <td className="right">
+                      {row.role === 'admin' ? (
+                        <span className="muted">原始管理员（最高权限）</span>
+                      ) : !manageable ? (
+                        <span className="muted">
+                          {row.username === session?.username ? '当前登录管理员' : '同级部门管理员'}
+                        </span>
+                      ) : (
+                        <div className="perm-actions">
+                          {row.role === 'staff' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openTaskModal(row)}
+                            >
+                              任务权限
+                            </Button>
+                          ) : null}
+
+                          {isRootAdmin ? (
+                            <Button size="sm" variant="outline" onClick={() => openScope(row)}>
+                              部门范围
+                            </Button>
+                          ) : null}
+
+                          {isRootAdmin ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => toggleAdminRole(row)}
+                            >
+                              {row.role === 'dept_admin' ? '取消管理员' : '设为管理员'}
+                            </Button>
+                          ) : null}
+
+                          <Button
+                            size="sm"
+                            variant={row.permission === 'active' ? 'outline' : 'default'}
+                            onClick={() => togglePermission(row)}
+                          >
+                            {row.permission === 'active' ? '停用' : '开通'}
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
               {filteredAccounts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="perm-no-match">
+                  <td colSpan={6} className="perm-no-match">
                     没有匹配的人员记录
                   </td>
                 </tr>
@@ -382,12 +820,9 @@ export default function PermissionsView() {
             </tbody>
           </table>
         </div>
-
-        {accounts.length <= 1 ? (
-          <p className="perm-empty">暂无自助注册人员，成员在注册页提交后会自动出现在这里。</p>
-        ) : null}
       </div>
 
+      {/* ---------------- 弹窗 1：设置可查看 / 分管部门 ---------------- */}
       {scopeUser
         ? createPortal(
             <div
@@ -400,13 +835,15 @@ export default function PermissionsView() {
                 className="scope-modal"
                 role="dialog"
                 aria-modal="true"
-                aria-label="设置可查看部门"
+                aria-label="设置部门范围"
               >
                 <div className="scope-modal-head">
                   <div>
-                    <h2>设置可查看部门范围</h2>
+                    <h2>
+                      {scopeUser.role === 'dept_admin' ? '设置分管部门范围' : '设置所属可见部门'}
+                    </h2>
                     <p>
-                      {scopeUser.displayName} · {scopeUser.phone ?? scopeUser.username}
+                      {scopeUser.displayName} · {scopeUser.phone ?? scopeUser.username}（不同部门严格隔离，仅可见所选部门）
                     </p>
                   </div>
                   <button
@@ -420,22 +857,34 @@ export default function PermissionsView() {
                 </div>
 
                 <div className="scope-toolbar">
-                  <button type="button" onClick={selectAllScope}>
+                  <button
+                    type="button"
+                    onClick={() => setScopeDraft(availableDepartments.map((d) => d.key))}
+                  >
                     全选
                   </button>
-                  <button type="button" onClick={invertScope}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setScopeDraft((prev) =>
+                        availableDepartments
+                          .filter((d) => !prev.includes(d.key))
+                          .map((d) => d.key)
+                      )
+                    }
+                  >
                     反选
                   </button>
-                  <button type="button" onClick={clearScope}>
+                  <button type="button" onClick={() => setScopeDraft([])}>
                     清空
                   </button>
                   <span>
-                    已选 <b>{scopeDraft.length}</b> / {departments.length} 个部门
+                    已选 <b>{scopeDraft.length}</b> / {availableDepartments.length} 个部门
                   </span>
                 </div>
 
                 <div className="scope-grid">
-                  {departments.map((d) => {
+                  {availableDepartments.map((d) => {
                     const checked = scopeDraft.includes(d.key)
                     return (
                       <label key={d.key} className={`scope-item${checked ? ' on' : ''}`}>
@@ -452,7 +901,7 @@ export default function PermissionsView() {
                 </div>
 
                 {scopeDraft.length === 0 ? (
-                  <p className="scope-error">请至少选择一个可查看部门</p>
+                  <p className="scope-error">请至少选择一个部门</p>
                 ) : null}
 
                 <div className="scope-foot">
@@ -460,10 +909,355 @@ export default function PermissionsView() {
                     取消
                   </Button>
                   <Button size="sm" disabled={scopeDraft.length === 0} onClick={saveScope}>
-                    保存授权范围
+                    保存部门范围
                   </Button>
                 </div>
               </div>
+            </div>,
+            document.body
+          )
+        : null}
+
+      {/* ---------------- 弹窗 2：按 L 任务流程节点配置个人权限 ---------------- */}
+      {taskUser
+        ? createPortal(
+            <div
+              className="scope-mask"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeTaskModal()
+              }}
+            >
+              <div
+                className="scope-modal is-wide"
+                role="dialog"
+                aria-modal="true"
+                aria-label="配置任务流程节点权限"
+              >
+                <div className="scope-modal-head">
+                  <div>
+                    <h2>配置任务流程节点权限</h2>
+                    <p>
+                      {taskUser.displayName}（{taskUser.phone ?? taskUser.username}）· 已勾选节点正常开放填报，未勾选节点进入时呈现灰色无权限锁定界面
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="scope-close"
+                    aria-label="关闭"
+                    onClick={closeTaskModal}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {taskUserEditableDepts.length > 1 ? (
+                  <div className="perm-dept-tabs" role="tablist" aria-label="切换授权部门">
+                    {taskUserEditableDepts.map((dKey) => {
+                      const deptObj = departmentByKey[dKey]
+                      const deptAll = tasksOfDepartment(dKey)
+                      const deptChecked = deptAll.filter((t) => taskDraft.includes(t.id)).length
+                      return (
+                        <button
+                          key={dKey}
+                          type="button"
+                          role="tab"
+                          aria-selected={taskModalDept === dKey}
+                          className={`perm-dept-tab${taskModalDept === dKey ? ' on' : ''}`}
+                          onClick={() => setTaskModalDept(dKey)}
+                        >
+                          <Ico name={deptObj.icon} size={13} />
+                          <span>{deptObj.name}</span>
+                          <em>
+                            {deptChecked}/{deptAll.length}
+                          </em>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+
+                <div className="scope-toolbar is-task-bar">
+                  <div className="perm-task-bar-btns">
+                    <button type="button" onClick={selectAllCurrentDeptTasks}>
+                      全选本部门
+                    </button>
+                    <button type="button" onClick={invertCurrentDeptTasks}>
+                      反选
+                    </button>
+                    <button type="button" onClick={clearCurrentDeptTasks}>
+                      清空（全部置灰）
+                    </button>
+                  </div>
+
+                  <div className="perm-task-mini-search">
+                    <Ico name="search" size={13} />
+                    <input
+                      type="text"
+                      value={taskSearch}
+                      onChange={(e) => setTaskSearch(e.target.value)}
+                      placeholder="筛选编码如 L1、L2a 或名称…"
+                    />
+                    {taskSearch ? (
+                      <button type="button" onClick={() => setTaskSearch('')}>
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <span>
+                    {taskModalDept ? `${departmentShort(taskModalDept)}已授权 ` : '已授权 '}
+                    <b>{checkedInCurrentDeptCount}</b> / {currentModalDeptTasks.length} 项节点
+                  </span>
+                </div>
+
+                <div className="perm-task-stages">
+                  {modalStageGroups.length === 0 ? (
+                    <div className="perm-no-match">当前筛选无匹配的任务流程节点</div>
+                  ) : (
+                    modalStageGroups.map(({ stage, groups, flatIds }) => {
+                      const stageCheckedCount = flatIds.filter((id) =>
+                        taskDraft.includes(id)
+                      ).length
+                      const stageAllOn =
+                        flatIds.length > 0 && stageCheckedCount === flatIds.length
+                      return (
+                        <section key={stage.key} className="perm-stage-sec">
+                          <div className="perm-stage-head">
+                            <div className="perm-stage-title">
+                              <span className="perm-stage-no">{stage.no}</span>
+                              <b>{stage.name}</b>
+                              <em>
+                                {stageCheckedCount} / {flatIds.length} 项已授权
+                              </em>
+                            </div>
+                            <button
+                              type="button"
+                              className="perm-stage-toggle"
+                              onClick={() => toggleStageAll(flatIds)}
+                            >
+                              {stageAllOn ? '取消本阶段' : '全选本阶段'}
+                            </button>
+                          </div>
+
+                          <div className="perm-task-list">
+                            {groups.map(({ parent, children }) => {
+                              const parentAdminOnly = isAdminOnlyTask(parent.id)
+                              const parentChecked = !parentAdminOnly && taskDraft.includes(parent.id)
+                              const hasChildren = children.length > 0
+                              const allGroupChecked =
+                                (parentAdminOnly || parentChecked) &&
+                                children.every((c) => isAdminOnlyTask(c.id) || taskDraft.includes(c.id))
+                              return (
+                                <div key={parent.id} className="perm-task-group">
+                                  <div
+                                    className={`perm-task-row${parentChecked ? ' is-on' : ' is-off'}`}
+                                  >
+                                    <label
+                                      className="perm-task-label"
+                                      style={parentAdminOnly ? { cursor: 'not-allowed', opacity: 0.65 } : undefined}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={parentChecked}
+                                        disabled={parentAdminOnly}
+                                        onChange={() => toggleTaskId(parent.id)}
+                                      />
+                                      <span className="perm-task-code">{parent.code}</span>
+                                      <span className="perm-task-name">{parent.name}</span>
+                                      {parentAdminOnly ? (
+                                        <span className="perm-task-gray-tag">仅管理员</span>
+                                      ) : !parentChecked ? (
+                                        <span className="perm-task-gray-tag">置灰锁定</span>
+                                      ) : null}
+                                    </label>
+                                    {hasChildren ? (
+                                      <button
+                                        type="button"
+                                        className="perm-group-link"
+                                        onClick={() =>
+                                          toggleTaskGroupWithChildren(parent, children)
+                                        }
+                                      >
+                                        {allGroupChecked ? '取消含子项' : '连同子项全选'}
+                                      </button>
+                                    ) : null}
+                                  </div>
+
+                                  {hasChildren ? (
+                                    <div className="perm-child-grid">
+                                      {children.map((child) => {
+                                        const cChecked = taskDraft.includes(child.id)
+                                        return (
+                                          <label
+                                            key={child.id}
+                                            className={`perm-child-item${
+                                              cChecked ? ' is-on' : ' is-off'
+                                            }`}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={cChecked}
+                                              onChange={() => toggleTaskId(child.id)}
+                                            />
+                                            <span className="perm-task-code is-sm">
+                                              {child.code}
+                                            </span>
+                                            <span className="perm-child-name">{child.name}</span>
+                                          </label>
+                                        )
+                                      })}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </section>
+                      )
+                    })
+                  )}
+                </div>
+
+                <div className="scope-foot">
+                  <Button variant="outline" size="sm" onClick={closeTaskModal}>
+                    取消
+                  </Button>
+                  <Button size="sm" onClick={saveTaskPermissions}>
+                    保存任务节点权限
+                  </Button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+
+      {/* ---------------- 弹窗 3：快速新增部门成员 / 管理员 ---------------- */}
+      {createOpen
+        ? createPortal(
+            <div
+              className="scope-mask"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setCreateOpen(false)
+              }}
+            >
+              <form
+                className="scope-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="新增成员账号"
+                onSubmit={(e) => void handleCreateMember(e)}
+              >
+                <div className="scope-modal-head">
+                  <div>
+                    <h2>新增人员账号</h2>
+                    <p>直接开通部门账号，手机号即为登录账号</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="scope-close"
+                    aria-label="关闭"
+                    onClick={() => setCreateOpen(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="perm-create-grid">
+                  <label className="perm-field">
+                    <span>姓名 *</span>
+                    <input
+                      required
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="例如：周维"
+                    />
+                  </label>
+
+                  <label className="perm-field">
+                    <span>手机号（登录账号）*</span>
+                    <input
+                      required
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="11 位大陆手机号"
+                    />
+                  </label>
+
+                  <label className="perm-field">
+                    <span>初始密码 *</span>
+                    <input
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="至少 6 位"
+                    />
+                  </label>
+
+                  <label className="perm-field">
+                    <span>所属部门 *</span>
+                    <select
+                      value={newDept}
+                      onChange={(e) => setNewDept(e.target.value as DepartmentKey)}
+                    >
+                      {availableDepartments.map((d) => (
+                        <option key={d.key} value={d.key}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="perm-field">
+                    <span>性别</span>
+                    <select
+                      value={newGender}
+                      onChange={(e) => setNewGender(e.target.value as Gender)}
+                    >
+                      <option value="male">男</option>
+                      <option value="female">女</option>
+                    </select>
+                  </label>
+
+                  {isRootAdmin ? (
+                    <label className="perm-field">
+                      <span>角色身份</span>
+                      <select
+                        value={newRole}
+                        onChange={(e) => setNewRole(e.target.value as 'staff' | 'dept_admin')}
+                      >
+                        <option value="staff">部门成员（按 L 节点分配权限）</option>
+                        <option value="dept_admin">部门管理员（分管所选部门）</option>
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+
+                {newRole === 'staff' ? (
+                  <label className="perm-inline-check">
+                    <input
+                      type="checkbox"
+                      checked={openTasksAfterCreate}
+                      onChange={(e) => setOpenTasksAfterCreate(e.target.checked)}
+                    />
+                    <span>创建完成后立即打开「任务流程节点权限」为其勾选 L 节点</span>
+                  </label>
+                ) : null}
+
+                <div className="scope-foot">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCreateOpen(false)}
+                  >
+                    取消
+                  </Button>
+                  <Button type="submit" size="sm" disabled={creating}>
+                    {creating ? '创建中…' : '确认创建'}
+                  </Button>
+                </div>
+              </form>
             </div>,
             document.body
           )

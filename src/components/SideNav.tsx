@@ -1,9 +1,8 @@
-import { type ReactElement } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import { Tooltip } from '@/components/ui/tooltip'
 import { departments, isDepartmentKey } from '@/data/org'
-import { getSession } from '@/utils/auth'
+import { allowedDepartmentsOf, canAccessModule, getSession } from '@/utils/auth'
 import yunamanLogo from '@/assets/yunaman-logo.png'
 import type { DepartmentKey } from '@/types/domain'
 
@@ -13,135 +12,186 @@ function parseDeptKey(pathname: string): DepartmentKey | null {
   return isDepartmentKey(key) ? key : null
 }
 
-export default function SideNav() {
+export interface SideNavProps {
+  collapsed: boolean
+  onNavigateMobile?: () => void
+}
+
+export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const location = useLocation()
   const navigate = useNavigate()
 
   const isHome = location.pathname === '/home'
   const isOverview = location.pathname === '/overview'
+  const isInspection = location.pathname.startsWith('/inspection')
+  const isTraining = location.pathname.startsWith('/training')
   const isSettings = location.pathname.startsWith('/settings')
   const currentDeptKey = parseDeptKey(location.pathname)
 
-  /* 可查看部门：管理员或未限制账号返回 null（全部） */
+  const navRef = useRef<HTMLElement | null>(null)
+  const [pill, setPill] = useState<{ top: number; height: number; visible: boolean; animate: boolean }>({
+    top: 0,
+    height: 36,
+    visible: false,
+    animate: false
+  })
+  const hasMeasuredRef = useRef(false)
+
+  const measurePill = useCallback(() => {
+    const navEl = navRef.current
+    if (!navEl) return
+    const activeBtn = navEl.querySelector<HTMLElement>('.side-item.active')
+    if (!activeBtn) {
+      setPill((prev) => (prev.visible ? { ...prev, visible: false } : prev))
+      return
+    }
+    const navRect = navEl.getBoundingClientRect()
+    const btnRect = activeBtn.getBoundingClientRect()
+    const top = btnRect.top - navRect.top + navEl.scrollTop
+    const height = btnRect.height
+    const animate = hasMeasuredRef.current
+    hasMeasuredRef.current = true
+    setPill({ top, height, visible: true, animate })
+  }, [])
+
+  useLayoutEffect(() => {
+    measurePill()
+  }, [location.pathname, collapsed, measurePill])
+
+  useLayoutEffect(() => {
+    const navEl = navRef.current
+    if (!navEl || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => measurePill())
+    ro.observe(navEl)
+    return () => ro.disconnect()
+  }, [measurePill])
+
+  /* 侧栏全量展示：仅原始管理员 allowedKeys 为 null（全开放）；其余账号非授权项置灰禁点 */
   const session = getSession()
-  const allowedKeys =
-    !session || session.role === 'admin' || !session.departments?.length
-      ? null
-      : (() => {
-          const valid = session.departments.filter(isDepartmentKey)
-          return valid.length ? new Set(valid) : null
-        })()
-  const visibleDepartments = allowedKeys
-    ? departments.filter((d) => allowedKeys.has(d.key))
-    : departments
-  const canSeeHome = allowedKeys === null
+  const scopeList = allowedDepartmentsOf(session)
+  const allowedKeys = scopeList ? new Set(scopeList) : null
+  const canSeeGlobal = allowedKeys === null
+  const canInspection = canAccessModule('inspection', session)
+  const canTraining = canAccessModule('training', session)
 
-  function goHome(): void {
-    if (isHome) return
-    navigate('/home')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function goOverview(): void {
-    if (isOverview) return
-    navigate('/overview')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function goDept(key: DepartmentKey): void {
-    if (key === currentDeptKey) return
-    navigate(`/dept/${key}`)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function goSettings(): void {
-    if (isSettings) return
-    navigate('/settings')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function wrapTip(label: string, node: ReactElement) {
-    return (
-      <Tooltip content={label} side="right" delay={100}>
-        {node}
-      </Tooltip>
-    )
+  function goTo(path: string, alreadyActive: boolean, disabled = false): void {
+    if (disabled) return
+    if (!alreadyActive) {
+      navigate(path)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    onNavigateMobile?.()
   }
 
   return (
-    <aside className="aside">
-      <div className="side-brand" title="Bonbon Admin · 运营中台">
-        <img className="side-logo" src={yunamanLogo} alt="云阿蛮" width={32} height={32} />
-        <div className="side-brand-text">
-          <b>Bonbon Admin</b>
-          <span>运营中台</span>
+    <aside
+      className={`aside${collapsed ? ' is-collapsed' : ''}`}
+      aria-hidden={collapsed || undefined}
+    >
+      <div className="side-inner">
+        <div className="side-brand">
+          <img className="side-logo" src={yunamanLogo} alt="云阿蛮MS" width={26} height={26} />
+          <b className="side-brand-name">云阿蛮MS</b>
         </div>
-      </div>
 
-      <nav className="side-nav">
-        {canSeeHome ? (
+        <nav ref={navRef} className="side-nav" aria-label="主导航">
+          <span
+            aria-hidden="true"
+            className={`side-active-pill${pill.visible ? ' is-visible' : ''}${pill.animate ? ' is-animated' : ''}`}
+            style={{
+              height: `${pill.height}px`,
+              transform: `translate3d(0, ${pill.top}px, 0)`
+            }}
+          />
           <div className="side-group">
-            <div className="side-group-title">工作台</div>
-            {wrapTip(
-              '首页',
-              <button
-                className={`side-item${isHome ? ' active' : ''}`}
-                aria-current={isHome ? 'page' : undefined}
-                aria-label="首页"
-                onClick={goHome}
-              >
-                <Ico name="home" size={16} />
-                <span className="side-item-label">首页</span>
-              </button>
-            )}
-            {wrapTip(
-              '总览',
-              <button
-                className={`side-item${isOverview ? ' active' : ''}`}
-                aria-current={isOverview ? 'page' : undefined}
-                aria-label="总览"
-                onClick={goOverview}
-              >
-                <Ico name="grid" size={16} />
-                <span className="side-item-label">总览</span>
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={!canSeeGlobal}
+              title={!canSeeGlobal ? '仅原始管理员可查看全局首页' : undefined}
+              className={`side-item${isHome ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+              aria-current={isHome ? 'page' : undefined}
+              onClick={() => goTo('/home', isHome, !canSeeGlobal)}
+            >
+              <Ico name="grid" size={16} />
+              <span className="side-item-label">首页看板</span>
+              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+            </button>
+            <button
+              type="button"
+              disabled={!canSeeGlobal}
+              title={!canSeeGlobal ? '仅原始管理员可查看全周期总览' : undefined}
+              className={`side-item${isOverview ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+              aria-current={isOverview ? 'page' : undefined}
+              onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
+            >
+              <Ico name="pulse" size={16} />
+              <span className="side-item-label">全周期总览</span>
+              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+            </button>
           </div>
-        ) : null}
 
-        <div className="side-group">
-          <div className="side-group-title">部门</div>
-          {visibleDepartments.map((d) =>
-            wrapTip(
-              d.name,
-              <button
-                key={d.key}
-                className={`side-item${currentDeptKey === d.key ? ' active' : ''}`}
-                aria-current={currentDeptKey === d.key ? 'page' : undefined}
-                aria-label={d.name}
-                onClick={() => goDept(d.key)}
-              >
-                <Ico name={d.icon} size={16} />
-                <span className="side-item-label">{d.name}</span>
-              </button>
-            )
-          )}
-        </div>
-      </nav>
+          <div className="side-group">
+            <div className="side-group-title">业务部门</div>
+            {departments.map((d) => {
+              const allowed = allowedKeys === null || allowedKeys.has(d.key)
+              const active = allowed && currentDeptKey === d.key
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  disabled={!allowed}
+                  title={!allowed ? `无「${d.name}」访问权限` : d.name}
+                  className={`side-item${active ? ' active' : ''}${!allowed ? ' is-disabled' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
+                >
+                  <Ico name={d.icon} size={16} />
+                  <span className="side-item-label">{d.name}</span>
+                  {!allowed ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+                </button>
+              )
+            })}
+          </div>
+          <div className="side-group side-group--apps">
+            <div className="side-group-title">专项应用</div>
+            <button
+              type="button"
+              disabled={!canInspection}
+              title={!canInspection ? '未开通「督导巡店」权限，请联系管理员' : '督导巡店'}
+              className={`side-item${isInspection ? ' active' : ''}${!canInspection ? ' is-disabled' : ''}`}
+              aria-current={isInspection ? 'page' : undefined}
+              onClick={() => goTo('/inspection', isInspection, !canInspection)}
+            >
+              <Ico name="clipboard" size={16} />
+              <span className="side-item-label">督导巡店</span>
+              {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+            </button>
+            <button
+              type="button"
+              disabled={!canTraining}
+              title={!canTraining ? '未开通「加盟商培训」权限，请联系管理员' : '加盟商培训（微未培训易）'}
+              className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
+              aria-current={isTraining ? 'page' : undefined}
+              onClick={() => goTo('/training', isTraining, !canTraining)}
+            >
+              <Ico name="book" size={16} />
+              <span className="side-item-label">加盟商培训</span>
+              {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+            </button>
+          </div>
+        </nav>
 
-      <div className="aside-foot">
-        {wrapTip(
-          '系统设置',
+        <div className="aside-foot">
           <button
+            type="button"
             className={`side-item${isSettings ? ' active' : ''}`}
             aria-current={isSettings ? 'page' : undefined}
-            aria-label="设置"
-            onClick={goSettings}
+            onClick={() => goTo('/settings', isSettings)}
           >
             <Ico name="settings" size={16} />
-            <span className="side-item-label">设置</span>
+            <span className="side-item-label">系统设置</span>
           </button>
-        )}
+        </div>
       </div>
     </aside>
   )

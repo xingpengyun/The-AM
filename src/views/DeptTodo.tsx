@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { departmentOfParam, stageByKey, stages } from '@/data/org'
 import { getAllTaskRecords } from '@/data/task-records'
 import { taskTriggerLabels, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
+import { canAccessTask } from '@/utils/auth'
 import type { StageKey, TaskStatus } from '@/types/domain'
 
 type TodoTab = 'todo' | 'active' | 'done' | 'all'
@@ -66,7 +66,9 @@ export default function DeptTodo() {
             我的待办
           </h1>
           <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            {dept.name} · 共 {counts.total} 项标准任务 · 当前完成率 {counts.pct}%
+            {dept.name} · 已授权{' '}
+            {deptTasks.filter((t) => canAccessTask(t.id, dept.key)).length} / {counts.total}{' '}
+            项标准任务 · 当前完成率 {counts.pct}%
           </p>
         </div>
 
@@ -209,12 +211,15 @@ export default function DeptTodo() {
           <div className="space-y-2.5">
             {filtered.map((task) => {
               const st = stageByKey[task.stage]
-              const status = statusOf(task.id)
+              const locked = !canAccessTask(task.id, dept.key)
+              const status = locked ? 'todo' : statusOf(task.id)
               const trigger = triggerTypeOf(task)
               return (
                 <div
                   key={task.id}
-                  className="min-pod min-pod-hover flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5"
+                  className={`min-pod flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5 ${
+                    locked ? 'stage-row-locked' : 'min-pod-hover'
+                  }`}
                 >
                   <button
                     type="button"
@@ -225,33 +230,51 @@ export default function DeptTodo() {
                     }
                     className="flex w-full min-w-0 flex-1 items-center gap-3.5 text-left"
                   >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--min-pod-soft)] font-mono text-[10.5px] font-bold text-[var(--min-ink-2)]">
+                    <span
+                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full font-mono text-[10.5px] font-bold ${
+                        locked
+                          ? 'bg-[var(--locked-badge)] text-[var(--locked-ink)]'
+                          : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)]'
+                      }`}
+                    >
                       {task.code}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                        <span
+                          className={`text-[13.5px] font-semibold ${
+                            locked ? 'text-[var(--locked-ink)]' : 'text-[var(--min-ink)]'
+                          }`}
+                        >
                           {task.name}
                         </span>
                         <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-ink-2)]">
                           {st.no} {st.name}
                         </span>
-                        {trigger ? (
+                        {locked ? (
+                          <span className="min-locked-pill">
+                            <Ico name="lock" size={11} />
+                            <span>无权限 · 已置灰</span>
+                          </span>
+                        ) : trigger ? (
                           <span className="text-[11px] text-[var(--min-ink-3)]">
                             {taskTriggerLabels[trigger]}
                           </span>
                         ) : null}
                       </span>
-                      {task.action ? (
+                      {!locked && task.action ? (
                         <span className="mt-0.5 block line-clamp-1 text-[11.5px] text-[var(--min-ink-3)]">
                           {task.action}
+                        </span>
+                      ) : locked ? (
+                        <span className="mt-0.5 block line-clamp-1 text-[11.5px] text-[var(--locked-sub)]">
+                          当前账号未被分配该节点权限
                         </span>
                       ) : null}
                     </span>
                   </button>
 
                   <div className="flex flex-wrap items-center justify-end gap-3 sm:shrink-0 sm:flex-nowrap">
-                    <TaskStatusBadge status={status} />
                     <button
                       type="button"
                       onClick={() =>
@@ -259,9 +282,15 @@ export default function DeptTodo() {
                           `/dept/${dept.key}/stage/${task.stage}/task/${encodeURIComponent(task.code)}`
                         )
                       }
-                      className={`min-pill-btn ${status === 'done' ? '' : 'is-primary'}`}
+                      className={`min-pill-btn ${
+                        locked
+                          ? 'bg-[var(--locked-badge)] text-[var(--locked-ink)]'
+                          : status === 'done'
+                            ? ''
+                            : 'is-primary'
+                      }`}
                     >
-                      {status === 'done' ? '查看档案' : '去办理 →'}
+                      {locked ? '已锁定' : status === 'done' ? '查看档案' : '去办理 →'}
                     </button>
                   </div>
                 </div>

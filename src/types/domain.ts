@@ -167,3 +167,127 @@ export interface GeoCollection {
   type?: string
   features: GeoFeature[]
 }
+
+/* ---------------- 独立业务模块（督导巡店 / 加盟商培训） ---------------- */
+
+export type AppModuleKey = 'inspection' | 'training'
+
+export type QscCategory = 'Q' | 'S' | 'C' | 'F'
+
+export interface StoreSpot {
+  id: string
+  name: string
+  province: string
+  city: string
+  address: string
+  lat: number
+  lng: number
+  supervisor: string
+  managerName: string
+  status: 'normal' | 'rectifying' | 'alert'
+  lastScore: number
+  lastInspectedAt: string
+  certifiedCount: number
+  staffCount: number
+}
+
+export interface QscTemplateItem {
+  id: string
+  category: QscCategory
+  title: string
+  standard: string
+  weight: number
+  linkedCourseId: string
+}
+
+export interface InspectionItemResult {
+  itemId: string
+  category: QscCategory
+  title: string
+  weight: number
+  score: number
+  passed: boolean
+  note?: string
+  photoName?: string
+  linkedCourseId: string
+}
+
+export interface InspectionRecord {
+  id: string
+  storeId: string
+  storeName: string
+  inspectorName: string
+  inspectedAt: string
+  checkInMode: 'gps' | 'manual'
+  checkInLat: number
+  checkInLng: number
+  checkInAddress: string
+  totalScore: number
+  status: 'completed' | 'rectifying' | 'closed'
+  items: InspectionItemResult[]
+  summary: string
+}
+
+export interface RectificationOrder {
+  id: string
+  inspectionId: string
+  storeId: string
+  storeName: string
+  itemTitle: string
+  category: QscCategory
+  issueDesc: string
+  deadline: string
+  status: 'pending_store' | 'pending_review' | 'approved' | 'rejected'
+  storeReply?: string
+  storeEvidenceName?: string
+  reviewerNote?: string
+  linkedCourseId: string
+  linkedTrainingTaskId?: string
+  createdAt: string
+}
+
+export interface CourseChapter {
+  id: string
+  title: string
+  durationMin: number
+  content: string
+}
+
+export interface QuizQuestion {
+  id: string
+  prompt: string
+  options: string[]
+  correctIndex: number
+  explanation: string
+}
+
+export interface TrainingCourse {
+  id: string
+  title: string
+  category: 'S6开业认证' | 'QSC标准' | '食安合规' | '门店运营' | '新品SOP'
+  stageTag: 'S6' | 'S8' | 'S9'
+  durationMin: number
+  format: 'video' | 'sop'
+  summary: string
+  passScore: number
+  chapters: CourseChapter[]
+  questions: QuizQuestion[]
+}
+
+export interface TrainingAssignment {
+  id: string
+  storeId: string
+  storeName: string
+  traineeName: string
+  traineeRole: '店长' | '店员' | '加盟商'
+  courseId: string
+  courseTitle: string
+  source: 'plan' | 'inspection_retrain'
+  sourceInspectionId?: string
+  dueDate: string
+  progressPct: number
+  completedChapterIds: string[]
+  status: 'not_started' | 'learning' | 'passed' | 'failed'
+  examScore?: number
+  certifiedAt?: string
+}

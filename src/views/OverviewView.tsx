@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
 import {
   departmentByKey,
   departments,
@@ -130,7 +129,7 @@ export default function OverviewView() {
             aria-hidden="true"
           >
             <path
-              d="M0,0 C14,0 16,9 19,19 L23,31 C26,41 28,50 42,50 L0,50 Z"
+              d="M0,0 C12,0 21,9 21,21 L21,29 C21,41 30,50 42,50 L0,50 Z"
               fill="var(--min-flow-surface)"
             />
           </svg>
@@ -163,7 +162,7 @@ export default function OverviewView() {
             aria-hidden="true"
           >
             <path
-              d="M42,0 C28,0 26,9 23,19 L19,31 C16,41 14,50 0,50 L42,50 Z"
+              d="M42,0 C30,0 21,9 21,21 L21,29 C21,41 12,50 0,50 L42,50 Z"
               fill="var(--min-flow-surface)"
             />
           </svg>
@@ -459,7 +458,6 @@ export default function OverviewView() {
                                     {t.name}
                                   </span>
                                 </span>
-                                <TaskStatusBadge status={statusOf(t.id)} />
                               </button>
                             ))}
                             {deptStageTasks.length > 4 ? (

@@ -1,11 +1,18 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import PixelThemeToggle from '@/components/PixelThemeToggle'
 import { DropdownMenu, type MenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/lib/toast'
 import { toggleWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { departmentOfParam, stageOfParam } from '@/data/org'
-import { getSession, logout } from '@/utils/auth'
+import {
+  markAllNotificationsReadForSession,
+  markNotificationRead,
+  useNotificationsFor
+} from '@/data/notifications'
+import { taskOf } from '@/data/tasks'
+import { allowedDepartmentsOf, getSession, logout } from '@/utils/auth'
 
 function parseDeptParam(pathname: string): string | undefined {
   return pathname.match(/^\/dept\/([^/]+)/)?.[1]
@@ -25,63 +32,112 @@ interface CrumbItem {
   to?: string
 }
 
-export default function TopBar() {
+export interface TopBarProps {
+  sidebarCollapsed: boolean
+  onToggleSidebar: () => void
+}
+
+export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const theme = useWorkspaceTheme()
-
-  const isHome = location.pathname === '/home'
+  const session = getSession()
+  const scope = allowedDepartmentsOf(session)
+  const rootTarget = scope && scope.length > 0 ? `/dept/${scope[0]}` : '/home'
 
   const crumbs = ((): CrumbItem[] => {
     const { pathname } = location
-    if (pathname === '/home') return [{ label: '全国门店分布看板' }]
-    if (pathname === '/overview') return [{ label: '总览' }]
+    const rootCrumb: CrumbItem = { label: '云阿蛮MS', to: rootTarget }
+
+    if (pathname === '/home') {
+      return [rootCrumb, { label: '首页看板' }]
+    }
+    if (pathname === '/overview') {
+      return [rootCrumb, { label: '全周期总览' }]
+    }
+    if (pathname.startsWith('/inspection')) {
+      return [rootCrumb, { label: '督导巡店' }]
+    }
+    if (pathname.startsWith('/training')) {
+      return [rootCrumb, { label: '加盟商培训' }]
+    }
     if (pathname === '/settings/permissions') {
       return [
-        { label: '设置', to: '/settings' },
+        rootCrumb,
+        { label: '系统设置', to: '/settings' },
         { label: '人员权限' }
       ]
     }
-    if (pathname.startsWith('/settings')) return [{ label: '设置' }]
+    if (pathname.startsWith('/settings')) {
+      return [rootCrumb, { label: '系统设置' }]
+    }
     if (pathname.startsWith('/dept/')) {
       const dept = departmentOfParam(parseDeptParam(pathname))
       const stage = stageOfParam(parseStageParam(pathname))
       const taskCode = parseTaskCode(pathname)
+
       if (pathname.endsWith('/todo')) {
         return [
+          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: '我的待办' }
         ]
       }
       if (stage && taskCode) {
+        const foundTask = taskOf(dept.key, stage.key, taskCode)
         return [
+          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: `${stage.no} ${stage.name}`, to: `/dept/${dept.key}/stage/${stage.key}` },
-          { label: taskCode }
+          { label: foundTask ? `${foundTask.code} ${foundTask.name}` : taskCode }
         ]
       }
       if (stage) {
         return [
+          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: `${stage.no} ${stage.name}` }
         ]
       }
-      return [{ label: dept.name }]
+      return [rootCrumb, { label: dept.name }]
     }
-    return [{ label: '工作台' }]
+    return [rootCrumb, { label: '工作台' }]
   })()
 
-  const session = getSession()
   const userName = session?.displayName ?? '邢鹏昀'
   const userInitial = userName.slice(0, 1)
+  const { all: myNotices, unread: unreadNotices } = useNotificationsFor(session)
 
-  const noticeOptions: MenuItem[] = [
-    { key: 'n1', label: '订单 BB202611210089 已完成支付', icon: 'check' },
-    { key: 'n2', label: '客户「林知远」提交了退款申请', icon: 'refund' },
-    { key: 'n3', label: '本周经营周报已生成', icon: 'file' },
-    { key: 'd1', separator: true },
-    { key: 'all', label: '查看全部通知', icon: 'bell' }
-  ]
+  const noticeOptions: MenuItem[] =
+    unreadNotices.length > 0
+      ? [
+          {
+            key: 'summary',
+            label: `有 ${unreadNotices.length} 条待处理客户通知`,
+            icon: 'bell'
+          },
+          { key: 'd-top', separator: true },
+          ...unreadNotices.slice(0, 6).map((item) => ({
+            key: `ntf:${item.id}`,
+            label: item.note
+              ? `${item.customerTitle} · ${item.note.slice(0, 14)}`
+              : item.customerTitle,
+            icon: 'user' as const
+          })),
+          { key: 'd-end', separator: true },
+          { key: 'read-all', label: '已阅读（全部标为已读）', icon: 'check' }
+        ]
+      : myNotices.length > 0
+        ? [
+            { key: 'empty', label: '暂无未读分配通知', icon: 'check' },
+            { key: 'd-hist', separator: true },
+            ...myNotices.slice(0, 4).map((item) => ({
+              key: `hist:${item.id}`,
+              label: `已读 · ${item.customerTitle}`,
+              icon: 'file' as const
+            }))
+          ]
+        : [{ key: 'empty', label: '暂无新通知', icon: 'bell' }]
 
   const userOptions: MenuItem[] = [
     { key: 'profile', label: `${userName} · 个人设置`, icon: 'user' },
@@ -95,8 +151,27 @@ export default function TopBar() {
   }
 
   function onNotice(key: string): void {
-    if (key === 'all') notify('通知中心为示例模块')
-    else notify('通知详情为示例内容')
+    if (key === 'read-all') {
+      markAllNotificationsReadForSession(session)
+      toast('已标记全部通知为已阅读', 'success')
+      return
+    }
+    if (key === 'summary') {
+      navigate(unreadNotices[0]?.targetPath || '/dept/zhaoshang?stage=s4')
+      return
+    }
+    if (key.startsWith('ntf:')) {
+      const id = key.slice(4)
+      const target = unreadNotices.find((n) => n.id === id)
+      markNotificationRead(id)
+      navigate(target?.targetPath || '/dept/zhaoshang?stage=s4')
+      return
+    }
+    if (key.startsWith('hist:')) {
+      const id = key.slice(5)
+      const target = myNotices.find((n) => n.id === id)
+      navigate(target?.targetPath || '/dept/zhaoshang?stage=s4')
+    }
   }
 
   function onUser(key: string): void {
@@ -113,51 +188,101 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      {isHome || crumbs.length <= 1 ? (
-        <div className="top-title">{crumbs[0]?.label ?? '工作台'}</div>
-      ) : (
-        <nav className="top-crumbs" aria-label="面包屑导航">
-          {crumbs.map((item, idx) => (
-            <span key={`${item.label}-${idx}`} className="inline-flex min-w-0 items-center gap-1.5">
-              {idx > 0 ? <span className="top-crumb-sep">/</span> : null}
-              {item.to ? (
-                <button type="button" className="top-crumb-btn" onClick={() => navigate(item.to!)}>
-                  {item.label}
-                </button>
-              ) : (
-                <span className="top-crumb-current">{item.label}</span>
-              )}
-            </span>
-          ))}
+      <div className="top-left">
+        <Tooltip content={sidebarCollapsed ? '展开导航栏' : '收起导航栏'} side="bottom" delay={100}>
+          <button
+            type="button"
+            className="top-nav-trigger"
+            aria-label={sidebarCollapsed ? '展开导航栏' : '收起导航栏'}
+            aria-expanded={!sidebarCollapsed}
+            onClick={onToggleSidebar}
+          >
+            <svg
+              viewBox="0 0 18 18"
+              width={17}
+              height={17}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.65"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M2.75 4.75h12.5M2.75 9h12.5M2.75 13.25h12.5" />
+            </svg>
+          </button>
+        </Tooltip>
+
+        <span className="top-nav-divider" aria-hidden="true" />
+
+        <nav className="top-crumbs" aria-label="路由路径导航">
+          {crumbs.map((item, idx) => {
+            const isLast = idx === crumbs.length - 1
+            return (
+              <span
+                key={`${item.label}-${idx}`}
+                className="top-crumb-seg"
+              >
+                {idx > 0 ? (
+                  <svg
+                    className="top-crumb-chevron"
+                    viewBox="0 0 16 16"
+                    width={14}
+                    height={14}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 4 4 4-4 4" />
+                  </svg>
+                ) : null}
+                {!isLast && item.to ? (
+                  <button
+                    type="button"
+                    className="top-crumb-btn"
+                    onClick={() => navigate(item.to!)}
+                  >
+                    {item.label}
+                  </button>
+                ) : (
+                  <span
+                    className={isLast ? 'top-crumb-current' : 'top-crumb-btn is-static'}
+                    aria-current={isLast ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </span>
+                )}
+              </span>
+            )
+          })}
         </nav>
-      )}
+      </div>
 
       <div className="top-actions">
         <Tooltip content="帮助中心">
           <button
             className="top-icon"
             aria-label="帮助中心"
-            onClick={() => notify('提示：左侧导航可进入各部门与阶段，页内右上角可查看当前任务的填报与记录')}
+            onClick={() => notify('提示：点击左上角图标可收起或展开整个导航栏')}
           >
             <Ico name="help" size={16} />
           </button>
         </Tooltip>
 
         <DropdownMenu items={noticeOptions} onSelect={onNotice}>
-          <button className="top-icon" aria-label="通知">
+          <button
+            className="top-icon"
+            aria-label={unreadNotices.length > 0 ? `通知（${unreadNotices.length} 条未读）` : '通知'}
+          >
             <Ico name="bell" size={16} />
-            <span className="dot"></span>
+            {unreadNotices.length > 0 ? <span className="dot"></span> : null}
           </button>
         </DropdownMenu>
 
         <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>
-          <button
-            className="top-icon"
-            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
-            onClick={toggleWorkspaceTheme}
-          >
-            <Ico name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-          </button>
+          <PixelThemeToggle theme={theme} onToggle={toggleWorkspaceTheme} />
         </Tooltip>
 
         <DropdownMenu items={userOptions} onSelect={onUser}>

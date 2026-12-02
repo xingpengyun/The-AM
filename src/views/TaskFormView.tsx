@@ -1,9 +1,9 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import TaskFormContent from '@/components/TaskFormContent'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
+import TaskLockedNotice from '@/components/TaskLockedNotice'
 import { departmentOfParam, stageOfParam } from '@/data/org'
-import { getTaskRecord } from '@/data/task-records'
-import { taskOf, taskTriggerLabels, tasksOf, triggerTypeOf } from '@/data/tasks'
+import { taskOf, taskTriggerLabels, tasksOf, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
+import { canAccessTask } from '@/utils/auth'
 
 export default function TaskFormView() {
   const { dept: deptParam, stage: stageParam, code } = useParams()
@@ -12,7 +12,6 @@ export default function TaskFormView() {
   const stage = stageOfParam(stageParam)
   const task = stage && typeof code === 'string' ? taskOf(dept.key, stage.key, code) : null
   const isLead = task?.dept === 'zhaoshang' && task?.code === 'L1'
-  const record = task ? getTaskRecord(task.id) : undefined
 
   const stageTasks = stage ? tasksOf(dept.key, stage.key) : []
   const taskIdx = task ? stageTasks.findIndex((t) => t.id === task.id) : -1
@@ -37,30 +36,43 @@ export default function TaskFormView() {
     )
   }
 
+  const allowed = canAccessTask(task.id, dept.key)
+  const authorizedDeptTasks = tasksOfDepartment(dept.key).filter((t) =>
+    canAccessTask(t.id, dept.key)
+  )
   const trigger = triggerTypeOf(task)
   const hasPartner = Boolean(task.partner && task.partner !== '—')
-  const currentStatus = record?.status ?? 'todo'
 
   return (
     <div className="space-y-5">
       <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[var(--min-black)] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[var(--min-black-ink)]">
+            <span
+              className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                allowed
+                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  : 'bg-[var(--locked-badge)] text-[var(--locked-ink)]'
+              }`}
+            >
               {task.code}
             </span>
             <span className="rounded-full bg-[var(--min-pod)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-ink-2)]">
               {stage.no} {stage.name}
             </span>
-            <TaskStatusBadge status={currentStatus} />
+            {!allowed ? <span className="min-locked-pill">无权限 · 已置灰锁定</span> : null}
           </div>
-          <h1 className="mt-2 text-[26px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
+          <h1
+            className={`mt-2 text-[26px] font-bold tracking-[-0.03em] ${
+              allowed ? 'text-[var(--min-ink)]' : 'text-[var(--locked-ink)]'
+            }`}
+          >
             {task.name}
           </h1>
           <p className="mt-1 text-[12px] text-[var(--min-ink-2)]">
             {dept.name}
-            {hasPartner ? ` · 协同 ${task.partner}` : ''}
-            {trigger ? ` · ${taskTriggerLabels[trigger]}` : ''}
+            {allowed && hasPartner ? ` · 协同 ${task.partner}` : ''}
+            {allowed && trigger ? ` · ${taskTriggerLabels[trigger]}` : ''}
           </p>
         </div>
 
@@ -103,16 +115,30 @@ export default function TaskFormView() {
         </div>
       </header>
 
-      <TaskFormContent
-        key={task.id}
-        task={task}
-        stage={stage}
-        dept={dept}
-        onSubmitted={() => {
-          if (isLead) navigate('/dept/zhaoshang/stage/s2')
-          else navigate(`/dept/${dept.key}/stage/${stage.key}`)
-        }}
-      />
+      {!allowed ? (
+        <TaskLockedNotice
+          task={task}
+          authorizedTasks={authorizedDeptTasks}
+          onSelectTask={(target) =>
+            navigate(
+              `/dept/${dept.key}/stage/${target.stage}/task/${encodeURIComponent(target.code)}`
+            )
+          }
+          onBack={() => navigate(`/dept/${dept.key}?stage=${stage.key}`)}
+          backLabel="返回部门工作台"
+        />
+      ) : (
+        <TaskFormContent
+          key={task.id}
+          task={task}
+          stage={stage}
+          dept={dept}
+          onSubmitted={() => {
+            if (isLead) navigate('/dept/zhaoshang/stage/s1/task/L2')
+            else navigate(`/dept/${dept.key}/stage/${stage.key}`)
+          }}
+        />
+      )}
     </div>
   )
 }

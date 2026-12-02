@@ -8,6 +8,8 @@ export function orderOfPath(pathname: string): number {
   if (/^\/dept\/[^/]+\/?$/.test(pathname)) return 10
   if (pathname === '/home') return 0
   if (pathname === '/overview') return 5
+  if (pathname.startsWith('/inspection')) return 45
+  if (pathname.startsWith('/training')) return 46
   if (pathname.startsWith('/settings')) return 50
   return 25
 }

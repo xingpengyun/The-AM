@@ -1,218 +1,404 @@
 /* ============================================================
-   Bonbon Admin · Stripe 纸白工作台
-   画布 #FAFAFB · 纯白容器 · 发丝边框 #E9E9ED · 品牌紫 #635BFF
+   Bonbon Admin · 去 AI 味精雕工作台（Ramp / Mercury / Swiss Editorial）
+   去除泛滥的蓝紫霓虹渐变，采用高对比墨黑主操作 + 克制自然的模块语义色 + 物理层级微阴影
    ============================================================ */
 
 .shell.is-minimal {
-  --min-canvas: #FAFAFB;
+  --min-canvas: #F3F4F6;
   --min-frosted: #FFFFFF;
   --min-frosted-strong: #FFFFFF;
-  --min-frosted-border: #E9E9ED;
+  --min-frosted-border: #E5E7EB;
   --min-pod: #FFFFFF;
   --min-card-bg: var(--min-pod);
-  --min-pod-soft: #F4F4F6;
-  --min-dock: #F4F4F6;
-  --min-active-border: #DCDCFF;
-  --min-neutral-soft: #F4F4F6;
-  --min-ink: #242429;
-  --min-ink-2: #626165;
-  --min-ink-3: #96969C;
-  --min-black: #635BFF;
+  --min-pod-soft: #F7F8FA;
+  --min-dock: #ECEEF2;
+  --min-active-border: #111318;
+  --min-neutral-soft: #F3F4F6;
+  --min-ink: #111318;
+  --min-ink-2: #525866;
+  --min-ink-3: #8A909E;
+  --min-black: #111318;
   --min-black-ink: #FFFFFF;
-  --min-shadow-frosted: 0 1px 2px rgba(36, 36, 41, .035), 0 14px 34px -28px rgba(36, 36, 41, .18);
-  --min-shadow-pod: 0 1px 2px rgba(36, 36, 41, .035), 0 10px 26px -24px rgba(36, 36, 41, .16);
-  --min-shadow-pod-hover: 0 2px 4px rgba(36, 36, 41, .04), 0 16px 32px -22px rgba(36, 36, 41, .2);
-  --min-shadow-circle: none;
+  --min-cta-grad: #111318;
+  --min-shadow-frosted: 0 1px 2px rgba(17, 19, 24, .04), 0 12px 32px -20px rgba(17, 19, 24, .10);
+  --min-shadow-pod: 0 1px 2px rgba(17, 19, 24, .03), 0 4px 12px -10px rgba(17, 19, 24, .08);
+  --min-shadow-pod-hover: 0 2px 6px rgba(17, 19, 24, .06), 0 10px 22px -12px rgba(17, 19, 24, .12);
+  --min-shadow-circle: 0 1px 3px rgba(17, 19, 24, .08);
 
-  /* 数据语义色：紫 / 青 / 绿 / 琥珀 / 红 */
-  --min-blue: #00B8D9;
-  --min-blue-soft: #E6FAFD;
-  --min-blue-ink: #007A93;
-  --min-coral: #DF4B4B;
-  --min-coral-soft: #FDECEC;
-  --min-coral-ink: #B32E2E;
-  --min-mint: #00B37E;
-  --min-mint-soft: #E6F7F1;
-  --min-mint-ink: #007A56;
-  --min-lavender: #635BFF;
-  --min-lavender-soft: #F1F0FF;
-  --min-lavender-ink: #4F46E5;
-  --min-amber: #F5A623;
-  --min-amber-soft: #FEF5E6;
-  --min-amber-ink: #A86800;
+  /* 高级黑白灰主调 + 极克制的语义状态微标 */
+  --min-blue: #111318;
+  --min-blue-soft: #EEF0F4;
+  --min-blue-ink: #111318;
+  --min-coral: #DC2626;
+  --min-coral-soft: #FEF2F2;
+  --min-coral-ink: #991B1B;
+  --min-mint: #111318;
+  --min-mint-soft: #EEF0F4;
+  --min-mint-ink: #111318;
+  --min-lavender: #272A34;
+  --min-lavender-soft: #E5E7EB;
+  --min-lavender-ink: #111318;
+  --min-amber: #4B5563;
+  --min-amber-soft: #F3F4F6;
+  --min-amber-ink: #1F2937;
 
-  /* 覆盖组件级语义变量，使按钮 / 输入框 / 徽标统一到同一套色 */
-  --paper: #FAFAFB;
-  --paper-2: #F4F4F6;
+  /* 覆盖组件级语义变量 */
+  --paper: #F3F4F6;
+  --paper-2: #ECEEF2;
   --surface: #FFFFFF;
-  --surface-subtle: #FAFAFB;
-  --line: #E9E9ED;
-  --line-soft: #F0F0F3;
-  --line-strong: #D9D9DF;
-  --primary: #635BFF;
-  --primary-hover: #4F46E5;
-  --primary-active: #4338CA;
+  --surface-subtle: #F7F8FA;
+  --line: #E5E7EB;
+  --line-soft: #EEF0F4;
+  --line-strong: #D1D5DB;
+  --primary: #111318;
+  --primary-hover: #272A34;
+  --primary-active: #090A0D;
   --primary-foreground: #FFFFFF;
-  --accent: #F1F0FF;
-  --accent-foreground: #4F46E5;
-  --secondary: #F4F4F6;
-  --secondary-foreground: #626165;
-  --border: #E9E9ED;
-  --input: #E9E9ED;
-  --ring: #635BFF;
+  --accent: #F3F4F6;
+  --accent-foreground: #111318;
+  --secondary: #F3F4F6;
+  --secondary-foreground: #525866;
+  --border: #E5E7EB;
+  --input: #D1D5DB;
+  --ring: #111318;
 
-  background:
-    radial-gradient(720px 360px at 82% 0%, rgba(99, 91, 255, .025), transparent 72%),
-    var(--min-canvas);
+  background: var(--min-canvas);
   color: var(--min-ink);
 }
 
-/* 工作区深色模式：黑蓝层次 + 薄荷绿主操作 + 柔彩数据 */
+/* 工作区深色模式：CRMEB 曜石深灰纯黑 + 极细高光描边 + 高对比纯白主操作 */
 [data-theme="dark"] .shell.is-minimal {
-  --min-canvas: #05060E;
-  --min-frosted: #080911;
-  --min-frosted-strong: #14151E;
-  --min-frosted-border: #25252F;
-  --min-pod: #0D0E17;
-  --min-card-bg: linear-gradient(135deg, rgba(183, 166, 248, .045), transparent 48%), var(--min-pod);
-  --min-pod-soft: #181922;
-  --min-dock: #181922;
-  --min-ink: #F2F0F5;
-  --min-ink-2: #B7B3BE;
-  --min-ink-3: #85818D;
-  --min-black: #A7E8C3;
-  --min-black-ink: #0B1511;
-  --min-active-border: rgba(183, 166, 248, .34);
-  --min-neutral-soft: #181922;
-  --min-flow-surface: #0D0E17;
-  --min-shadow-frosted: inset 0 1px 0 rgba(255, 255, 255, .025), 0 18px 42px -30px rgba(0, 0, 0, .9);
-  --min-shadow-pod: inset 0 1px 0 rgba(255, 255, 255, .02), 0 14px 32px -26px rgba(0, 0, 0, .85);
-  --min-shadow-pod-hover: inset 0 1px 0 rgba(255, 255, 255, .04), 0 20px 40px -24px rgba(0, 0, 0, .9);
-  --min-shadow-circle: none;
+  --min-canvas: #0D0F13;
+  --min-frosted: #13161C;
+  --min-frosted-strong: #181C24;
+  --min-frosted-border: rgba(255, 255, 255, 0.08);
+  --min-pod: #181C24;
+  --min-card-bg: #151820;
+  --min-pod-soft: #1F242E;
+  --min-dock: #1A1E26;
+  --min-ink: #F4F5F7;
+  --min-ink-2: #A0A6B4;
+  --min-ink-3: #6B7280;
+  --min-black: #F4F5F7;
+  --min-black-ink: #0D0F13;
+  --min-cta-grad: #F4F5F7;
+  --min-active-border: rgba(255, 255, 255, 0.28);
+  --min-neutral-soft: #1F242E;
+  --min-flow-surface: #13161C;
+  --min-shadow-frosted: inset 0 1px 0 rgba(255, 255, 255, .05), 0 20px 44px -24px rgba(0, 0, 0, .85);
+  --min-shadow-pod: inset 0 1px 0 rgba(255, 255, 255, .04), 0 8px 20px -16px rgba(0, 0, 0, .75);
+  --min-shadow-pod-hover: inset 0 1px 0 rgba(255, 255, 255, .09), 0 14px 28px -16px rgba(0, 0, 0, .85);
+  --min-shadow-circle: 0 2px 8px rgba(0, 0, 0, .5);
 
-  --min-blue: #7DD3E8;
-  --min-blue-soft: rgba(125, 211, 232, .12);
-  --min-blue-ink: #A5E9F5;
-  --min-coral: #F09595;
-  --min-coral-soft: rgba(240, 149, 149, .12);
-  --min-coral-ink: #FFB4B4;
-  --min-mint: #93E4BF;
-  --min-mint-soft: rgba(147, 228, 191, .12);
-  --min-mint-ink: #B7F0D5;
-  --min-lavender: #B7A6F8;
-  --min-lavender-soft: rgba(183, 166, 248, .14);
-  --min-lavender-ink: #D0C5FC;
-  --min-amber: #EACF75;
-  --min-amber-soft: rgba(234, 207, 117, .12);
-  --min-amber-ink: #F5E2A4;
+  --min-blue: #F4F5F7;
+  --min-blue-soft: rgba(255, 255, 255, .09);
+  --min-blue-ink: #F4F5F7;
+  --min-coral: #FB7185;
+  --min-coral-soft: rgba(251, 113, 133, .14);
+  --min-coral-ink: #FDA4AF;
+  --min-mint: #E5E7EB;
+  --min-mint-soft: rgba(255, 255, 255, .08);
+  --min-mint-ink: #F4F5F7;
+  --min-lavender: #D1D5DB;
+  --min-lavender-soft: rgba(255, 255, 255, .10);
+  --min-lavender-ink: #F4F5F7;
+  --min-amber: #9CA3AF;
+  --min-amber-soft: rgba(255, 255, 255, .07);
+  --min-amber-ink: #E5E7EB;
 
-  --paper: #05060E;
-  --paper-2: #101118;
-  --surface: #0D0E17;
-  --surface-subtle: #14151E;
-  --line: #25252F;
-  --line-soft: #1B1C25;
-  --line-strong: #393944;
-  --primary: #A7E8C3;
-  --primary-hover: #BCF0D1;
-  --primary-active: #91D9B1;
-  --primary-foreground: #0B1511;
-  --accent: rgba(183, 166, 248, .14);
-  --accent-foreground: #D0C5FC;
-  --secondary: #181922;
-  --secondary-foreground: #D5D0DA;
-  --border: #25252F;
-  --input: #30303A;
-  --ring: #A7E8C3;
+  --paper: #0D0F13;
+  --paper-2: #13161C;
+  --surface: #181C24;
+  --surface-subtle: #1F242E;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-soft: rgba(255, 255, 255, 0.05);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --primary: #F4F5F7;
+  --primary-hover: #E5E7EB;
+  --primary-active: #D1D5DB;
+  --primary-foreground: #0D0F13;
+  --accent: rgba(255, 255, 255, 0.08);
+  --accent-foreground: #F4F5F7;
+  --secondary: #1F242E;
+  --secondary-foreground: #E5E7EB;
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #F4F5F7;
 
-  background:
-    radial-gradient(880px 480px at 78% -8%, rgba(139, 92, 246, .13), transparent 68%),
-    radial-gradient(720px 520px at 12% 108%, rgba(45, 212, 191, .035), transparent 72%),
-    var(--min-canvas);
+  background: #0D0F13;
 }
 
-/* ---------------- 侧栏：纯图标轨道 + 悬停显示名称 ---------------- */
+/* ---------------- 侧栏：哑光炭黑悬浮轨道（去极光渐变，克制高级感） ---------------- */
 .shell.is-minimal .aside {
-  width: 88px;
-  flex-basis: 88px;
-  padding: 10px 8px;
+  position: relative;
+  width: 86px;
+  flex-basis: 86px;
+  padding: 12px 10px;
   align-items: center;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), flex-basis 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell.is-minimal .aside.is-expanded {
+  width: 224px;
+  flex-basis: 224px;
+  align-items: stretch;
 }
 .shell.is-minimal .aside::before {
-  inset: 10px 8px;
-  border-radius: 12px;
-  background: var(--min-frosted);
+  inset: 12px 10px;
+  border-radius: 16px;
+  background: #121316;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 28px -14px rgba(17, 18, 21, 0.36);
+}
+[data-theme="dark"] .shell.is-minimal .aside::before {
+  background: #0A0A0C;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 44px -16px rgba(0, 0, 0, 0.92);
+}
+
+/* 展开/收起手柄：克制金属质感圆钮 */
+.shell.is-minimal .side-toggle-btn {
+  position: absolute;
+  top: 26px;
+  right: -3px;
+  z-index: 20;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
   border: 1px solid var(--min-frosted-border);
-  box-shadow: var(--min-shadow-frosted);
+  background: var(--min-pod);
+  color: var(--min-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s var(--ease);
 }
+.shell.is-minimal .side-toggle-btn svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell.is-minimal .aside.is-expanded .side-toggle-btn svg {
+  transform: rotate(180deg);
+}
+.shell.is-minimal .side-toggle-btn:hover {
+  transform: scale(1.1);
+  box-shadow: 0 6px 16px -2px rgba(99, 102, 241, 0.78);
+}
+
 .shell.is-minimal .side-brand {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 14px 0 12px;
+  gap: 10px;
+  padding: 16px 12px 14px;
+  overflow: hidden;
 }
-.shell.is-minimal .side-brand-text,
-.shell.is-minimal .side-group-title,
-.shell.is-minimal .side-item-label {
-  display: none;
+.shell.is-minimal .aside.is-expanded .side-brand {
+  justify-content: flex-start;
+  padding: 16px 16px 14px;
 }
 .shell.is-minimal .side-logo {
-  border-radius: 8px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
+.shell.is-minimal .side-brand-text {
+  display: none;
+  min-width: 0;
+  white-space: nowrap;
+}
+.shell.is-minimal .aside.is-expanded .side-brand-text {
+  display: flex;
+  flex-direction: column;
+  animation: sideLabelFade 0.26s ease both;
+}
+.shell.is-minimal .side-brand-text b {
+  font-size: 14px;
+  font-weight: 750;
+  color: #FFFFFF;
+  letter-spacing: -0.01em;
+}
+.shell.is-minimal .side-brand-text span {
+  font-size: 11px;
+  color: rgba(148, 163, 184, 0.85);
+}
+
 .shell.is-minimal .side-nav {
+  position: relative;
+  z-index: 2;
   width: 100%;
   flex: 1;
   min-height: 0;
-  padding: 4px 0 8px;
+  padding: 4px 10px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   overflow-y: auto;
   scrollbar-width: none;
 }
+.shell.is-minimal .aside.is-expanded .side-nav {
+  align-items: stretch;
+  padding: 4px 12px 8px;
+}
 .shell.is-minimal .side-nav::-webkit-scrollbar { width: 0; }
+
 .shell.is-minimal .side-group {
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+}
+.shell.is-minimal .aside.is-expanded .side-group {
+  align-items: stretch;
 }
 .shell.is-minimal .side-group + .side-group {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
+.shell.is-minimal .side-group-title {
+  display: none;
+  padding: 0 10px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(148, 163, 184, 0.68);
+  white-space: nowrap;
+}
+.shell.is-minimal .aside.is-expanded .side-group-title {
+  display: block;
+  animation: sideLabelFade 0.24s ease both;
+}
+
 .shell.is-minimal .side-item {
-  width: 40px;
-  height: 40px;
+  position: relative;
+  width: 44px;
+  height: 42px;
   padding: 0;
+  display: flex;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--min-ink-2);
-  transition: background 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease);
+  border-radius: 12px;
+  color: rgba(203, 213, 225, 0.72);
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s var(--ease),
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.shell.is-minimal .aside.is-expanded .side-item {
+  width: 100%;
+  padding: 0 12px;
+  justify-content: flex-start;
+}
+.shell.is-minimal .side-item .ico {
+  flex: 0 0 auto;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s var(--ease);
+}
+.shell.is-minimal .side-item-label {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.shell.is-minimal .aside.is-expanded .side-item-label {
+  display: block;
+  animation: sideLabelFade 0.24s ease both;
 }
 .shell.is-minimal .side-item + .side-item {
   margin-top: 0;
 }
 .shell.is-minimal .side-item:hover {
-  background: var(--min-pod-soft);
-  color: var(--min-ink);
-  transform: none;
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+.shell.is-minimal .side-item:hover .ico {
+  transform: scale(1.12);
 }
 .shell.is-minimal .side-item.active {
-  background: var(--min-pod-soft);
-  color: var(--min-ink);
-  border-color: transparent;
-  box-shadow: 0 1px 2px rgba(36, 36, 41, .025);
+  background: rgba(255, 255, 255, 0.13);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.shell.is-minimal .side-item.active::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  transform: translateY(-50%);
+}
+.shell.is-minimal .aside.is-expanded .side-item.active::after {
+  left: 4px;
+  height: 14px;
 }
 .shell.is-minimal .side-item.active .ico {
-  color: var(--min-ink);
+  color: #FFFFFF;
 }
 [data-theme="dark"] .shell.is-minimal .side-item.active {
-  background: rgba(183, 166, 248, .12);
-  color: var(--min-lavender-ink);
-  border-color: rgba(183, 166, 248, .1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.shell.is-minimal .aside-foot {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 10px 10px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: center;
+}
+.shell.is-minimal .aside.is-expanded .aside-foot {
+  padding: 10px 12px 6px;
+  justify-content: stretch;
+}
+
+@keyframes sideLabelFade {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell.is-minimal .aside,
+  .shell.is-minimal .side-item,
+  .shell.is-minimal .side-item .ico,
+  .shell.is-minimal .side-toggle-btn,
+  .shell.is-minimal .side-toggle-btn svg {
+    transition: none !important;
+  }
+  .shell.is-minimal .aside.is-expanded .side-brand-text,
+  .shell.is-minimal .aside.is-expanded .side-group-title,
+  .shell.is-minimal .aside.is-expanded .side-item-label {
+    animation: none;
+  }
 }
 [data-theme="dark"] .shell.is-minimal .side-item.active .ico {
   color: var(--min-lavender-ink);
@@ -338,9 +524,9 @@
   margin-top: 28px;
 }
 
-/* ---------------- 通用表面原子类 ---------------- */
+/* ---------------- 通用表面原子类（精密工业同心圆角：outer 16px / inner 10px / control 8px） ---------------- */
 .min-frosted-card {
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--min-card-bg);
   border: 1px solid var(--min-frosted-border);
   backdrop-filter: none;

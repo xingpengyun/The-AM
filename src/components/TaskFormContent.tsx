@@ -1,15 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import Ico from '@/components/Ico'
+import LeadAssignModal from '@/components/LeadAssignModal'
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from '@/lib/toast'
 import { appendCommunication, getTaskRecord, saveTaskRecord, type TaskRecord } from '@/data/task-records'
-import { assignableStaff } from '@/data/staff'
+import { appendStoreCommunication, saveStoreTaskRecord, useStoreTaskRecord } from '@/services'
 import { getSession } from '@/utils/auth'
 import DistanceMap from '@/components/DistanceMap'
 import { statusOfResult, taskResultOptions, taskStatusLabels } from '@/data/tasks'
 import type { Department, Stage, StandardTask, TaskResult } from '@/types/domain'
-
-const leadOwners = assignableStaff('zhaoshang', '招商').map((item) => item.name)
 
 const resultDesc: Record<TaskResult, string> = {
   pass: '达成标准，流转下一节点',
@@ -72,6 +71,8 @@ function SopBlock({ label, value }: { label: string; value: string }) {
 }
 
 export interface TaskFormContentProps {
+  /* 传入门店时，记录按门店独立保存；不传则保持原有任务级记录 */
+  storeId?: string
   task: StandardTask
   stage: Stage
   dept: Department
@@ -82,6 +83,7 @@ export interface TaskFormContentProps {
 }
 
 export default function TaskFormContent({
+  storeId,
   task,
   stage: _stage,
   dept: _dept,
@@ -94,8 +96,22 @@ export default function TaskFormContent({
   const isLocation = task.dept === 'zhaoshang' && task.code === 'L2a'
   const isReport = task.dept === 'zhaoshang' && task.code === 'L2b'
   const isSurvey = task.dept === 'zhaoshang' && task.code === 'L2c'
-  const record = getTaskRecord(task.id)
+  const storeRecord = useStoreTaskRecord(storeId, task.id)
+  const record = storeId ? storeRecord : getTaskRecord(task.id)
   const hasPartner = Boolean(task.partner && task.partner !== '—')
+
+  async function persistRecord(draft: TaskRecord): Promise<boolean> {
+    if (!storeId) {
+      saveTaskRecord(draft)
+      return true
+    }
+    const response = await saveStoreTaskRecord({ storeId, record: draft })
+    if (!response.ok) {
+      toast(response.message, 'error')
+      return false
+    }
+    return true
+  }
 
   const [leadCardNo] = useState(() => record?.leadData?.leadCardNo || leadNo())
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -119,6 +135,7 @@ export default function TaskFormContent({
   const [phone, setPhone] = useState(record?.leadData?.phone ?? '')
   const [assignee, setAssignee] = useState(record?.leadData?.assignee ?? '')
   const [assignNote, setAssignNote] = useState(record?.leadData?.brief ?? record?.note ?? '')
+  const [assignModalOpen, setAssignModalOpen] = useState(false)
 
   const [result, setResult] = useState<TaskResult | ''>(record?.result ?? '')
   const [executor, setExecutor] = useState(record?.executor ?? '')
@@ -138,7 +155,6 @@ export default function TaskFormContent({
       ) {
         next.phone = '请输入有效的手机号或固话'
       }
-      if (!assignee) next.assignee = '请选择招商专员'
     } else {
       if (!result) next.result = '请选择执行结果'
       if (!executor.trim()) next.executor = '请输入执行人'
@@ -151,7 +167,7 @@ export default function TaskFormContent({
     return true
   }
 
-  function submit(event: FormEvent<HTMLFormElement>): void {
+  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
 
     /* L2：只记录本次沟通方式，每次提交追加一条沟通记录 */
@@ -191,7 +207,7 @@ export default function TaskFormContent({
         },
         submittedAt: now
       }
-      saveTaskRecord(saved)
+      if (!(await persistRecord(saved))) return
       toast('位置登记已提交并同步至记录区', 'success')
       onSubmitted?.(saved)
       return
@@ -231,7 +247,7 @@ export default function TaskFormContent({
         },
         submittedAt: now
       }
-      saveTaskRecord(saved)
+      if (!(await persistRecord(saved))) return
       toast('商圈评估已提交并同步至记录区', 'success')
       onSubmitted?.(saved)
       return
@@ -246,12 +262,28 @@ export default function TaskFormContent({
         setCommError('请填写沟通内容摘要')
         return
       }
-      const saved = appendCommunication(
-        task.id,
-        commChannel,
-        getSession()?.displayName ?? '',
-        commSummary
-      )
+      let saved: TaskRecord
+      if (storeId) {
+        const response = await appendStoreCommunication({
+          storeId,
+          taskId: task.id,
+          channel: commChannel,
+          executor: getSession()?.displayName ?? '',
+          summary: commSummary
+        })
+        if (!response.ok) {
+          toast(response.message, 'error')
+          return
+        }
+        saved = response.data
+      } else {
+        saved = appendCommunication(
+          task.id,
+          commChannel,
+          getSession()?.displayName ?? '',
+          commSummary
+        )
+      }
       toast(`已记录本次${commChannel === 'phone' ? '电话' : '微信'}沟通`, 'success')
       setCommSummary('')
       setCommError('')
@@ -262,33 +294,7 @@ export default function TaskFormContent({
     if (!validate()) return
 
     if (isLead) {
-      const saved: TaskRecord = {
-        id: task.id,
-        result: 'pass',
-        status: 'done',
-        executor: assignee,
-        completedAt: today(),
-        partnerConfirm: '',
-        note: assignNote,
-        checked: true,
-        attachments: [],
-        summary: `${phone.trim()} · ${assignNote.trim() || '无备注'} · 专员 ${assignee}`,
-        leadData: {
-          channel: '',
-          customer: '',
-          phone: phone.trim(),
-          city: '',
-          format: '',
-          level: '',
-          assignee,
-          brief: assignNote,
-          leadCardNo
-        },
-        submittedAt: new Date().toISOString()
-      }
-      saveTaskRecord(saved)
-      toast('线索已提交并同步至清单', 'success')
-      onSubmitted?.(saved)
+      setAssignModalOpen(true)
       return
     }
 
@@ -315,8 +321,40 @@ export default function TaskFormContent({
       summary: summaryParts.join(' · '),
       submittedAt: new Date().toISOString()
     }
-    saveTaskRecord(saved)
+    if (!(await persistRecord(saved))) return
     toast(`表单已提交 · ${taskStatusLabels[status]}`, 'success')
+    onSubmitted?.(saved)
+  }
+
+  async function confirmLeadAssign(pickedAssignee: string): Promise<void> {
+    setAssignee(pickedAssignee)
+    setAssignModalOpen(false)
+    const saved: TaskRecord = {
+      id: task.id,
+      result: 'pass',
+      status: 'done',
+      executor: pickedAssignee,
+      completedAt: today(),
+      partnerConfirm: '',
+      note: assignNote,
+      checked: true,
+      attachments: [],
+      summary: `${phone.trim()} · ${assignNote.trim() || '无备注'} · 分配 ${pickedAssignee}`,
+      leadData: {
+        channel: '',
+        customer: '',
+        phone: phone.trim(),
+        city: '',
+        format: '',
+        level: '',
+        assignee: pickedAssignee,
+        brief: assignNote,
+        leadCardNo
+      },
+      submittedAt: new Date().toISOString()
+    }
+    if (!(await persistRecord(saved))) return
+    toast(`已分配给 ${pickedAssignee}，进入 L2 意向沟通`, 'success')
     onSubmitted?.(saved)
   }
 
@@ -349,7 +387,7 @@ export default function TaskFormContent({
               <div>
                 <h2 className="text-[16px] font-bold text-[var(--min-ink)]">执行结果填报</h2>
                 <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                  填写关键字段后提交，系统自动同步至「标准任务清单」
+                  填写关键字段后提交，系统自动保存填报记录
                 </p>
               </div>
             </div>
@@ -570,28 +608,13 @@ export default function TaskFormContent({
                     }}
                   />
                 </Field>
-                <Field label="创建一个线索卡（备注）">
+                <Field label="线索卡（备注）">
                   <textarea
                     className={areaControl}
                     value={assignNote}
-                    placeholder="记录客户诉求、跟进重点等"
+                    placeholder="填写线索卡备注信息（客户诉求、意向城市、来源等）"
                     onChange={(e) => setAssignNote(e.target.value)}
                   />
-                </Field>
-                <Field label="分配专员" required error={errors.assignee}>
-                  <select
-                    className={fieldControl}
-                    value={assignee}
-                    onChange={(e) => {
-                      setAssignee(e.target.value)
-                      setErrors((prev) => ({ ...prev, assignee: '' }))
-                    }}
-                  >
-                    <option value="">请选择招商专员</option>
-                    {leadOwners.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
                 </Field>
               </>
             ) : (
@@ -729,7 +752,7 @@ export default function TaskFormContent({
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button type="submit" className="min-pill-btn is-primary">
                 <Ico name="check" size={14} />
-                <span>{isLead ? '提交并同步至清单' : isParley ? '提交沟通记录' : isLocation ? '提交位置登记' : isSurvey ? '提交商圈评估' : '保存提交'}</span>
+                <span>{isLead ? '提交' : isParley ? '提交沟通记录' : isLocation ? '提交位置登记' : isSurvey ? '提交商圈评估' : '保存提交'}</span>
               </button>
               {!isLead && !isParley && !isLocation && !isSurvey ? (
                 <button
@@ -743,6 +766,19 @@ export default function TaskFormContent({
             </div>
           </form>
         </section>
+
+        {isLead ? (
+          <LeadAssignModal
+            open={assignModalOpen}
+            phone={phone.trim()}
+            cardNote={assignNote.trim()}
+            initialAssignee={assignee}
+            onClose={() => setAssignModalOpen(false)}
+            onConfirm={(picked) => {
+              void confirmLeadAssign(picked)
+            }}
+          />
+        ) : null}
       </div>
 
       {!isLead && !isParley && !isLocation && !isSurvey ? (

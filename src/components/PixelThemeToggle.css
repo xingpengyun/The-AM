@@ -1,0 +1,177 @@
+/* 像素破碎变身主题开关（同心圆角：outer 13px = inner 10px + padding 3px） */
+.px-theme-toggle {
+  position: relative;
+  width: 64px;
+  height: 34px;
+  padding: 3px;
+  border-radius: 13px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: linear-gradient(180deg, #e7e9ee 0%, #f4f5f8 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(15, 23, 42, 0.09),
+    0 1px 0 rgba(255, 255, 255, 0.85);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background 0.36s var(--ease), border-color 0.36s var(--ease), box-shadow 0.36s var(--ease);
+  overflow: visible;
+}
+
+.px-theme-toggle.is-dark {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: linear-gradient(180deg, #090b10 0%, #121620 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.px-theme-thumb {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  transform: translateX(30px);
+  background: radial-gradient(circle at 82% 18%, rgba(255, 196, 86, 0.65) 0%, rgba(255, 245, 224, 0.92) 48%, #ffffff 100%);
+  box-shadow:
+    0 4px 12px rgba(255, 166, 0, 0.28),
+    0 2px 5px rgba(15, 23, 42, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.36s var(--ease),
+    box-shadow 0.36s var(--ease);
+}
+
+.px-theme-toggle.is-dark .px-theme-thumb {
+  transform: translateX(0);
+  background: radial-gradient(circle at 18% 82%, rgba(129, 140, 248, 0.62) 0%, rgba(71, 85, 105, 0.45) 45%, #2b3140 100%);
+  box-shadow:
+    -3px 4px 14px rgba(99, 102, 241, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 1px rgba(255, 255, 255, 0.28);
+}
+
+/* 外轨道边缘流光束（pathLength=100：0 起于左上直边，顺时针绕整圈） */
+.px-theme-track-beam {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.px-beam-glow,
+.px-beam-core {
+  stroke-linecap: round;
+  stroke-dasharray: 22 78;
+}
+
+/* 白天：暖黄色流光沿轨道滑至右上弯角并柔和呼吸 */
+.px-theme-toggle.is-light .px-beam-glow {
+  stroke: #ffb800;
+  stroke-width: 3.4;
+  opacity: 0.72;
+  filter: blur(2.6px);
+  animation: pxSweepLight 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.px-theme-toggle.is-light .px-beam-core {
+  stroke: #fff3b0;
+  stroke-width: 1.7;
+  filter: drop-shadow(0 0 4px rgba(255, 184, 0, 0.95));
+  animation: pxSweepLight 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 晚上：纯白流光 + 冷蓝白光晕沿轨道滑至左下弯角 */
+.px-theme-toggle.is-dark .px-beam-glow {
+  stroke: #93c5fd;
+  stroke-width: 3.8;
+  opacity: 0.88;
+  filter: blur(3px);
+  animation: pxSweepDark 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.px-theme-toggle.is-dark .px-beam-core {
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.98))
+    drop-shadow(0 0 10px rgba(147, 197, 253, 0.9));
+  animation: pxSweepDark 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 0..100 顺时针：右上弯角约在 18..40；左下弯角约在 68..92 */
+@keyframes pxSweepLight {
+  0% {
+    stroke-dashoffset: -68;
+    opacity: 0.45;
+  }
+  100% {
+    stroke-dashoffset: -17;
+    opacity: 1;
+  }
+}
+
+@keyframes pxSweepDark {
+  0% {
+    stroke-dashoffset: -17;
+    opacity: 0.45;
+  }
+  100% {
+    stroke-dashoffset: -69;
+    opacity: 1;
+  }
+}
+
+.px-theme-matrix {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+}
+
+.px-dot {
+  fill: #3f3d39;
+  transform: translate(var(--tx), var(--ty)) scale(1);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) var(--delay),
+    fill 0.28s ease,
+    opacity 0.28s ease;
+}
+
+.px-theme-toggle.is-dark .px-dot {
+  fill: #f8fafc;
+  filter: drop-shadow(0 0 1.4px rgba(191, 219, 254, 0.95));
+}
+
+.px-theme-toggle.is-dark .px-dot.is-dim {
+  opacity: 0.26;
+  filter: none;
+}
+
+/* 破碎飞散瞬间：像素点沿发散向量炸开缩小，再快速重组成太阳或弯月 */
+.px-theme-toggle.is-shattering .px-dot {
+  transform: translate(var(--sx), var(--sy)) scale(0.45);
+  opacity: 0.55;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.16s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-theme-toggle,
+  .px-theme-thumb,
+  .px-dot {
+    transition: none !important;
+  }
+  .px-beam-glow,
+  .px-beam-core {
+    animation-duration: 0.01ms !important;
+  }
+  .px-theme-toggle.is-shattering .px-dot {
+    transform: translate(var(--tx), var(--ty)) scale(1);
+    opacity: 1;
+  }
+}

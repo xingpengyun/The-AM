@@ -10,23 +10,17 @@ import DeptTodo from '@/views/DeptTodo'
 import StageBoard from '@/views/StageBoard'
 import TaskFormView from '@/views/TaskFormView'
 import OverviewView from '@/views/OverviewView'
+import InspectionView from '@/views/InspectionView'
+import TrainingView from '@/views/TrainingView'
 import { toast } from '@/lib/toast'
 import { lastRoute } from '@/lib/route-memory'
-import { getSession, isLoggedIn } from '@/utils/auth'
+import { allowedDepartmentsOf, canAccessModule, getSession, isAnyAdmin, isLoggedIn } from '@/utils/auth'
 import {
   defaultDepartmentKey,
   isDepartmentKey,
   isStageKey
 } from '@/data/org'
-import type { DepartmentKey } from '@/types/domain'
-
-/* 受限账号的可查看部门：管理员或未限制账号返回 null */
-function scopeOfSession(): DepartmentKey[] | null {
-  const session = getSession()
-  if (!session || session.role === 'admin' || !session.departments?.length) return null
-  const valid = session.departments.filter(isDepartmentKey)
-  return valid.length ? valid : null
-}
+import type { AppModuleKey } from '@/types/domain'
 
 /* 登录守卫：未登录先进登录页（带回跳地址） */
 function RequireAuth() {
@@ -45,9 +39,9 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/* 全局视图（首页 / 总览）：受限账号不展示，直接进入授权部门 */
+/* 全局视图（首页 / 总览）：仅原始管理员可见，部门管理员与普通成员直接进入各自所属部门 */
 function GlobalGuard({ children }: { children: ReactNode }) {
-  const scope = scopeOfSession()
+  const scope = allowedDepartmentsOf()
   if (scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
   return <>{children}</>
 }
@@ -61,24 +55,24 @@ function HomeGuard() {
   )
 }
 
-/* 人员权限：仅管理员可进入 */
+/* 人员权限：原始管理员与部门管理员均可进入（页面内按管辖范围过滤） */
 function AdminGuard({ children }: { children: ReactNode }) {
-  const denied = getSession()?.role !== 'admin'
+  const denied = !isAnyAdmin(getSession())
   const notified = useRef(false)
   useEffect(() => {
     if (denied && !notified.current) {
       notified.current = true
-      toast('仅管理员可访问人员权限', 'warning')
+      toast('仅管理员可访问人员权限管理', 'warning')
     }
   }, [denied])
   if (denied) return <Navigate to="/home" replace />
   return <>{children}</>
 }
 
-/* 部门 / 阶段参数校验与可查看范围 */
+/* 部门 / 阶段参数校验与可查看范围（不同部门账号严格隔离，只能看本部门） */
 function DeptGuard({ children }: { children: ReactNode }) {
   const { dept, stage } = useParams()
-  const scope = scopeOfSession()
+  const scope = allowedDepartmentsOf()
   const notified = useRef(false)
 
   const deptKey = typeof dept === 'string' ? dept : ''
@@ -89,13 +83,33 @@ function DeptGuard({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (outOfScope && !notified.current) {
       notified.current = true
-      toast('当前账号无权查看该部门', 'warning')
+      toast('当前账号仅可访问本部门信息', 'warning')
     }
   }, [outOfScope])
 
-  if (invalidDept) return <Navigate to={`/dept/${defaultDepartmentKey}`} replace />
+  if (invalidDept) {
+    const fallback = scope?.[0] ?? defaultDepartmentKey
+    return <Navigate to={`/dept/${fallback}`} replace />
+  }
   if (invalidStage) return <Navigate to={`/dept/${deptKey}`} replace />
-  if (outOfScope && scope) return <Navigate to={`/dept/${scope[0]}`} replace />
+  if (outOfScope && scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
+  return <>{children}</>
+}
+
+/* 独立专项模块守卫（督导巡店 / 加盟商培训） */
+function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode }) {
+  const denied = !canAccessModule(mod, getSession())
+  const notified = useRef(false)
+  useEffect(() => {
+    if (denied && !notified.current) {
+      notified.current = true
+      toast(
+        `当前账号未开通「${mod === 'inspection' ? '督导巡店' : '加盟商培训'}」权限`,
+        'warning'
+      )
+    }
+  }, [denied, mod])
+  if (denied) return <Navigate to="/home" replace />
   return <>{children}</>
 }
 
@@ -122,6 +136,14 @@ export default function AppRoutes() {
             element={<DeptGuard><TaskFormView /></DeptGuard>}
           />
           <Route path="/dept/:dept/todo" element={<DeptGuard><DeptTodo /></DeptGuard>} />
+          <Route
+            path="/inspection"
+            element={<ModuleGuard mod="inspection"><InspectionView /></ModuleGuard>}
+          />
+          <Route
+            path="/training"
+            element={<ModuleGuard mod="training"><TrainingView /></ModuleGuard>}
+          />
           <Route path="/settings" element={<SettingsView />} />
           <Route
             path="/settings/permissions"

@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
 import TaskFormContent from '@/components/TaskFormContent'
-import TaskStatusBadge from '@/components/TaskStatusBadge'
-import { getTaskRecord } from '@/data/task-records'
+import TaskLockedNotice from '@/components/TaskLockedNotice'
 import { taskTriggerLabels, triggerTypeOf } from '@/data/tasks'
+import { canAccessTask } from '@/utils/auth'
 import type { Department, Stage, StandardTask } from '@/types/domain'
 
 export interface TaskFormModalProps {
+  /* 传入门店时，记录按门店独立保存 */
+  storeId?: string
   task: StandardTask | null
   stage: Stage | null
   dept: Department
@@ -14,6 +16,7 @@ export interface TaskFormModalProps {
 }
 
 export default function TaskFormModal({
+  storeId,
   task,
   stage,
   dept,
@@ -31,7 +34,6 @@ export default function TaskFormModal({
 
   if (!task || !stage) return null
 
-  const record = getTaskRecord(task.id)
   const trigger = triggerTypeOf(task)
   const hasPartner = Boolean(task.partner && task.partner !== '—')
 
@@ -56,7 +58,6 @@ export default function TaskFormModal({
               <span className="rounded-full bg-[var(--min-pod)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-ink-2)]">
                 {stage.no} {stage.name}
               </span>
-              <TaskStatusBadge status={record?.status ?? 'todo'} />
             </div>
             <h2 className="mt-2 text-[22px] font-bold tracking-[-0.02em] text-[var(--min-ink)]">
               {task.name}
@@ -78,17 +79,22 @@ export default function TaskFormModal({
           </button>
         </div>
 
-        <TaskFormContent
-          key={task.id}
-          task={task}
-          stage={stage}
-          dept={dept}
-          compact
-          onSubmitted={() => {
-            onSaved()
-            onClose()
-          }}
-        />
+        {canAccessTask(task.id, dept.key) ? (
+          <TaskFormContent
+            key={`${storeId ?? 'task'}:${task.id}`}
+            storeId={storeId}
+            task={task}
+            stage={stage}
+            dept={dept}
+            compact
+            onSubmitted={() => {
+              onSaved()
+              onClose()
+            }}
+          />
+        ) : (
+          <TaskLockedNotice task={task} compact onBack={onClose} backLabel="关闭窗口" />
+        )}
       </div>
     </div>
   )
