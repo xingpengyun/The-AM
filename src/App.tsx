@@ -6,7 +6,6 @@ import StageAxis from '@/components/StageAxis'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
-import { directionOfPath } from '@/lib/route-order'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
 
@@ -24,8 +23,9 @@ function titleFor(pathname: string): string {
   if (pathname === '/login') return '云阿蛮MS · 登录'
   if (pathname === '/home') return '云阿蛮MS · 首页'
   if (pathname === '/overview') return '云阿蛮MS · 总览'
+  if (pathname === '/stores') return '云阿蛮MS · 全门店管理'
   if (pathname.startsWith('/inspection')) return '云阿蛮MS · 督导巡店'
-  if (pathname.startsWith('/training')) return '云阿蛮MS · 加盟商培训'
+  if (pathname.startsWith('/training')) return '云阿蛮MS · 加盟商管理'
   if (pathname === '/register') return '云阿蛮MS · 注册'
   if (pathname === '/settings') return '云阿蛮MS · 设置'
   if (pathname === '/settings/permissions') return '云阿蛮MS · 人员权限'
@@ -46,15 +46,14 @@ export default function AppLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed)
 
   const isHome = location.pathname === '/home'
-  /* 总览与首页同属全局视图，不显示部门阶段轴 */
-  const isOverview = location.pathname === '/overview'
+  /* 总览、全门店与首页同属全局视图，不显示部门阶段轴 */
+  const isOverview = location.pathname === '/overview' || location.pathname === '/stores'
   /* 设置页及独立业务模块不显示部门阶段轴 */
   const isSettings = location.pathname.startsWith('/settings')
   const isStandaloneModule =
     location.pathname.startsWith('/inspection') || location.pathname.startsWith('/training')
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
-  const direction = directionOfPath(location.pathname)
 
   useEffect(() => {
     try {
@@ -84,9 +83,12 @@ export default function AppLayout() {
       }
     }
     rememberRoute(location.pathname, location.search)
-    /* 与 Vue 版 router.scrollBehavior 一致：路由切换后回到顶部 */
-    window.scrollTo(0, 0)
   }, [location.pathname, location.search, navigate])
+
+  /* 仅在路由路径真正切换时回到顶部，避免同页切换 ?stage= 时页面跳回顶部 */
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   const toggleSidebar = () => setSidebarCollapsed((prev) => !prev)
 
@@ -111,9 +113,7 @@ export default function AppLayout() {
           <StageAxis />
         ) : null}
         <main className="content">
-          <div key={location.pathname} className={`page-enter page-${direction}`}>
-            <Outlet />
-          </div>
+          <Outlet />
           <footer className="foot">云阿蛮MS 管理后台 · 仅用于视觉方向确认，数据均为演示内容</footer>
         </main>
       </div>

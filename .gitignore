@@ -30,3 +30,8 @@ Thumbs.db
 /glass-*.png
 .trae/
 .trae-html-share-packages/
+
+# 本地 SQLite 数据库文件
+server/data/*.db
+server/data/*.db-wal
+server/data/*.db-shm

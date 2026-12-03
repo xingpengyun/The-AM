@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 
 /*
  * 登录页与工作区主题分别保存：工作区默认浅色（设计规范底色 #f7f8fa），
@@ -94,36 +95,44 @@ export function setTheme(next: Theme): void {
   emit(listeners)
 }
 
-export function toggleTheme(): void {
-  const next: Theme = current === 'dark' ? 'light' : 'dark'
-
-  /* 不支持 View Transitions 或用户偏好减少动效时，直接切换 */
+function runThemeTransition(originSelector: string, nextDark: boolean, commit: () => void): void {
   const doc = document as Document & {
     startViewTransition?: (callback: () => void) => {
       finished: Promise<void>
     }
   }
   if (!doc.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    setTheme(next)
+    commit()
     return
   }
 
-  /* 动效原点取主题按钮中心，旧画面向该点收拢 */
-  const rect = document.querySelector<HTMLElement>('.theme-toggle')?.getBoundingClientRect()
+  /* 动效原点取主题按钮中心：切深色时从按钮向外扩散（开），切浅色时旧深色向按钮收缩（收） */
+  const rect = document.querySelector<HTMLElement>(originSelector)?.getBoundingClientRect()
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 48
+  const y = rect ? rect.top + rect.height / 2 : 36
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+
   const root = document.documentElement
-  root.style.setProperty('--theme-origin-x', `${rect ? rect.left + rect.width / 2 : window.innerWidth - 48}px`)
-  root.style.setProperty('--theme-origin-y', `${rect ? rect.top + rect.height / 2 : 36}px`)
-  root.classList.add('theme-switching')
+  const dirClass = nextDark ? 'theme-to-dark' : 'theme-to-light'
+  root.style.setProperty('--theme-origin-x', `${x}px`)
+  root.style.setProperty('--theme-origin-y', `${y}px`)
+  root.style.setProperty('--theme-radius', `${Math.ceil(radius)}px`)
+  root.classList.add('theme-switching', dirClass)
 
   try {
-    const transition = doc.startViewTransition(() => setTheme(next))
+    const transition = doc.startViewTransition(() => flushSync(commit))
     void transition.finished
       .catch(() => {})
-      .finally(() => root.classList.remove('theme-switching'))
+      .finally(() => root.classList.remove('theme-switching', 'theme-to-dark', 'theme-to-light'))
   } catch {
-    root.classList.remove('theme-switching')
-    setTheme(next)
+    root.classList.remove('theme-switching', 'theme-to-dark', 'theme-to-light')
+    commit()
   }
+}
+
+export function toggleTheme(): void {
+  const next: Theme = current === 'dark' ? 'light' : 'dark'
+  runThemeTransition('.theme-toggle', next === 'dark', () => setTheme(next))
 }
 
 export function getWorkspaceTheme(): Theme {
@@ -139,7 +148,8 @@ export function setWorkspaceTheme(next: Theme): void {
 }
 
 export function toggleWorkspaceTheme(): void {
-  setWorkspaceTheme(workspaceCurrent === 'dark' ? 'light' : 'dark')
+  const next: Theme = workspaceCurrent === 'dark' ? 'light' : 'dark'
+  runThemeTransition('.px-theme-toggle', next === 'dark', () => setWorkspaceTheme(next))
 }
 
 function subscribe(listener: () => void): () => void {

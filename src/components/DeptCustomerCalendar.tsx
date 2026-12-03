@@ -61,7 +61,7 @@ function buildLineOption(
         const list = params as { axisValue: string; value: number }[]
         const first = list[0]
         if (!first) return ''
-        return `${first.axisValue} · 分配 <b>${first.value}</b> 位客户`
+        return `${first.axisValue} · 签约 <b>${first.value}</b> 位客户`
       }
     },
     xAxis: {
@@ -82,7 +82,7 @@ function buildLineOption(
     },
     series: [
       {
-        name: '每日分配',
+        name: '每日签约',
         type: 'line',
         smooth: 0.32,
         symbol: 'circle',
@@ -286,7 +286,7 @@ export default function DeptCustomerCalendar({
       <div className="dept-cal-card">
         <div className="dept-cal-head">
           <div className="min-w-0">
-            <h3 className="dept-cal-title">{isYingjian ? '每日出图看板' : '每日分配看板'}</h3>
+            <h3 className="dept-cal-title">{isYingjian ? '每日出图看板' : '每日签约看板'}</h3>
             <p className="dept-cal-sub">{scopeLabel} · {year}年{month + 1}月</p>
           </div>
 

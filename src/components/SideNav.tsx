@@ -23,6 +23,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
 
   const isHome = location.pathname === '/home'
   const isOverview = location.pathname === '/overview'
+  const isStores = location.pathname === '/stores'
   const isInspection = location.pathname.startsWith('/inspection')
   const isTraining = location.pathname.startsWith('/training')
   const isSettings = location.pathname.startsWith('/settings')
@@ -90,8 +91,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     >
       <div className="side-inner">
         <div className="side-brand">
-          <img className="side-logo" src={yunamanLogo} alt="云阿蛮MS" width={26} height={26} />
-          <b className="side-brand-name">云阿蛮MS</b>
+          <img className="side-logo" src={yunamanLogo} alt="云阿蛮" />
         </div>
 
         <nav ref={navRef} className="side-nav" aria-label="主导航">
@@ -126,6 +126,18 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             >
               <Ico name="pulse" size={16} />
               <span className="side-item-label">全周期总览</span>
+              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+            </button>
+            <button
+              type="button"
+              disabled={!canSeeGlobal}
+              title={!canSeeGlobal ? '仅原始管理员可查看全门店管理' : undefined}
+              className={`side-item${isStores ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+              aria-current={isStores ? 'page' : undefined}
+              onClick={() => goTo('/stores', isStores, !canSeeGlobal)}
+            >
+              <Ico name="store" size={16} />
+              <span className="side-item-label">全门店管理</span>
               {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
           </div>
@@ -169,13 +181,13 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <button
               type="button"
               disabled={!canTraining}
-              title={!canTraining ? '未开通「加盟商培训」权限，请联系管理员' : '加盟商培训（微未培训易）'}
+              title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
               className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
               aria-current={isTraining ? 'page' : undefined}
               onClick={() => goTo('/training', isTraining, !canTraining)}
             >
               <Ico name="book" size={16} />
-              <span className="side-item-label">加盟商培训</span>
+              <span className="side-item-label">加盟商管理</span>
               {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
           </div>

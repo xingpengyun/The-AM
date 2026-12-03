@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import TaskFormContent from '@/components/TaskFormContent'
 import TaskLockedNotice from '@/components/TaskLockedNotice'
+import { displayStageOf, formatStageLabel } from '@/data/org'
 import { taskTriggerLabels, triggerTypeOf } from '@/data/tasks'
 import { canAccessTask } from '@/utils/auth'
 import type { Department, Stage, StandardTask } from '@/types/domain'
@@ -36,6 +37,7 @@ export default function TaskFormModal({
 
   const trigger = triggerTypeOf(task)
   const hasPartner = Boolean(task.partner && task.partner !== '—')
+  const stageDisplay = displayStageOf(dept.key, stage.key)
 
   return (
     <div
@@ -56,7 +58,7 @@ export default function TaskFormModal({
                 {task.code}
               </span>
               <span className="rounded-full bg-[var(--min-pod)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-ink-2)]">
-                {stage.no} {stage.name}
+                {formatStageLabel(stageDisplay)}
               </span>
             </div>
             <h2 className="mt-2 text-[22px] font-bold tracking-[-0.02em] text-[var(--min-ink)]">

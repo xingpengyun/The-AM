@@ -9,6 +9,7 @@ import { departmentOfParam, stageOfParam } from '@/data/org'
 import {
   markAllNotificationsReadForSession,
   markNotificationRead,
+  notificationTargetUrl,
   useNotificationsFor
 } from '@/data/notifications'
 import { taskOf } from '@/data/tasks'
@@ -55,11 +56,14 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     if (pathname === '/overview') {
       return [rootCrumb, { label: '全周期总览' }]
     }
+    if (pathname === '/stores') {
+      return [rootCrumb, { label: '全门店管理' }]
+    }
     if (pathname.startsWith('/inspection')) {
       return [rootCrumb, { label: '督导巡店' }]
     }
     if (pathname.startsWith('/training')) {
-      return [rootCrumb, { label: '加盟商培训' }]
+      return [rootCrumb, { label: '加盟商管理' }]
     }
     if (pathname === '/settings/permissions') {
       return [
@@ -157,20 +161,20 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       return
     }
     if (key === 'summary') {
-      navigate(unreadNotices[0]?.targetPath || '/dept/zhaoshang?stage=s4')
+      navigate(notificationTargetUrl(unreadNotices[0]))
       return
     }
     if (key.startsWith('ntf:')) {
       const id = key.slice(4)
       const target = unreadNotices.find((n) => n.id === id)
       markNotificationRead(id)
-      navigate(target?.targetPath || '/dept/zhaoshang?stage=s4')
+      navigate(notificationTargetUrl(target))
       return
     }
     if (key.startsWith('hist:')) {
       const id = key.slice(5)
       const target = myNotices.find((n) => n.id === id)
-      navigate(target?.targetPath || '/dept/zhaoshang?stage=s4')
+      navigate(notificationTargetUrl(target))
     }
   }
 

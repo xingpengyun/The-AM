@@ -988,7 +988,8 @@ export async function login(
 /* 测试阶段快捷免密登录：按职位与部门匹配或自动创建测试账号并写入会话 */
 export async function quickDemoLogin(
   role: AccountRole,
-  deptKey?: DepartmentKey
+  deptKey?: DepartmentKey,
+  index = 0
 ): Promise<Session> {
   await ensureSeeded()
   const accounts = readAccounts()
@@ -998,12 +999,13 @@ export async function quickDemoLogin(
     target = accounts.find((a) => a.role === 'admin')
   } else {
     const dept = deptKey ?? defaultDepartmentKey
-    target = accounts.find(
+    const matched = accounts.filter(
       (a) =>
         a.role === role &&
         permissionOf(a) === 'active' &&
         (a.department === dept || a.departments?.includes(dept))
     )
+    target = matched[index] ?? matched[0]
 
     if (!target) {
       const deptMeta = departmentByKey[dept]

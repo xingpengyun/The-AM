@@ -188,3 +188,61 @@ export function stagesOfDepartment(deptKey: DepartmentKey): Stage[] {
   const used = new Set(processesOfDepartment(deptKey).map((p) => p.stage))
   return stages.filter((s) => used.has(s.key))
 }
+
+export interface DeptStageDisplay {
+  routeKey: StageKey
+  no: string
+  name: string
+}
+
+/* 招商中心与营建空间设计部取消界面上的 S 编号，仅保留路由参数从 s1 顺延 */
+export const ZHAOSHANG_STAGE_DISPLAY: Partial<Record<StageKey, DeptStageDisplay>> = {
+  s3: { routeKey: 's1', no: '', name: '点位审核&推荐' },
+  s4: { routeKey: 's2', no: '', name: '签约移交' },
+  s7: { routeKey: 's3', no: '', name: '推广沟通' },
+  s10: { routeKey: 's4', no: '', name: '解约&闭店' }
+}
+
+const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey, DeptStageDisplay>>>> = {
+  zhaoshang: ZHAOSHANG_STAGE_DISPLAY,
+  yingjian: {
+    s5: { routeKey: 's1', no: '', name: '图纸抄送' }
+  }
+}
+
+export function customStageDisplayOf(
+  deptKey: string | undefined,
+  stageKey: StageKey
+): DeptStageDisplay | undefined {
+  if (!deptKey || !isDepartmentKey(deptKey)) return undefined
+  return DEPT_STAGE_DISPLAY[deptKey]?.[stageKey]
+}
+
+export function formatStageLabel(stage: { no: string; name: string }): string {
+  return [stage.no, stage.name].filter(Boolean).join(' ')
+}
+
+export function displayStageOf(deptKey: string | undefined, stageKey: StageKey): DeptStageDisplay {
+  const custom = customStageDisplayOf(deptKey, stageKey)
+  if (custom) return custom
+  const st = stageByKey[stageKey]
+  return { routeKey: stageKey, no: st.no, name: st.name }
+}
+
+export function routeStageKeyOf(deptKey: string | undefined, stageKey: StageKey): StageKey {
+  return customStageDisplayOf(deptKey, stageKey)?.routeKey ?? stageKey
+}
+
+export function resolveDeptStageKey(
+  deptKey: string | undefined,
+  queryStage: string | null,
+  deptStages: { key: StageKey }[]
+): StageKey | null {
+  if (!queryStage || !isStageKey(queryStage)) return deptStages[0]?.key ?? null
+  const byRoute = deptStages.find(
+    (s) => customStageDisplayOf(deptKey, s.key)?.routeKey === queryStage
+  )
+  if (byRoute) return byRoute.key
+  const direct = deptStages.find((s) => s.key === queryStage)
+  return direct ? direct.key : (deptStages[0]?.key ?? null)
+}

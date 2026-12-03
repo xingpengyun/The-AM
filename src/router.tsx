@@ -10,6 +10,7 @@ import DeptTodo from '@/views/DeptTodo'
 import StageBoard from '@/views/StageBoard'
 import TaskFormView from '@/views/TaskFormView'
 import OverviewView from '@/views/OverviewView'
+import StoresView from '@/views/StoresView'
 import InspectionView from '@/views/InspectionView'
 import TrainingView from '@/views/TrainingView'
 import { toast } from '@/lib/toast'
@@ -104,7 +105,7 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
     if (denied && !notified.current) {
       notified.current = true
       toast(
-        `当前账号未开通「${mod === 'inspection' ? '督导巡店' : '加盟商培训'}」权限`,
+        `当前账号未开通「${mod === 'inspection' ? '督导巡店' : '加盟商管理'}」权限`,
         'warning'
       )
     }
@@ -129,6 +130,7 @@ export default function AppRoutes() {
           <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
+          <Route path="/stores" element={<GlobalGuard><StoresView /></GlobalGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />
           <Route path="/dept/:dept/stage/:stage" element={<DeptGuard><StageBoard /></DeptGuard>} />
           <Route

@@ -1,26 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Ico from '@/components/Ico'
-
-const CHINA_REGIONS: Array<{ province: string; cities: string[] }> = [
-  { province: '云南省', cities: ['昆明市', '大理市', '丽江市', '曲靖市', '玉溪市', '红河州', '西双版纳州', '保山市', '昭通市', '楚雄州'] },
-  { province: '湖北省', cities: ['武汉市', '宜昌市', '襄阳市', '荆州市', '十堰市', '黄石市', '孝感市', '黄冈市'] },
-  { province: '四川省', cities: ['成都市', '绵阳市', '德阳市', '宜宾市', '南充市', '泸州市', '乐山市', '达州市'] },
-  { province: '广东省', cities: ['广州市', '深圳市', '佛山市', '东莞市', '珠海市', '中山市', '惠州市', '江门市'] },
-  { province: '浙江省', cities: ['杭州市', '宁波市', '温州市', '嘉兴市', '绍兴市', '金华市', '台州市', '湖州市'] },
-  { province: '江苏省', cities: ['南京市', '苏州市', '无锡市', '常州市', '南通市', '徐州市', '扬州市', '盐城市'] },
-  { province: '北京市', cities: ['朝阳区', '海淀区', '东城区', '西城区', '丰台区', '通州区', '大兴区', '昌平区'] },
-  { province: '上海市', cities: ['黄浦区', '静安区', '徐汇区', '浦东新区', '长宁区', '普陀区', '虹口区', '闵行区'] },
-  { province: '重庆市', cities: ['渝中区', '江北区', '南岸区', '沙坪坝区', '渝北区', '九龙坡区', '巴南区', '万州区'] },
-  { province: '贵州省', cities: ['贵阳市', '遵义市', '六盘水市', '安顺市', '毕节市', '铜仁市'] },
-  { province: '广西壮族自治区', cities: ['南宁市', '柳州市', '桂林市', '北海市', '玉林市', '百色市'] },
-  { province: '湖南省', cities: ['长沙市', '株洲市', '湘潭市', '衡阳市', '岳阳市', '常德市', '郴州市'] },
-  { province: '福建省', cities: ['福州市', '厦门市', '泉州市', '漳州市', '莆田市', '龙岩市'] },
-  { province: '陕西省', cities: ['西安市', '宝鸡市', '咸阳市', '渭南市', '榆林市', '延安市'] },
-  { province: '河南省', cities: ['郑州市', '洛阳市', '新乡市', '南阳市', '开封市', '许昌市'] },
-  { province: '山东省', cities: ['济南市', '青岛市', '烟台市', '潍坊市', '临沂市', '济宁市'] },
-  { province: '安徽省', cities: ['合肥市', '芜湖市', '蚌埠市', '马鞍山市', '安庆市', '阜阳市'] },
-  { province: '江西省', cities: ['南昌市', '赣州市', '九江市', '上饶市', '宜春市'] }
-]
+import { CHINA_REGIONS, pinyinInitialOf } from '@/data/china-regions'
 
 const triggerCls =
   'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] px-3 text-left text-[13px] text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)]'
@@ -408,12 +388,21 @@ export function HandoverRegionPicker({
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [keyword, setKeyword] = useState('')
   const [activeProvince, setActiveProvince] = useState(CHINA_REGIONS[0].province)
+  const [activeProvLetter, setActiveProvLetter] = useState('')
+  const [activeCityLetter, setActiveCityLetter] = useState('')
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const provinceListRef = useRef<HTMLDivElement | null>(null)
+  const cityListRef = useRef<HTMLDivElement | null>(null)
   useClickOutside(wrapRef, open, () => setOpen(false))
 
   useEffect(() => {
-    if (!open || !value) return
+    if (!open) {
+      setKeyword('')
+      return
+    }
+    if (!value) return
     const matched = CHINA_REGIONS.find((r) => value.startsWith(r.province))
     if (matched) setActiveProvince(matched.province)
   }, [open, value])
@@ -422,6 +411,50 @@ export function HandoverRegionPicker({
     () => CHINA_REGIONS.find((r) => r.province === activeProvince)?.cities ?? [],
     [activeProvince]
   )
+
+  const provinceLetters = useMemo(() => {
+    const seen = new Set<string>()
+    for (const r of CHINA_REGIONS) seen.add(pinyinInitialOf(r.province))
+    return Array.from(seen)
+  }, [])
+
+  const cityLetters = useMemo(() => {
+    const seen = new Set<string>()
+    for (const c of cities) seen.add(pinyinInitialOf(c))
+    return Array.from(seen)
+  }, [cities])
+
+  useEffect(() => {
+    setActiveCityLetter(cityLetters[0] ?? '')
+    if (cityListRef.current) cityListRef.current.scrollTop = 0
+  }, [activeProvince, cityLetters])
+
+  const scrollToLetter = (
+    container: HTMLDivElement | null,
+    letter: string,
+    setActive: (l: string) => void
+  ) => {
+    setActive(letter)
+    if (!container) return
+    const target = container.querySelector<HTMLElement>(`[data-letter="${letter}"]`)
+    if (target) {
+      container.scrollTo({ top: target.offsetTop - container.offsetTop, behavior: 'smooth' })
+    }
+  }
+
+  const searchResults = useMemo(() => {
+    const q = keyword.trim()
+    if (!q) return []
+    const hits: Array<{ province: string; city: string; full: string }> = []
+    for (const reg of CHINA_REGIONS) {
+      for (const city of reg.cities) {
+        if (reg.province.includes(q) || city.includes(q)) {
+          hits.push({ province: reg.province, city, full: `${reg.province} · ${city}` })
+        }
+      }
+    }
+    return hits
+  }, [keyword])
 
   return (
     <div ref={wrapRef} className="relative">
@@ -438,52 +471,179 @@ export function HandoverRegionPicker({
       </button>
 
       {open ? (
-        <div className={`${popoverCls} w-[300px]`}>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="max-h-[210px] space-y-0.5 overflow-y-auto border-r border-[var(--line-soft)] pr-1.5">
-              {CHINA_REGIONS.map((reg) => {
-                const active = reg.province === activeProvince
-                return (
-                  <button
-                    key={reg.province}
-                    type="button"
-                    onClick={() => setActiveProvince(reg.province)}
-                    className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-[12px] transition ${
-                      active
-                        ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
-                        : 'text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]'
-                    }`}
-                  >
-                    {reg.province}
-                  </button>
-                )
-              })}
-            </div>
-            <div className="max-h-[210px] space-y-0.5 overflow-y-auto pl-0.5">
-              {cities.map((city) => {
-                const full = `${activeProvince} · ${city}`
-                const selected = value === full
-                return (
-                  <button
-                    key={city}
-                    type="button"
-                    onClick={() => {
-                      onChange(full)
-                      setOpen(false)
-                    }}
-                    className={`flex w-full items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[12px] transition ${
-                      selected
-                        ? 'bg-[var(--min-blue)] font-semibold text-white'
-                        : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
-                    }`}
-                  >
-                    <span className="truncate">{city}</span>
-                    {selected ? <Ico name="check" size={11} /> : null}
-                  </button>
-                )
-              })}
-            </div>
+        <div className={`${popoverCls} w-[348px]`}>
+          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--min-pod-soft)] px-2 py-1">
+            <Ico name="search" size={12} className="shrink-0 text-[var(--min-ink-3)]" />
+            <input
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索省/市（如：安阳）"
+              className="w-full bg-transparent text-[12px] text-[var(--min-ink)] outline-none placeholder:text-[var(--min-ink-3)]"
+            />
+            {keyword ? (
+              <button
+                type="button"
+                className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
+                onClick={() => setKeyword('')}
+              >
+                清除
+              </button>
+            ) : null}
           </div>
+
+          {keyword.trim() ? (
+            <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
+              {searchResults.length === 0 ? (
+                <div className="py-6 text-center text-[12px] text-[var(--min-ink-3)]">
+                  未找到匹配的省市地区
+                </div>
+              ) : (
+                searchResults.map((item) => {
+                  const selected = value === item.full
+                  return (
+                    <button
+                      key={item.full}
+                      type="button"
+                      onClick={() => {
+                        onChange(item.full)
+                        setOpen(false)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition ${
+                        selected
+                          ? 'bg-[var(--min-blue)] font-semibold text-white'
+                          : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
+                      }`}
+                    >
+                      <span className="truncate">{item.full}</span>
+                      {selected ? <Ico name="check" size={11} /> : null}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5">
+              {/* 左侧：省份列表 + 右侧竖向 A-Z 索引条 */}
+              <div className="flex min-w-0 border-r border-[var(--line-soft)] pr-1">
+                <div
+                  ref={provinceListRef}
+                  className="max-h-[220px] min-w-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {CHINA_REGIONS.map((reg, idx) => {
+                    const active = reg.province === activeProvince
+                    const initial = pinyinInitialOf(reg.province)
+                    const prevInitial = idx > 0 ? pinyinInitialOf(CHINA_REGIONS[idx - 1].province) : ''
+                    const showHeader = initial !== prevInitial
+                    return (
+                      <div key={reg.province}>
+                        {showHeader ? (
+                          <div
+                            data-letter={initial}
+                            className="px-2 pt-1.5 pb-0.5 text-[10px] font-bold tracking-wider text-[var(--min-ink-3)]"
+                          >
+                            {initial}
+                          </div>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setActiveProvince(reg.province)}
+                          className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-[12px] transition ${
+                            active
+                              ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
+                              : 'text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]'
+                          }`}
+                        >
+                          {reg.province}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div
+                  className="flex max-h-[220px] w-4 shrink-0 flex-col items-center justify-center gap-px overflow-y-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  aria-label="省份拼音索引"
+                >
+                  {provinceLetters.map((letter) => (
+                    <button
+                      key={letter}
+                      type="button"
+                      onClick={() => scrollToLetter(provinceListRef.current, letter, setActiveProvLetter)}
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[9.5px] font-semibold leading-none transition ${
+                        activeProvLetter === letter
+                          ? 'bg-[var(--min-blue)] text-white'
+                          : 'text-[var(--min-ink-3)] hover:bg-[var(--min-pod-soft)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {letter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 右侧：城市列表 + 右侧竖向 A-Z 索引条 */}
+              <div className="flex min-w-0 pl-0.5">
+                <div
+                  ref={cityListRef}
+                  className="max-h-[220px] min-w-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {cities.map((city, idx) => {
+                    const full = `${activeProvince} · ${city}`
+                    const selected = value === full
+                    const initial = pinyinInitialOf(city)
+                    const prevInitial = idx > 0 ? pinyinInitialOf(cities[idx - 1]) : ''
+                    const showHeader = initial !== prevInitial
+                    return (
+                      <div key={city}>
+                        {showHeader ? (
+                          <div
+                            data-letter={initial}
+                            className="px-2 pt-1.5 pb-0.5 text-[10px] font-bold tracking-wider text-[var(--min-ink-3)]"
+                          >
+                            {initial}
+                          </div>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onChange(full)
+                            setOpen(false)
+                          }}
+                          className={`flex w-full items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[12px] transition ${
+                            selected
+                              ? 'bg-[var(--min-blue)] font-semibold text-white'
+                              : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
+                          }`}
+                        >
+                          <span className="truncate">{city}</span>
+                          {selected ? <Ico name="check" size={11} /> : null}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div
+                  className="flex max-h-[220px] w-4 shrink-0 flex-col items-center justify-center gap-px overflow-y-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  aria-label="城市拼音索引"
+                >
+                  {cityLetters.map((letter) => (
+                    <button
+                      key={letter}
+                      type="button"
+                      onClick={() => scrollToLetter(cityListRef.current, letter, setActiveCityLetter)}
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[9.5px] font-semibold leading-none transition ${
+                        activeCityLetter === letter
+                          ? 'bg-[var(--min-blue)] text-white'
+                          : 'text-[var(--min-ink-3)] hover:bg-[var(--min-pod-soft)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {letter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
     </div>

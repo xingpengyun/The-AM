@@ -291,3 +291,17 @@ export interface TrainingAssignment {
   examScore?: number
   certifiedAt?: string
 }
+
+export interface StoreStaffAccount {
+  id: string
+  storeId: string
+  storeName: string
+  region: string
+  name: string
+  phone: string
+  role: '加盟商' | '店长' | '店员'
+  status: 'active' | 'pending' | 'disabled'
+  canViewSop: boolean
+  createdBy: string
+  createdAt: string
+}

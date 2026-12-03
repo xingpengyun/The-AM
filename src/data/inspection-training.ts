@@ -11,6 +11,7 @@ import type {
   QscTemplateItem,
   RectificationOrder,
   StoreSpot,
+  StoreStaffAccount,
   TrainingAssignment,
   TrainingCourse
 } from '@/types/domain'
@@ -641,11 +642,106 @@ export const initialAssignments: TrainingAssignment[] = [
   }
 ]
 
+export const initialStaffAccounts: StoreStaffAccount[] = [
+  {
+    id: 'stf-001',
+    storeId: 'st-km-01',
+    storeName: '昆明南屏街旗舰店',
+    region: '云南省 · 昆明市',
+    name: '林晓雯',
+    phone: '13888011001',
+    role: '店长',
+    status: 'active',
+    canViewSop: true,
+    createdBy: '总部管理员',
+    createdAt: '2026-11-18 10:20'
+  },
+  {
+    id: 'stf-002',
+    storeId: 'st-km-01',
+    storeName: '昆明南屏街旗舰店',
+    region: '云南省 · 昆明市',
+    name: '李婷',
+    phone: '13888011002',
+    role: '店员',
+    status: 'active',
+    canViewSop: true,
+    createdBy: '总部管理员',
+    createdAt: '2026-11-19 14:05'
+  },
+  {
+    id: 'stf-003',
+    storeId: 'st-km-02',
+    storeName: '昆明同德广场店',
+    region: '云南省 · 昆明市',
+    name: '周子豪',
+    phone: '13987122003',
+    role: '店长',
+    status: 'active',
+    canViewSop: true,
+    createdBy: '总部管理员',
+    createdAt: '2026-11-22 09:40'
+  },
+  {
+    id: 'stf-004',
+    storeId: 'st-cd-01',
+    storeName: '成都春熙路概念店',
+    region: '四川省 · 成都市',
+    name: '张宇航',
+    phone: '13688033004',
+    role: '店长',
+    status: 'active',
+    canViewSop: true,
+    createdBy: '总部管理员',
+    createdAt: '2026-11-25 16:15'
+  },
+  {
+    id: 'stf-005',
+    storeId: 'st-cd-01',
+    storeName: '成都春熙路概念店',
+    region: '四川省 · 成都市',
+    name: '陈佳怡',
+    phone: '13688033005',
+    role: '店员',
+    status: 'pending',
+    canViewSop: false,
+    createdBy: '成都门店提报',
+    createdAt: '2026-12-02 11:30'
+  },
+  {
+    id: 'stf-006',
+    storeId: 'st-gz-01',
+    storeName: '广州天河正佳店',
+    region: '广东省 · 广州市',
+    name: '陈嘉敏',
+    phone: '13580144006',
+    role: '加盟商',
+    status: 'active',
+    canViewSop: true,
+    createdBy: '总部管理员',
+    createdAt: '2026-11-28 15:10'
+  },
+  {
+    id: 'stf-007',
+    storeId: 'st-hz-01',
+    storeName: '杭州湖滨银泰店',
+    region: '浙江省 · 杭州市',
+    name: '赵一鸣',
+    phone: '13758155007',
+    role: '店长',
+    status: 'pending',
+    canViewSop: false,
+    createdBy: '杭州门店提报',
+    createdAt: '2026-12-02 17:45'
+  }
+]
+
 export interface InspectionTrainingState {
   stores: StoreSpot[]
   inspections: InspectionRecord[]
   rectifications: RectificationOrder[]
   assignments: TrainingAssignment[]
+  staffAccounts: StoreStaffAccount[]
 }
 
 function defaultState(): InspectionTrainingState {
@@ -653,7 +749,8 @@ function defaultState(): InspectionTrainingState {
     stores: initialStores,
     inspections: initialInspections,
     rectifications: initialRectifications,
-    assignments: initialAssignments
+    assignments: initialAssignments,
+    staffAccounts: initialStaffAccounts
   }
 }
 
@@ -669,7 +766,8 @@ function readState(): InspectionTrainingState {
       stores: parsed.stores,
       inspections: parsed.inspections,
       rectifications: Array.isArray(parsed.rectifications) ? parsed.rectifications : initialRectifications,
-      assignments: Array.isArray(parsed.assignments) ? parsed.assignments : initialAssignments
+      assignments: Array.isArray(parsed.assignments) ? parsed.assignments : initialAssignments,
+      staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : initialStaffAccounts
     }
   } catch {
     return defaultState()
@@ -987,6 +1085,104 @@ export function submitCourseExam(
   })
 
   return { score, passed }
+}
+
+export function openStoreStaffAccount(input: {
+  storeId: string
+  name: string
+  phone: string
+  role: StoreStaffAccount['role']
+  canViewSop: boolean
+  createdBy?: string
+}): { account: StoreStaffAccount; updated: boolean } {
+  const state = cachedState
+  const store = state.stores.find((s) => s.id === input.storeId)
+  if (!store) throw new Error('请选择所属门店')
+  const cleanPhone = input.phone.trim()
+  if (!/^1[3-9]\d{9}$/.test(cleanPhone)) {
+    throw new Error('请输入正确的 11 位门店员工手机号')
+  }
+  const cleanName = input.name.trim()
+  if (!cleanName) {
+    throw new Error('请输入员工姓名')
+  }
+
+  const nowStr = formatNow()
+  const region = `${store.province} · ${store.city}`
+  const existing = state.staffAccounts.find((a) => a.phone === cleanPhone)
+
+  if (existing) {
+    const updatedAccount: StoreStaffAccount = {
+      ...existing,
+      storeId: store.id,
+      storeName: store.name,
+      region,
+      name: cleanName,
+      role: input.role,
+      status: 'active',
+      canViewSop: input.canViewSop,
+      createdBy: input.createdBy?.trim() || '总部管理员',
+      createdAt: nowStr
+    }
+    commitState({
+      ...state,
+      staffAccounts: state.staffAccounts.map((a) => (a.id === existing.id ? updatedAccount : a))
+    })
+    return { account: updatedAccount, updated: true }
+  }
+
+  const account: StoreStaffAccount = {
+    id: `stf-${Date.now()}`,
+    storeId: store.id,
+    storeName: store.name,
+    region,
+    name: cleanName,
+    phone: cleanPhone,
+    role: input.role,
+    status: 'active',
+    canViewSop: input.canViewSop,
+    createdBy: input.createdBy?.trim() || '总部管理员',
+    createdAt: nowStr
+  }
+
+  commitState({
+    ...state,
+    staffAccounts: [account, ...state.staffAccounts]
+  })
+  return { account, updated: false }
+}
+
+export function setStoreStaffStatus(
+  staffId: string,
+  status: StoreStaffAccount['status'],
+  operator = '总部管理员'
+): void {
+  const state = cachedState
+  const nowStr = formatNow()
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.map((a) =>
+      a.id === staffId
+        ? {
+            ...a,
+            status,
+            canViewSop: status === 'active' ? true : a.canViewSop,
+            createdBy: status === 'active' ? operator : a.createdBy,
+            createdAt: status === 'active' ? nowStr : a.createdAt
+          }
+        : a
+    )
+  })
+}
+
+export function setStoreStaffSopAccess(staffId: string, canViewSop: boolean): void {
+  const state = cachedState
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.map((a) =>
+      a.id === staffId ? { ...a, canViewSop } : a
+    )
+  })
 }
 
 export function resetInspectionTrainingDemo(): void {

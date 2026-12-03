@@ -6,15 +6,21 @@ import { Button } from '@/components/ui/button'
 import {
   assignTrainingTask,
   completeCourseChapter,
+  openStoreStaffAccount,
+  setStoreStaffSopAccess,
+  setStoreStaffStatus,
   submitCourseExam,
   trainingCourses,
   useInspectionTrainingStore
 } from '@/data/inspection-training'
 import { toast } from '@/lib/toast'
-import type { TrainingAssignment } from '@/types/domain'
+import { getSession, isAnyAdmin } from '@/utils/auth'
+import type { StoreStaffAccount, TrainingAssignment } from '@/types/domain'
 
-type TrainingTab = 'tasks' | 'courses' | 'learn'
+type MainSection = 'roles' | 'training'
+type TrainingTab = 'courses' | 'tasks' | 'learn'
 type TrainingMode = 'hq' | 'learner'
+type StaffFilterStatus = 'all' | StoreStaffAccount['status']
 
 function taskStatusBadge(status: TrainingAssignment['status']): {
   label: string
@@ -26,13 +32,41 @@ function taskStatusBadge(status: TrainingAssignment['status']): {
   return { label: '未开始', variant: 'default' }
 }
 
+function staffStatusBadge(status: StoreStaffAccount['status']): {
+  label: string
+  variant: 'mint' | 'lemon' | 'sakura'
+} {
+  if (status === 'active') return { label: '已开通', variant: 'mint' }
+  if (status === 'pending') return { label: '待总部开通', variant: 'lemon' }
+  return { label: '已停用', variant: 'sakura' }
+}
+
 export default function TrainingView() {
   const navigate = useNavigate()
-  const { stores, assignments } = useInspectionTrainingStore()
+  const session = getSession()
+  const canHqManage = isAnyAdmin(session)
+  const operatorName = session?.displayName ? `${session.displayName}（总部管理员）` : '总部管理员'
 
-  const [tab, setTab] = useState<TrainingTab>('tasks')
+  const { stores, assignments, staffAccounts } = useInspectionTrainingStore()
+
+  const [section, setSection] = useState<MainSection>('roles')
+
+  /* ---------------- 角色维护状态 ---------------- */
+  const [staffKeyword, setStaffKeyword] = useState('')
+  const [staffStatusFilter, setStaffStatusFilter] = useState<StaffFilterStatus>('all')
+  const [staffStoreFilter, setStaffStoreFilter] = useState<string>('all')
+
+  const [formStoreId, setFormStoreId] = useState(stores[0]?.id ?? 'st-km-01')
+  const [formPhone, setFormPhone] = useState('')
+  const [formName, setFormName] = useState('')
+  const [formRole, setFormRole] = useState<StoreStaffAccount['role']>('店员')
+  const [formCanViewSop, setFormCanViewSop] = useState(true)
+
+  /* ---------------- 加盟商培训状态 ---------------- */
+  const [tab, setTab] = useState<TrainingTab>('courses')
   const [mode, setMode] = useState<TrainingMode>('hq')
   const [sourceFilter, setSourceFilter] = useState<'all' | 'plan' | 'inspection_retrain'>('all')
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(staffAccounts[0]?.id ?? '')
 
   const [newStoreId, setNewStoreId] = useState(stores[0]?.id ?? 'st-km-01')
   const [newTrainee, setNewTrainee] = useState('')
@@ -49,6 +83,41 @@ export default function TrainingView() {
     score: number
     passed: boolean
   } | null>(null)
+
+  const roleStats = useMemo(() => {
+    const active = staffAccounts.filter((a) => a.status === 'active').length
+    const sopEnabled = staffAccounts.filter((a) => a.status === 'active' && a.canViewSop).length
+    const pending = staffAccounts.filter((a) => a.status === 'pending').length
+    return {
+      total: staffAccounts.length,
+      active,
+      sopEnabled,
+      pending
+    }
+  }, [staffAccounts])
+
+  const filteredStaff = useMemo(() => {
+    const kw = staffKeyword.trim().toLowerCase()
+    return staffAccounts.filter((item) => {
+      if (staffStatusFilter !== 'all' && item.status !== staffStatusFilter) return false
+      if (staffStoreFilter !== 'all' && item.storeId !== staffStoreFilter) return false
+      if (!kw) return true
+      return (
+        item.name.toLowerCase().includes(kw) ||
+        item.phone.includes(kw) ||
+        item.storeName.toLowerCase().includes(kw) ||
+        item.region.toLowerCase().includes(kw)
+      )
+    })
+  }, [staffAccounts, staffKeyword, staffStatusFilter, staffStoreFilter])
+
+  const selectedStaff = useMemo(
+    () => staffAccounts.find((a) => a.id === selectedStaffId) ?? staffAccounts[0] ?? null,
+    [staffAccounts, selectedStaffId]
+  )
+
+  const learnerHasSopAccess =
+    mode === 'hq' || Boolean(selectedStaff && selectedStaff.status === 'active' && selectedStaff.canViewSop)
 
   const activeTask = useMemo(
     () => assignments.find((a) => a.id === activeTaskId) ?? assignments[0],
@@ -72,7 +141,7 @@ export default function TrainingView() {
     return assignments.filter((a) => a.source === sourceFilter)
   }, [assignments, sourceFilter])
 
-  const stats = useMemo(() => {
+  const trainingStats = useMemo(() => {
     const passed = assignments.filter((a) => a.status === 'passed').length
     const retrain = assignments.filter((a) => a.source === 'inspection_retrain').length
     const pending = assignments.filter((a) => a.status !== 'passed').length
@@ -86,6 +155,84 @@ export default function TrainingView() {
       courseCount: trainingCourses.length
     }
   }, [assignments])
+
+  function handleOpenStaffAccount(e: FormEvent<HTMLFormElement>): void {
+    e.preventDefault()
+    if (!canHqManage) {
+      toast('仅总部管理员可开通全门店员工账号', 'warning')
+      return
+    }
+    try {
+      const { account, updated } = openStoreStaffAccount({
+        storeId: formStoreId,
+        name: formName,
+        phone: formPhone,
+        role: formRole,
+        canViewSop: formCanViewSop,
+        createdBy: operatorName
+      })
+      toast(
+        updated
+          ? `已为「${account.storeName} · ${account.name}（${account.phone}）」开通权限${
+              account.canViewSop ? '并授权查看 SOP' : ''
+            }`
+          : `已开通全门店员工账号「${account.name}（${account.phone}）」`,
+        'success'
+      )
+      setFormPhone('')
+      setFormName('')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '开通失败', 'warning')
+    }
+  }
+
+  function handleActivateStaff(staff: StoreStaffAccount): void {
+    if (!canHqManage) {
+      toast('仅总部管理员可操作开通权限', 'warning')
+      return
+    }
+    setStoreStaffStatus(staff.id, 'active', operatorName)
+    toast(`已开通「${staff.storeName} · ${staff.name}（${staff.phone}）」账号及 SOP 查看权限`, 'success')
+  }
+
+  function handleToggleStaffStatus(staff: StoreStaffAccount): void {
+    if (!canHqManage) {
+      toast('仅总部管理员可变更账号状态', 'warning')
+      return
+    }
+    const nextStatus = staff.status === 'active' ? 'disabled' : 'active'
+    setStoreStaffStatus(staff.id, nextStatus, operatorName)
+    toast(
+      nextStatus === 'active'
+        ? `已恢复「${staff.name}」的账号与 SOP 查看权限`
+        : `已停用「${staff.name}」的账号`,
+      nextStatus === 'active' ? 'success' : 'info'
+    )
+  }
+
+  function handleToggleSopAccess(staff: StoreStaffAccount): void {
+    if (!canHqManage) {
+      toast('仅总部管理员可调整 SOP 权限', 'warning')
+      return
+    }
+    const next = !staff.canViewSop
+    setStoreStaffSopAccess(staff.id, next)
+    toast(
+      next
+        ? `已为「${staff.name}」开通 SOP 查看权限`
+        : `已关闭「${staff.name}」的 SOP 查看权限`,
+      'info'
+    )
+  }
+
+  function goToTrainingForStaff(staff: StoreStaffAccount): void {
+    setSelectedStaffId(staff.id)
+    setNewStoreId(staff.storeId)
+    setNewTrainee(staff.name)
+    setNewRole(staff.role)
+    setSection('training')
+    setTab('courses')
+  }
 
   function handleAssignTask(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault()
@@ -139,14 +286,14 @@ export default function TrainingView() {
 
   return (
     <div className="space-y-5">
-      {/* 与全周期总览对齐的页头与视角切换 */}
+      {/* 页头：与导航栏统一命名「加盟商管理」，并划分两大业务板块 */}
       <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
-            加盟商培训中心（微未培训易）
+            加盟商管理
           </h1>
           <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            {trainingCourses.length} 门标准 SOP 课程 · S6 开业前认证 · 线上学习打卡与题库考核 · 巡店定向补训
+            角色维护（全门店员工账号与手机号 SOP 权限开通） · 加盟商培训（SOP 课程、考核与补训追踪）
           </p>
         </div>
 
@@ -154,28 +301,32 @@ export default function TrainingView() {
           <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
             <button
               type="button"
-              onClick={() => setMode('hq')}
-              className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
-                mode === 'hq'
+              onClick={() => setSection('roles')}
+              className={`inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+                section === 'roles'
                   ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
-              总部培训管理视角
+              <Ico name="shield" size={13} />
+              角色维护
+              {roleStats.pending > 0 ? (
+                <span className="rounded-full bg-[var(--min-coral-soft)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--min-coral-ink)]">
+                  {roleStats.pending}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('learner')
-                setTab('learn')
-              }}
-              className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
-                mode === 'learner'
+              onClick={() => setSection('training')}
+              className={`inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+                section === 'training'
                   ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
-              加盟商 / 学员端体验
+              <Ico name="book" size={13} />
+              加盟商培训（SOP）
             </button>
           </div>
 
@@ -190,533 +341,914 @@ export default function TrainingView() {
         </div>
       </header>
 
-      {/* 核心悬浮磨砂指标卡 + Tab 导航 */}
-      <section className="min-frosted-card p-6">
-        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">累计培训任务</span>
-            <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {stats.totalTasks}
-              </b>
-              <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                门店指派
-              </span>
-            </div>
-          </div>
-
-          <div className="min-pod p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已考核拿证</span>
-              <span className="text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
-                {stats.passRate}%
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {stats.passed}
-              </b>
-              <span className="text-[12px] text-[var(--min-ink-3)]">/ {stats.totalTasks} 人次</span>
-            </div>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
-              <div
-                className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
-                style={{ width: `${stats.passRate}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">巡店触发补训</span>
-            <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {stats.retrain}
-              </b>
-              <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
-                以考代训
-              </span>
-            </div>
-          </div>
-
-          <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准 SOP 课程库</span>
-            <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {stats.courseCount}
-              </b>
-              <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
-                含配套题库
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-[var(--min-frosted-border)] pt-4">
-          {(
-            [
-              { key: 'tasks', label: `培训任务与认证追踪 (${stats.pending} 待完成)`, icon: 'users' },
-              { key: 'courses', label: 'SOP 课程与题库目录', icon: 'book' },
-              { key: 'learn', label: '在线学习与考试端', icon: 'play' }
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-[12px] font-semibold transition-all ${
-                  active
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                    : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                }`}
-              >
-                <Ico name={item.icon} size={14} />
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* Tab 1: 培训任务与认证追踪 */}
-      {tab === 'tasks' ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <section className="min-frosted-card p-6 xl:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">门店学习与认证进度</h2>
-                <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                  点击右侧「进入学习 / 考试」可直接以学员身份体验 SOP 打卡与答题
-                </p>
+      {/* ==================== 板块一：角色维护 ==================== */}
+      {section === 'roles' ? (
+        <>
+          <section className="min-frosted-card p-6">
+            <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">全门店员工账号</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {roleStats.total}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                    覆盖 {stores.length} 家门店
+                  </span>
+                </div>
               </div>
-              <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
-                {(
-                  [
-                    { key: 'all', label: '全部任务' },
-                    { key: 'plan', label: '常规培训' },
-                    { key: 'inspection_retrain', label: '巡店补训' }
-                  ] as const
-                ).map((f) => (
+
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已开通账号</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {roleStats.active}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                    正常使用
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已授权查看 SOP</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {roleStats.sopEnabled}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                    可进加盟商培训
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">待总部管理员开通</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {roleStats.pending}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+                    外区提报手机号
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            {/* 左侧：全门店员工账号与 SOP 权限列表 */}
+            <section className="min-frosted-card p-6 xl:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                    全门店员工账号与 SOP 权限名录
+                  </h2>
+                  <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                    其他地区门店提交手机号后，由总部管理员在此核验开通，开通后即可在「加盟商培训」中查看 SOP
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <div className="relative flex-1 min-w-[200px]">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--min-ink-3)]">
+                    <Ico name="search" size={14} />
+                  </span>
+                  <input
+                    type="text"
+                    value={staffKeyword}
+                    onChange={(e) => setStaffKeyword(e.target.value)}
+                    placeholder="搜索姓名、手机号、门店或省市地区…"
+                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] py-2 pl-8 pr-3 text-[12.5px] text-[var(--min-ink)]"
+                  />
+                </div>
+
+                <select
+                  value={staffStoreFilter}
+                  onChange={(e) => setStaffStoreFilter(e.target.value)}
+                  className="rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12px] text-[var(--min-ink)]"
+                >
+                  <option value="all">全部门店（含各地区）</option>
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}（{s.city}）
+                    </option>
+                  ))}
+                </select>
+
+                <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+                  {(
+                    [
+                      { key: 'all', label: '全部' },
+                      { key: 'pending', label: '待开通' },
+                      { key: 'active', label: '已开通' },
+                      { key: 'disabled', label: '已停用' }
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setStaffStatusFilter(f.key)}
+                      className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ${
+                        staffStatusFilter === f.key
+                          ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                          : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {filteredStaff.length === 0 ? (
+                  <div className="min-pod p-6 text-center text-[12.5px] text-[var(--min-ink-3)]">
+                    暂无匹配的门店员工记录，可在右侧录入手机号直接开通
+                  </div>
+                ) : (
+                  filteredStaff.map((staff) => {
+                    const stBadge = staffStatusBadge(staff.status)
+                    return (
+                      <div key={staff.id} className="min-pod p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[14px] font-bold text-[var(--min-ink)]">
+                                {staff.name}
+                              </span>
+                              <Badge variant="default">{staff.role}</Badge>
+                              <Badge variant={stBadge.variant}>{stBadge.label}</Badge>
+                              {staff.status === 'active' && staff.canViewSop ? (
+                                <Badge variant="sky">可查看 SOP</Badge>
+                              ) : (
+                                <Badge variant="default">未授权 SOP</Badge>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--min-ink-2)]">
+                              <span className="inline-flex items-center gap-1 font-medium tabular-nums text-[var(--min-ink)]">
+                                <Ico name="phone" size={12} />
+                                {staff.phone}
+                              </span>
+                              <span>门店：{staff.storeName}</span>
+                              <span>地区：{staff.region}</span>
+                            </div>
+
+                            <div className="text-[11px] text-[var(--min-ink-3)]">
+                              经办/来源：{staff.createdBy} · 更新时间：{staff.createdAt}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {staff.status !== 'active' ? (
+                              <Button
+                                size="sm"
+                                disabled={!canHqManage}
+                                onClick={() => handleActivateStaff(staff)}
+                              >
+                                <Ico name="check" size={13} />
+                                总部开通并授权 SOP
+                              </Button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!canHqManage}
+                                  className="min-pill-btn"
+                                  onClick={() => handleToggleSopAccess(staff)}
+                                >
+                                  {staff.canViewSop ? '关闭 SOP 权限' : '开通 SOP 权限'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="min-pill-btn inline-flex items-center gap-1"
+                                  onClick={() => goToTrainingForStaff(staff)}
+                                >
+                                  <Ico name="book" size={12} />
+                                  去加盟商培训
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canHqManage}
+                                  className="min-pill-btn text-[var(--min-coral-ink)]"
+                                  onClick={() => handleToggleStaffStatus(staff)}
+                                >
+                                  停用
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </section>
+
+            {/* 右侧：总部管理员按手机号开通门店员工权限 */}
+            <section className="min-frosted-card p-6">
+              <div className="flex items-center gap-2">
+                <Ico name="user-plus" size={16} />
+                <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                  总部开通门店员工账号
+                </h2>
+              </div>
+              <p className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
+                接收其他地区或本区域门店提供的员工手机号，由总部管理员直接开通账号与 SOP 查看权限
+              </p>
+
+              {!canHqManage ? (
+                <div className="mt-4 rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] p-3 text-[12px] text-[var(--min-coral-ink)]">
+                  当前账号非总部管理员，仅可查看名录；如需开通新手机号请联系总部管理员操作。
+                </div>
+              ) : null}
+
+              <form onSubmit={handleOpenStaffAccount} className="mt-4 space-y-3 text-[13px]">
+                <label className="block space-y-1">
+                  <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                    所属门店（含其他地区门店）
+                  </span>
+                  <select
+                    value={formStoreId}
+                    onChange={(e) => setFormStoreId(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                  >
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}（{s.province} · {s.city}）
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                    门店员工手机号（登录账号）
+                  </span>
+                  <input
+                    type="tel"
+                    maxLength={11}
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value)}
+                    placeholder="输入门店提供的 11 位手机号"
+                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] tabular-nums text-[var(--min-ink)]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">员工姓名</span>
+                    <input
+                      type="text"
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder="如：王小美"
+                      className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
+                    <select
+                      value={formRole}
+                      onChange={(e) => setFormRole(e.target.value as StoreStaffAccount['role'])}
+                      className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                    >
+                      <option value="店员">店员</option>
+                      <option value="店长">店长</option>
+                      <option value="加盟商">加盟商</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="min-pod flex cursor-pointer items-center gap-2.5 p-3 text-[12px] text-[var(--min-ink)]">
+                  <input
+                    type="checkbox"
+                    checked={formCanViewSop}
+                    onChange={(e) => setFormCanViewSop(e.target.checked)}
+                  />
+                  <span>开通后立即授权查看「加盟商培训」SOP 内容</span>
+                </label>
+
+                <Button type="submit" className="w-full" disabled={!canHqManage}>
+                  总部管理员确认开通
+                </Button>
+              </form>
+            </section>
+          </div>
+        </>
+      ) : (
+        /* ==================== 板块二：加盟商培训（SOP 主阵地） ==================== */
+        <>
+          <section className="min-frosted-card p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--min-frosted-border)] pb-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
                   <button
-                    key={f.key}
                     type="button"
-                    onClick={() => setSourceFilter(f.key)}
-                    className={`rounded-[6px] px-3 py-1 text-[11.5px] font-semibold transition-all ${
-                      sourceFilter === f.key
+                    onClick={() => setMode('hq')}
+                    className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+                      mode === 'hq'
                         ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
                         : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                     }`}
                   >
-                    {f.label}
+                    总部培训管理视角
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              {filteredAssignments.map((task) => {
-                const stBadge = taskStatusBadge(task.status)
-                return (
-                  <div key={task.id} className="min-pod p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant={stBadge.variant}>{stBadge.label}</Badge>
-                          {task.source === 'inspection_retrain' ? (
-                            <Badge variant="lemon">巡店联动补训</Badge>
-                          ) : (
-                            <Badge variant="default">计划指派</Badge>
-                          )}
-                          <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
-                            {task.courseTitle}
-                          </span>
-                        </div>
-                        <div className="text-[11.5px] text-[var(--min-ink-2)]">
-                          门店：{task.storeName} · 学员：{task.traineeName}（{task.traineeRole}） ·
-                          截止：{task.dueDate}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="min-pill-btn inline-flex items-center gap-1.5"
-                        onClick={() => openTaskInLearner(task)}
-                      >
-                        <Ico name="play" size={12} />
-                        进入学习 / 考试
-                      </button>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-4 text-[11.5px]">
-                      <div className="flex flex-1 items-center gap-2">
-                        <span className="text-[var(--min-ink-3)]">学习进度</span>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
-                          <div
-                            className="h-full rounded-full bg-[var(--min-black)] transition-all"
-                            style={{ width: `${task.progressPct}%` }}
-                          />
-                        </div>
-                        <span className="font-semibold tabular-nums text-[var(--min-ink)]">
-                          {task.progressPct}%
-                        </span>
-                      </div>
-                      {task.examScore !== undefined ? (
-                        <span className="font-semibold text-[var(--min-ink)]">
-                          考核成绩：{task.examScore} 分
-                          {task.certifiedAt ? `（${task.certifiedAt} 取证）` : ''}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-
-          <section className="min-frosted-card p-6">
-            <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">下发新培训任务</h2>
-            <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-              为指定门店店长、店员或加盟商指派 SOP 课程与考核期限
-            </p>
-            <form onSubmit={handleAssignTask} className="mt-4 space-y-3 text-[13px]">
-              <label className="block space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">目标门店</span>
-                <select
-                  value={newStoreId}
-                  onChange={(e) => setNewStoreId(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}（店长：{s.managerName}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">学员姓名</span>
-                  <input
-                    type="text"
-                    value={newTrainee}
-                    onChange={(e) => setNewTrainee(e.target.value)}
-                    placeholder="默认门店店长"
-                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
-                  <select
-                    value={newRole}
-                    onChange={(e) =>
-                      setNewRole(e.target.value as TrainingAssignment['traineeRole'])
-                    }
-                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                  >
-                    <option value="店长">店长</option>
-                    <option value="店员">店员</option>
-                    <option value="加盟商">加盟商</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="block space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">指派课程</span>
-                <select
-                  value={newCourseId}
-                  onChange={(e) => setNewCourseId(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                >
-                  {trainingCourses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      [{c.stageTag}] {c.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">要求完成日期</span>
-                <input
-                  type="date"
-                  value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                />
-              </label>
-
-              <Button type="submit" className="w-full">
-                确认下发培训任务
-              </Button>
-            </form>
-          </section>
-        </div>
-      ) : null}
-
-      {/* Tab 2: SOP 课程与题库目录 */}
-      {tab === 'courses' ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {trainingCourses.map((course) => (
-            <section key={course.id} className="min-frosted-card flex flex-col justify-between p-6">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="sky">{course.category}</Badge>
-                    <Badge variant="default">{course.stageTag} 阶段</Badge>
-                    <Badge variant={course.format === 'video' ? 'lavender' : 'mint'}>
-                      {course.format === 'video' ? '视频课' : '图文 SOP'}
-                    </Badge>
-                  </div>
-                  <span className="text-[11.5px] text-[var(--min-ink-3)]">{course.durationMin} 分钟</span>
-                </div>
-
-                <h3 className="mt-3 text-[15.5px] font-bold text-[var(--min-ink)]">{course.title}</h3>
-                <p className="mt-1 text-[12px] text-[var(--min-ink-2)]">{course.summary}</p>
-
-                <div className="min-pod mt-3.5 space-y-1.5 p-3.5 text-[12px]">
-                  <div className="font-semibold text-[var(--min-ink)]">
-                    课程章节（{course.chapters.length} 节）：
-                  </div>
-                  {course.chapters.map((ch) => (
-                    <div
-                      key={ch.id}
-                      className="flex items-center justify-between text-[11.5px] text-[var(--min-ink-2)]"
-                    >
-                      <span>{ch.title}</span>
-                      <span className="tabular-nums text-[var(--min-ink-3)]">{ch.durationMin} min</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--min-frosted-border)] pt-3.5 text-[12px]">
-                <span className="text-[var(--min-ink-3)]">
-                  配套考题 {course.questions.length} 道 · 及格线 {course.passScore} 分
-                </span>
-                <button
-                  type="button"
-                  className="min-pill-btn"
-                  onClick={() => {
-                    const matched = assignments.find((a) => a.courseId === course.id)
-                    if (matched) {
-                      openTaskInLearner(matched)
-                    } else {
-                      setNewCourseId(course.id)
-                      setTab('tasks')
-                      toast('请在右侧表单选择门店后下发该课程', 'info')
-                    }
-                  }}
-                >
-                  学习 / 指派
-                </button>
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : null}
-
-      {/* Tab 3: 在线学习与考试端 */}
-      {tab === 'learn' ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <section className="min-frosted-card p-6">
-            <div className="space-y-2.5">
-              <label className="block space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-3)]">当前学习任务</span>
-                <select
-                  value={activeTask?.id ?? ''}
-                  onChange={(e) => {
-                    const found = assignments.find((a) => a.id === e.target.value)
-                    if (found) openTaskInLearner(found)
-                  }}
-                  className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12px] font-semibold text-[var(--min-ink)]"
-                >
-                  {assignments.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.storeName} · {a.traineeName} - {a.courseTitle}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {activeTask ? (
-                <div className="min-pod p-3 text-[12px]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--min-ink)]">
-                      完成度：{activeTask.progressPct}%
-                    </span>
-                    <Badge variant={taskStatusBadge(activeTask.status).variant}>
-                      {taskStatusBadge(activeTask.status).label}
-                    </Badge>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="mt-4 space-y-2">
-              <div className="text-[11.5px] font-semibold text-[var(--min-ink-3)]">SOP 章节目录</div>
-              {activeCourse?.chapters.map((ch) => {
-                const done = activeTask?.completedChapterIds.includes(ch.id)
-                const isCurrent = !quizOpen && currentChapter?.id === ch.id
-                return (
                   <button
-                    key={ch.id}
                     type="button"
-                    onClick={() => {
-                      setQuizOpen(false)
-                      setActiveChapterId(ch.id)
-                    }}
-                    className={`min-pod flex w-full items-center justify-between p-3 text-left text-[12px] transition-all ${
-                      isCurrent ? 'font-semibold ring-2 ring-[var(--min-black)]' : 'hover:opacity-90'
+                    onClick={() => setMode('learner')}
+                    className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+                      mode === 'learner'
+                        ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                        : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                     }`}
                   >
-                    <span className="pr-2 text-[var(--min-ink)]">{ch.title}</span>
-                    {done ? (
-                      <Badge variant="mint">已打卡</Badge>
+                    门店员工 / 加盟商视角
+                  </button>
+                </div>
+
+                {mode === 'learner' ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedStaff?.id ?? ''}
+                      onChange={(e) => setSelectedStaffId(e.target.value)}
+                      className="rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-1.5 text-[12px] font-semibold text-[var(--min-ink)]"
+                    >
+                      {staffAccounts.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.storeName} · {s.name}（{s.phone}）
+                        </option>
+                      ))}
+                    </select>
+                    {learnerHasSopAccess ? (
+                      <Badge variant="mint">已开通 SOP 查看权限</Badge>
                     ) : (
-                      <span className="shrink-0 text-[var(--min-ink-3)]">{ch.durationMin}m</span>
+                      <Badge variant="sakura">未开通 SOP 权限</Badge>
                     )}
+                  </div>
+                ) : null}
+              </div>
+
+              <span className="text-[11.5px] text-[var(--min-ink-3)]">
+                SOP 课程与考核资料集中托管于本板块，门店员工需在「角色维护」开通后方可查看
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准 SOP 课程库</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {trainingStats.courseCount}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                    含配套题库
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">累计培训任务</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {trainingStats.totalTasks}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                    门店指派
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-pod p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已考核拿证</span>
+                  <span className="text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
+                    {trainingStats.passRate}%
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {trainingStats.passed}
+                  </b>
+                  <span className="text-[12px] text-[var(--min-ink-3)]">/ {trainingStats.totalTasks} 人次</span>
+                </div>
+                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
+                    style={{ width: `${trainingStats.passRate}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="min-pod p-4">
+                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">巡店触发补训</span>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                    {trainingStats.retrain}
+                  </b>
+                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+                    以考代训
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-[var(--min-frosted-border)] pt-4">
+              {(
+                [
+                  { key: 'courses', label: `SOP 课程与题库目录 (${trainingStats.courseCount})`, icon: 'book' },
+                  { key: 'tasks', label: `培训任务与认证追踪 (${trainingStats.pending} 待完成)`, icon: 'users' },
+                  { key: 'learn', label: '在线学习与考试端', icon: 'play' }
+                ] as const
+              ).map((item) => {
+                const active = tab === item.key
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setTab(item.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-[12px] font-semibold transition-all ${
+                      active
+                        ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                        : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                    }`}
+                  >
+                    <Ico name={item.icon} size={14} />
+                    {item.label}
                   </button>
                 )
               })}
-
-              <Button
-                className="mt-3 w-full"
-                variant={quizOpen ? 'default' : 'outline'}
-                onClick={() => setQuizOpen(true)}
-              >
-                <Ico name="trophy" size={14} />
-                进入在线认证考试（{activeCourse?.questions.length ?? 0} 题）
-              </Button>
             </div>
           </section>
 
-          <section className="min-frosted-card p-6 lg:col-span-2">
-            {!quizOpen && currentChapter && activeCourse ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--min-frosted-border)] pb-3">
-                  <div>
-                    <div className="text-[11.5px] text-[var(--min-ink-3)]">{activeCourse.title}</div>
-                    <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{currentChapter.title}</h2>
-                  </div>
-                  <Badge variant={activeCourse.format === 'video' ? 'lavender' : 'mint'}>
-                    {activeCourse.format === 'video' ? '视频实操课' : '标准图文 SOP'}
-                  </Badge>
-                </div>
-
-                {activeCourse.format === 'video' ? (
-                  <div className="min-pod flex h-48 flex-col items-center justify-center text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--min-black)] text-[var(--min-black-ink)]">
-                      <Ico name="play" size={20} />
-                    </div>
-                    <div className="mt-2.5 text-[13.5px] font-semibold text-[var(--min-ink)]">
-                      {currentChapter.title}
-                    </div>
-                    <div className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
-                      标准实操演示视频播放器占位（{currentChapter.durationMin} 分钟）
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className="min-pod p-4 text-[13.5px] leading-relaxed text-[var(--min-ink)]">
-                  {currentChapter.content}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--min-frosted-border)] pt-4">
-                  <span className="text-[11.5px] text-[var(--min-ink-3)]">
-                    学习完毕请点击右侧打卡，全部章节完成后即可参加认证考试
-                  </span>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={handleCompleteChapter}>
-                      <Ico name="check" size={14} />
-                      打卡完成本节
-                    </Button>
-                    <Button size="sm" onClick={() => setQuizOpen(true)}>
-                      立即参加考试
-                    </Button>
-                  </div>
-                </div>
+          {/* 门店员工视角未开通 SOP 权限时的拦截提示 */}
+          {!learnerHasSopAccess ? (
+            <section className="min-frosted-card flex flex-col items-center justify-center p-10 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--min-pod)] text-[var(--min-ink)]">
+                <Ico name="lock" size={20} />
               </div>
-            ) : activeCourse ? (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--min-frosted-border)] pb-3">
-                  <div>
-                    <div className="text-[11.5px] text-[var(--min-ink-3)]">在线认证考核</div>
-                    <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{activeCourse.title}</h2>
-                  </div>
-                  <Badge variant="sky">及格线：{activeCourse.passScore} 分</Badge>
-                </div>
-
-                {lastExamResult && lastExamResult.taskId === activeTask?.id ? (
-                  <div className="min-pod p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[15px] font-bold text-[var(--min-ink)]">
-                        本次考试得分：{lastExamResult.score} 分
-                      </span>
-                      <Badge variant={lastExamResult.passed ? 'mint' : 'sakura'}>
-                        {lastExamResult.passed ? '认证通过' : '未达及格线'}
-                      </Badge>
-                    </div>
-                  </div>
-                ) : null}
-
-                <div className="space-y-3">
-                  {activeCourse.questions.map((q, qIdx) => {
-                    const picked = answers[q.id]
-                    const showExplain =
-                      lastExamResult && lastExamResult.taskId === activeTask?.id
-                    return (
-                      <div key={q.id} className="min-pod p-4">
-                        <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
-                          {qIdx + 1}. {q.prompt}
+              <h2 className="mt-3 text-[16px] font-bold text-[var(--min-ink)]">
+                暂无 SOP 查看权限
+              </h2>
+              <p className="mt-1.5 max-w-md text-[12.5px] text-[var(--min-ink-2)]">
+                当前门店员工「{selectedStaff?.name ?? '未选择'}（{selectedStaff?.phone ?? '-'}）」尚未在「角色维护」中由总部管理员开通账号或 SOP 查看权限，开通后即可查看全部 SOP 课程与参加考核。
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button onClick={() => setSection('roles')}>
+                  前往「角色维护」开通权限
+                </Button>
+                <Button variant="outline" onClick={() => setMode('hq')}>
+                  切换回总部视角
+                </Button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* Tab 1: SOP 课程与题库目录 */}
+              {tab === 'courses' ? (
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {trainingCourses.map((course) => (
+                    <section key={course.id} className="min-frosted-card flex flex-col justify-between p-6">
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="sky">{course.category}</Badge>
+                            <Badge variant="default">{course.stageTag} 阶段</Badge>
+                            <Badge variant={course.format === 'video' ? 'lavender' : 'mint'}>
+                              {course.format === 'video' ? '视频课' : '图文 SOP'}
+                            </Badge>
+                          </div>
+                          <span className="text-[11.5px] text-[var(--min-ink-3)]">{course.durationMin} 分钟</span>
                         </div>
-                        <div className="mt-3 space-y-2">
-                          {q.options.map((opt, optIdx) => {
-                            const selected = picked === optIdx
-                            return (
-                              <label
-                                key={opt}
-                                className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[12px] transition-colors ${
-                                  selected
-                                    ? 'border-[var(--min-black)] bg-[var(--min-pod-soft)] font-semibold text-[var(--min-ink)]'
-                                    : 'border-[var(--line)] text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]'
-                                }`}
+
+                        <h3 className="mt-3 text-[15.5px] font-bold text-[var(--min-ink)]">{course.title}</h3>
+                        <p className="mt-1 text-[12px] text-[var(--min-ink-2)]">{course.summary}</p>
+
+                        <div className="min-pod mt-3.5 space-y-1.5 p-3.5 text-[12px]">
+                          <div className="font-semibold text-[var(--min-ink)]">
+                            SOP 章节（{course.chapters.length} 节）：
+                          </div>
+                          {course.chapters.map((ch) => (
+                            <div
+                              key={ch.id}
+                              className="flex items-center justify-between text-[11.5px] text-[var(--min-ink-2)]"
+                            >
+                              <span>{ch.title}</span>
+                              <span className="tabular-nums text-[var(--min-ink-3)]">{ch.durationMin} min</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-[var(--min-frosted-border)] pt-3.5 text-[12px]">
+                        <span className="text-[var(--min-ink-3)]">
+                          配套考题 {course.questions.length} 道 · 及格线 {course.passScore} 分
+                        </span>
+                        <button
+                          type="button"
+                          className="min-pill-btn"
+                          onClick={() => {
+                            const matched = assignments.find((a) => a.courseId === course.id)
+                            if (matched) {
+                              openTaskInLearner(matched)
+                            } else {
+                              setNewCourseId(course.id)
+                              setTab('tasks')
+                              toast('请在右侧表单选择门店后下发该课程', 'info')
+                            }
+                          }}
+                        >
+                          查看 SOP / 指派
+                        </button>
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Tab 2: 培训任务与认证追踪 */}
+              {tab === 'tasks' ? (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                  <section className="min-frosted-card p-6 xl:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">门店学习与认证进度</h2>
+                        <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                          点击右侧「进入学习 / 考试」可直接以学员身份体验 SOP 打卡与答题
+                        </p>
+                      </div>
+                      <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+                        {(
+                          [
+                            { key: 'all', label: '全部任务' },
+                            { key: 'plan', label: '常规培训' },
+                            { key: 'inspection_retrain', label: '巡店补训' }
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.key}
+                            type="button"
+                            onClick={() => setSourceFilter(f.key)}
+                            className={`rounded-[6px] px-3 py-1 text-[11.5px] font-semibold transition-all ${
+                              sourceFilter === f.key
+                                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 space-y-3">
+                      {filteredAssignments.map((task) => {
+                        const stBadge = taskStatusBadge(task.status)
+                        return (
+                          <div key={task.id} className="min-pod p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Badge variant={stBadge.variant}>{stBadge.label}</Badge>
+                                  {task.source === 'inspection_retrain' ? (
+                                    <Badge variant="lemon">巡店联动补训</Badge>
+                                  ) : (
+                                    <Badge variant="default">计划指派</Badge>
+                                  )}
+                                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                                    {task.courseTitle}
+                                  </span>
+                                </div>
+                                <div className="text-[11.5px] text-[var(--min-ink-2)]">
+                                  门店：{task.storeName} · 学员：{task.traineeName}（{task.traineeRole}） ·
+                                  截止：{task.dueDate}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="min-pill-btn inline-flex items-center gap-1.5"
+                                onClick={() => openTaskInLearner(task)}
                               >
-                                <input
-                                  type="radio"
-                                  name={q.id}
-                                  checked={selected}
-                                  onChange={() =>
-                                    setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                                  }
-                                />
-                                <span>{opt}</span>
-                              </label>
+                                <Ico name="play" size={12} />
+                                进入学习 / 考试
+                              </button>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-4 text-[11.5px]">
+                              <div className="flex flex-1 items-center gap-2">
+                                <span className="text-[var(--min-ink-3)]">学习进度</span>
+                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+                                  <div
+                                    className="h-full rounded-full bg-[var(--min-black)] transition-all"
+                                    style={{ width: `${task.progressPct}%` }}
+                                  />
+                                </div>
+                                <span className="font-semibold tabular-nums text-[var(--min-ink)]">
+                                  {task.progressPct}%
+                                </span>
+                              </div>
+                              {task.examScore !== undefined ? (
+                                <span className="font-semibold text-[var(--min-ink)]">
+                                  考核成绩：{task.examScore} 分
+                                  {task.certifiedAt ? `（${task.certifiedAt} 取证）` : ''}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </section>
+
+                  <section className="min-frosted-card p-6">
+                    <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">下发新培训任务</h2>
+                    <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                      为指定门店店长、店员或加盟商指派 SOP 课程与考核期限
+                    </p>
+                    <form onSubmit={handleAssignTask} className="mt-4 space-y-3 text-[13px]">
+                      <label className="block space-y-1">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">目标门店</span>
+                        <select
+                          value={newStoreId}
+                          onChange={(e) => setNewStoreId(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                        >
+                          {stores.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}（店长：{s.managerName}）
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <label className="block space-y-1">
+                          <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">学员姓名</span>
+                          <input
+                            type="text"
+                            value={newTrainee}
+                            onChange={(e) => setNewTrainee(e.target.value)}
+                            placeholder="默认门店店长"
+                            className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
+                          <select
+                            value={newRole}
+                            onChange={(e) =>
+                              setNewRole(e.target.value as TrainingAssignment['traineeRole'])
+                            }
+                            className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                          >
+                            <option value="店长">店长</option>
+                            <option value="店员">店员</option>
+                            <option value="加盟商">加盟商</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">指派课程</span>
+                        <select
+                          value={newCourseId}
+                          onChange={(e) => setNewCourseId(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                        >
+                          {trainingCourses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              [{c.stageTag}] {c.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">要求完成日期</span>
+                        <input
+                          type="date"
+                          value={newDueDate}
+                          onChange={(e) => setNewDueDate(e.target.value)}
+                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                        />
+                      </label>
+
+                      <Button type="submit" className="w-full">
+                        确认下发培训任务
+                      </Button>
+                    </form>
+                  </section>
+                </div>
+              ) : null}
+
+              {/* Tab 3: 在线学习与考试端 */}
+              {tab === 'learn' ? (
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                  <section className="min-frosted-card p-6">
+                    <div className="space-y-2.5">
+                      <label className="block space-y-1">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-3)]">当前学习任务</span>
+                        <select
+                          value={activeTask?.id ?? ''}
+                          onChange={(e) => {
+                            const found = assignments.find((a) => a.id === e.target.value)
+                            if (found) openTaskInLearner(found)
+                          }}
+                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12px] font-semibold text-[var(--min-ink)]"
+                        >
+                          {assignments.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.storeName} · {a.traineeName} - {a.courseTitle}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {activeTask ? (
+                        <div className="min-pod p-3 text-[12px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[var(--min-ink)]">
+                              完成度：{activeTask.progressPct}%
+                            </span>
+                            <Badge variant={taskStatusBadge(activeTask.status).variant}>
+                              {taskStatusBadge(activeTask.status).label}
+                            </Badge>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-4 space-y-2">
+                      <div className="text-[11.5px] font-semibold text-[var(--min-ink-3)]">SOP 章节目录</div>
+                      {activeCourse?.chapters.map((ch) => {
+                        const done = activeTask?.completedChapterIds.includes(ch.id)
+                        const isCurrent = !quizOpen && currentChapter?.id === ch.id
+                        return (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => {
+                              setQuizOpen(false)
+                              setActiveChapterId(ch.id)
+                            }}
+                            className={`min-pod flex w-full items-center justify-between p-3 text-left text-[12px] transition-all ${
+                              isCurrent ? 'font-semibold ring-2 ring-[var(--min-black)]' : 'hover:opacity-90'
+                            }`}
+                          >
+                            <span className="pr-2 text-[var(--min-ink)]">{ch.title}</span>
+                            {done ? (
+                              <Badge variant="mint">已打卡</Badge>
+                            ) : (
+                              <span className="shrink-0 text-[var(--min-ink-3)]">{ch.durationMin}m</span>
+                            )}
+                          </button>
+                        )
+                      })}
+
+                      <Button
+                        className="mt-3 w-full"
+                        variant={quizOpen ? 'default' : 'outline'}
+                        onClick={() => setQuizOpen(true)}
+                      >
+                        <Ico name="trophy" size={14} />
+                        进入在线认证考试（{activeCourse?.questions.length ?? 0} 题）
+                      </Button>
+                    </div>
+                  </section>
+
+                  <section className="min-frosted-card p-6 lg:col-span-2">
+                    {!quizOpen && currentChapter && activeCourse ? (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--min-frosted-border)] pb-3">
+                          <div>
+                            <div className="text-[11.5px] text-[var(--min-ink-3)]">{activeCourse.title}</div>
+                            <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{currentChapter.title}</h2>
+                          </div>
+                          <Badge variant={activeCourse.format === 'video' ? 'lavender' : 'mint'}>
+                            {activeCourse.format === 'video' ? '视频实操课' : '标准图文 SOP'}
+                          </Badge>
+                        </div>
+
+                        {activeCourse.format === 'video' ? (
+                          <div className="min-pod flex h-48 flex-col items-center justify-center text-center">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--min-black)] text-[var(--min-black-ink)]">
+                              <Ico name="play" size={20} />
+                            </div>
+                            <div className="mt-2.5 text-[13.5px] font-semibold text-[var(--min-ink)]">
+                              {currentChapter.title}
+                            </div>
+                            <div className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
+                              标准实操演示视频播放器占位（{currentChapter.durationMin} 分钟）
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="min-pod p-4 text-[13.5px] leading-relaxed text-[var(--min-ink)]">
+                          {currentChapter.content}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--min-frosted-border)] pt-4">
+                          <span className="text-[11.5px] text-[var(--min-ink-3)]">
+                            学习完毕请点击右侧打卡，全部章节完成后即可参加认证考试
+                          </span>
+                          <div className="flex gap-2">
+                            <Button size="sm" variant="outline" onClick={handleCompleteChapter}>
+                              <Ico name="check" size={14} />
+                              打卡完成本节
+                            </Button>
+                            <Button size="sm" onClick={() => setQuizOpen(true)}>
+                              立即参加考试
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : activeCourse ? (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--min-frosted-border)] pb-3">
+                          <div>
+                            <div className="text-[11.5px] text-[var(--min-ink-3)]">在线认证考核</div>
+                            <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{activeCourse.title}</h2>
+                          </div>
+                          <Badge variant="sky">及格线：{activeCourse.passScore} 分</Badge>
+                        </div>
+
+                        {lastExamResult && lastExamResult.taskId === activeTask?.id ? (
+                          <div className="min-pod p-4">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[15px] font-bold text-[var(--min-ink)]">
+                                本次考试得分：{lastExamResult.score} 分
+                              </span>
+                              <Badge variant={lastExamResult.passed ? 'mint' : 'sakura'}>
+                                {lastExamResult.passed ? '认证通过' : '未达及格线'}
+                              </Badge>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="space-y-3">
+                          {activeCourse.questions.map((q, qIdx) => {
+                            const picked = answers[q.id]
+                            const showExplain =
+                              lastExamResult && lastExamResult.taskId === activeTask?.id
+                            return (
+                              <div key={q.id} className="min-pod p-4">
+                                <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                                  {qIdx + 1}. {q.prompt}
+                                </div>
+                                <div className="mt-3 space-y-2">
+                                  {q.options.map((opt, optIdx) => {
+                                    const selected = picked === optIdx
+                                    return (
+                                      <label
+                                        key={opt}
+                                        className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[12px] transition-colors ${
+                                          selected
+                                            ? 'border-[var(--min-black)] bg-[var(--min-pod-soft)] font-semibold text-[var(--min-ink)]'
+                                            : 'border-[var(--line)] text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]'
+                                        }`}
+                                      >
+                                        <input
+                                          type="radio"
+                                          name={q.id}
+                                          checked={selected}
+                                          onChange={() =>
+                                            setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                          }
+                                        />
+                                        <span>{opt}</span>
+                                      </label>
+                                    )
+                                  })}
+                                </div>
+                                {showExplain ? (
+                                  <div className="mt-2.5 text-[11.5px] text-[var(--min-ink-2)]">
+                                    解析：{q.explanation}
+                                  </div>
+                                ) : null}
+                              </div>
                             )
                           })}
                         </div>
-                        {showExplain ? (
-                          <div className="mt-2.5 text-[11.5px] text-[var(--min-ink-2)]">
-                            解析：{q.explanation}
-                          </div>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                </div>
 
-                <div className="flex justify-end gap-2 border-t border-[var(--min-frosted-border)] pt-4">
-                  <Button variant="outline" onClick={() => setQuizOpen(false)}>
-                    返回 SOP 学习
-                  </Button>
-                  <Button onClick={handleSubmitQuiz}>提交答卷并判分</Button>
+                        <div className="flex justify-end gap-2 border-t border-[var(--min-frosted-border)] pt-4">
+                          <Button variant="outline" onClick={() => setQuizOpen(false)}>
+                            返回 SOP 学习
+                          </Button>
+                          <Button onClick={handleSubmitQuiz}>提交答卷并判分</Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
                 </div>
-              </div>
-            ) : null}
-          </section>
-        </div>
-      ) : null}
+              ) : null}
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }

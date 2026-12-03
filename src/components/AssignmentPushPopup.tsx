@@ -1,23 +1,46 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import CustomerDetailModal from '@/components/CustomerDetailModal'
 import Ico from '@/components/Ico'
+import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import {
   markAllNotificationsReadForSession,
-  useNotificationsFor
+  markNotificationRead,
+  notificationTargetUrl,
+  useNotificationsFor,
+  type AppNotification
 } from '@/data/notifications'
+import { standardTasks } from '@/data/tasks'
 import { getSession } from '@/utils/auth'
 
 export default function AssignmentPushPopup() {
   const navigate = useNavigate()
   const session = getSession()
   const { unread } = useNotificationsFor(session)
+  const [detailCase, setDetailCase] = useState<CustomerCase | null>(null)
 
-  if (!session || unread.length === 0) return null
+  if (!session || (unread.length === 0 && !detailCase)) return null
+
+  const handleOpenNotification = (item: AppNotification) => {
+    markNotificationRead(item.id)
+    if (item.kind === 'kefu_handoff') {
+      const found =
+        getCustomerCases('kefu').find((c) => c.id === item.caseId) ??
+        getCustomerCases(item.dept).find((c) => c.id === item.caseId)
+      if (found) {
+        setDetailCase(found)
+        return
+      }
+    }
+    navigate(notificationTargetUrl(item))
+  }
 
   const previewList = unread.slice(0, 5)
   const extraCount = Math.max(0, unread.length - previewList.length)
-  const firstKind = unread[0]?.kind ?? 'lead_assign'
-  const targetPath = unread[0]?.targetPath
+  const firstItem = unread[0]
+  const firstKind = firstItem?.kind ?? 'lead_assign'
+  const targetUrl = firstItem ? notificationTargetUrl(firstItem) : '/home'
 
   const isDrawingPush =
     firstKind === 'kefu_handoff' && (unread[0]?.note ?? '').includes('图纸抄送')
@@ -44,61 +67,84 @@ export default function AssignmentPushPopup() {
             ? `招商中心移交了 ${unread.length} 位签约客户，请建服务群对接`
             : `分配给你了 ${unread.length} 个客户，请前往跟进`
 
-  return createPortal(
-    <aside
-      role="status"
-      aria-live="polite"
-      aria-label={heading}
-      className="fixed bottom-5 right-5 z-50 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[16px] border border-[var(--line-strong)] bg-[var(--min-flow-surface,var(--surface))] shadow-[var(--elevation-pop)]"
-    >
-      <div className="flex items-start gap-3 px-4 pt-4 pb-3">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]">
-          <Ico name="bell" size={15} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-bold text-[var(--min-ink)]">{heading}</div>
-          <p className="mt-0.5 text-[12px] text-[var(--min-ink-2)]">{subtitle}</p>
-        </div>
-      </div>
+  return (
+    <>
+      {unread.length > 0
+        ? createPortal(
+            <aside
+              role="status"
+              aria-live="polite"
+              aria-label={heading}
+              className="fixed bottom-5 right-5 z-50 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[16px] border border-[var(--line-strong)] bg-[var(--min-flow-surface,var(--surface))] shadow-[var(--elevation-pop)]"
+            >
+              <div className="flex items-start gap-3 px-4 pt-4 pb-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]">
+                  <Ico name="bell" size={15} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-bold text-[var(--min-ink)]">{heading}</div>
+                  <p className="mt-0.5 text-[12px] text-[var(--min-ink-2)]">{subtitle}</p>
+                </div>
+              </div>
 
-      <div className="mx-4 max-h-[160px] space-y-1.5 overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod-soft)] p-2.5">
-        {previewList.map((item) => (
-          <div key={item.id} className="text-[12px] leading-snug">
-            <div className="font-mono font-semibold text-[var(--min-ink)]">
-              {item.customerTitle}
-            </div>
-            {item.note ? (
-              <div className="truncate text-[11px] text-[var(--min-ink-3)]">{item.note}</div>
-            ) : null}
-          </div>
-        ))}
-        {extraCount > 0 ? (
-          <div className="text-[11px] text-[var(--min-ink-3)]">
-            另有 {extraCount} 位客户…
-          </div>
-        ) : null}
-      </div>
+              <div className="mx-4 max-h-[160px] space-y-1.5 overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod-soft)] p-2">
+                {previewList.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleOpenNotification(item)}
+                    className="block w-full rounded-lg px-2 py-1.5 text-left text-[12px] leading-snug transition hover:bg-[var(--min-pod)]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono font-semibold text-[var(--min-ink)]">
+                        {item.customerTitle}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] font-medium text-[var(--min-blue-ink)]">
+                        {item.kind === 'kefu_handoff' ? '查看详情 →' : '查看 →'}
+                      </span>
+                    </div>
+                    {item.note ? (
+                      <div className="mt-0.5 truncate text-[11px] text-[var(--min-ink-3)]">{item.note}</div>
+                    ) : null}
+                  </button>
+                ))}
+                {extraCount > 0 ? (
+                  <div className="px-2 py-1 text-[11px] text-[var(--min-ink-3)]">
+                    另有 {extraCount} 位客户…
+                  </div>
+                ) : null}
+              </div>
 
-      <div className="flex items-center justify-end gap-2 px-4 py-3">
-        {targetPath ? (
-          <button
-            type="button"
-            className="min-pill-btn"
-            onClick={() => navigate(targetPath)}
-          >
-            前往查看
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="min-pill-btn is-primary"
-          onClick={() => markAllNotificationsReadForSession(session)}
-        >
-          <Ico name="check" size={13} />
-          <span>已阅读</span>
-        </button>
-      </div>
-    </aside>,
-    document.body
+              <div className="flex items-center justify-end gap-2 px-4 py-3">
+                <button
+                  type="button"
+                  className="min-pill-btn"
+                  onClick={() => {
+                    markAllNotificationsReadForSession(session)
+                    navigate(targetUrl)
+                  }}
+                >
+                  前往查看
+                </button>
+                <button
+                  type="button"
+                  className="min-pill-btn is-primary"
+                  onClick={() => markAllNotificationsReadForSession(session)}
+                >
+                  <Ico name="check" size={13} />
+                  <span>已阅读</span>
+                </button>
+              </div>
+            </aside>,
+            document.body
+          )
+        : null}
+
+      <CustomerDetailModal
+        customerCase={detailCase}
+        allTasks={standardTasks}
+        onClose={() => setDetailCase(null)}
+      />
+    </>
   )
 }

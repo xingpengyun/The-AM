@@ -455,39 +455,7 @@
   [data-theme="dark"] .auth-card { background: #17171C; }
 }
 
-/* ------------------------------ React 路由页面入场（仅入场，方向来自 route-order） ------------------------------ */
-.page-enter.page-next {
-  animation: pageNextIn 0.24s ease-out;
-}
-.page-enter.page-prev {
-  animation: pagePrevIn 0.24s ease-out;
-}
-@keyframes pageNextIn {
-  from {
-    opacity: 0;
-    transform: translate3d(26px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes pagePrevIn {
-  from {
-    opacity: 0;
-    transform: translate3d(-26px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .page-enter.page-next,
-  .page-enter.page-prev {
-    animation: none;
-  }
-}
+/* 已取消路由页面切换入场动画，避免导航切换时视觉抖动 */
 
 /* 阶段轴 chip：替代 v-motion 的 hover / tap 缩放 */
 .stage-chip {

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import CustomerDetailModal from '@/components/CustomerDetailModal'
+import StoreImportModal from '@/components/StoreImportModal'
 import {
   HandoverDatePicker,
   HandoverDateRangePicker,
@@ -14,10 +15,12 @@ import { toast } from '@/lib/toast'
 import type { CustomerCase, CustomerStepData } from '@/data/customer-pipeline'
 import {
   createEmptyHandoverValues,
+  formatHandoverValue,
   L9A_HANDOVER_SECTIONS
 } from '@/data/handover-form'
-import { stageByKey } from '@/data/org'
-import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
+import { displayStageOf, formatStageLabel } from '@/data/org'
+import { useStoresStore } from '@/data/stores'
+import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin, listAccounts } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
 
 const inputCls =
@@ -80,8 +83,9 @@ export function DeptPipelineForm({
   const [fieldNote, setFieldNote] = useState('')
   const [phoneError, setPhoneError] = useState('')
   const [assignModalOpen, setAssignModalOpen] = useState(false)
+  const currentFillerName = (getSession()?.displayName || getSession()?.username || '').trim()
   const [handoverValues, setHandoverValues] = useState<Record<string, string>>(() =>
-    createEmptyHandoverValues()
+    createEmptyHandoverValues(currentFillerName)
   )
   const [drawingValues, setDrawingValues] = useState({
     storeName: '',
@@ -106,6 +110,33 @@ export function DeptPipelineForm({
     return source.filter((t) => canAccessTask(t.id, t.dept))
   }, [allDeptTasks, tasks])
 
+  const allStores = useStoresStore()
+  const preparingStoreNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const s of allStores) {
+      if (s.status === '筹备中' && s.name.trim()) {
+        names.add(s.name.trim())
+      }
+    }
+    return Array.from(names)
+  }, [allStores])
+
+  const designerOptions = useMemo(() => {
+    try {
+      const names = new Set<string>()
+      for (const acc of listAccounts()) {
+        if (acc.permission !== 'active') continue
+        if (acc.department === 'yingjian' || acc.departments?.includes('yingjian')) {
+          const name = (acc.displayName || acc.username).trim()
+          if (name) names.add(name)
+        }
+      }
+      return Array.from(names)
+    } catch {
+      return []
+    }
+  }, [activeTask.id])
+
   useEffect(() => {
     setPhoneError('')
     setAssignModalOpen(false)
@@ -115,7 +146,7 @@ export function DeptPipelineForm({
       setFieldB('')
       setFieldC('')
       setFieldNote('')
-      setHandoverValues(createEmptyHandoverValues())
+      setHandoverValues(createEmptyHandoverValues(currentFillerName))
       setDrawingValues({
         storeName: '',
         constructionFile: '',
@@ -131,9 +162,15 @@ export function DeptPipelineForm({
     setFieldB(existing?.b ?? '')
     setFieldC(existing?.c ?? '')
     setFieldNote(existing?.note ?? '')
+    const existingExtra = existing?.extra ?? {}
+    const mergedRemark = [existingExtra.remark, existingExtra.specialNotes]
+      .filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx)
+      .join('；')
     setHandoverValues({
-      ...createEmptyHandoverValues(),
-      ...(existing?.extra ?? {})
+      ...createEmptyHandoverValues(currentFillerName),
+      ...existingExtra,
+      remark: mergedRemark || existingExtra.remark || '',
+      bizManager: existingExtra.bizManager || currentFillerName
     })
     setDrawingValues({
       storeName: existing?.extra?.storeName ?? '',
@@ -202,14 +239,22 @@ export function DeptPipelineForm({
         toast('请先填写客户姓名与联系方式', 'warning')
         return
       }
-      const summaryB = [cleaned.signLevel, cleaned.signRegion].filter(Boolean).join(' · ')
+      const summaryB = [cleaned.signLevel, cleaned.signRegion, cleaned.signMall]
+        .filter(Boolean)
+        .join(' · ')
       const summaryC = [
-        cleaned.contractAmount ? `签约 ${cleaned.contractAmount}` : '',
-        cleaned.paidAmount ? `已付 ${cleaned.paidAmount}` : '',
-        cleaned.deposit ? `保证金 ${cleaned.deposit}` : ''
+        cleaned.contractAmount ? `签约 ${formatHandoverValue('contractAmount', cleaned.contractAmount)}` : '',
+        cleaned.deposit ? `保证金 ${formatHandoverValue('deposit', cleaned.deposit)}` : ''
       ]
         .filter(Boolean)
         .join(' / ')
+      if (cleaned.signLevel !== '代理') {
+        delete cleaned.rebate
+        delete cleaned.quota
+      }
+      if (currentFillerName) {
+        cleaned.bizManager = currentFillerName
+      }
       onSaveStep(
         {
           a: customerName,
@@ -222,7 +267,7 @@ export function DeptPipelineForm({
         advanceToNext
       )
       if (!activeCase) {
-        setHandoverValues(createEmptyHandoverValues())
+        setHandoverValues(createEmptyHandoverValues(currentFillerName))
       }
       return
     }
@@ -293,8 +338,26 @@ export function DeptPipelineForm({
     submitStep(isLeadRegistration)
   }
 
+  function handleClearForm(): void {
+    setFieldA('')
+    setFieldB('')
+    setFieldC('')
+    setFieldNote('')
+    setPhoneError('')
+    setHandoverValues(createEmptyHandoverValues(currentFillerName))
+    setDrawingValues({
+      storeName: '',
+      constructionFile: '',
+      floorplanFile: '',
+      renderingFile: '',
+      renderingLink: '',
+      drawingDate: ''
+    })
+    toast('已清空当前编辑内容', 'info')
+  }
+
   const placeholders = fieldPlaceholders(activeTask)
-  const st = stageByKey[activeTask.stage]
+  const st = displayStageOf(activeTask.dept, activeTask.stage)
 
   return (
     <div className="flex flex-1 flex-col">
@@ -383,7 +446,7 @@ export function DeptPipelineForm({
               {headerRight}
             </div>
             <p className="min-bento-sub mt-1 w-full">
-              {st.no} {st.name}
+              {formatStageLabel(st)}
               {activeTask.partner && activeTask.partner !== '—'
                 ? ` · 协同 ${activeTask.partner}`
                 : ''}
@@ -437,57 +500,131 @@ export function DeptPipelineForm({
                       {section.title}
                     </div>
                     <div className="grid gap-2.5 sm:grid-cols-2">
-                      {section.fields.map((field) => {
-                        const val = handoverValues[field.key] ?? ''
-                        const updateVal = (next: string) =>
-                          setHandoverValues((prev) => ({ ...prev, [field.key]: next }))
-                        return (
-                          <div key={field.key} className={field.span2 ? 'sm:col-span-2' : undefined}>
-                            <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
-                              {field.label}
-                              {field.required ? (
-                                <span className="ml-0.5 text-[var(--min-coral-ink)]">*</span>
-                              ) : null}
-                            </label>
-                            {field.kind === 'select' ? (
-                              <HandoverSelect
-                                value={val}
-                                options={field.options ?? []}
-                                placeholder="请选择"
-                                onChange={updateVal}
-                              />
-                            ) : field.kind === 'date' ? (
-                              <HandoverDatePicker
-                                value={val}
-                                placeholder={field.placeholder ?? '选择签约日期'}
-                                onChange={updateVal}
-                              />
-                            ) : field.kind === 'daterange' ? (
-                              <HandoverDateRangePicker
-                                value={val}
-                                placeholder={field.placeholder ?? '选择合作起止日期范围'}
-                                onChange={updateVal}
-                              />
-                            ) : field.kind === 'region' ? (
-                              <HandoverRegionPicker
-                                value={val}
-                                placeholder={field.placeholder ?? '请选择签约省市地区'}
-                                onChange={updateVal}
-                              />
-                            ) : field.kind === 'textarea' ? (
+                      {section.fields
+                        .filter(
+                          (field) =>
+                            !field.visibleWhen ||
+                            handoverValues[field.visibleWhen.key] === field.visibleWhen.equals
+                        )
+                        .map((field) => {
+                          const val = handoverValues[field.key] ?? ''
+                          const updateVal = (next: string) => {
+                            setHandoverValues((prev) => {
+                              const nextState = { ...prev, [field.key]: next }
+                              if (field.key === 'signLevel' && next !== '代理') {
+                                nextState.rebate = ''
+                                nextState.quota = ''
+                              }
+                              return nextState
+                            })
+                          }
+                          return (
+                            <div key={field.key} className={field.span2 ? 'sm:col-span-2' : undefined}>
+                              <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                                {field.label}
+                                {field.required ? (
+                                  <span className="ml-0.5 text-[var(--min-coral-ink)]">*</span>
+                                ) : null}
+                              </label>
+                              {field.kind === 'select' ? (
+                                <HandoverSelect
+                                  value={val}
+                                  options={field.options ?? []}
+                                  placeholder="请选择"
+                                  onChange={updateVal}
+                                />
+                              ) : field.kind === 'date' ? (
+                                <HandoverDatePicker
+                                  value={val}
+                                  placeholder={field.placeholder ?? '选择签约日期'}
+                                  onChange={updateVal}
+                                />
+                              ) : field.kind === 'daterange' ? (
+                                <HandoverDateRangePicker
+                                  value={val}
+                                  placeholder={field.placeholder ?? '选择合作起止日期范围'}
+                                  onChange={updateVal}
+                                />
+                              ) : field.kind === 'region' ? (
+                                <HandoverRegionPicker
+                                  value={val}
+                                  placeholder={field.placeholder ?? '请选择签约省市地区'}
+                                  onChange={updateVal}
+                                />
+                              ) : field.kind === 'designer' ? (
+                                <div className="space-y-1.5">
+                                  <input
+                                    type="text"
+                                    className={inputCls}
+                                    value={val}
+                                    placeholder={field.placeholder}
+                                    onChange={(e) => updateVal(e.target.value)}
+                                  />
+                                  {designerOptions.length > 0 ? (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="text-[11px] text-[var(--min-ink-3)]">
+                                        营建空间设计部：
+                                      </span>
+                                      {designerOptions.map((name) => {
+                                        const active = val === name
+                                        return (
+                                          <button
+                                            key={name}
+                                            type="button"
+                                            onClick={() => updateVal(active ? '' : name)}
+                                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                              active
+                                                ? 'bg-[var(--min-blue)] text-white'
+                                                : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]'
+                                            }`}
+                                          >
+                                            {name}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ) : field.kind === 'textarea' ? (
                               <textarea
                                 className={`${areaCls} min-h-[62px]`}
                                 value={val}
                                 placeholder={field.placeholder}
                                 onChange={(e) => updateVal(e.target.value)}
                               />
+                            ) : field.unit ? (
+                              <div className="flex h-9 w-full items-center overflow-hidden rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] transition focus-within:border-[var(--min-ink)] focus-within:shadow-[0_0_0_3px_var(--min-neutral-soft)]">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13px] text-[var(--min-ink)] outline-none placeholder:text-[var(--min-ink-3)]"
+                                  value={val}
+                                  placeholder={field.placeholder}
+                                  onChange={(e) => {
+                                    const numeric = e.target.value
+                                      .replace(/[^\d.]/g, '')
+                                      .replace(/(\..*)\./g, '$1')
+                                    updateVal(numeric)
+                                  }}
+                                />
+                                <span className="flex h-full shrink-0 items-center border-l border-[var(--line-soft)] bg-[var(--min-pod-soft)] px-2.5 text-[11.5px] font-medium text-[var(--min-ink-2)] select-none">
+                                  {field.unit}
+                                </span>
+                              </div>
                             ) : (
                               <input
                                 type="text"
-                                className={inputCls}
+                                readOnly={field.readOnly}
+                                className={
+                                  field.readOnly
+                                    ? `${inputCls} cursor-default bg-[var(--min-pod-soft)] text-[var(--min-ink-2)]`
+                                    : inputCls
+                                }
                                 value={val}
                                 placeholder={field.placeholder}
-                                onChange={(e) => updateVal(e.target.value)}
+                                onChange={(e) => {
+                                  if (!field.readOnly) updateVal(e.target.value)
+                                }}
                               />
                             )}
                           </div>
@@ -501,17 +638,25 @@ export function DeptPipelineForm({
               <div className="space-y-3.5">
                 <div>
                   <label className="mb-1.5 block text-[12px] font-semibold text-[var(--min-ink-2)]">
-                    门店 / 客户名称
+                    筹备中门店
                   </label>
-                  <input
-                    type="text"
-                    className={inputCls}
+                  <HandoverSelect
                     value={drawingValues.storeName}
-                    placeholder="选填，如：昆明南亚风情店"
-                    onChange={(e) =>
-                      setDrawingValues((prev) => ({ ...prev, storeName: e.target.value }))
+                    options={preparingStoreNames}
+                    placeholder={
+                      preparingStoreNames.length > 0
+                        ? '请选择全门店管理中“筹备中”的门店'
+                        : '全门店管理暂无“筹备中”门店'
+                    }
+                    onChange={(next) =>
+                      setDrawingValues((prev) => ({ ...prev, storeName: next }))
                     }
                   />
+                  {preparingStoreNames.length === 0 ? (
+                    <p className="mt-1 text-[11px] text-[var(--min-ink-3)]">
+                      请先在「全门店管理」中录入或将门店状态设为“筹备中”
+                    </p>
+                  ) : null}
                 </div>
 
                 {(
@@ -667,6 +812,14 @@ export function DeptPipelineForm({
                   ) : null}
                 </>
               )}
+              <button
+                type="button"
+                className="min-pill-btn ml-auto"
+                onClick={handleClearForm}
+              >
+                <Ico name="refresh" size={13} />
+                <span>一键清空</span>
+              </button>
             </div>
           </form>
 
@@ -691,6 +844,7 @@ export interface DeptPipelineRecordsProps {
   activeTask: StandardTask
   cases: CustomerCase[]
   activeCaseId: string | null
+  highlightedCaseId?: string | null
   onReturnCurrentStage: (item: CustomerCase) => void
   onAdvanceCase: (item: CustomerCase) => void
   onDeleteCase: (item: CustomerCase) => void
@@ -706,6 +860,7 @@ export function DeptPipelineRecords({
   activeTask,
   cases,
   activeCaseId,
+  highlightedCaseId,
   onReturnCurrentStage,
   onAdvanceCase,
   onDeleteCase,
@@ -716,13 +871,35 @@ export function DeptPipelineRecords({
 }: DeptPipelineRecordsProps) {
   const session = getSession()
   const isLeader = isAnyAdmin(session)
+  const stores = useStoresStore()
   const [showAll, setShowAll] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [detailCaseId, setDetailCaseId] = useState<string | null>(null)
+  const [importCaseId, setImportCaseId] = useState<string | null>(null)
+  const recordsWrapRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!highlightedCaseId) return
+    const timer = window.setTimeout(() => {
+      const target = recordsWrapRef.current?.querySelector<HTMLElement>(
+        `[data-case-id="${highlightedCaseId}"]`
+      )
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      } else {
+        recordsWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [highlightedCaseId, activeTask.id])
 
   const detailCase = useMemo(
     () => (detailCaseId ? cases.find((c) => c.id === detailCaseId) ?? null : null),
     [cases, detailCaseId]
+  )
+  const importCase = useMemo(
+    () => (importCaseId ? cases.find((c) => c.id === importCaseId) ?? null : null),
+    [cases, importCaseId]
   )
 
   useEffect(() => {
@@ -775,7 +952,7 @@ export function DeptPipelineRecords({
   }
 
   return (
-    <aside className="dept-node-info" aria-label="已记录信息">
+    <aside ref={recordsWrapRef} className="dept-node-info" aria-label="已记录信息">
       <div className="dept-rec-head">
         <div>
           <span className="dept-info-kicker">已记录信息</span>
@@ -837,6 +1014,7 @@ export function DeptPipelineRecords({
             const nextTask = curIdx >= 0 && curIdx < tasks.length - 1 ? tasks[curIdx + 1] : null
             const curAllowed = curTask ? canAccessTask(curTask.id, curTask.dept) : false
             const isSelected = item.id === activeCaseId
+            const isHighlighted = item.id === highlightedCaseId
             const recTone =
               curIdx <= 0
                 ? 'sky'
@@ -857,7 +1035,10 @@ export function DeptPipelineRecords({
             return (
               <div
                 key={item.id}
-                className={`dept-rec-card is-tone-${recTone}${isSelected ? ' is-selected' : ''}`}
+                data-case-id={item.id}
+                className={`dept-rec-card is-tone-${recTone}${isSelected ? ' is-selected' : ''}${
+                  isHighlighted ? ' ring-2 ring-[var(--min-blue)] ring-offset-2' : ''
+                }`}
               >
                 <div className="dept-rec-card-top">
                   <div className="dept-rec-card-title">
@@ -907,9 +1088,16 @@ export function DeptPipelineRecords({
                         {item.handoffStatus === 'handed_over_kefu' ? '已推送客服' : '待推送客服'}
                       </span>
                     ) : item.handoffFrom === 'zhaoshang' ? (
-                      <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                        招商移交
-                      </span>
+                      <>
+                        <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                          招商移交
+                        </span>
+                        {stores.some((s) => s.sourceCaseId === item.id) ? (
+                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                            已入门店台账
+                          </span>
+                        ) : null}
+                      </>
                     ) : item.handoffFrom === 'yingjian' ? (
                       <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
                         营建图纸
@@ -926,6 +1114,52 @@ export function DeptPipelineRecords({
                   {previewEntries.length > 0
                     ? previewEntries.map(({ task: stTask, data }) => {
                         const isL1 = stTask.dept === 'zhaoshang' && stTask.code === 'L1'
+                        const isZhaoshangHandover = stTask.id === 'zhaoshang:s4:L9a'
+                        if (isZhaoshangHandover && data.extra) {
+                          const extra = data.extra
+                          const nameVal = (extra.customerName || data.a || '').trim()
+                          const phoneVal = (extra.contact || '').trim()
+                          const regionRaw = (extra.signRegion || '').trim()
+                          const mallRaw = (extra.signMall || '').trim()
+                          const cityVal = [regionRaw, mallRaw].filter(Boolean).join(' · ')
+                          const levelVal = (extra.signLevel || '').trim()
+                          const isAgent = levelVal === '代理'
+                          return (
+                            <div key={stTask.id} className="dept-rec-step flex-wrap">
+                              <span className="dept-rec-step-code">
+                                {displayStageOf(stTask.dept, stTask.stage).name}
+                              </span>
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                {nameVal ? (
+                                  <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-ink)]">
+                                    {nameVal}
+                                  </span>
+                                ) : null}
+                                {phoneVal ? (
+                                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--min-blue-ink)]">
+                                    {phoneVal}
+                                  </span>
+                                ) : null}
+                                {cityVal ? (
+                                  <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-mint-ink)]">
+                                    {cityVal}
+                                  </span>
+                                ) : null}
+                                {levelVal ? (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                      isAgent
+                                        ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                                        : 'bg-[var(--min-pod)] text-[var(--min-ink-2)]'
+                                    }`}
+                                  >
+                                    {levelVal}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </div>
+                          )
+                        }
                         const text = isL1
                           ? [
                               data.a ? `电话:${data.a}` : '',
@@ -934,18 +1168,20 @@ export function DeptPipelineRecords({
                             ]
                               .filter(Boolean)
                               .join(' · ')
-                          : [
-                              data.a ? `A:${data.a}` : '',
-                              data.b ? `B:${data.b}` : '',
-                              data.c ? `C:${data.c}` : ''
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || data.note
+                          : isZhaoshangHandover || stTask.dept === 'yingjian'
+                            ? [data.a, data.b, data.c].filter(Boolean).join(' · ') || data.note
+                            : [
+                                data.a ? `A:${data.a}` : '',
+                                data.b ? `B:${data.b}` : '',
+                                data.c ? `C:${data.c}` : ''
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || data.note
                         return (
                           <div key={stTask.id} className="dept-rec-step">
                             <span className="dept-rec-step-code">
-                              {stTask.dept === 'zhaoshang'
-                                ? stTask.stage.toUpperCase()
+                              {stTask.dept === 'zhaoshang' || stTask.dept === 'yingjian'
+                                ? displayStageOf(stTask.dept, stTask.stage).name
                                 : stTask.code}
                             </span>
                             <span className="dept-rec-step-vals">{text}</span>
@@ -958,7 +1194,7 @@ export function DeptPipelineRecords({
                           const text = [l9a.a, l9a.b, l9a.c].filter(Boolean).join(' · ')
                           return (
                             <div className="dept-rec-step">
-                              <span className="dept-rec-step-code">S4</span>
+                              <span className="dept-rec-step-code">移交</span>
                               <span className="dept-rec-step-vals">{text}</span>
                             </div>
                           )
@@ -1084,6 +1320,22 @@ export function DeptPipelineRecords({
                     </>
                   ) : (
                     <>
+                      {item.dept === 'kefu' &&
+                      (item.handoffFrom === 'zhaoshang' || Boolean(item.steps['zhaoshang:s4:L9a'])) ? (
+                        stores.some((s) => s.sourceCaseId === item.id) ? (
+                          <button type="button" className="dept-rec-btn" disabled>
+                            ✓ 已入门店台账
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dept-rec-btn is-next"
+                            onClick={() => setImportCaseId(item.id)}
+                          >
+                            + 一键新增门店
+                          </button>
+                        )
+                      ) : null}
                       <button
                         type="button"
                         className="dept-rec-btn"
@@ -1126,6 +1378,11 @@ export function DeptPipelineRecords({
         onReturnCurrentStage={onReturnCurrentStage}
         onHandoverToKefu={onHandoverToKefu}
         onRejectHandover={onRejectHandover}
+      />
+
+      <StoreImportModal
+        customerCase={importCase}
+        onClose={() => setImportCaseId(null)}
       />
     </aside>
   )

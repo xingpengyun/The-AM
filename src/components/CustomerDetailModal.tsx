@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
+import StoreImportModal from '@/components/StoreImportModal'
 import type { CustomerCase, CustomerStepData } from '@/data/customer-pipeline'
 import {
+  formatHandoverValue,
   L9A_HANDOVER_LABEL_MAP,
   L9A_HANDOVER_SECTIONS,
   YINGJIAN_DRAWING_FIELDS,
   YINGJIAN_DRAWING_LABEL_MAP
 } from '@/data/handover-form'
+import { useStoresStore } from '@/data/stores'
 import { standardTasks } from '@/data/tasks'
-import { canAccessTask, getSession, isAnyAdmin } from '@/utils/auth'
+import { allowedDepartmentsOf, canAccessTask, getSession, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
 
 export interface CustomerDetailModalProps {
@@ -53,14 +57,18 @@ export default function CustomerDetailModal({
   onHandoverToKefu,
   onRejectHandover
 }: CustomerDetailModalProps) {
+  const navigate = useNavigate()
   const session = getSession()
   const isLeader = isAnyAdmin(session)
+  const stores = useStoresStore()
   const [rejecting, setRejecting] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [importOpen, setImportOpen] = useState(false)
 
   useEffect(() => {
     setRejecting(false)
     setRejectReason('')
+    setImportOpen(false)
   }, [customerCase?.id])
 
   useEffect(() => {
@@ -104,6 +112,13 @@ export default function CustomerDetailModal({
   const isHandoverCase = customerCase.currentTaskId === 'zhaoshang:s4:L9a'
   const canLeaderAct =
     isLeader && isHandoverCase && customerCase.handoffStatus === 'pending_leader_review'
+  const canCreateStore =
+    customerCase.dept === 'kefu' &&
+    (customerCase.handoffFrom === 'zhaoshang' || Boolean(customerCase.steps['zhaoshang:s4:L9a']))
+  const existingStore = canCreateStore
+    ? stores.find((s) => s.sourceCaseId === customerCase.id)
+    : undefined
+  const canSeeGlobalStores = !allowedDepartmentsOf()
 
   return createPortal(
     <div
@@ -126,7 +141,7 @@ export default function CustomerDetailModal({
               <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
                 当前：
                 {currentTask.id === 'zhaoshang:s4:L9a'
-                  ? `S4 ${currentTask.name}`
+                  ? currentTask.name
                   : `${currentTask.code} ${currentTask.name}`}
                 {customerCase.submittedBy ? ` · 提交人：${customerCase.submittedBy}` : ''}
               </p>
@@ -176,14 +191,17 @@ export default function CustomerDetailModal({
                     }
                   }
                 } else {
-                  const orderedKeys = L9A_HANDOVER_SECTIONS.flatMap((s) =>
-                    s.fields.map((f) => f.key)
+                  const visibleFields = L9A_HANDOVER_SECTIONS.flatMap((s) => s.fields).filter(
+                    (f) =>
+                      !f.visibleWhen ||
+                      data.extra?.[f.visibleWhen.key] === f.visibleWhen.equals ||
+                      Boolean(data.extra?.[f.key])
                   )
-                  for (const key of orderedKeys) {
-                    const val = data.extra[key]
+                  for (const field of visibleFields) {
+                    const val = data.extra[field.key]
                     rows.push({
-                      label: L9A_HANDOVER_LABEL_MAP[key] ?? key,
-                      value: val || '—'
+                      label: L9A_HANDOVER_LABEL_MAP[field.key] ?? field.label,
+                      value: val ? formatHandoverValue(field.key, val) : '—'
                     })
                   }
                 }
@@ -202,7 +220,7 @@ export default function CustomerDetailModal({
                   <div className="flex items-center justify-between gap-2 pb-2">
                     <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--min-ink)]">
                       <span className="font-mono text-[11px] font-bold text-[var(--min-ink-2)]">
-                        {task.id === 'zhaoshang:s4:L9a' ? 'S4' : task.code}
+                        {task.id === 'zhaoshang:s4:L9a' ? '移交' : task.code}
                       </span>
                       <span>{task.name}</span>
                     </div>
@@ -295,20 +313,58 @@ export default function CustomerDetailModal({
                 </>
               )}
             </>
-          ) : onReturnCurrentStage && curAllowed ? (
-            <button
-              type="button"
-              className="min-pill-btn is-primary"
-              onClick={() => {
-                onReturnCurrentStage(customerCase)
-                onClose()
-              }}
-            >
-              返回当前阶段
-            </button>
-          ) : null}
+          ) : (
+            <>
+              {canCreateStore ? (
+                existingStore ? (
+                  <>
+                    <span className="rounded-full bg-[var(--min-mint-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--min-mint-ink)]">
+                      ✓ 已入全门店管理：{existingStore.name}
+                    </span>
+                    {canSeeGlobalStores ? (
+                      <button
+                        type="button"
+                        className="min-pill-btn"
+                        onClick={() => {
+                          onClose()
+                          navigate('/stores')
+                        }}
+                      >
+                        查看全门店管理 →
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="min-pill-btn is-primary"
+                    onClick={() => setImportOpen(true)}
+                  >
+                    + 一键新增门店
+                  </button>
+                )
+              ) : null}
+              {onReturnCurrentStage && curAllowed ? (
+                <button
+                  type="button"
+                  className={canCreateStore && !existingStore ? 'min-pill-btn' : 'min-pill-btn is-primary'}
+                  onClick={() => {
+                    onReturnCurrentStage(customerCase)
+                    onClose()
+                  }}
+                >
+                  返回当前阶段
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
+
+      <StoreImportModal
+        customerCase={importOpen ? customerCase : null}
+        onClose={() => setImportOpen(false)}
+      />
     </div>,
     document.body
   )

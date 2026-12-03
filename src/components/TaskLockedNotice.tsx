@@ -1,5 +1,5 @@
 import Ico from '@/components/Ico'
-import { departmentByKey, stageByKey } from '@/data/org'
+import { departmentByKey, displayStageOf, formatStageLabel } from '@/data/org'
 import type { StandardTask } from '@/types/domain'
 
 export interface TaskLockedNoticeProps {
@@ -20,7 +20,7 @@ export default function TaskLockedNotice({
   backLabel = '返回上一页',
   compact = false
 }: TaskLockedNoticeProps) {
-  const stage = stageByKey[task.stage]
+  const stage = displayStageOf(task.dept, task.stage)
   const dept = departmentByKey[task.dept]
 
   return (
@@ -33,7 +33,7 @@ export default function TaskLockedNotice({
         <span className="task-locked-code">{task.code}</span>
         {stage ? (
           <span className="task-locked-meta">
-            {stage.no} {stage.name}
+            {formatStageLabel(stage)}
           </span>
         ) : null}
         {dept ? <span className="task-locked-meta">{dept.name}</span> : null}

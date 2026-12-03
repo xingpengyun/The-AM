@@ -11,12 +11,21 @@ import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipeline
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import { toast } from '@/lib/toast'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
-import { departmentOfParam, isStageKey, stageByKey, stages } from '@/data/org'
+import {
+  customStageDisplayOf,
+  departmentOfParam,
+  isStageKey,
+  resolveDeptStageKey,
+  routeStageKeyOf,
+  stageByKey,
+  stages
+} from '@/data/org'
 import { childTasksOf, tasksOf, tasksOfDepartment } from '@/data/tasks'
 import {
   canViewCustomerCase,
   getCustomerCases,
   removeCustomerCase,
+  saveCustomerCases,
   upsertCustomerCase,
   type CustomerCase,
   type CustomerStepData
@@ -27,14 +36,7 @@ import {
 } from '@/data/notifications'
 import { getTaskRecord } from '@/data/task-records'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
-import type { StageKey, StandardTask, TaskStatus } from '@/types/domain'
-
-const ZHAOSHANG_STAGE_LABELS: Partial<Record<StageKey, string>> = {
-  s3: '点位审核&推荐',
-  s4: '签约移交',
-  s7: '推广沟通',
-  s10: '解约&闭店'
-}
+import type { StandardTask, TaskStatus } from '@/types/domain'
 import {
   fmtNum,
   provinceByShort,
@@ -292,12 +294,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   /* 部门页状态筛选、聚焦任务与弹窗填报 */
   const [searchParams, setSearchParams] = useSearchParams()
   const stageQuery = searchParams.get('stage')
+  const caseQuery = searchParams.get('caseId')
   const defaultStageKey = deptStages[0]?.key ?? null
 
   const [focusedStageKey, setFocusedStageKey] = useState<string | null>(() =>
-    stageQuery && isStageKey(stageQuery) && deptStages.some((s) => s.key === stageQuery)
-      ? stageQuery
-      : defaultStageKey
+    resolveDeptStageKey(dept?.key, stageQuery, deptStages)
   )
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [recordVersion] = useState(0)
@@ -305,6 +306,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     dept ? getCustomerCases(dept.key) : []
   )
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
+  const [highlightedCaseId, setHighlightedCaseId] = useState<string | null>(null)
 
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
@@ -329,23 +331,57 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
    */
   useEffect(() => {
     if (isGlobal) return
-    const valid = Boolean(
-      stageQuery && isStageKey(stageQuery) && deptStages.some((s) => s.key === stageQuery)
-    )
-    const next = valid ? stageQuery : defaultStageKey
+    const next = resolveDeptStageKey(dept?.key, stageQuery, deptStages) ?? defaultStageKey
+    const nextRoute = next ? routeStageKeyOf(dept?.key, next) : null
     setFocusedStageKey(next)
-    if (stageQuery !== next) {
-      setSearchParams(next ? { stage: next } : {}, { replace: true })
+    if (stageQuery !== nextRoute) {
+      const nextParams: Record<string, string> = {}
+      if (nextRoute) nextParams.stage = nextRoute
+      if (caseQuery) nextParams.caseId = caseQuery
+      setSearchParams(nextParams, { replace: true })
     }
-  }, [isGlobal, stageQuery, dept?.key])
+  }, [isGlobal, stageQuery, caseQuery, dept?.key])
 
-  /* 切换部门时重置局域选中态并加载该部门客户记录 */
+  /* 切换部门时重置局域选中态并加载该部门客户记录（自动清理已废弃任务节点的遗留脏数据） */
   useEffect(() => {
     setSelectedTaskId(null)
     setActiveCaseId(null)
     setFormExpanded(false)
-    setCustomerCases(dept ? getCustomerCases(dept.key) : [])
+    if (!dept) {
+      setCustomerCases([])
+      return
+    }
+    const validIds = new Set(tasksOfDepartment(dept.key).map((t) => t.id))
+    const raw = getCustomerCases(dept.key)
+    const valid = raw.filter((c) => validIds.has(c.currentTaskId))
+    if (valid.length !== raw.length) {
+      saveCustomerCases(dept.key, valid)
+    }
+    setCustomerCases(valid)
   }, [dept?.key])
+
+  /* 通知跳转携带 ?caseId=... 时，切换至对应阶段与节点并在下方已记录列表中定位高亮该客户（不填入编辑表单） */
+  useEffect(() => {
+    if (isGlobal || !dept || !caseQuery) return
+    const matched = customerCases.find((c) => c.id === caseQuery)
+    if (!matched) return
+    const matchedTask = deptTasks.find((t) => t.id === matched.currentTaskId)
+    if (matchedTask && matchedTask.stage !== focusedStageKey) {
+      setFocusedStageKey(matchedTask.stage)
+    }
+    setSelectedTaskId(matched.currentTaskId)
+    setHighlightedCaseId(matched.id)
+    const nextRoute = matchedTask
+      ? routeStageKeyOf(dept.key, matchedTask.stage)
+      : stageQuery
+    setSearchParams(nextRoute ? { stage: nextRoute } : {}, { replace: true })
+  }, [isGlobal, dept?.key, caseQuery, customerCases])
+
+  useEffect(() => {
+    if (!highlightedCaseId) return
+    const timer = window.setTimeout(() => setHighlightedCaseId(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [highlightedCaseId])
 
   const selectTaskRecord = (task: StandardTask) => {
     if (!canAccessTask(task.id, task.dept)) {
@@ -365,6 +401,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   const focusedStage =
     focusedStageKey && isStageKey(focusedStageKey) ? stageByKey[focusedStageKey] : null
+  const focusedStageDisplay = focusedStage
+    ? customStageDisplayOf(dept?.key, focusedStage.key)
+    : undefined
   const flowStages = focusedStageKey
     ? deptStages.filter((s) => s.key === focusedStageKey)
     : deptStages
@@ -383,7 +422,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   /* 供三栏客户流转使用的有序节点清单（含 L1、L2、L2a~L2d、L3...） */
   const pipelineTasks = flowSteps.flatMap((step) => [step.task, ...step.children])
   const session = getSession()
-  const visibleCases = customerCases.filter((c) => canViewCustomerCase(c, session))
+  const deptTaskIds = new Set(deptTasks.map((t) => t.id))
+  const visibleCases = customerCases.filter(
+    (c) => deptTaskIds.has(c.currentTaskId) && canViewCustomerCase(c, session)
+  )
   const activeCase = visibleCases.find((c) => c.id === activeCaseId) ?? null
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
@@ -549,7 +591,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       recipientName: '招商领导',
       kind: 'handover_review',
       targetRole: 'zhaoshang_leader',
-      targetPath: '/dept/zhaoshang?stage=s4',
+      targetPath: '/dept/zhaoshang?stage=s2',
       caseId: updated.id,
       customerTitle: updated.title,
       note: `${updated.submittedBy} 提交了签约移交表，请审核并移交客服`,
@@ -599,6 +641,19 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       assignedBy: session?.displayName ?? '招商领导',
       dept: 'kefu'
     })
+    const designAssignee = l9aExtra?.designAssignee?.trim()
+    if (designAssignee) {
+      pushLeadAssignNotification({
+        recipientName: designAssignee,
+        kind: 'lead_assign',
+        targetPath: '/dept/yingjian',
+        caseId: updated.id,
+        customerTitle: updated.title,
+        note: `招商中心已分配设计任务${regionText}，请查看对接`,
+        assignedBy: session?.displayName ?? '招商领导',
+        dept: 'yingjian'
+      })
+    }
     toast(`已将「${updated.title}」移交至运营中心客服部`, 'success')
   }
 
@@ -623,7 +678,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       pushLeadAssignNotification({
         recipientName: recipient,
         kind: 'handover_rejected',
-        targetPath: '/dept/zhaoshang?stage=s4',
+        targetPath: '/dept/zhaoshang?stage=s2',
         caseId: updated.id,
         customerTitle: updated.title,
         note: `驳回原因：${reason}`,
@@ -1041,9 +1096,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   {deptStages.map((st, idx) => {
                     const count = dept ? tasksOf(dept.key, st.key).length : 0
                     const active = focusedStageKey === st.key
-                    const customLabel =
-                      dept?.key === 'zhaoshang' ? ZHAOSHANG_STAGE_LABELS[st.key] : undefined
-                    const labelText = customLabel ?? st.no
+                    const customDisplay = customStageDisplayOf(dept?.key, st.key)
+                    const labelText = customDisplay ? customDisplay.name : st.no
+                    const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
                     return (
                       <Fragment key={st.key}>
                         {idx > 0 ? <span className="min-dock-connector" aria-hidden="true" /> : null}
@@ -1054,11 +1109,14 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           className={`min-dock-node${active ? ' is-on' : ''}`}
                           onClick={() => {
                             setFocusedStageKey(st.key)
-                            setSearchParams({ stage: st.key }, { replace: true })
+                            setSearchParams(
+                              { stage: routeStageKeyOf(dept?.key, st.key) },
+                              { replace: true }
+                            )
                           }}
-                          title={`${customLabel ?? `${st.no} ${st.name}`} · ${count} 项任务`}
+                          title={`${titleText} · ${count} 项任务`}
                         >
-                          <span className={`min-dock-circle${customLabel ? ' is-named' : ''}`}>
+                          <span className={`min-dock-circle${customDisplay ? ' is-named' : ''}`}>
                             <span className="min-dock-code">{labelText}</span>
                           </span>
                         </button>
@@ -1135,7 +1193,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         setSelectedTaskId(id)
                         if (target && target.stage !== focusedStageKey) {
                           setFocusedStageKey(target.stage)
-                          setSearchParams({ stage: target.stage }, { replace: true })
+                          setSearchParams(
+                            { stage: routeStageKeyOf(dept.key, target.stage) },
+                            { replace: true }
+                          )
                         }
                       }}
                       onSaveStep={handleSaveStep}
@@ -1162,6 +1223,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   activeTask={selectedTask}
                   cases={visibleCases}
                   activeCaseId={activeCaseId}
+                  highlightedCaseId={highlightedCaseId}
                   onReturnCurrentStage={handleReturnCurrentStage}
                   onAdvanceCase={handleAdvanceCase}
                   onDeleteCase={handleDeleteCase}
@@ -1174,11 +1236,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
               <div className="min-flow-canvas-wrap">
                 <div className="min-timeline-head">
-                  <h2>{focusedStage ? focusedStage.name : '全周期任务流'}</h2>
+                  <h2>{focusedStageDisplay?.name ?? focusedStage?.name ?? '全周期任务流'}</h2>
                   <div className="min-timeline-head-right">
                     <span>
                       {focusedStage
-                        ? `${focusedStage.no} 阶段 · 共 ${pipelineTasks.length} 项任务`
+                        ? focusedStageDisplay
+                          ? `${focusedStageDisplay.name} · 共 ${pipelineTasks.length} 项任务`
+                          : `${focusedStage.no} 阶段 · 共 ${pipelineTasks.length} 项任务`
                         : `共 ${deptStages.length} 个阶段 · ${deptTasks.length} 项任务`}
                     </span>
                     {/* Motion 圆形滚动进度指示器：置于标题栏右侧，避免遮挡文字或卡片 */}
@@ -1229,7 +1293,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       const cardCaseCount = isLocked
                         ? 0
                         : visibleCases.filter((c) => c.currentTaskId === task.id).length
-                      const cardTone = (['sky', 'violet', 'emerald'] as const)[stepIdx % 3]
+                      const cardTone = (['sky', 'violet', 'emerald', 'amber', 'coral'] as const)[
+                        stepIdx % 5
+                      ]
 
                       return (
                         <div key={task.id} className="min-stage-group">

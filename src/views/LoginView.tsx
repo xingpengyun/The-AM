@@ -89,12 +89,16 @@ export default function LoginView() {
     navigate('/register')
   }
 
-  async function handleQuickLogin(role: AccountRole, deptKey?: DepartmentKey): Promise<void> {
+  async function handleQuickLogin(
+    role: AccountRole,
+    deptKey?: DepartmentKey,
+    index = 0
+  ): Promise<void> {
     if (loading) return
     setErrorText('')
     setLoading(true)
     try {
-      const session = await quickDemoLogin(role, deptKey)
+      const session = await quickDemoLogin(role, deptKey, index)
       toast(`已快捷登录：${session.displayName}`, 'success')
       const target = role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`
       navigate(target, { replace: true })
@@ -246,6 +250,15 @@ export default function LoginView() {
                       {d.short}员工
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    disabled={loading}
+                    title="以「招商中心」第二位员工（陈亦）登录"
+                    onClick={() => void handleQuickLogin('staff', 'zhaoshang', 1)}
+                    className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-center text-[10.5px] font-medium text-white/90 transition hover:border-white/40 hover:bg-white/20"
+                  >
+                    招商员工2
+                  </button>
                 </div>
               </div>
             </div>

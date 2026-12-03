@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import { departmentOfParam, stageByKey, stages } from '@/data/org'
+import { departmentOfParam, displayStageOf, formatStageLabel, stages } from '@/data/org'
 import { getAllTaskRecords } from '@/data/task-records'
 import { taskTriggerLabels, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
 import { canAccessTask } from '@/utils/auth'
@@ -173,11 +173,14 @@ export default function DeptTodo() {
               className="h-9 rounded-[6px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3.5 text-[12px] font-medium text-[var(--min-ink)] outline-none"
             >
               <option value="all">全部阶段 ({deptStageList.length})</option>
-              {deptStageList.map((st) => (
-                <option key={st.key} value={st.key}>
-                  {st.no} {st.name}
-                </option>
-              ))}
+              {deptStageList.map((st) => {
+                const sd = displayStageOf(dept.key, st.key)
+                return (
+                  <option key={st.key} value={st.key}>
+                    {formatStageLabel(sd)}
+                  </option>
+                )
+              })}
             </select>
 
             <div className="min-search-pill">
@@ -210,7 +213,7 @@ export default function DeptTodo() {
         ) : (
           <div className="space-y-2.5">
             {filtered.map((task) => {
-              const st = stageByKey[task.stage]
+              const st = displayStageOf(dept.key, task.stage)
               const locked = !canAccessTask(task.id, dept.key)
               const status = locked ? 'todo' : statusOf(task.id)
               const trigger = triggerTypeOf(task)
@@ -249,7 +252,7 @@ export default function DeptTodo() {
                           {task.name}
                         </span>
                         <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-ink-2)]">
-                          {st.no} {st.name}
+                          {formatStageLabel(st)}
                         </span>
                         {locked ? (
                           <span className="min-locked-pill">

@@ -3,8 +3,11 @@ export interface HandoverFieldDef {
   label: string
   placeholder?: string
   required?: boolean
-  kind?: 'text' | 'date' | 'daterange' | 'region' | 'select' | 'textarea'
+  kind?: 'text' | 'date' | 'daterange' | 'region' | 'select' | 'textarea' | 'designer'
   options?: string[]
+  unit?: string
+  readOnly?: boolean
+  visibleWhen?: { key: string; equals: string }
   span2?: boolean
 }
 
@@ -30,19 +33,23 @@ export const L9A_HANDOVER_SECTIONS: HandoverSectionDef[] = [
         options: ['单店', '代理']
       },
       { key: 'signRegion', label: '签约区域', kind: 'region', placeholder: '请选择签约省市地区' },
+      { key: 'signMall', label: '所在商场', placeholder: '选到市/镇后填写商场，如：万达广场' },
       { key: 'email', label: '邮箱', placeholder: '请输入邮箱地址' },
       { key: 'coopTerm', label: '合作期限', kind: 'daterange', placeholder: '选择合作起止日期范围', span2: true },
-      { key: 'managementFee', label: '管理费', placeholder: '如：30元/天/店', span2: true },
+      { key: 'managementFee', label: '管理费', placeholder: '请输入数字，如：30', unit: '元/天/店', span2: true },
       {
         key: 'rebate',
         label: '代理返利（酱料，冻品等）',
         placeholder: '没有可以不填写',
+        visibleWhen: { key: 'signLevel', equals: '代理' },
         span2: true
       },
       {
         key: 'quota',
         label: '代理开店名额',
         placeholder: '没有可以不填写',
+        unit: '家',
+        visibleWhen: { key: 'signLevel', equals: '代理' },
         span2: true
       }
     ]
@@ -50,15 +57,9 @@ export const L9A_HANDOVER_SECTIONS: HandoverSectionDef[] = [
   {
     title: '款项信息',
     fields: [
-      { key: 'contractAmount', label: '签约金额', placeholder: '如：5万' },
-      { key: 'paidAmount', label: '已付金额', placeholder: '如：5万' },
-      { key: 'unpaidAmount', label: '未付金额', placeholder: '如：0' },
-      { key: 'deposit', label: '保证金', placeholder: '如：1万' },
-      { key: 'paidDeposit', label: '已付保证金', placeholder: '如：1万' },
-      { key: 'unpaidDeposit', label: '未付保证金', placeholder: '如：0' },
-      { key: 'trainingDeposit', label: '培训保证金', placeholder: '选填' },
-      { key: 'paidTrainingDeposit', label: '已付培训保证金', placeholder: '选填' },
-      { key: 'unpaidTrainingDeposit', label: '未付培训保证金', placeholder: '选填' }
+      { key: 'contractAmount', label: '签约金额', placeholder: '请输入数字，如：5', unit: '万' },
+      { key: 'deposit', label: '保证金', placeholder: '请输入数字，如：1', unit: '万' },
+      { key: 'trainingDeposit', label: '培训保证金', placeholder: '选填', unit: '万' }
     ]
   },
   {
@@ -77,8 +78,8 @@ export const L9A_HANDOVER_SECTIONS: HandoverSectionDef[] = [
         options: ['总部', '自己']
       },
       { key: 'storeAddress', label: '店铺具体地址', placeholder: '请输入详细地址', span2: true },
-      { key: 'storeArea', label: '店铺实用面积', placeholder: '如：89平' },
-      { key: 'rent', label: '租金', placeholder: '如：1万' },
+      { key: 'storeArea', label: '店铺实用面积', placeholder: '请输入数字，如：89', unit: '㎡' },
+      { key: 'rent', label: '租金', placeholder: '请输入数字，如：1', unit: '万' },
       {
         key: 'bizCircleLevel',
         label: '商圈级别',
@@ -100,12 +101,24 @@ export const L9A_HANDOVER_SECTIONS: HandoverSectionDef[] = [
       { key: 'budget', label: '投资预算', placeholder: '如：充足' },
       { key: 'partnerContact', label: '是否有合伙人及联系方式', placeholder: '如：否 / 姓名电话', span2: true },
       { key: 'storeManager', label: '后期店面主要负责人', placeholder: '选填' },
-      { key: 'customerAge', label: '客户年龄', placeholder: '选填' },
+      { key: 'customerAge', label: '客户年龄', placeholder: '选填', unit: '岁' },
       { key: 'customerConcerns', label: '客户顾虑点', placeholder: '选填', span2: true },
-      { key: 'specialNotes', label: '特殊交代', placeholder: '如：拉设计师翠翠，武汉代理商8店', kind: 'textarea', span2: true },
-      { key: 'remark', label: '备注', placeholder: '如：12月3号进场，设计图需要尽快出来', kind: 'textarea', span2: true },
+      {
+        key: 'remark',
+        label: '特殊交代 / 备注',
+        placeholder: '如：拉设计师翠翠，武汉代理商8店；12月3号进场，设计图需要尽快出来',
+        kind: 'textarea',
+        span2: true
+      },
       { key: 'deliveryInfo', label: '配送信息', placeholder: '选填', span2: true },
-      { key: 'bizManager', label: '业务经理', placeholder: '请输入业务经理姓名', span2: true }
+      {
+        key: 'designAssignee',
+        label: '设计分配',
+        kind: 'designer',
+        placeholder: '输入或选择设计师，后续将分配给设计',
+        span2: true
+      },
+      { key: 'bizManager', label: '业务经理', placeholder: '自动关联当前填写人', readOnly: true, span2: true }
     ]
   }
 ]
@@ -114,12 +127,34 @@ export const L9A_HANDOVER_LABEL_MAP: Record<string, string> = Object.fromEntries
   L9A_HANDOVER_SECTIONS.flatMap((sec) => sec.fields.map((f) => [f.key, f.label]))
 )
 
-export function createEmptyHandoverValues(): Record<string, string> {
+export const L9A_HANDOVER_UNIT_MAP: Record<string, string> = Object.fromEntries(
+  L9A_HANDOVER_SECTIONS.flatMap((sec) =>
+    sec.fields.filter((f) => f.unit).map((f) => [f.key, f.unit!])
+  )
+)
+
+export function formatHandoverValue(key: string, val: string): string {
+  const trimmed = val.trim()
+  const unit = L9A_HANDOVER_UNIT_MAP[key]
+  if (!trimmed || !unit) return trimmed
+  if (trimmed.endsWith(unit)) return trimmed
+  if (key === 'managementFee') {
+    if (/元\/天$/.test(trimmed)) return `${trimmed}/店`
+    if (/(?:元\/|%|\/天|\/月|\/年)/.test(trimmed)) return trimmed
+  }
+  if (trimmed.endsWith(unit.replace(/\/店$/, ''))) return trimmed
+  return `${trimmed}${unit}`
+}
+
+export function createEmptyHandoverValues(defaultBizManager = ''): Record<string, string> {
   const obj: Record<string, string> = {}
   for (const sec of L9A_HANDOVER_SECTIONS) {
     for (const f of sec.fields) {
       obj[f.key] = ''
     }
+  }
+  if (defaultBizManager && 'bizManager' in obj) {
+    obj.bizManager = defaultBizManager
   }
   return obj
 }
