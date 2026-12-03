@@ -40,6 +40,8 @@ export interface StoreRecord {
   bizManager?: string
   remark: string
   regionalManager: string
+  pinned?: boolean
+  pinnedAt?: string
   sourceCaseId?: string
   importedFields?: Array<{ key: string; label: string; value: string }>
 }
@@ -188,6 +190,23 @@ export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): v
 
 export function deleteStoreRecord(id: string): void {
   commit(memoryStores.filter((item) => item.id !== id))
+}
+
+export function toggleStorePin(id: string): boolean {
+  let nextPinned = false
+  const now = new Date().toISOString()
+  commit(
+    memoryStores.map((item) => {
+      if (item.id !== id) return item
+      nextPinned = !item.pinned
+      return {
+        ...item,
+        pinned: nextPinned,
+        pinnedAt: nextPinned ? now : undefined
+      }
+    })
+  )
+  return nextPinned
 }
 
 export function resetStoresDemo(): void {

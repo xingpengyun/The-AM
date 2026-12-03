@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { departmentOfParam, displayStageOf, formatStageLabel, stages } from '@/data/org'
 import { getAllTaskRecords } from '@/data/task-records'
@@ -166,22 +167,19 @@ export default function DeptTodo() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <select
+            <HandoverSelect
+              className="min-w-[140px]"
+              ariaLabel="按阶段筛选"
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value as 'all' | StageKey)}
-              aria-label="按阶段筛选"
-              className="h-9 rounded-[6px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3.5 text-[12px] font-medium text-[var(--min-ink)] outline-none"
-            >
-              <option value="all">全部阶段 ({deptStageList.length})</option>
-              {deptStageList.map((st) => {
-                const sd = displayStageOf(dept.key, st.key)
-                return (
-                  <option key={st.key} value={st.key}>
-                    {formatStageLabel(sd)}
-                  </option>
-                )
-              })}
-            </select>
+              options={[
+                { value: 'all', label: `全部阶段 (${deptStageList.length})` },
+                ...deptStageList.map((st) => ({
+                  value: st.key,
+                  label: formatStageLabel(displayStageOf(dept.key, st.key))
+                }))
+              ]}
+              onChange={(val) => setStageFilter(val as 'all' | StageKey)}
+            />
 
             <div className="min-search-pill">
               <Ico name="search" size={14} className="min-search-ico" />

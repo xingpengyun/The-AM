@@ -10,8 +10,7 @@ interface DockGeom {
 
 /**
  * 顶部阶段切换栏一体化流光叠加层：
- * 自适应每个阶段按钮的实际宽度（支持 S1/S2 方块与「点位审核&推荐」等中文标签），
- * 绘制灰色水平连接线与贯穿所有阶段上下边框的连续流光。
+ * 使用原登录框的紫→青→浅青渐变平滑光束，自适应每个阶段按钮的实际宽度。
  */
 export default function StageDockChainOverlay({ depsKey }: { depsKey: string }) {
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -98,11 +97,28 @@ export default function StageDockChainOverlay({ depsKey }: { depsKey: string }) 
     >
       {geom ? (
         <>
+          <defs>
+            <linearGradient id="stageBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#7c3aed" />
+              <stop offset="50%" stopColor="#06b6d4" />
+              <stop offset="100%" stopColor="#67e8f9" />
+            </linearGradient>
+          </defs>
           {geom.lines.map((d, i) => (
             <path key={i} className="min-dock-line-base" d={d} />
           ))}
-          <path className="min-dock-chain-glow" d={geom.topChain} pathLength={1000} />
-          <path className="min-dock-chain-glow" d={geom.bottomChain} pathLength={1000} />
+          <path
+            className="min-dock-chain-glow"
+            stroke="url(#stageBeamGrad)"
+            d={geom.topChain}
+            pathLength={1000}
+          />
+          <path
+            className="min-dock-chain-glow"
+            stroke="url(#stageBeamGrad)"
+            d={geom.bottomChain}
+            pathLength={1000}
+          />
         </>
       ) : null}
     </svg>

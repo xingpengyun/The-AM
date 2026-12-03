@@ -48,7 +48,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
   const crumbs = ((): CrumbItem[] => {
     const { pathname } = location
-    const rootCrumb: CrumbItem = { label: '云阿蛮MS', to: rootTarget }
+    const rootCrumb: CrumbItem = { label: '云阿蛮', to: rootTarget }
 
     if (pathname === '/home') {
       return [rootCrumb, { label: '首页看板' }]

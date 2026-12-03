@@ -6,7 +6,7 @@ const triggerCls =
   'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] px-3 text-left text-[13px] text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)]'
 
 const popoverCls =
-  'absolute left-0 top-[calc(100%+6px)] z-50 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-2.5 shadow-[var(--elevation-pop)]'
+  'min-pop-in absolute left-0 top-[calc(100%+6px)] z-50 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-2.5 shadow-[var(--elevation-pop)]'
 
 function useClickOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
   useEffect(() => {
@@ -33,6 +33,13 @@ function fmtDotDate(d: Date): string {
   return `${y}.${m}.${day}`
 }
 
+function fmtIsoDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 function parseDotDate(val: string): Date | null {
   const m = val.trim().match(/^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})$/)
   if (!m) return null
@@ -40,56 +47,87 @@ function parseDotDate(val: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+export type SelectOption = string | { value: string; label: string }
+
 /* 1. 自定义风格下拉选择器 */
 export function HandoverSelect({
   value,
   options,
   placeholder = '请选择',
+  size = 'md',
+  className = '',
+  ariaLabel,
+  disabled = false,
   onChange
 }: {
   value: string
-  options: string[]
+  options: SelectOption[]
   placeholder?: string
+  size?: 'sm' | 'md'
+  className?: string
+  ariaLabel?: string
+  disabled?: boolean
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   useClickOutside(wrapRef, open, () => setOpen(false))
 
+  const normalized = useMemo(
+    () =>
+      options.map((opt) =>
+        typeof opt === 'string' ? { value: opt, label: opt } : opt
+      ),
+    [options]
+  )
+  const selectedLabel = normalized.find((opt) => opt.value === value)?.label ?? ''
+  const sizeCls =
+    size === 'sm'
+      ? 'h-8 rounded-[8px] px-2.5 text-[12px]'
+      : 'h-9 rounded-lg px-3 text-[13px]'
+
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className={`relative ${className}`}>
       <button
         type="button"
-        className={triggerCls}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        className={`flex w-full items-center justify-between gap-2 border border-[var(--line-strong)] bg-[var(--min-pod)] text-left text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)] disabled:cursor-not-allowed disabled:opacity-55 ${sizeCls}`}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!disabled) setOpen((v) => !v)
+        }}
       >
-        <span className={value ? 'truncate text-[var(--min-ink)]' : 'truncate text-[var(--min-ink-3)]'}>
-          {value || placeholder}
+        <span className={selectedLabel ? 'truncate text-[var(--min-ink)]' : 'truncate text-[var(--min-ink-3)]'}>
+          {selectedLabel || placeholder}
         </span>
-        <Ico name="chevron-down" size={13} className="shrink-0 text-[var(--min-ink-3)]" />
+        <Ico
+          name="chevron-down"
+          size={13}
+          className={`shrink-0 text-[var(--min-ink-3)] transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
       {open ? (
         <div className={`${popoverCls} min-w-full`}>
-          <div className="max-h-[210px] space-y-0.5 overflow-y-auto">
-            {options.map((opt) => {
-              const selected = opt === value
+          <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
+            {normalized.map((opt) => {
+              const selected = opt.value === value
               return (
                 <button
-                  key={opt}
+                  key={opt.value}
                   type="button"
                   onClick={() => {
-                    onChange(opt)
+                    onChange(opt.value)
                     setOpen(false)
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
+                  className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
                     selected
                       ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
                       : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
                   }`}
                 >
-                  <span>{opt}</span>
+                  <span>{opt.label}</span>
                   {selected ? <Ico name="check" size={12} /> : null}
                 </button>
               )
@@ -105,10 +143,16 @@ export function HandoverSelect({
 export function HandoverDatePicker({
   value,
   placeholder = '选择签约日期',
+  format = 'dot',
+  size = 'md',
+  className = '',
   onChange
 }: {
   value: string
   placeholder?: string
+  format?: 'dot' | 'iso'
+  size?: 'sm' | 'md'
+  className?: string
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -126,12 +170,16 @@ export function HandoverDatePicker({
   const month = cursor.getMonth()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
+  const dateSizeCls =
+    size === 'sm'
+      ? 'h-8 rounded-[8px] px-2.5 text-[12px]'
+      : 'h-9 rounded-lg px-3 text-[13px]'
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className={`relative ${className}`}>
       <button
         type="button"
-        className={triggerCls}
+        className={`flex w-full items-center justify-between gap-2 border border-[var(--line-strong)] bg-[var(--min-pod)] text-left text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)] ${dateSizeCls}`}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -175,7 +223,7 @@ export function HandoverDatePicker({
             ))}
             {Array.from({ length: daysInMonth }).map((_, idx) => {
               const d = new Date(year, month, idx + 1)
-              const formatted = fmtDotDate(d)
+              const formatted = format === 'iso' ? fmtIsoDate(d) : fmtDotDate(d)
               const selected = formatted === value
               return (
                 <button

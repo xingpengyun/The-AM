@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import EyeRobot from '@/components/EyeRobot'
 import { Alert } from '@/components/ui/alert'
@@ -43,7 +44,7 @@ export default function RegisterView() {
   })
 
   useEffect(() => {
-    document.title = '云阿蛮MS · 注册'
+    document.title = '云阿蛮 · 注册'
   }, [])
 
   useEffect(() => {
@@ -149,7 +150,7 @@ export default function RegisterView() {
         <div className="auth-brand">
           <div className="auth-logo">B</div>
           <div className="auth-brand-text">
-            <b>云阿蛮MS</b>
+            <b>云阿蛮</b>
             <span>运营中台</span>
           </div>
         </div>
@@ -290,25 +291,17 @@ export default function RegisterView() {
                   size={15}
                   className="pointer-events-none absolute left-3 top-1/2 z-[1] -translate-y-1/2 text-login-placeholder"
                 />
-                <select
-                  id="reg-dept"
+                <HandoverSelect
+                  ariaLabel="部门"
                   value={model.department}
-                  onChange={(e) => {
-                    setModel((prev) => ({ ...prev, department: e.target.value }))
+                  placeholder="请选择部门"
+                  className="[&>button]:h-12 [&>button]:rounded-[11px] [&>button]:pl-9"
+                  options={departments.map((d) => ({ value: d.key, label: d.name }))}
+                  onChange={(val) => {
+                    setModel((prev) => ({ ...prev, department: val }))
                     setErrors((prev) => ({ ...prev, department: '' }))
                   }}
-                  className={`${fieldClass} cursor-pointer pr-8`}
-                  aria-label="部门"
-                >
-                  <option value="" disabled>
-                    请选择部门
-                  </option>
-                  {departments.map((d) => (
-                    <option key={d.key} value={d.key}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               {errors.department ? (
                 <p className="mt-1.5 text-[11px] font-medium text-destructive-ink">{errors.department}</p>

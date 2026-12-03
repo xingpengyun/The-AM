@@ -1,4 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
+import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -10,6 +12,7 @@ import {
   PROVINCE_CITIES,
   PROVINCE_LIST,
   STORE_STATUSES,
+  toggleStorePin,
   updateStoreRecord,
   useStoresStore,
   WAREHOUSE_OPTIONS,
@@ -149,6 +152,7 @@ export default function StoresView() {
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all')
   const [tierFilter, setTierFilter] = useState<TierFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [pinnedOnly, setPinnedOnly] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -183,9 +187,12 @@ export default function StoresView() {
     return { total, singleCount, agencyCount, provinceCount, warehouseCount }
   }, [stores])
 
+  const pinnedCount = useMemo(() => stores.filter((s) => s.pinned).length, [stores])
+
   const filteredStores = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return stores.filter((s) => {
+    const matched = stores.filter((s) => {
+      if (pinnedOnly && !s.pinned) return false
       if (provinceFilter !== 'all' && s.province !== provinceFilter) return false
       if (cityFilter !== 'all' && s.city !== cityFilter) return false
       if (modeFilter !== 'all' && s.cooperationMode !== modeFilter) return false
@@ -204,9 +211,18 @@ export default function StoresView() {
         s.remark.toLowerCase().includes(q)
       )
     })
-  }, [stores, query, provinceFilter, cityFilter, modeFilter, tierFilter, statusFilter])
+    return [...matched].sort((a, b) => {
+      const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+      if (pinDiff !== 0) return pinDiff
+      if (a.pinned && b.pinned) {
+        return (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '')
+      }
+      return 0
+    })
+  }, [stores, pinnedOnly, query, provinceFilter, cityFilter, modeFilter, tierFilter, statusFilter])
 
   const hasFilters =
+    pinnedOnly ||
     query.trim() !== '' ||
     provinceFilter !== 'all' ||
     cityFilter !== 'all' ||
@@ -215,12 +231,22 @@ export default function StoresView() {
     statusFilter !== 'all'
 
   function resetFilters(): void {
+    setPinnedOnly(false)
     setQuery('')
     setProvinceFilter('all')
     setCityFilter('all')
     setModeFilter('all')
     setTierFilter('all')
     setStatusFilter('all')
+  }
+
+  function handleTogglePin(record: StoreRecord): void {
+    const nextPinned = toggleStorePin(record.id)
+    if (nextPinned) {
+      toast(`已将「${record.name}」标注为提前置顶`, 'success')
+    } else {
+      toast(`已取消「${record.name}」提前标注`, 'info')
+    }
   }
 
   function openCreateModal(): void {
@@ -415,78 +441,99 @@ export default function StoresView() {
             </label>
 
             {/* 省市级联筛选 */}
-            <select
-              aria-label="按省份筛选"
+            <HandoverSelect
+              size="sm"
+              className="min-w-[116px]"
+              ariaLabel="按省份筛选"
               value={provinceFilter}
-              onChange={(e) => {
-                setProvinceFilter(e.target.value)
+              options={[
+                { value: 'all', label: '全部省份' },
+                ...PROVINCE_LIST.map((prov) => ({ value: prov, label: prov }))
+              ]}
+              onChange={(val) => {
+                setProvinceFilter(val)
                 setCityFilter('all')
               }}
-              className="h-8 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-            >
-              <option value="all">全部省份</option>
-              {PROVINCE_LIST.map((prov) => (
-                <option key={prov} value={prov}>
-                  {prov}
-                </option>
-              ))}
-            </select>
+            />
 
-            <select
-              aria-label="按城市筛选"
+            <HandoverSelect
+              size="sm"
+              className="min-w-[110px]"
+              ariaLabel="按城市筛选"
               value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="h-8 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-            >
-              <option value="all">全部城市</option>
-              {filterCityOptions.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'all', label: '全部城市' },
+                ...filterCityOptions.map((city) => ({ value: city, label: city }))
+              ]}
+              onChange={(val) => setCityFilter(val)}
+            />
 
-            <select
-              aria-label="按门店状态筛选"
+            <HandoverSelect
+              size="sm"
+              className="min-w-[118px]"
+              ariaLabel="按门店状态筛选"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="h-8 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-            >
-              <option value="all">全部门店状态</option>
-              {STORE_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'all', label: '全部门店状态' },
+                ...STORE_STATUSES.map((st) => ({ value: st, label: st }))
+              ]}
+              onChange={(val) => setStatusFilter(val as StatusFilter)}
+            />
 
-            <select
-              aria-label="按合作模式筛选"
+            <HandoverSelect
+              size="sm"
+              className="min-w-[118px]"
+              ariaLabel="按合作模式筛选"
               value={modeFilter}
-              onChange={(e) => setModeFilter(e.target.value as ModeFilter)}
-              className="h-8 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-            >
-              <option value="all">全部合作模式</option>
-              {COOPERATION_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'all', label: '全部合作模式' },
+                ...COOPERATION_MODES.map((m) => ({ value: m, label: m }))
+              ]}
+              onChange={(val) => setModeFilter(val as ModeFilter)}
+            />
 
-            <select
-              aria-label="按城市等级筛选"
+            <HandoverSelect
+              size="sm"
+              className="min-w-[118px]"
+              ariaLabel="按城市等级筛选"
               value={tierFilter}
-              onChange={(e) => setTierFilter(e.target.value as TierFilter)}
-              className="h-8 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+              options={[
+                { value: 'all', label: '全部城市等级' },
+                ...CITY_TIERS.map((t) => ({ value: t, label: t }))
+              ]}
+              onChange={(val) => setTierFilter(val as TierFilter)}
+            />
+
+            <button
+              type="button"
+              aria-pressed={pinnedOnly}
+              onClick={() => setPinnedOnly((prev) => !prev)}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                pinnedOnly
+                  ? 'border-[var(--min-blue)] bg-[var(--min-blue)] text-white shadow-sm'
+                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-[var(--min-blue)] hover:text-[var(--min-blue)]'
+              }`}
             >
-              <option value="all">全部城市等级</option>
-              {CITY_TIERS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M5.5 4.2C5.5 2.71 6.71 1.5 8.2 1.5H15.8C17.29 1.5 18.5 2.71 18.5 4.2V20.55C18.5 21.48 17.43 22.01 16.69 21.44L12 17.85L7.31 21.44C6.57 22.01 5.5 21.48 5.5 20.55V4.2Z"
+                  fill={pinnedOnly || pinnedCount > 0 ? 'currentColor' : 'transparent'}
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>已标注门店</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
+                  pinnedOnly
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                }`}
+              >
+                {pinnedCount}
+              </span>
+            </button>
 
             {hasFilters ? (
               <button type="button" className="min-pill-btn" onClick={resetFilters}>
@@ -550,8 +597,19 @@ export default function StoresView() {
                     key={store.id}
                     className="group transition-colors hover:bg-[var(--min-pod-soft)]"
                   >
-                    <td className="sticky left-0 z-10 bg-[var(--min-pod)] px-4 py-3 font-semibold whitespace-nowrap text-[var(--min-ink)] shadow-[1px_0_0_var(--min-frosted-border)] group-hover:bg-[var(--min-pod-soft)]">
-                      {store.name}
+                    <td className="sticky left-0 z-10 bg-[var(--min-pod)] px-3 py-3 font-semibold whitespace-nowrap text-[var(--min-ink)] shadow-[1px_0_0_var(--min-frosted-border)] group-hover:bg-[var(--min-pod-soft)]">
+                      <div className="flex items-center gap-1.5">
+                        <BouncyBookmarkButton
+                          pinned={Boolean(store.pinned)}
+                          onToggle={() => handleTogglePin(store)}
+                        />
+                        <span>{store.name}</span>
+                        {store.pinned ? (
+                          <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-blue-ink)]">
+                            提前
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
                       <Badge variant={statusBadgeVariant(store.status)}>
@@ -727,60 +785,42 @@ export default function StoresView() {
                 />
               </label>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   门店状态
                 </span>
-                <select
+                <HandoverSelect
                   value={form.status}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, status: e.target.value as StoreStatus }))
+                  options={STORE_STATUSES}
+                  onChange={(val) =>
+                    setForm((p) => ({ ...p, status: val as StoreStatus }))
                   }
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {STORE_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   省份（可选） *
                 </span>
-                <select
+                <HandoverSelect
                   value={form.province}
-                  onChange={(e) => handleFormProvinceChange(e.target.value)}
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.province ? <option value="">请选择省份</option> : null}
-                  {PROVINCE_LIST.map((prov) => (
-                    <option key={prov} value={prov}>
-                      {prov}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={PROVINCE_LIST}
+                  placeholder="请选择省份"
+                  onChange={handleFormProvinceChange}
+                />
+              </div>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   城市（可选） *
                 </span>
-                <select
+                <HandoverSelect
                   value={form.city}
-                  onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.city ? <option value="">请选择城市</option> : null}
-                  {formCityOptions.map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={formCityOptions}
+                  placeholder="请选择城市"
+                  onChange={(val) => setForm((p) => ({ ...p, city: val }))}
+                />
+              </div>
 
               <label className="space-y-1 sm:col-span-2 lg:col-span-3">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
@@ -795,81 +835,57 @@ export default function StoresView() {
                 />
               </label>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   归属仓库
                 </span>
-                <select
+                <HandoverSelect
                   value={form.warehouse}
-                  onChange={(e) => setForm((p) => ({ ...p, warehouse: e.target.value }))}
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.warehouse ? <option value="">请选择归属仓库</option> : null}
-                  {WAREHOUSE_OPTIONS.map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={WAREHOUSE_OPTIONS}
+                  placeholder="请选择归属仓库"
+                  onChange={(val) => setForm((p) => ({ ...p, warehouse: val }))}
+                />
+              </div>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   合作模式
                 </span>
-                <select
+                <HandoverSelect
                   value={form.cooperationMode}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, cooperationMode: e.target.value as CooperationMode | '' }))
+                  options={COOPERATION_MODES}
+                  placeholder="请选择合作模式"
+                  onChange={(val) =>
+                    setForm((p) => ({ ...p, cooperationMode: val as CooperationMode | '' }))
                   }
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.cooperationMode ? <option value="">请选择合作模式</option> : null}
-                  {COOPERATION_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   城市等级
                 </span>
-                <select
+                <HandoverSelect
                   value={form.cityTier}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, cityTier: e.target.value as CityTier | '' }))
+                  options={CITY_TIERS}
+                  placeholder="请选择城市等级"
+                  onChange={(val) =>
+                    setForm((p) => ({ ...p, cityTier: val as CityTier | '' }))
                   }
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.cityTier ? <option value="">请选择城市等级</option> : null}
-                  {CITY_TIERS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   菜单定价
                 </span>
-                <select
+                <HandoverSelect
                   value={form.menuPricing}
-                  onChange={(e) => setForm((p) => ({ ...p, menuPricing: e.target.value }))}
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                >
-                  {!form.menuPricing ? <option value="">请选择菜单定价</option> : null}
-                  {MENU_PRICING_OPTIONS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={MENU_PRICING_OPTIONS}
+                  placeholder="请选择菜单定价"
+                  onChange={(val) => setForm((p) => ({ ...p, menuPricing: val }))}
+                />
+              </div>
 
               <label className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
@@ -902,17 +918,17 @@ export default function StoresView() {
                 </div>
               </label>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   开业时间
                 </span>
-                <input
-                  type="date"
+                <HandoverDatePicker
+                  format="iso"
+                  placeholder="选择开业日期"
                   value={form.openedAt}
-                  onChange={(e) => setForm((p) => ({ ...p, openedAt: e.target.value }))}
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                  onChange={(val) => setForm((p) => ({ ...p, openedAt: val }))}
                 />
-              </label>
+              </div>
 
               <label className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">

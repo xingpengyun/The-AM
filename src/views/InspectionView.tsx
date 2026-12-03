@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -664,20 +665,20 @@ export default function InspectionView() {
               <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">现场 QSC 巡店评分表</h2>
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--min-ink-2)]">
                 <span>巡检门店：</span>
-                <select
+                <HandoverSelect
+                  size="sm"
+                  className="min-w-[200px]"
+                  ariaLabel="选择巡检门店"
                   value={selectedStore?.id ?? ''}
-                  onChange={(e) => {
-                    const found = stores.find((s) => s.id === e.target.value)
+                  options={stores.map((s) => ({
+                    value: s.id,
+                    label: `${s.name}（${s.city}）`
+                  }))}
+                  onChange={(val) => {
+                    const found = stores.find((s) => s.id === val)
                     if (found) handleSelectStore(found)
                   }}
-                  className="rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 py-1 text-[12px] font-medium text-[var(--min-ink)]"
-                >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}（{s.city}）
-                    </option>
-                  ))}
-                </select>
+                />
                 <button type="button" className="min-pill-btn inline-flex items-center gap-1" onClick={handleGpsLocate}>
                   <Ico name="pin" size={12} />
                   {checkInInfo.mode === 'gps' ? '已实时定位' : '定位签到'}

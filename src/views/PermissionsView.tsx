@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -1194,42 +1195,39 @@ export default function PermissionsView() {
                     />
                   </label>
 
-                  <label className="perm-field">
+                  <div className="perm-field">
                     <span>所属部门 *</span>
-                    <select
+                    <HandoverSelect
                       value={newDept}
-                      onChange={(e) => setNewDept(e.target.value as DepartmentKey)}
-                    >
-                      {availableDepartments.map((d) => (
-                        <option key={d.key} value={d.key}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      options={availableDepartments.map((d) => ({ value: d.key, label: d.name }))}
+                      onChange={(val) => setNewDept(val as DepartmentKey)}
+                    />
+                  </div>
 
-                  <label className="perm-field">
+                  <div className="perm-field">
                     <span>性别</span>
-                    <select
+                    <HandoverSelect
                       value={newGender}
-                      onChange={(e) => setNewGender(e.target.value as Gender)}
-                    >
-                      <option value="male">男</option>
-                      <option value="female">女</option>
-                    </select>
-                  </label>
+                      options={[
+                        { value: 'male', label: '男' },
+                        { value: 'female', label: '女' }
+                      ]}
+                      onChange={(val) => setNewGender(val as Gender)}
+                    />
+                  </div>
 
                   {isRootAdmin ? (
-                    <label className="perm-field">
+                    <div className="perm-field">
                       <span>角色身份</span>
-                      <select
+                      <HandoverSelect
                         value={newRole}
-                        onChange={(e) => setNewRole(e.target.value as 'staff' | 'dept_admin')}
-                      >
-                        <option value="staff">部门成员（按 L 节点分配权限）</option>
-                        <option value="dept_admin">部门管理员（分管所选部门）</option>
-                      </select>
-                    </label>
+                        options={[
+                          { value: 'staff', label: '部门成员（按 L 节点分配权限）' },
+                          { value: 'dept_admin', label: '部门管理员（分管所选部门）' }
+                        ]}
+                        onChange={(val) => setNewRole(val as 'staff' | 'dept_admin')}
+                      />
+                    </div>
                   ) : null}
                 </div>
 

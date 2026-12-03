@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react'
+
+/**
+ * 石墨方圆双显时钟挂件（参考 Graphite Squircle Clock）：
+ * 左上角数字时分 + 琥珀圆点，左下偏心轴指针（荧光绿时针/分针 + 琥珀秒针）与右侧弧形刻度。
+ */
+export default function GraphiteClock({ size = 44 }: { size?: number }) {
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const hours = now.getHours()
+  const minutes = now.getMinutes()
+  const seconds = now.getSeconds()
+
+  const hh = String(hours).padStart(2, '0')
+  const mm = String(minutes).padStart(2, '0')
+  const ss = String(seconds).padStart(2, '0')
+
+  const hourAngle = ((hours % 12) + minutes / 60) * 30 - 90
+  const minAngle = (minutes + seconds / 60) * 6 - 90
+  const secAngle = seconds * 6 - 90
+
+  // 偏心表盘圆心（参考 Graphite 时钟左下偏心布局）
+  const cx = 36
+  const cy = 62
+
+  const polar = (angleDeg: number, r: number) => {
+    const rad = (angleDeg * Math.PI) / 180
+    return {
+      x: cx + Math.cos(rad) * r,
+      y: cy + Math.sin(rad) * r
+    }
+  }
+
+  const hTip = polar(hourAngle, 22)
+  const hMid = polar(hourAngle, 12)
+  const mTip = polar(minAngle, 35)
+  const mMid = polar(minAngle, 21)
+  const sTip = polar(secAngle, 40)
+  const sTail = polar(secAngle + 180, 9)
+
+  // 右侧弧形刻度（-90° 到 60° 区间）
+  const ticks: Array<{ x1: number; y1: number; x2: number; y2: number; major: boolean }> = []
+  for (let i = 0; i <= 25; i++) {
+    const deg = -90 + i * 6
+    const major = i % 5 === 0
+    const p1 = polar(deg, major ? 44 : 47)
+    const p2 = polar(deg, 52)
+    ticks.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, major })
+  }
+
+  return (
+    <div
+      className="relative shrink-0 select-none overflow-hidden rounded-[11px] border border-white/15 bg-[#1b1d22] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.1)]"
+      style={{ width: `${size}px`, height: `${size}px` }}
+      title={`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${hh}:${mm}:${ss}`}
+      aria-label={`当前时间 ${hh}:${mm}`}
+    >
+      <svg viewBox="0 0 100 100" className="block h-full w-full" aria-hidden="true">
+        {/* 左上角数字时分胶囊 + 琥珀状态点 */}
+        <rect x="8" y="9" width="44" height="17" rx="8.5" fill="rgba(255,255,255,0.08)" />
+        <text
+          x="14"
+          y="21"
+          fill="#d4d7de"
+          fontSize="10"
+          fontWeight="700"
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          letterSpacing="0.5"
+        >
+          {hh} {mm}
+        </text>
+        <circle cx="46" cy="17.5" r="2.2" fill="#f59e0b" />
+
+        {/* 右侧弧形刻度 */}
+        {ticks.map((t, idx) => (
+          <line
+            key={idx}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={t.major ? '#84cc16' : 'rgba(255,255,255,0.22)'}
+            strokeWidth={t.major ? 2.4 : 1.1}
+            strokeLinecap="round"
+          />
+        ))}
+
+        {/* 时针：深灰主体 + 荧光绿针尖 */}
+        <line
+          x1={cx}
+          y1={cy}
+          x2={hTip.x}
+          y2={hTip.y}
+          stroke="#475569"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <line
+          x1={hMid.x}
+          y1={hMid.y}
+          x2={hTip.x}
+          y2={hTip.y}
+          stroke="#84cc16"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+
+        {/* 分针：深灰主体 + 荧光绿针尖 */}
+        <line
+          x1={cx}
+          y1={cy}
+          x2={mTip.x}
+          y2={mTip.y}
+          stroke="#64748b"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <line
+          x1={mMid.x}
+          y1={mMid.y}
+          x2={mTip.x}
+          y2={mTip.y}
+          stroke="#a3e635"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+
+        {/* 秒针：琥珀细针 */}
+        <line
+          x1={sTail.x}
+          y1={sTail.y}
+          x2={sTip.x}
+          y2={sTip.y}
+          stroke="#f59e0b"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+
+        {/* 中心轴帽 */}
+        <circle cx={cx} cy={cy} r="4.2" fill="#2d3139" stroke="#475569" strokeWidth="1" />
+        <circle cx={cx} cy={cy} r="1.7" fill="#f59e0b" />
+      </svg>
+    </div>
+  )
+}

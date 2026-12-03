@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import LeadAssignModal from '@/components/LeadAssignModal'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -403,69 +404,48 @@ export default function TaskFormContent({
             {isSurvey ? (
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <Field label="商圈类型" required error={errors.bizType}>
-                  <select
-                    className={fieldControl}
+                  <HandoverSelect
                     value={bizType}
-                    onChange={(e) => {
-                      setBizType(e.target.value)
+                    placeholder="请选择"
+                    options={['社区商业', '城市核心商圈', '区域商圈', '交通枢纽', '文旅景区', '办公园区']}
+                    onChange={(val) => {
+                      setBizType(val)
                       setErrors((prev) => ({ ...prev, bizType: '' }))
                     }}
-                  >
-                    <option value="">请选择</option>
-                    <option>社区商业</option>
-                    <option>城市核心商圈</option>
-                    <option>区域商圈</option>
-                    <option>交通枢纽</option>
-                    <option>文旅景区</option>
-                    <option>办公园区</option>
-                  </select>
+                  />
                 </Field>
                 <Field label="人流" required error={errors.footfall}>
-                  <select
-                    className={fieldControl}
+                  <HandoverSelect
                     value={footfall}
-                    onChange={(e) => {
-                      setFootfall(e.target.value)
+                    placeholder="请选择"
+                    options={['较少', '一般', '较多', '密集']}
+                    onChange={(val) => {
+                      setFootfall(val)
                       setErrors((prev) => ({ ...prev, footfall: '' }))
                     }}
-                  >
-                    <option value="">请选择</option>
-                    <option>较少</option>
-                    <option>一般</option>
-                    <option>较多</option>
-                    <option>密集</option>
-                  </select>
+                  />
                 </Field>
                 <Field label="消费" required error={errors.consumption}>
-                  <select
-                    className={fieldControl}
+                  <HandoverSelect
                     value={consumption}
-                    onChange={(e) => {
-                      setConsumption(e.target.value)
+                    placeholder="请选择"
+                    options={['偏低', '中等', '偏高']}
+                    onChange={(val) => {
+                      setConsumption(val)
                       setErrors((prev) => ({ ...prev, consumption: '' }))
                     }}
-                  >
-                    <option value="">请选择</option>
-                    <option>偏低</option>
-                    <option>中等</option>
-                    <option>偏高</option>
-                  </select>
+                  />
                 </Field>
                 <Field label="可见性" required error={errors.visibility}>
-                  <select
-                    className={fieldControl}
+                  <HandoverSelect
                     value={visibility}
-                    onChange={(e) => {
-                      setVisibility(e.target.value)
+                    placeholder="请选择"
+                    options={['较差', '一般', '良好', '优越']}
+                    onChange={(val) => {
+                      setVisibility(val)
                       setErrors((prev) => ({ ...prev, visibility: '' }))
                     }}
-                  >
-                    <option value="">请选择</option>
-                    <option>较差</option>
-                    <option>一般</option>
-                    <option>良好</option>
-                    <option>优越</option>
-                  </select>
+                  />
                 </Field>
                 <Field label="竞品" required error={errors.competitors} className="sm:col-span-2">
                   <input
@@ -660,11 +640,11 @@ export default function TaskFormContent({
                     />
                   </Field>
                   <Field label="完成日期">
-                    <input
-                      type="date"
-                      className={fieldControl}
+                    <HandoverDatePicker
+                      format="iso"
+                      placeholder="选择完成日期"
                       value={completedAt}
-                      onChange={(e) => setCompletedAt(e.target.value)}
+                      onChange={setCompletedAt}
                     />
                   </Field>
 

@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
 import { departments, isDepartmentKey } from '@/data/org'
 import { allowedDepartmentsOf, canAccessModule, getSession } from '@/utils/auth'
-import yunamanLogo from '@/assets/yunaman-logo.png'
 import type { DepartmentKey } from '@/types/domain'
 
 function parseDeptKey(pathname: string): DepartmentKey | null {
@@ -91,7 +91,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     >
       <div className="side-inner">
         <div className="side-brand">
-          <img className="side-logo" src={yunamanLogo} alt="云阿蛮" />
+          <span className="side-brand-wordmark">云阿蛮</span>
+          <GraphiteClock size={42} />
         </div>
 
         <nav ref={navRef} className="side-nav" aria-label="主导航">

@@ -4,6 +4,7 @@ import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
+import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
@@ -20,19 +21,19 @@ function readSidebarCollapsed(): boolean {
 }
 
 function titleFor(pathname: string): string {
-  if (pathname === '/login') return '云阿蛮MS · 登录'
-  if (pathname === '/home') return '云阿蛮MS · 首页'
-  if (pathname === '/overview') return '云阿蛮MS · 总览'
-  if (pathname === '/stores') return '云阿蛮MS · 全门店管理'
-  if (pathname.startsWith('/inspection')) return '云阿蛮MS · 督导巡店'
-  if (pathname.startsWith('/training')) return '云阿蛮MS · 加盟商管理'
-  if (pathname === '/register') return '云阿蛮MS · 注册'
-  if (pathname === '/settings') return '云阿蛮MS · 设置'
-  if (pathname === '/settings/permissions') return '云阿蛮MS · 人员权限'
+  if (pathname === '/login') return '云阿蛮 · 登录'
+  if (pathname === '/home') return '云阿蛮 · 首页'
+  if (pathname === '/overview') return '云阿蛮 · 总览'
+  if (pathname === '/stores') return '云阿蛮 · 全门店管理'
+  if (pathname.startsWith('/inspection')) return '云阿蛮 · 督导巡店'
+  if (pathname.startsWith('/training')) return '云阿蛮 · 加盟商管理'
+  if (pathname === '/register') return '云阿蛮 · 注册'
+  if (pathname === '/settings') return '云阿蛮 · 设置'
+  if (pathname === '/settings/permissions') return '云阿蛮 · 人员权限'
   const deptKey = pathname.match(/^\/dept\/([^/]+)/)?.[1]
   const dept = isDepartmentKey(deptKey) ? departmentByKey[deptKey] : null
   const stage = stageOfParam(pathname.match(/^\/dept\/[^/]+\/stage\/([^/]+)/)?.[1])
-  const parts = ['云阿蛮MS']
+  const parts = ['云阿蛮']
   if (dept) parts.push(dept.name)
   if (stage) parts.push(`${stage.no} ${stage.name}`)
   return parts.join(' · ')
@@ -114,10 +115,11 @@ export default function AppLayout() {
         ) : null}
         <main className="content">
           <Outlet />
-          <footer className="foot">云阿蛮MS 管理后台 · 仅用于视觉方向确认，数据均为演示内容</footer>
+          <footer className="foot">云阿蛮 管理后台 · 仅用于视觉方向确认，数据均为演示内容</footer>
         </main>
       </div>
       <AssignmentPushPopup />
+      <FloatingBotWidget />
       <Toaster />
     </div>
   )

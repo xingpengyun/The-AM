@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -424,18 +425,17 @@ export default function TrainingView() {
                   />
                 </div>
 
-                <select
+                <HandoverSelect
+                  size="sm"
+                  className="min-w-[180px]"
+                  ariaLabel="按门店筛选"
                   value={staffStoreFilter}
-                  onChange={(e) => setStaffStoreFilter(e.target.value)}
-                  className="rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12px] text-[var(--min-ink)]"
-                >
-                  <option value="all">全部门店（含各地区）</option>
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}（{s.city}）
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'all', label: '全部门店（含各地区）' },
+                    ...stores.map((s) => ({ value: s.id, label: `${s.name}（${s.city}）` }))
+                  ]}
+                  onChange={setStaffStoreFilter}
+                />
 
                 <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
                   {(
@@ -567,22 +567,19 @@ export default function TrainingView() {
               ) : null}
 
               <form onSubmit={handleOpenStaffAccount} className="mt-4 space-y-3 text-[13px]">
-                <label className="block space-y-1">
+                <div className="block space-y-1">
                   <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                     所属门店（含其他地区门店）
                   </span>
-                  <select
+                  <HandoverSelect
                     value={formStoreId}
-                    onChange={(e) => setFormStoreId(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                  >
-                    {stores.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}（{s.province} · {s.city}）
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={stores.map((s) => ({
+                      value: s.id,
+                      label: `${s.name}（${s.province} · ${s.city}）`
+                    }))}
+                    onChange={setFormStoreId}
+                  />
+                </div>
 
                 <label className="block space-y-1">
                   <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
@@ -609,18 +606,14 @@ export default function TrainingView() {
                       className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
                     />
                   </label>
-                  <label className="block space-y-1">
+                  <div className="block space-y-1">
                     <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
-                    <select
+                    <HandoverSelect
                       value={formRole}
-                      onChange={(e) => setFormRole(e.target.value as StoreStaffAccount['role'])}
-                      className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                    >
-                      <option value="店员">店员</option>
-                      <option value="店长">店长</option>
-                      <option value="加盟商">加盟商</option>
-                    </select>
-                  </label>
+                      options={['店员', '店长', '加盟商']}
+                      onChange={(val) => setFormRole(val as StoreStaffAccount['role'])}
+                    />
+                  </div>
                 </div>
 
                 <label className="min-pod flex cursor-pointer items-center gap-2.5 p-3 text-[12px] text-[var(--min-ink)]">
@@ -672,17 +665,17 @@ export default function TrainingView() {
 
                 {mode === 'learner' ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
+                    <HandoverSelect
+                      size="sm"
+                      className="min-w-[210px]"
+                      ariaLabel="切换学员视角"
                       value={selectedStaff?.id ?? ''}
-                      onChange={(e) => setSelectedStaffId(e.target.value)}
-                      className="rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-1.5 text-[12px] font-semibold text-[var(--min-ink)]"
-                    >
-                      {staffAccounts.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.storeName} · {s.name}（{s.phone}）
-                        </option>
-                      ))}
-                    </select>
+                      options={staffAccounts.map((s) => ({
+                        value: s.id,
+                        label: `${s.storeName} · ${s.name}（${s.phone}）`
+                      }))}
+                      onChange={setSelectedStaffId}
+                    />
                     {learnerHasSopAccess ? (
                       <Badge variant="mint">已开通 SOP 查看权限</Badge>
                     ) : (
@@ -970,20 +963,17 @@ export default function TrainingView() {
                       为指定门店店长、店员或加盟商指派 SOP 课程与考核期限
                     </p>
                     <form onSubmit={handleAssignTask} className="mt-4 space-y-3 text-[13px]">
-                      <label className="block space-y-1">
+                      <div className="block space-y-1">
                         <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">目标门店</span>
-                        <select
+                        <HandoverSelect
                           value={newStoreId}
-                          onChange={(e) => setNewStoreId(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                        >
-                          {stores.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}（店长：{s.managerName}）
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          options={stores.map((s) => ({
+                            value: s.id,
+                            label: `${s.name}（店长：${s.managerName}）`
+                          }))}
+                          onChange={setNewStoreId}
+                        />
+                      </div>
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <label className="block space-y-1">
@@ -996,46 +986,39 @@ export default function TrainingView() {
                             className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
                           />
                         </label>
-                        <label className="block space-y-1">
+                        <div className="block space-y-1">
                           <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
-                          <select
+                          <HandoverSelect
                             value={newRole}
-                            onChange={(e) =>
-                              setNewRole(e.target.value as TrainingAssignment['traineeRole'])
+                            options={['店长', '店员', '加盟商']}
+                            onChange={(val) =>
+                              setNewRole(val as TrainingAssignment['traineeRole'])
                             }
-                            className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                          >
-                            <option value="店长">店长</option>
-                            <option value="店员">店员</option>
-                            <option value="加盟商">加盟商</option>
-                          </select>
-                        </label>
+                          />
+                        </div>
                       </div>
 
-                      <label className="block space-y-1">
+                      <div className="block space-y-1">
                         <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">指派课程</span>
-                        <select
+                        <HandoverSelect
                           value={newCourseId}
-                          onChange={(e) => setNewCourseId(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                        >
-                          {trainingCourses.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              [{c.stageTag}] {c.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label className="block space-y-1">
-                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">要求完成日期</span>
-                        <input
-                          type="date"
-                          value={newDueDate}
-                          onChange={(e) => setNewDueDate(e.target.value)}
-                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
+                          options={trainingCourses.map((c) => ({
+                            value: c.id,
+                            label: `[${c.stageTag}] ${c.title}`
+                          }))}
+                          onChange={setNewCourseId}
                         />
-                      </label>
+                      </div>
+
+                      <div className="block space-y-1">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">要求完成日期</span>
+                        <HandoverDatePicker
+                          format="iso"
+                          placeholder="选择要求完成日期"
+                          value={newDueDate}
+                          onChange={setNewDueDate}
+                        />
+                      </div>
 
                       <Button type="submit" className="w-full">
                         确认下发培训任务
@@ -1050,23 +1033,20 @@ export default function TrainingView() {
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                   <section className="min-frosted-card p-6">
                     <div className="space-y-2.5">
-                      <label className="block space-y-1">
+                      <div className="block space-y-1">
                         <span className="text-[11.5px] font-semibold text-[var(--min-ink-3)]">当前学习任务</span>
-                        <select
+                        <HandoverSelect
                           value={activeTask?.id ?? ''}
-                          onChange={(e) => {
-                            const found = assignments.find((a) => a.id === e.target.value)
+                          options={assignments.map((a) => ({
+                            value: a.id,
+                            label: `${a.storeName} · ${a.traineeName} - ${a.courseTitle}`
+                          }))}
+                          onChange={(val) => {
+                            const found = assignments.find((a) => a.id === val)
                             if (found) openTaskInLearner(found)
                           }}
-                          className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12px] font-semibold text-[var(--min-ink)]"
-                        >
-                          {assignments.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.storeName} · {a.traineeName} - {a.courseTitle}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                        />
+                      </div>
 
                       {activeTask ? (
                         <div className="min-pod p-3 text-[12px]">

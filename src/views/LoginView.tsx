@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import AuthCardSparkleOverlay from '@/components/AuthCardSparkleOverlay'
 import EyeRobot from '@/components/EyeRobot'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,9 +15,6 @@ import type { DepartmentKey } from '@/types/domain'
 
 /* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
 const HoloMosaic = lazy(() => import('@/components/HoloMosaic'))
-
-/* 默认 vivid 极光：紫 → 青 → 浅青，跨度更大 */
-const BEAM_STOPS: [string, string, string] = ['#7c3aed', '#06b6d4', '#67e8f9']
 
 /* 玻璃卡里的输入框：颜色全部走 Tailwind 令牌，不外露色值 */
 const fieldClass =
@@ -42,7 +40,7 @@ export default function LoginView() {
   const [errors, setErrors] = useState({ account: '', password: '' })
 
   useEffect(() => {
-    document.title = '云阿蛮MS · 登录'
+    document.title = '云阿蛮 · 登录'
   }, [])
 
   useEffect(() => {
@@ -161,7 +159,7 @@ export default function LoginView() {
         <div className="auth-brand">
           <div className="auth-logo">B</div>
           <div className="auth-brand-text">
-            <b>云阿蛮MS</b>
+            <b>云阿蛮</b>
             <span>运营中台</span>
           </div>
         </div>
@@ -281,26 +279,8 @@ export default function LoginView() {
         </button>
 
         <div className="auth-card">
-          {/* 外沿流光：圆角与卡片完全贴合 */}
-          <svg className="auth-beam" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="authBeamGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={BEAM_STOPS[0]} />
-                <stop offset="50%" stopColor={BEAM_STOPS[1]} />
-                <stop offset="100%" stopColor={BEAM_STOPS[2]} />
-              </linearGradient>
-            </defs>
-            <rect
-              className="auth-beam__line"
-              x="0"
-              y="0"
-              width="100%"
-              height="100%"
-              rx="28"
-              pathLength="100"
-              stroke="url(#authBeamGradient)"
-            />
-          </svg>
+          {/* 外沿宽带像素方阵流光（参考 vibrant.design） */}
+          <AuthCardSparkleOverlay radius={28} />
 
           <div className="login-eyes">
             <EyeRobot />
