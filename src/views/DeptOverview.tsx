@@ -4,6 +4,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import DeptCustomerCalendar from '@/components/DeptCustomerCalendar'
 import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
+import LocationReviewModal from '@/components/LocationReviewModal'
 import ProvinceMap from '@/components/ProvinceMap'
 import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
@@ -34,6 +35,7 @@ import {
   markCaseNotificationsRead,
   pushLeadAssignNotification
 } from '@/data/notifications'
+import { useLocationReviews } from '@/data/location-reviews'
 import { getTaskRecord } from '@/data/task-records'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
@@ -295,7 +297,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const stageQuery = searchParams.get('stage')
   const caseQuery = searchParams.get('caseId')
+  const locationQuery = searchParams.get('locationId')
   const defaultStageKey = deptStages[0]?.key ?? null
+  const locationReviews = useLocationReviews()
+  const [activeLocationModalId, setActiveLocationModalId] = useState<string | null>(null)
 
   const [focusedStageKey, setFocusedStageKey] = useState<string | null>(() =>
     resolveDeptStageKey(dept?.key, stageQuery, deptStages)
@@ -338,9 +343,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       const nextParams: Record<string, string> = {}
       if (nextRoute) nextParams.stage = nextRoute
       if (caseQuery) nextParams.caseId = caseQuery
+      if (locationQuery) nextParams.locationId = locationQuery
       setSearchParams(nextParams, { replace: true })
     }
-  }, [isGlobal, stageQuery, caseQuery, dept?.key])
+  }, [isGlobal, stageQuery, caseQuery, locationQuery, dept?.key])
 
   /* 切换部门时重置局域选中态并加载该部门客户记录（自动清理已废弃任务节点的遗留脏数据） */
   useEffect(() => {
@@ -382,6 +388,16 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     const timer = window.setTimeout(() => setHighlightedCaseId(null), 3200)
     return () => window.clearTimeout(timer)
   }, [highlightedCaseId])
+
+  /* 通知跳转携带 ?locationId=... 时，直接打开高德地图点位详情与督导留言弹窗 */
+  useEffect(() => {
+    if (isGlobal || !dept || !locationQuery) return
+    const matched = locationReviews.find((l) => l.id === locationQuery)
+    if (!matched) return
+    setActiveLocationModalId(matched.id)
+    const nextRoute = stageQuery || (defaultStageKey ? routeStageKeyOf(dept.key, defaultStageKey) : null)
+    setSearchParams(nextRoute ? { stage: nextRoute } : {}, { replace: true })
+  }, [isGlobal, dept?.key, locationQuery, locationReviews])
 
   const selectTaskRecord = (task: StandardTask) => {
     if (!canAccessTask(task.id, task.dept)) {
@@ -1483,6 +1499,15 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
         </div>
       )}
+
+      <LocationReviewModal
+        item={
+          activeLocationModalId
+            ? locationReviews.find((l) => l.id === activeLocationModalId) ?? null
+            : null
+        }
+        onClose={() => setActiveLocationModalId(null)}
+      />
     </div>
   )
 }

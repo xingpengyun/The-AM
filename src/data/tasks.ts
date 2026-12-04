@@ -40,20 +40,6 @@ export const standardTasks: StandardTask[] = [
     parent: null
   },
   {
-    id: "zhaoshang:s7:18",
-    code: "18",
-    stage: "s7",
-    dept: "zhaoshang",
-    name: "推广沟通结果",
-    action: "沟通推广投入 → 登记自投金额 → 区督确认",
-    iface: "招商 ↔ 加盟商",
-    trigger: "T1 提交即触发｜自投金额并入总预算",
-    deliverable: "推广意愿（推广/不推广/待定）、自投金额",
-    partner: "区域运营部",
-    note: "推广沟通结果回收",
-    parent: null
-  },
-  {
     id: "zhaoshang:s10:L20",
     code: "L20",
     stage: "s10",

@@ -11,6 +11,7 @@ export function orderOfPath(pathname: string): number {
   if (pathname === '/stores') return 6
   if (pathname.startsWith('/inspection')) return 45
   if (pathname.startsWith('/training')) return 46
+  if (pathname.startsWith('/course-manage')) return 47
   if (pathname.startsWith('/settings')) return 50
   return 25
 }

@@ -569,3 +569,75 @@
   --brand-deep: #6EE7B7;
   --brand-soft: rgba(16, 185, 129, .14);
 }
+
+/* ------------------------------ 移动端 OLED 橙绿双色精密仪表盘预览 ------------------------------ */
+.ios-preview-frame {
+  --ios-bg: #0c0d10;
+  --ios-surface: #15171c;
+  --ios-surface-2: #1e2027;
+  --ios-ink: #ffffff;
+  --ios-ink-2: #a2a7b2;
+  --ios-ink-3: #636874;
+  --ios-border: rgba(255, 255, 255, 0.08);
+  --ios-orange: #ff5b1f;
+  --ios-orange-soft: rgba(255, 91, 31, 0.16);
+  --ios-lime: #c4f135;
+  --ios-lime-soft: rgba(196, 241, 53, 0.16);
+  --ios-dock-bg: rgba(24, 26, 32, 0.36);
+  --ios-dock-border: rgba(255, 255, 255, 0.18);
+  --ios-bezel: #050507;
+  --ios-bezel-ring: #2d3038;
+}
+
+.ios-bezel {
+  border-radius: 46px;
+  background: var(--ios-bezel);
+  padding: 9px;
+  box-shadow:
+    0 0 0 2px var(--ios-bezel-ring),
+    0 28px 56px -14px rgba(0, 0, 0, 0.55);
+}
+
+.ios-screen {
+  background: var(--ios-bg);
+  color: var(--ios-ink);
+  border-radius: 38px;
+}
+
+.ios-preview-frame h1,
+.ios-preview-frame h2,
+.ios-preview-frame h3,
+.ios-preview-frame h4,
+.ios-preview-frame h5 {
+  color: var(--ios-ink);
+}
+
+.ios-card {
+  background: var(--ios-surface);
+  border: 1px solid var(--ios-border);
+}
+
+.ios-segment {
+  background: var(--ios-surface-2);
+  border: 1px solid var(--ios-border);
+}
+
+.ios-orange-card {
+  background: var(--ios-orange);
+  color: #111215;
+}
+
+.ios-lime-pill {
+  background: var(--ios-lime);
+  color: #111215;
+}
+
+.ios-dock {
+  background: var(--ios-dock-bg);
+  border: 1px solid var(--ios-dock-border);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 14px 34px -8px rgba(0, 0, 0, 0.65);
+}

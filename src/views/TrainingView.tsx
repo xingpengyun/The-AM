@@ -293,9 +293,6 @@ export default function TrainingView() {
           <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
             加盟商管理
           </h1>
-          <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            角色维护（全门店员工账号与手机号 SOP 权限开通） · 加盟商培训（SOP 课程、考核与补训追踪）
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -406,7 +403,7 @@ export default function TrainingView() {
                     全门店员工账号与 SOP 权限名录
                   </h2>
                   <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                    其他地区门店提交手机号后，由总部管理员在此核验开通，开通后即可在「加盟商培训」中查看 SOP
+                    其他地区门店提交手机号后，由总部管理员在此核验开通，开通后即可用手机号登录查看「培训管理」课程预览（演示密码 123456）
                   </p>
                 </div>
               </div>

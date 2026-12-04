@@ -283,9 +283,6 @@ export default function InspectionView() {
           <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
             督导巡店管理台
           </h1>
-          <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            {stores.length} 家在管门店 · 地图定位签到 · QSC 现场打分 · 整改闭环与以考代训联动
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

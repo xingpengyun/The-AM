@@ -13,9 +13,18 @@ import OverviewView from '@/views/OverviewView'
 import StoresView from '@/views/StoresView'
 import InspectionView from '@/views/InspectionView'
 import TrainingView from '@/views/TrainingView'
+import TrainingManageView from '@/views/TrainingManageView'
 import { toast } from '@/lib/toast'
 import { lastRoute } from '@/lib/route-memory'
-import { allowedDepartmentsOf, canAccessModule, getSession, isAnyAdmin, isLoggedIn } from '@/utils/auth'
+import {
+  allowedDepartmentsOf,
+  canAccessModule,
+  canAccessStores,
+  getSession,
+  isAnyAdmin,
+  isExternalSession,
+  isLoggedIn
+} from '@/utils/auth'
 import {
   defaultDepartmentKey,
   isDepartmentKey,
@@ -36,14 +45,34 @@ function RequireAuth() {
 
 /* 登录 / 注册页：已登录不再停留 */
 function PublicOnly({ children }: { children: ReactNode }) {
-  if (isLoggedIn()) return <Navigate to="/home" replace />
+  const session = getSession()
+  if (session) return <Navigate to={session.isExternal ? '/course-manage' : '/home'} replace />
   return <>{children}</>
 }
 
-/* 全局视图（首页 / 总览）：仅原始管理员可见，部门管理员与普通成员直接进入各自所属部门 */
+/* 仅内部员工可访问（外部员工自动进入课程预览） */
+function InternalOnly({ children }: { children: ReactNode }) {
+  if (isExternalSession(getSession())) return <Navigate to="/course-manage" replace />
+  return <>{children}</>
+}
+/* 全局视图（首页 / 总览）：仅原始管理员可见，部门管理员与普通成员直接进入各自所属部门，外部员工进入课程预览 */
 function GlobalGuard({ children }: { children: ReactNode }) {
-  const scope = allowedDepartmentsOf()
+  const session = getSession()
+  if (isExternalSession(session)) return <Navigate to="/course-manage" replace />
+  const scope = allowedDepartmentsOf(session)
   if (scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
+  return <>{children}</>
+}
+
+/* 全门店管理：原始管理员与客服中心（kefu）账号均可访问 */
+function StoresGuard({ children }: { children: ReactNode }) {
+  const session = getSession()
+  if (isExternalSession(session)) return <Navigate to="/course-manage" replace />
+  if (!canAccessStores(session)) {
+    const scope = allowedDepartmentsOf(session)
+    if (scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
+    return <Navigate to="/home" replace />
+  }
   return <>{children}</>
 }
 
@@ -73,13 +102,15 @@ function AdminGuard({ children }: { children: ReactNode }) {
 /* 部门 / 阶段参数校验与可查看范围（不同部门账号严格隔离，只能看本部门） */
 function DeptGuard({ children }: { children: ReactNode }) {
   const { dept, stage } = useParams()
-  const scope = allowedDepartmentsOf()
+  const session = getSession()
+  const external = isExternalSession(session)
+  const scope = allowedDepartmentsOf(session)
   const notified = useRef(false)
 
   const deptKey = typeof dept === 'string' ? dept : ''
   const invalidDept = !isDepartmentKey(deptKey)
   const invalidStage = Boolean(stage) && !isStageKey(typeof stage === 'string' ? stage : '')
-  const outOfScope = !invalidDept && scope && !scope.some((key) => key === deptKey)
+  const outOfScope = !external && !invalidDept && scope && !scope.some((key) => key === deptKey)
 
   useEffect(() => {
     if (outOfScope && !notified.current) {
@@ -88,6 +119,7 @@ function DeptGuard({ children }: { children: ReactNode }) {
     }
   }, [outOfScope])
 
+  if (external) return <Navigate to="/course-manage" replace />
   if (invalidDept) {
     const fallback = scope?.[0] ?? defaultDepartmentKey
     return <Navigate to={`/dept/${fallback}`} replace />
@@ -97,25 +129,28 @@ function DeptGuard({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/* 独立专项模块守卫（督导巡店 / 加盟商培训） */
+/* 独立专项模块守卫（督导巡店 / 加盟商培训 / 培训管理） */
 function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode }) {
-  const denied = !canAccessModule(mod, getSession())
+  const session = getSession()
+  const external = isExternalSession(session)
+  const denied = !canAccessModule(mod, session)
   const notified = useRef(false)
   useEffect(() => {
     if (denied && !notified.current) {
       notified.current = true
-      toast(
-        `当前账号未开通「${mod === 'inspection' ? '督导巡店' : '加盟商管理'}」权限`,
-        'warning'
-      )
+      const label =
+        mod === 'inspection' ? '督导巡店' : mod === 'training' ? '加盟商管理' : '培训管理'
+      toast(`当前账号未开通「${label}」权限`, 'warning')
     }
   }, [denied, mod])
-  if (denied) return <Navigate to="/home" replace />
+  if (external && mod !== 'course_manage') return <Navigate to="/course-manage" replace />
+  if (denied) return <Navigate to={external ? '/course-manage' : '/home'} replace />
   return <>{children}</>
 }
 
 /* 根路径 / 未知路径：优先回到刷新前停留的页面，避免被重置 */
 function RestoreRoute() {
+  if (isExternalSession(getSession())) return <Navigate to="/course-manage" replace />
   const saved = lastRoute()
   return <Navigate to={saved ?? '/home'} replace />
 }
@@ -130,7 +165,7 @@ export default function AppRoutes() {
           <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
-          <Route path="/stores" element={<GlobalGuard><StoresView /></GlobalGuard>} />
+          <Route path="/stores" element={<StoresGuard><StoresView /></StoresGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />
           <Route path="/dept/:dept/stage/:stage" element={<DeptGuard><StageBoard /></DeptGuard>} />
           <Route
@@ -146,7 +181,11 @@ export default function AppRoutes() {
             path="/training"
             element={<ModuleGuard mod="training"><TrainingView /></ModuleGuard>}
           />
-          <Route path="/settings" element={<SettingsView />} />
+          <Route
+            path="/course-manage"
+            element={<ModuleGuard mod="course_manage"><TrainingManageView /></ModuleGuard>}
+          />
+          <Route path="/settings" element={<InternalOnly><SettingsView /></InternalOnly>} />
           <Route
             path="/settings/permissions"
             element={<AdminGuard><PermissionsView /></AdminGuard>}

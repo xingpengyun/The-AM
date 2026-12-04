@@ -1185,6 +1185,16 @@ export function setStoreStaffSopAccess(staffId: string, canViewSop: boolean): vo
   })
 }
 
+export function findStoreStaffByPhone(phone: string): StoreStaffAccount | null {
+  const clean = phone.trim()
+  if (!clean) return null
+  return cachedState.staffAccounts.find((a) => a.phone === clean) ?? null
+}
+
+export function listActiveSopStaffAccounts(): StoreStaffAccount[] {
+  return cachedState.staffAccounts.filter((a) => a.status === 'active' && a.canViewSop)
+}
+
 export function resetInspectionTrainingDemo(): void {
   commitState(defaultState())
 }

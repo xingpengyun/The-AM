@@ -95,6 +95,23 @@ export const L9A_HANDOVER_SECTIONS: HandoverSectionDef[] = [
     ]
   },
   {
+    title: '推广沟通',
+    fields: [
+      {
+        key: 'promoWillingness',
+        label: '推广意愿',
+        kind: 'select',
+        options: ['推广', '不推广', '待定']
+      },
+      {
+        key: 'promoSelfBudget',
+        label: '推广费用',
+        placeholder: '请输入数字，如：1',
+        unit: '万'
+      }
+    ]
+  },
+  {
     title: '客户信息与交接',
     fields: [
       { key: 'experience', label: '从业经验', kind: 'select', options: ['有', '无'] },

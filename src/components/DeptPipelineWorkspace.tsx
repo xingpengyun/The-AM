@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import AmapLocationPicker, { type PickedLocation } from '@/components/AmapLocationPicker'
 import CustomerDetailModal from '@/components/CustomerDetailModal'
+import LocationReviewModal from '@/components/LocationReviewModal'
 import StoreImportModal from '@/components/StoreImportModal'
 import {
   HandoverDatePicker,
@@ -18,7 +20,14 @@ import {
   formatHandoverValue,
   L9A_HANDOVER_SECTIONS
 } from '@/data/handover-form'
+import {
+  addLocationReview,
+  removeLocationReview,
+  useLocationReviews
+} from '@/data/location-reviews'
+import { pushLeadAssignNotification } from '@/data/notifications'
 import { displayStageOf, formatStageLabel } from '@/data/org'
+import { staffRoster } from '@/data/staff'
 import { useStoresStore } from '@/data/stores'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin, listAccounts } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
@@ -97,8 +106,13 @@ export function DeptPipelineForm({
   })
 
   const isLeadRegistration = activeTask.dept === 'zhaoshang' && activeTask.code === 'L1'
+  const isLocationRecommend = activeTask.id === 'zhaoshang:s3:L10'
   const isHandover = activeTask.id === 'zhaoshang:s4:L9a'
   const isDrawingHandoff = activeTask.id === 'yingjian:s5:4'
+
+  const [pickedLocation, setPickedLocation] = useState<PickedLocation | null>(null)
+  const [locationSupervisor, setLocationSupervisor] = useState('')
+  const [locationRemark, setLocationRemark] = useState('')
   const activeTaskAllowed = canAccessTask(activeTask.id, activeTask.dept)
   const activeTaskIndex = tasks.findIndex((t) => t.id === activeTask.id)
   const nextTask =
@@ -120,6 +134,25 @@ export function DeptPipelineForm({
     }
     return Array.from(names)
   }, [allStores])
+
+  const supervisorOptions = useMemo(() => {
+    const names = new Set<string>()
+    for (const st of staffRoster) {
+      if (st.dept === 'quyu' && st.name.trim()) names.add(st.name.trim())
+    }
+    try {
+      for (const acc of listAccounts()) {
+        if (acc.permission !== 'active') continue
+        if (acc.department === 'quyu' || acc.departments?.includes('quyu')) {
+          const name = (acc.displayName || acc.username).trim()
+          if (name) names.add(name)
+        }
+      }
+    } catch {
+      /* 忽略读取异常 */
+    }
+    return Array.from(names)
+  }, [activeTask.id])
 
   const designerOptions = useMemo(() => {
     try {
@@ -220,6 +253,44 @@ export function DeptPipelineForm({
   function submitStep(advanceToNext: boolean): void {
     if (!activeTaskAllowed) {
       toast('当前账号无该任务节点操作权限', 'warning')
+      return
+    }
+    if (isLocationRecommend) {
+      const mallName = (pickedLocation?.mallName ?? '').trim()
+      const address = (pickedLocation?.address ?? '').trim()
+      const supervisor = locationSupervisor.trim()
+      if (!mallName) {
+        toast('请先在地图搜索定位或填写商场名称', 'warning')
+        return
+      }
+      if (!supervisor) {
+        toast('请选择或填写要提交的区域督导', 'warning')
+        return
+      }
+      const created = addLocationReview({
+        mallName,
+        address: address || mallName,
+        province: pickedLocation?.province ?? '',
+        city: pickedLocation?.city ?? '',
+        lng: pickedLocation?.lng ?? 102.712251,
+        lat: pickedLocation?.lat ?? 25.040609,
+        submitter: currentFillerName || '招商专员',
+        supervisor,
+        remark: locationRemark.trim() || undefined
+      })
+      pushLeadAssignNotification({
+        recipientName: supervisor,
+        kind: 'lead_assign',
+        targetPath: `/dept/quyu?locationId=${encodeURIComponent(created.id)}`,
+        caseId: created.id,
+        customerTitle: mallName,
+        note: `${currentFillerName || '招商中心'}推荐点位「${mallName}」，请查看位置并留言`,
+        assignedBy: currentFillerName || '招商中心',
+        dept: 'quyu'
+      })
+      setPickedLocation(null)
+      setLocationRemark('')
+      toast(`已将「${mallName}」提交给区域督导 ${supervisor}`, 'success')
       return
     }
     if (isLeadRegistration) {
@@ -353,6 +424,9 @@ export function DeptPipelineForm({
       renderingLink: '',
       drawingDate: ''
     })
+    setPickedLocation(null)
+    setLocationSupervisor('')
+    setLocationRemark('')
     toast('已清空当前编辑内容', 'info')
   }
 
@@ -428,7 +502,7 @@ export function DeptPipelineForm({
           key={`${activeTask.id}-${activeCase?.id ?? 'new'}`}
           className="dept-form-stage-enter flex flex-1 flex-col"
         >
-          <div className="min-bento-head sticky top-0 z-10 flex !flex-col !items-stretch bg-[var(--min-flow-surface,var(--surface))] pt-3.5 pb-2.5">
+          <div className="min-bento-head sticky top-0 z-20 flex !flex-col !items-stretch bg-[var(--min-flow-surface,var(--surface))] pt-2 pb-2.5">
             <div className="flex w-full items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {tasks.length > 1 ? (
@@ -454,7 +528,111 @@ export function DeptPipelineForm({
           </div>
 
           <form className="flex flex-col space-y-4" onSubmit={handleSubmit}>
-            {isLeadRegistration ? (
+            {isLocationRecommend ? (
+              <div className="space-y-3.5">
+                <AmapLocationPicker
+                  value={pickedLocation}
+                  heightClass="h-[230px]"
+                  onChange={(next) => setPickedLocation(next)}
+                />
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                      商场 / 点位名称 <span className="text-[var(--min-coral-ink)]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className={inputCls}
+                      value={pickedLocation?.mallName ?? ''}
+                      placeholder="地图选点自动带出，也可手动输入"
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setPickedLocation((prev) => ({
+                          mallName: val,
+                          address: prev?.address ?? '',
+                          province: prev?.province ?? '',
+                          city: prev?.city ?? '',
+                          lng: prev?.lng ?? 102.712251,
+                          lat: prev?.lat ?? 25.040609
+                        }))
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                      详细地址
+                    </label>
+                    <input
+                      type="text"
+                      className={inputCls}
+                      value={pickedLocation?.address ?? ''}
+                      placeholder="地图定位自动获取地址"
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setPickedLocation((prev) => ({
+                          mallName: prev?.mallName ?? '',
+                          address: val,
+                          province: prev?.province ?? '',
+                          city: prev?.city ?? '',
+                          lng: prev?.lng ?? 102.712251,
+                          lat: prev?.lat ?? 25.040609
+                        }))
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                    提交给区域督导 <span className="text-[var(--min-coral-ink)]">*</span>
+                  </label>
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      className={inputCls}
+                      value={locationSupervisor}
+                      placeholder="选择或输入区域督导姓名"
+                      onChange={(e) => setLocationSupervisor(e.target.value)}
+                    />
+                    {supervisorOptions.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-[var(--min-ink-3)]">区域督导：</span>
+                        {supervisorOptions.map((name) => {
+                          const active = locationSupervisor === name
+                          return (
+                            <button
+                              key={name}
+                              type="button"
+                              onClick={() => setLocationSupervisor(active ? '' : name)}
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                                active
+                                  ? 'bg-[var(--min-blue)] text-white'
+                                  : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:bg-[var(--min-pod)]'
+                              }`}
+                            >
+                              {name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                    补充说明
+                  </label>
+                  <textarea
+                    className={`${areaCls} min-h-[64px]`}
+                    value={locationRemark}
+                    placeholder="选填，如：商场一楼中庭旁，预计面积 90㎡，月租 1.2 万"
+                    onChange={(e) => setLocationRemark(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : isLeadRegistration ? (
               <div className="grid gap-3.5">
                 <div>
                   <label className="mb-1.5 block text-[12px] font-semibold text-[var(--min-ink-2)]">
@@ -789,7 +967,12 @@ export function DeptPipelineForm({
             )}
 
             <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--min-frosted-border)] pt-4">
-              {isLeadRegistration ? (
+              {isLocationRecommend ? (
+                <button type="submit" className="min-pill-btn is-primary">
+                  <Ico name="check" size={14} />
+                  <span>提交给区域督导</span>
+                </button>
+              ) : isLeadRegistration ? (
                 <button type="submit" className="min-pill-btn is-primary">
                   <Ico name="check" size={14} />
                   <span>提交</span>
@@ -872,11 +1055,21 @@ export function DeptPipelineRecords({
   const session = getSession()
   const isLeader = isAnyAdmin(session)
   const stores = useStoresStore()
+  const locationReviews = useLocationReviews()
   const [showAll, setShowAll] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [detailCaseId, setDetailCaseId] = useState<string | null>(null)
   const [importCaseId, setImportCaseId] = useState<string | null>(null)
+  const [detailLocationId, setDetailLocationId] = useState<string | null>(null)
   const recordsWrapRef = useRef<HTMLElement | null>(null)
+
+  const detailLocation = useMemo(
+    () => (detailLocationId ? locationReviews.find((l) => l.id === detailLocationId) ?? null : null),
+    [locationReviews, detailLocationId]
+  )
+  const showLocationSection =
+    activeTask.id === 'zhaoshang:s3:L10' ||
+    (activeTask.dept === 'quyu' && locationReviews.length > 0)
 
   useEffect(() => {
     if (!highlightedCaseId) return
@@ -998,7 +1191,91 @@ export function DeptPipelineRecords({
       </div>
 
       <div className="dept-rec-list">
-        {visibleCases.length === 0 ? (
+        {showLocationSection ? (
+          <div className="mb-3 space-y-2">
+            <div className="flex items-center justify-between px-1 text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+              <span>点位审核推荐（{locationReviews.length}）</span>
+              <span className="text-[11px] font-normal text-[var(--min-ink-3)]">
+                点击「查看位置 & 留言」可打开高德地图定位
+              </span>
+            </div>
+            {locationReviews.length === 0 ? (
+              <div className="dept-rec-empty">
+                <p>暂无已提交的点位推荐</p>
+                <span>请在上方高德地图搜索定位商场并提交给区域督导</span>
+              </div>
+            ) : (
+              locationReviews.map((loc) => (
+                <div key={loc.id} className="dept-rec-card is-tone-sky">
+                  <div className="dept-rec-card-top">
+                    <div className="dept-rec-card-title">
+                      <button
+                        type="button"
+                        className="truncate text-left font-bold text-[var(--min-ink)] transition hover:underline"
+                        onClick={() => setDetailLocationId(loc.id)}
+                      >
+                        {loc.mallName}
+                      </button>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                          loc.status === 'reviewed'
+                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                            : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                        }`}
+                      >
+                        {loc.status === 'reviewed'
+                          ? `督导已留言 (${loc.comments.length})`
+                          : '待督导查看'}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className="dept-rec-steps cursor-pointer"
+                    onClick={() => setDetailLocationId(loc.id)}
+                  >
+                    <div className="dept-rec-step flex-wrap">
+                      <span className="dept-rec-step-code">点位</span>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {loc.city ? (
+                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-mint-ink)]">
+                            {[loc.province, loc.city].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                        <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[11px] text-[var(--min-ink-2)]">
+                          {loc.address}
+                        </span>
+                        <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-blue-ink)]">
+                          督导：{loc.supervisor}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="dept-rec-actions">
+                    <button
+                      type="button"
+                      className="dept-rec-btn is-next"
+                      onClick={() => setDetailLocationId(loc.id)}
+                    >
+                      查看位置 & 留言
+                    </button>
+                    {activeTask.dept === 'zhaoshang' || isLeader ? (
+                      <button
+                        type="button"
+                        className="dept-rec-del"
+                        title="删除点位记录"
+                        onClick={() => removeLocationReview(loc.id)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : null}
+
+        {activeTask.id === 'zhaoshang:s3:L10' ? null : visibleCases.length === 0 ? (
           <div className="dept-rec-empty">
             <b>{normalizedQuery ? '未找到匹配客户' : '暂无已记录客户'}</b>
             <span>
@@ -1383,6 +1660,11 @@ export function DeptPipelineRecords({
       <StoreImportModal
         customerCase={importCase}
         onClose={() => setImportCaseId(null)}
+      />
+
+      <LocationReviewModal
+        item={detailLocation}
+        onClose={() => setDetailLocationId(null)}
       />
     </aside>
   )

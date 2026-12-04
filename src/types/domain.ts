@@ -168,9 +168,43 @@ export interface GeoCollection {
   features: GeoFeature[]
 }
 
-/* ---------------- 独立业务模块（督导巡店 / 加盟商培训） ---------------- */
+/* ---------------- 独立业务模块（督导巡店 / 加盟商培训 / 培训管理） ---------------- */
 
-export type AppModuleKey = 'inspection' | 'training'
+export type AppModuleKey = 'inspection' | 'training' | 'course_manage'
+
+export type CoursewareType = 'video' | 'pdf' | 'doc'
+export type CourseTone = 'blue' | 'mint' | 'lavender' | 'coral' | 'lemon'
+
+export interface CourseCategory {
+  id: string
+  name: string
+  tone: CourseTone
+}
+
+export interface CourseAttachment {
+  id: string
+  name: string
+  type: CoursewareType
+  sizeLabel: string
+  durationOrPages: string
+  mediaUrl?: string
+}
+
+export interface CoursewareItem {
+  id: string
+  title: string
+  categoryId: string
+  type: CoursewareType
+  fileName: string
+  fileSizeLabel: string
+  durationOrPages: string
+  summary: string
+  mediaUrl?: string
+  attachments?: CourseAttachment[]
+  tone: CourseTone
+  pinned?: boolean
+  updatedAt: string
+}
 
 export type QscCategory = 'Q' | 'S' | 'C' | 'F'
 

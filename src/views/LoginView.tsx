@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { departments } from '@/data/org'
-import { ensureSeeded, login, quickDemoLogin, type AccountRole } from '@/utils/auth'
+import { ensureSeeded, login, quickDemoLogin, quickExternalDemoLogin, type AccountRole } from '@/utils/auth'
 import type { DepartmentKey } from '@/types/domain'
 
 /* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
@@ -70,7 +70,9 @@ export default function LoginView() {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
       const session = await login(model.account, model.password, model.remember)
       toast(`欢迎回来，${session.displayName}`, 'success')
-      const redirect = new URLSearchParams(location.search).get('redirect') || '/home'
+      const redirect = session.isExternal
+        ? '/course-manage'
+        : new URLSearchParams(location.search).get('redirect') || '/home'
       navigate(redirect, { replace: true })
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : '登录失败，请稍后重试')
@@ -90,7 +92,8 @@ export default function LoginView() {
   async function handleQuickLogin(
     role: AccountRole,
     deptKey?: DepartmentKey,
-    index = 0
+    index = 0,
+    redirectTo?: string
   ): Promise<void> {
     if (loading) return
     setErrorText('')
@@ -98,7 +101,7 @@ export default function LoginView() {
     try {
       const session = await quickDemoLogin(role, deptKey, index)
       toast(`已快捷登录：${session.displayName}`, 'success')
-      const target = role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`
+      const target = redirectTo ?? (role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`)
       navigate(target, { replace: true })
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : '快捷登录失败')
@@ -204,14 +207,25 @@ export default function LoginView() {
               <span className="text-[11.5px] font-bold tracking-wide text-white">
                 测试快捷登录（免密）
               </span>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void handleQuickLogin('admin')}
-                className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
-              >
-                总管理员 · 邢鹏昀
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={loading}
+                  title="以培训部主管身份登录并直达「加盟商管理」"
+                  onClick={() => void handleQuickLogin('dept_admin', 'peixun', 0, '/training')}
+                  className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+                >
+                  加盟商管理
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleQuickLogin('admin')}
+                  className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
+                >
+                  总管理员 · 邢鹏昀
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -373,17 +387,34 @@ export default function LoginView() {
             </Button>
           </form>
 
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11.5px] text-muted-foreground">
-            <button
-              type="button"
-              className="text-left transition-colors hover:text-foreground"
-              onClick={() => {
-                setModel((prev) => ({ ...prev, account: 'admin', password: '123' }))
-                setErrors({ account: '', password: '' })
-              }}
-            >
-              演示账号：<span className="font-mono font-semibold text-foreground">admin / 123</span>
-            </button>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11.5px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                className="text-left transition-colors hover:text-foreground"
+                onClick={() => {
+                  setModel((prev) => ({ ...prev, account: 'admin', password: '123' }))
+                  setErrors({ account: '', password: '' })
+                }}
+              >
+                演示：<span className="font-mono font-semibold text-foreground">admin / 123</span>
+              </button>
+              <button
+                type="button"
+                className="rounded-md bg-[var(--min-blue-soft,rgba(99,91,255,0.1))] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink,#4f46e5)] transition-colors hover:opacity-85"
+                onClick={() => {
+                  try {
+                    const session = quickExternalDemoLogin()
+                    toast(`已进入外部员工视图：${session.storeName ?? ''} · ${session.displayName}`, 'success')
+                    navigate('/course-manage', { replace: true })
+                  } catch (err) {
+                    setErrorText(err instanceof Error ? err.message : '快捷登录失败')
+                  }
+                }}
+              >
+                非公司员工课程预览
+              </button>
+            </div>
             <span>
               还没有账号？
               <button type="button" className="auth-link ml-1" onClick={goRegister}>

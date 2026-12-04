@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
+import { getSession, isExternalSession } from '@/utils/auth'
 
 const SIDEBAR_COLLAPSED_KEY = 'bonbon:sidebar-collapsed'
 
@@ -27,6 +28,7 @@ function titleFor(pathname: string): string {
   if (pathname === '/stores') return '云阿蛮 · 全门店管理'
   if (pathname.startsWith('/inspection')) return '云阿蛮 · 督导巡店'
   if (pathname.startsWith('/training')) return '云阿蛮 · 加盟商管理'
+  if (pathname.startsWith('/course-manage')) return '云阿蛮 · 培训管理'
   if (pathname === '/register') return '云阿蛮 · 注册'
   if (pathname === '/settings') return '云阿蛮 · 设置'
   if (pathname === '/settings/permissions') return '云阿蛮 · 人员权限'
@@ -52,7 +54,21 @@ export default function AppLayout() {
   /* 设置页及独立业务模块不显示部门阶段轴 */
   const isSettings = location.pathname.startsWith('/settings')
   const isStandaloneModule =
-    location.pathname.startsWith('/inspection') || location.pathname.startsWith('/training')
+    location.pathname.startsWith('/inspection') ||
+    location.pathname.startsWith('/training') ||
+    location.pathname.startsWith('/course-manage')
+  const isExternalUser = isExternalSession(getSession())
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  )
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = () => setIsMobileViewport(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
 
@@ -93,6 +109,18 @@ export default function AppLayout() {
 
   const toggleSidebar = () => setSidebarCollapsed((prev) => !prev)
 
+  /* 外部员工，或移动端访问培训管理时：隐藏后台侧栏、顶栏、Bot 与页脚，所有人统一呈现纯粹的移动端学习界面 */
+  if (isExternalUser || (isMobileViewport && location.pathname.startsWith('/course-manage'))) {
+    return (
+      <div className="shell is-minimal min-h-[100dvh] w-full bg-[#0c0d10]">
+        <main className="w-full flex-1">
+          <Outlet />
+        </main>
+        <Toaster />
+      </div>
+    )
+  }
+
   return (
     <div className={`shell is-minimal${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}>
       <SideNav
@@ -115,11 +143,11 @@ export default function AppLayout() {
         ) : null}
         <main className="content">
           <Outlet />
-          <footer className="foot">云阿蛮 管理后台 · 仅用于视觉方向确认，数据均为演示内容</footer>
+          <footer className="foot">云阿蛮 管理后台</footer>
         </main>
       </div>
-      <AssignmentPushPopup />
-      <FloatingBotWidget />
+      {!isExternalUser ? <AssignmentPushPopup /> : null}
+      {!isExternalUser ? <FloatingBotWidget /> : null}
       <Toaster />
     </div>
   )

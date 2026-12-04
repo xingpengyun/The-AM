@@ -346,7 +346,7 @@ export default function StoresView() {
             全门店管理
           </h1>
           <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            共 {summary.total} 家门店 · 覆盖 {summary.provinceCount} 个省市、{summary.warehouseCount} 个归属仓库 · 横向台账统一维护门店核心档案
+            共 {summary.total} 家门店 · 覆盖 {summary.provinceCount} 个省市、{summary.warehouseCount} 个归属仓库
           </p>
         </div>
 

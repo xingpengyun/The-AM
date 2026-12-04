@@ -3,7 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
 import { departments, isDepartmentKey } from '@/data/org'
-import { allowedDepartmentsOf, canAccessModule, getSession } from '@/utils/auth'
+import {
+  allowedDepartmentsOf,
+  canAccessModule,
+  canAccessStores,
+  getSession,
+  isExternalSession
+} from '@/utils/auth'
 import type { DepartmentKey } from '@/types/domain'
 
 function parseDeptKey(pathname: string): DepartmentKey | null {
@@ -26,6 +32,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isStores = location.pathname === '/stores'
   const isInspection = location.pathname.startsWith('/inspection')
   const isTraining = location.pathname.startsWith('/training')
+  const isCourseManage = location.pathname.startsWith('/course-manage')
   const isSettings = location.pathname.startsWith('/settings')
   const currentDeptKey = parseDeptKey(location.pathname)
 
@@ -67,13 +74,16 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     return () => ro.disconnect()
   }, [measurePill])
 
-  /* 侧栏全量展示：仅原始管理员 allowedKeys 为 null（全开放）；其余账号非授权项置灰禁点 */
+  /* 侧栏全量展示：仅原始管理员 allowedKeys 为 null（全开放）；其余账号非授权项置灰禁点；外部员工仅可见培训课程 */
   const session = getSession()
+  const isExternal = isExternalSession(session)
   const scopeList = allowedDepartmentsOf(session)
   const allowedKeys = scopeList ? new Set(scopeList) : null
-  const canSeeGlobal = allowedKeys === null
-  const canInspection = canAccessModule('inspection', session)
-  const canTraining = canAccessModule('training', session)
+  const canSeeGlobal = !isExternal && allowedKeys === null
+  const canSeeStores = canAccessStores(session)
+  const canInspection = !isExternal && canAccessModule('inspection', session)
+  const canTraining = !isExternal && canAccessModule('training', session)
+  const canCourseManage = isExternal || canAccessModule('course_manage', session)
 
   function goTo(path: string, alreadyActive: boolean, disabled = false): void {
     if (disabled) return
@@ -104,107 +114,129 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               transform: `translate3d(0, ${pill.top}px, 0)`
             }}
           />
-          <div className="side-group">
-            <button
-              type="button"
-              disabled={!canSeeGlobal}
-              title={!canSeeGlobal ? '仅原始管理员可查看全局首页' : undefined}
-              className={`side-item${isHome ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
-              aria-current={isHome ? 'page' : undefined}
-              onClick={() => goTo('/home', isHome, !canSeeGlobal)}
-            >
-              <Ico name="grid" size={16} />
-              <span className="side-item-label">首页看板</span>
-              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-            </button>
-            <button
-              type="button"
-              disabled={!canSeeGlobal}
-              title={!canSeeGlobal ? '仅原始管理员可查看全周期总览' : undefined}
-              className={`side-item${isOverview ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
-              aria-current={isOverview ? 'page' : undefined}
-              onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
-            >
-              <Ico name="pulse" size={16} />
-              <span className="side-item-label">全周期总览</span>
-              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-            </button>
-            <button
-              type="button"
-              disabled={!canSeeGlobal}
-              title={!canSeeGlobal ? '仅原始管理员可查看全门店管理' : undefined}
-              className={`side-item${isStores ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
-              aria-current={isStores ? 'page' : undefined}
-              onClick={() => goTo('/stores', isStores, !canSeeGlobal)}
-            >
-              <Ico name="store" size={16} />
-              <span className="side-item-label">全门店管理</span>
-              {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-            </button>
-          </div>
+          {!isExternal ? (
+            <div className="side-group">
+              <button
+                type="button"
+                disabled={!canSeeGlobal}
+                title={!canSeeGlobal ? '仅原始管理员可查看全局首页' : undefined}
+                className={`side-item${isHome ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+                aria-current={isHome ? 'page' : undefined}
+                onClick={() => goTo('/home', isHome, !canSeeGlobal)}
+              >
+                <Ico name="grid" size={16} />
+                <span className="side-item-label">首页看板</span>
+                {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              </button>
+              <button
+                type="button"
+                disabled={!canSeeGlobal}
+                title={!canSeeGlobal ? '仅原始管理员可查看全周期总览' : undefined}
+                className={`side-item${isOverview ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+                aria-current={isOverview ? 'page' : undefined}
+                onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
+              >
+                <Ico name="pulse" size={16} />
+                <span className="side-item-label">全周期总览</span>
+                {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              </button>
+              <button
+                type="button"
+                disabled={!canSeeStores}
+                title={!canSeeStores ? '仅原始管理员或客服中心可查看全门店管理' : undefined}
+                className={`side-item${isStores ? ' active' : ''}${!canSeeStores ? ' is-disabled' : ''}`}
+                aria-current={isStores ? 'page' : undefined}
+                onClick={() => goTo('/stores', isStores, !canSeeStores)}
+              >
+                <Ico name="store" size={16} />
+                <span className="side-item-label">全门店管理</span>
+                {!canSeeStores ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              </button>
+            </div>
+          ) : null}
 
-          <div className="side-group">
-            <div className="side-group-title">业务部门</div>
-            {departments.map((d) => {
-              const allowed = allowedKeys === null || allowedKeys.has(d.key)
-              const active = allowed && currentDeptKey === d.key
-              return (
-                <button
-                  key={d.key}
-                  type="button"
-                  disabled={!allowed}
-                  title={!allowed ? `无「${d.name}」访问权限` : d.name}
-                  className={`side-item${active ? ' active' : ''}${!allowed ? ' is-disabled' : ''}`}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
-                >
-                  <Ico name={d.icon} size={16} />
-                  <span className="side-item-label">{d.name}</span>
-                  {!allowed ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-                </button>
-              )
-            })}
-          </div>
+          {!isExternal ? (
+            <div className="side-group">
+              <div className="side-group-title">业务部门</div>
+              {departments.map((d) => {
+                const allowed = allowedKeys === null || allowedKeys.has(d.key)
+                const active = allowed && currentDeptKey === d.key
+                return (
+                  <button
+                    key={d.key}
+                    type="button"
+                    disabled={!allowed}
+                    title={!allowed ? `无「${d.name}」访问权限` : d.name}
+                    className={`side-item${active ? ' active' : ''}${!allowed ? ' is-disabled' : ''}`}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
+                  >
+                    <Ico name={d.icon} size={16} />
+                    <span className="side-item-label">{d.name}</span>
+                    {!allowed ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
           <div className="side-group side-group--apps">
-            <div className="side-group-title">专项应用</div>
+            <div className="side-group-title">{isExternal ? '门店学习' : '专项应用'}</div>
+            {!isExternal ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!canInspection}
+                  title={!canInspection ? '未开通「督导巡店」权限，请联系管理员' : '督导巡店'}
+                  className={`side-item${isInspection ? ' active' : ''}${!canInspection ? ' is-disabled' : ''}`}
+                  aria-current={isInspection ? 'page' : undefined}
+                  onClick={() => goTo('/inspection', isInspection, !canInspection)}
+                >
+                  <Ico name="clipboard" size={16} />
+                  <span className="side-item-label">督导巡店</span>
+                  {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canTraining}
+                  title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
+                  className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
+                  aria-current={isTraining ? 'page' : undefined}
+                  onClick={() => goTo('/training', isTraining, !canTraining)}
+                >
+                  <Ico name="book" size={16} />
+                  <span className="side-item-label">加盟商管理</span>
+                  {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
-              disabled={!canInspection}
-              title={!canInspection ? '未开通「督导巡店」权限，请联系管理员' : '督导巡店'}
-              className={`side-item${isInspection ? ' active' : ''}${!canInspection ? ' is-disabled' : ''}`}
-              aria-current={isInspection ? 'page' : undefined}
-              onClick={() => goTo('/inspection', isInspection, !canInspection)}
+              disabled={!canCourseManage}
+              title={!canCourseManage ? '未开通「培训管理」权限，请联系管理员' : isExternal ? '课程预览' : '培训管理'}
+              className={`side-item${isCourseManage ? ' active' : ''}${!canCourseManage ? ' is-disabled' : ''}`}
+              aria-current={isCourseManage ? 'page' : undefined}
+              onClick={() => goTo('/course-manage', isCourseManage, !canCourseManage)}
             >
-              <Ico name="clipboard" size={16} />
-              <span className="side-item-label">督导巡店</span>
-              {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-            </button>
-            <button
-              type="button"
-              disabled={!canTraining}
-              title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
-              className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
-              aria-current={isTraining ? 'page' : undefined}
-              onClick={() => goTo('/training', isTraining, !canTraining)}
-            >
-              <Ico name="book" size={16} />
-              <span className="side-item-label">加盟商管理</span>
-              {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              <Ico name="video" size={16} />
+              <span className="side-item-label">{isExternal ? '课程预览' : '培训管理'}</span>
+              {!canCourseManage ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
           </div>
         </nav>
 
-        <div className="aside-foot">
-          <button
-            type="button"
-            className={`side-item${isSettings ? ' active' : ''}`}
-            aria-current={isSettings ? 'page' : undefined}
-            onClick={() => goTo('/settings', isSettings)}
-          >
-            <Ico name="settings" size={16} />
-            <span className="side-item-label">系统设置</span>
-          </button>
-        </div>
+        {!isExternal ? (
+          <div className="aside-foot">
+            <button
+              type="button"
+              className={`side-item${isSettings ? ' active' : ''}`}
+              aria-current={isSettings ? 'page' : undefined}
+              onClick={() => goTo('/settings', isSettings)}
+            >
+              <Ico name="settings" size={16} />
+              <span className="side-item-label">系统设置</span>
+            </button>
+          </div>
+        ) : null}
       </div>
     </aside>
   )

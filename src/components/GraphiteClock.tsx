@@ -15,6 +15,41 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
   const hours = now.getHours()
   const minutes = now.getMinutes()
   const seconds = now.getSeconds()
+  const isDay = hours >= 6 && hours < 18
+
+  const palette = isDay
+    ? {
+        shell:
+          'border-slate-300/80 bg-[#f4f6fa] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)]',
+        pillBg: 'rgba(15,23,42,0.07)',
+        digit: '#1e293b',
+        dot: '#ea580c',
+        tickMajor: '#16a34a',
+        tickMinor: 'rgba(15,23,42,0.2)',
+        handBase: '#94a3b8',
+        minBase: '#64748b',
+        hourTip: '#16a34a',
+        minTip: '#22c55e',
+        second: '#ea580c',
+        capFill: '#e2e8f0',
+        capStroke: '#94a3b8'
+      }
+    : {
+        shell:
+          'border-white/15 bg-[#1b1d22] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.1)]',
+        pillBg: 'rgba(255,255,255,0.08)',
+        digit: '#d4d7de',
+        dot: '#f59e0b',
+        tickMajor: '#84cc16',
+        tickMinor: 'rgba(255,255,255,0.22)',
+        handBase: '#475569',
+        minBase: '#64748b',
+        hourTip: '#84cc16',
+        minTip: '#a3e635',
+        second: '#f59e0b',
+        capFill: '#2d3139',
+        capStroke: '#475569'
+      }
 
   const hh = String(hours).padStart(2, '0')
   const mm = String(minutes).padStart(2, '0')
@@ -55,18 +90,18 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
 
   return (
     <div
-      className="relative shrink-0 select-none overflow-hidden rounded-[11px] border border-white/15 bg-[#1b1d22] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.1)]"
+      className={`relative shrink-0 select-none overflow-hidden rounded-[11px] border transition-colors duration-300 ${palette.shell}`}
       style={{ width: `${size}px`, height: `${size}px` }}
       title={`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${hh}:${mm}:${ss}`}
       aria-label={`当前时间 ${hh}:${mm}`}
     >
       <svg viewBox="0 0 100 100" className="block h-full w-full" aria-hidden="true">
-        {/* 左上角数字时分胶囊 + 琥珀状态点 */}
-        <rect x="8" y="9" width="44" height="17" rx="8.5" fill="rgba(255,255,255,0.08)" />
+        {/* 左上角数字时分胶囊 + 状态点 */}
+        <rect x="8" y="9" width="44" height="17" rx="8.5" fill={palette.pillBg} />
         <text
           x="14"
           y="21"
-          fill="#d4d7de"
+          fill={palette.digit}
           fontSize="10"
           fontWeight="700"
           fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -74,7 +109,7 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
         >
           {hh} {mm}
         </text>
-        <circle cx="46" cy="17.5" r="2.2" fill="#f59e0b" />
+        <circle cx="46" cy="17.5" r="2.2" fill={palette.dot} />
 
         {/* 右侧弧形刻度 */}
         {ticks.map((t, idx) => (
@@ -84,19 +119,19 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
             y1={t.y1}
             x2={t.x2}
             y2={t.y2}
-            stroke={t.major ? '#84cc16' : 'rgba(255,255,255,0.22)'}
+            stroke={t.major ? palette.tickMajor : palette.tickMinor}
             strokeWidth={t.major ? 2.4 : 1.1}
             strokeLinecap="round"
           />
         ))}
 
-        {/* 时针：深灰主体 + 荧光绿针尖 */}
+        {/* 时针 */}
         <line
           x1={cx}
           y1={cy}
           x2={hTip.x}
           y2={hTip.y}
-          stroke="#475569"
+          stroke={palette.handBase}
           strokeWidth="3.2"
           strokeLinecap="round"
         />
@@ -105,18 +140,18 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
           y1={hMid.y}
           x2={hTip.x}
           y2={hTip.y}
-          stroke="#84cc16"
+          stroke={palette.hourTip}
           strokeWidth="2.8"
           strokeLinecap="round"
         />
 
-        {/* 分针：深灰主体 + 荧光绿针尖 */}
+        {/* 分针 */}
         <line
           x1={cx}
           y1={cy}
           x2={mTip.x}
           y2={mTip.y}
-          stroke="#64748b"
+          stroke={palette.minBase}
           strokeWidth="2.4"
           strokeLinecap="round"
         />
@@ -125,25 +160,25 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
           y1={mMid.y}
           x2={mTip.x}
           y2={mTip.y}
-          stroke="#a3e635"
+          stroke={palette.minTip}
           strokeWidth="2.2"
           strokeLinecap="round"
         />
 
-        {/* 秒针：琥珀细针 */}
+        {/* 秒针 */}
         <line
           x1={sTail.x}
           y1={sTail.y}
           x2={sTip.x}
           y2={sTip.y}
-          stroke="#f59e0b"
+          stroke={palette.second}
           strokeWidth="1.4"
           strokeLinecap="round"
         />
 
         {/* 中心轴帽 */}
-        <circle cx={cx} cy={cy} r="4.2" fill="#2d3139" stroke="#475569" strokeWidth="1" />
-        <circle cx={cx} cy={cy} r="1.7" fill="#f59e0b" />
+        <circle cx={cx} cy={cy} r="4.2" fill={palette.capFill} stroke={palette.capStroke} strokeWidth="1" />
+        <circle cx={cx} cy={cy} r="1.7" fill={palette.dot} />
       </svg>
     </div>
   )

@@ -361,12 +361,14 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
       const cellW = drawW / FIELD_COLS
       const cellH = drawH / FIELD_ROWS
 
-      /* 放大并视觉居中「云阿蛮」Logo 区域（微调垂直偏移以对齐主字重中心） */
+      /* 放大并视觉居中「云阿蛮」Logo 区域（窄屏下保持宽高比等比缩放，避免压扁或裁切） */
+      const idealLogoW = drawH * LOGO_ASPECT * 1.42
       const maxLogoW = drawW * 0.92
-      const logoW = Math.min(maxLogoW, drawH * LOGO_ASPECT * 1.42)
-      const logoH = drawH * 1.06
+      const logoW = Math.min(maxLogoW, idealLogoW)
+      const ratioScale = idealLogoW > 0 ? logoW / idealLogoW : 1
+      const logoH = drawH * 1.06 * ratioScale
       const logoLeft = padX + (drawW - logoW) * 0.5
-      const logoTop = padTop + (drawH - logoH) * 0.5 + drawH * 0.05
+      const logoTop = padTop + (drawH - logoH) * 0.5 + drawH * 0.05 * ratioScale
 
       return {
         left: padX,
@@ -1020,6 +1022,9 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
                   aria-hidden="true"
                 />
                 <b>云阿蛮 · YUN A MAN</b>
+                {deptName ? (
+                  <span className="ym-line-dept-tag">{deptName}</span>
+                ) : null}
               </div>
 
               <div className="ym-line-controls">
@@ -1039,12 +1044,6 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
             </div>
 
             <canvas ref={canvasRef} className="ym-line-canvas" aria-hidden="true" />
-
-            {deptName ? (
-              <div className="ym-line-dept-center" aria-hidden="true">
-                {deptName}
-              </div>
-            ) : null}
 
             <div className="ym-line-hud-bottom" aria-hidden="true">
               <span>云南生烫牛肉米线 · 只做云南好米线</span>

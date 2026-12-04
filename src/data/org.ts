@@ -199,8 +199,7 @@ export interface DeptStageDisplay {
 export const ZHAOSHANG_STAGE_DISPLAY: Partial<Record<StageKey, DeptStageDisplay>> = {
   s3: { routeKey: 's1', no: '', name: '点位审核&推荐' },
   s4: { routeKey: 's2', no: '', name: '签约移交' },
-  s7: { routeKey: 's3', no: '', name: '推广沟通' },
-  s10: { routeKey: 's4', no: '', name: '解约&闭店' }
+  s10: { routeKey: 's3', no: '', name: '解约&闭店' }
 }
 
 const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey, DeptStageDisplay>>>> = {

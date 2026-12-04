@@ -4,7 +4,7 @@ import EyeRobot from '@/components/EyeRobot'
 
 const BOT_SIZE = 52
 const EDGE_MARGIN = 14
-const TOP_SAFE = 72
+const TOP_SAFE = 12
 const BOTTOM_SAFE = 18
 const STORAGE_KEY = 'bonbon:floating-bot-pos'
 

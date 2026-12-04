@@ -15,8 +15,9 @@
  */
 
 import { defaultDepartmentKey, departmentByKey, isDepartmentKey } from '@/data/org'
+import { findStoreStaffByPhone, listActiveSopStaffAccounts } from '@/data/inspection-training'
 import { standardTasks } from '@/data/tasks'
-import type { AppModuleKey, DepartmentKey } from '@/types/domain'
+import type { AppModuleKey, DepartmentKey, StoreStaffAccount } from '@/types/domain'
 
 const ACCOUNT_KEY = 'bonbon.accounts.v1'
 const SESSION_KEY = 'bonbon.session.v1'
@@ -125,6 +126,10 @@ export interface Session {
   taskIds?: string[]
   /* 登录时同步的独立模块权限 */
   modules?: AppModuleKey[]
+  /* 是否为非本公司员工（加盟商/门店外部账号，权限在「加盟商管理」中开通） */
+  isExternal?: boolean
+  storeName?: string
+  externalRole?: string
 }
 
 export class AuthError extends Error {
@@ -232,27 +237,35 @@ function sanitizeModules(modules: AppModuleKey[] | undefined): AppModuleKey[] {
   const valid: AppModuleKey[] = []
   if (modules.includes('inspection')) valid.push('inspection')
   if (modules.includes('training')) valid.push('training')
+  if (modules.includes('course_manage')) valid.push('course_manage')
   return valid
 }
 
 function defaultModulesFor(account: Pick<StoredAccount, 'role' | 'department' | 'departments'>): AppModuleKey[] {
-  if (account.role === 'admin') return ['inspection', 'training']
+  if (account.role === 'admin') return ['inspection', 'training', 'course_manage']
   const depts = account.departments ?? (account.department ? [account.department] : [])
   const set = new Set<AppModuleKey>()
   if (depts.includes('quyu') || depts.includes('compliance')) {
     set.add('inspection')
     set.add('training')
+    set.add('course_manage')
   }
   if (depts.includes('peixun')) {
     set.add('training')
+    set.add('course_manage')
   }
   return Array.from(set)
 }
 
 function resolveAccountModules(account: StoredAccount): AppModuleKey[] {
-  if (account.role === 'admin') return ['inspection', 'training']
+  if (account.role === 'admin') return ['inspection', 'training', 'course_manage']
   if (account.modules !== undefined) return sanitizeModules(account.modules)
   return defaultModulesFor(account)
+}
+
+export function isExternalSession(session?: Session | null): boolean {
+  const s = session === undefined ? getSession() : session
+  return Boolean(s?.isExternal)
 }
 
 function toSummary(account: StoredAccount): AccountSummary {
@@ -308,6 +321,7 @@ export function roleLabel(role?: AccountRole): string {
 export function allowedDepartmentsOf(session?: Session | null): DepartmentKey[] | null {
   const s = session === undefined ? getSession() : session
   if (!s) return []
+  if (s.isExternal) return []
   if (s.role === 'admin') return null
   const valid = (s.departments ?? []).filter(isDepartmentKey)
   if (valid.length > 0) return valid
@@ -352,6 +366,20 @@ export function canAccessModule(mod: AppModuleKey, session?: Session | null): bo
   if (s.role === 'admin') return true
   const mods = s.modules ?? defaultModulesFor(s)
   return mods.includes(mod)
+}
+
+/**
+ * 判断当前会话是否有权访问「全门店管理」：
+ * - 原始管理员：放行
+ * - 客服中心（kefu）成员与部门管理员：放行
+ * - 外部员工及其他部门：禁止
+ */
+export function canAccessStores(session?: Session | null): boolean {
+  const s = session === undefined ? getSession() : session
+  if (!s || s.isExternal) return false
+  if (s.role === 'admin') return true
+  const scope = allowedDepartmentsOf(s)
+  return scope === null || scope.includes('kefu')
 }
 
 /**
@@ -827,7 +855,7 @@ export async function ensureSeeded(): Promise<void> {
         next.username === '13800138002'
           ? ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a']
           : next.username === '13800138003'
-            ? ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a', 'zhaoshang:s7:18']
+            ? ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a']
             : cleaned
       next = {
         ...next,
@@ -939,8 +967,26 @@ function buildSessionFromAccount(
   }
 }
 
+function buildExternalSession(
+  staff: StoreStaffAccount,
+  base: Pick<Session, 'token' | 'issuedAt' | 'expiresAt' | 'remember'>
+): Session {
+  return {
+    ...base,
+    username: staff.phone,
+    displayName: staff.name,
+    role: 'staff',
+    departments: [],
+    taskIds: [],
+    modules: ['course_manage'],
+    isExternal: true,
+    storeName: staff.storeName,
+    externalRole: staff.role
+  }
+}
+
 /**
- * 登录：本地校验 PBKDF2 哈希。
+ * 登录：本地校验 PBKDF2 哈希；若未命中内部账号则尝试匹配「加盟商管理」开通的外部门店账号。
  * 账号不存在与密码错误统一提示，避免枚举账号；锁定提示同样对不存在的账号生效。
  */
 export async function login(
@@ -958,6 +1004,22 @@ export async function login(
 
   const account = findAccount(name)
   if (!account) {
+    const extStaff = findStoreStaffByPhone(name)
+    if (extStaff && (password === DEMO_MEMBER_PASSWORD || password === DEFAULT_PASSWORD)) {
+      if (extStaff.status !== 'active' || !extStaff.canViewSop) {
+        throw new AuthError('该门店账号尚未开通培训课程查看权限，请联系总部在「加盟商管理」中开通')
+      }
+      resetFailure(name)
+      const now = Date.now()
+      const session = buildExternalSession(extStaff, {
+        token: randomToken(),
+        issuedAt: now,
+        expiresAt: now + (remember ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_MS),
+        remember
+      })
+      persistSession(session)
+      return session
+    }
     registerFailure(name)
     throw new AuthError('账号或密码错误')
   }
@@ -1058,6 +1120,25 @@ export async function quickDemoLogin(
   return session
 }
 
+/* 外部门店员工快捷登录（演示用：从「加盟商管理」已开通权限的账号中选取） */
+export function quickExternalDemoLogin(phone?: string): Session {
+  const target = phone
+    ? findStoreStaffByPhone(phone)
+    : listActiveSopStaffAccounts()[0] ?? null
+  if (!target || target.status !== 'active' || !target.canViewSop) {
+    throw new AuthError('暂无已开通课程权限的非公司员工账号，请先在「加盟商管理」中开通')
+  }
+  const now = Date.now()
+  const session = buildExternalSession(target, {
+    token: randomToken(),
+    issuedAt: now,
+    expiresAt: now + SESSION_TTL_REMEMBER_MS,
+    remember: true
+  })
+  persistSession(session)
+  return session
+}
+
 export function getSession(): Session | null {
   const raw = localStorage.getItem(SESSION_KEY) ?? sessionStorage.getItem(SESSION_KEY)
   if (!raw) return null
@@ -1066,6 +1147,20 @@ export function getSession(): Session | null {
     if (!session.expiresAt || session.expiresAt <= Date.now()) {
       clearSession()
       return null
+    }
+
+    if (session.isExternal) {
+      const extStaff = findStoreStaffByPhone(session.username)
+      if (!extStaff || extStaff.status !== 'active' || !extStaff.canViewSop) {
+        clearSession()
+        return null
+      }
+      return buildExternalSession(extStaff, {
+        token: session.token,
+        issuedAt: session.issuedAt,
+        expiresAt: session.expiresAt,
+        remember: session.remember
+      })
     }
 
     /* 每次读取时与账号表对齐：管理员改角色 / 部门 / 任务权限后立即生效 */

@@ -13,7 +13,7 @@ import {
   useNotificationsFor
 } from '@/data/notifications'
 import { taskOf } from '@/data/tasks'
-import { allowedDepartmentsOf, getSession, logout } from '@/utils/auth'
+import { allowedDepartmentsOf, getSession, isExternalSession, logout } from '@/utils/auth'
 
 function parseDeptParam(pathname: string): string | undefined {
   return pathname.match(/^\/dept\/([^/]+)/)?.[1]
@@ -43,8 +43,13 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
   const navigate = useNavigate()
   const theme = useWorkspaceTheme()
   const session = getSession()
+  const isExternal = isExternalSession(session)
   const scope = allowedDepartmentsOf(session)
-  const rootTarget = scope && scope.length > 0 ? `/dept/${scope[0]}` : '/home'
+  const rootTarget = isExternal
+    ? '/course-manage'
+    : scope && scope.length > 0
+      ? `/dept/${scope[0]}`
+      : '/home'
 
   const crumbs = ((): CrumbItem[] => {
     const { pathname } = location
@@ -64,6 +69,9 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     }
     if (pathname.startsWith('/training')) {
       return [rootCrumb, { label: '加盟商管理' }]
+    }
+    if (pathname.startsWith('/course-manage')) {
+      return [rootCrumb, { label: isExternal ? '课程预览' : '培训管理' }]
     }
     if (pathname === '/settings/permissions') {
       return [
@@ -265,7 +273,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       </div>
 
       <div className="top-actions">
-        <Tooltip content="帮助中心">
+        <Tooltip content="帮助中心" side="bottom">
           <button
             className="top-icon"
             aria-label="帮助中心"
@@ -285,7 +293,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
           </button>
         </DropdownMenu>
 
-        <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>
+        <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'} side="bottom">
           <PixelThemeToggle theme={theme} onToggle={toggleWorkspaceTheme} />
         </Tooltip>
 

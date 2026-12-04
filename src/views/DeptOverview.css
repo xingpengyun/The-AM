@@ -624,18 +624,22 @@
 }
 @media (max-width: 900px) {
   .min-flow-top-band {
-    flex-wrap: wrap;
     height: auto;
   }
-  .min-notch-shoulder { display: none; }
-  .min-flow-wing {
-    border-radius: 10px 10px 0 0 !important;
-    padding: 14px 18px 8px;
+  .min-flow-wing,
+  .min-notch-shoulder {
+    display: none;
   }
   .min-notch-bay {
-    order: 3;
     width: 100%;
-    background: var(--min-frosted);
+    background: var(--min-flow-surface);
+    border-radius: 16px 16px 0 0;
+    padding: 14px 14px 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .min-stage-dock-inner {
+    margin-top: 0;
+    padding: 2px 4px;
   }
 }
 .min-flow-title.is-right {
@@ -1561,7 +1565,7 @@ button.min-task-cell.is-selected .min-task-code {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 4px 2px 12px;
+  padding: 0 6px 12px 2px;
   border: 0;
   border-radius: 0;
   background: transparent;

@@ -119,39 +119,44 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
         const seg = geom.segments[s]!
         const len = Math.max(1, seg.y1 - seg.y0)
         const rows = Math.floor(len / step)
-        const phaseOffset = s * 0.7
+        // 自上而下依次推进的流光波前（0 -> 1 向下流动，带拖尾）
+        const cycle = (((t * 0.9 - s * 0.24) % 1.5) + 1.5) % 1.5
+        const pulseCenter = cycle - 0.25
 
         for (let r = 0; r <= rows; r++) {
           const y = seg.y0 + r * step
+          const norm = rows > 0 ? r / rows : 0
+          const delta = norm - pulseCenter
+          const rawWave =
+            delta > 0
+              ? Math.max(0, 1 - delta / 0.18)
+              : Math.max(0, 1 + delta / 0.52)
+          const flow = rawWave * rawWave * (3 - 2 * rawWave)
+
           for (let ci = 0; ci < colOffsets.length; ci++) {
             const x = seg.x + colOffsets[ci]! - dotSize / 2
             const seed = hashGrid(ci + s * 7, r)
-
-            // 玫瑰粉/洋红干涉波纹沿连线向下流动
-            const wave1 = Math.sin(r * 0.34 - t * 3.8 + phaseOffset + ci * 0.55)
-            const wave2 = Math.cos(r * 0.21 + t * 2.3 - ci * 0.4)
-            const pattern = 0.5 + 0.5 * (wave1 * 0.6 + wave2 * 0.4)
-
-            // 中心列更亮更密，左右两列呈现波纹散落
             const isCenter = ci === 1
-            const sparkle = Math.sin(t * 4.8 + seed * 37) > 0.94
 
-            if (!isCenter && pattern < 0.34 && !sparkle) continue
+            // 侧列仅在流光波峰经过时按伪随机密度散开，形成明显向下流动的粒子束
+            if (!isCenter && flow < 0.18 + seed * 0.35) continue
 
+            const sparkle = flow > 0.45 && Math.sin(t * 7.5 + seed * 37) > 0.72
+            const baseAlpha = isCenter ? 0.14 : 0
             const alpha = sparkle
-              ? 0.95
-              : isCenter
-                ? Math.min(1, 0.28 + pattern * 0.68)
-                : Math.min(0.88, pattern * 0.78)
+              ? 0.98
+              : Math.min(1, baseAlpha + flow * (isCenter ? 0.86 : 0.78))
+
+            if (alpha < 0.06) continue
 
             ctx.globalAlpha = alpha
             ctx.fillStyle = sparkle
               ? isDark
                 ? '#fdf2f8'
                 : '#be185d'
-              : pattern > 0.68
+              : flow > 0.65
                 ? '#f472b6'
-                : pattern > 0.42
+                : flow > 0.3
                   ? '#ec4899'
                   : '#c084fc'
             ctx.fillRect(x, y, dotSize, dotSize)
