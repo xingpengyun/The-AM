@@ -13,7 +13,7 @@ import {
   useNotificationsFor
 } from '@/data/notifications'
 import { taskOf } from '@/data/tasks'
-import { allowedDepartmentsOf, getSession, isExternalSession, logout } from '@/utils/auth'
+import { allowedDepartmentsOf, getSession, isExternalSession } from '@/utils/auth'
 
 function parseDeptParam(pathname: string): string | undefined {
   return pathname.match(/^\/dept\/([^/]+)/)?.[1]
@@ -116,8 +116,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     return [rootCrumb, { label: '工作台' }]
   })()
 
-  const userName = session?.displayName ?? '邢鹏昀'
-  const userInitial = userName.slice(0, 1)
   const { all: myNotices, unread: unreadNotices } = useNotificationsFor(session)
 
   const noticeOptions: MenuItem[] =
@@ -151,13 +149,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
           ]
         : [{ key: 'empty', label: '暂无新通知', icon: 'bell' }]
 
-  const userOptions: MenuItem[] = [
-    { key: 'profile', label: `${userName} · 个人设置`, icon: 'user' },
-    { key: 'settings', label: '系统设置', icon: 'settings' },
-    { key: 'd2', separator: true },
-    { key: 'logout', label: '退出登录', icon: 'logout' }
-  ]
-
   function notify(text: string): void {
     toast(text)
   }
@@ -183,18 +174,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       const id = key.slice(5)
       const target = myNotices.find((n) => n.id === id)
       navigate(notificationTargetUrl(target))
-    }
-  }
-
-  function onUser(key: string): void {
-    if (key === 'logout') {
-      logout()
-      toast('已退出登录', 'success')
-      navigate('/login', { replace: true })
-      return
-    }
-    if (key === 'settings' || key === 'profile') {
-      navigate('/settings')
     }
   }
 
@@ -297,11 +276,18 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
           <PixelThemeToggle theme={theme} onToggle={toggleWorkspaceTheme} />
         </Tooltip>
 
-        <DropdownMenu items={userOptions} onSelect={onUser}>
-          <button className="top-avatar" aria-label={`账号：${userName}`}>
-            <span className="user-initial">{userInitial}</span>
-          </button>
-        </DropdownMenu>
+        {!isExternal ? (
+          <Tooltip content="系统设置" side="bottom">
+            <button
+              type="button"
+              className={`top-icon${location.pathname.startsWith('/settings') ? ' is-active' : ''}`}
+              aria-label="系统设置"
+              onClick={() => navigate('/settings')}
+            >
+              <Ico name="settings" size={16} />
+            </button>
+          </Tooltip>
+        ) : null}
       </div>
     </header>
   )

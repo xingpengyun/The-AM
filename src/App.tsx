@@ -15,6 +15,7 @@ const SIDEBAR_COLLAPSED_KEY = 'bonbon:sidebar-collapsed'
 
 function readSidebarCollapsed(): boolean {
   try {
+    if (typeof window !== 'undefined' && window.innerWidth <= 860) return true
     return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
   } catch {
     return false
@@ -112,7 +113,7 @@ export default function AppLayout() {
   /* 外部员工，或移动端访问培训管理时：隐藏后台侧栏、顶栏、Bot 与页脚，所有人统一呈现纯粹的移动端学习界面 */
   if (isExternalUser || (isMobileViewport && location.pathname.startsWith('/course-manage'))) {
     return (
-      <div className="shell is-minimal min-h-[100dvh] w-full bg-[#0c0d10]">
+      <div className="shell is-minimal min-h-[100dvh] w-full bg-[#070914]">
         <main className="w-full flex-1">
           <Outlet />
         </main>

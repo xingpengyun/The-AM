@@ -4,24 +4,25 @@ import { cn } from '@/lib/utils'
 export interface IcoProps {
   name: IconName
   size?: number | string
+  strokeWidth?: number | string
   className?: string
 }
 
-export default function Ico({ name, size = 16, className }: IcoProps) {
+export default function Ico({ name, size = 18, strokeWidth = 1.9, className }: IcoProps) {
   return (
     <svg
       className={cn('ico', className)}
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       width={size}
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       dangerouslySetInnerHTML={{
-        __html: `<g transform="scale(0.8333333)">${icons[name] || ''}</g>`
+        __html: icons[name] || ''
       }}
     />
   )

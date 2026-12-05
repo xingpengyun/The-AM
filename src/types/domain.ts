@@ -188,6 +188,11 @@ export interface CourseAttachment {
   sizeLabel: string
   durationOrPages: string
   mediaUrl?: string
+  /** 该文件绑定的实操视频（移动端点击文件时上方播放该视频） */
+  videoName?: string
+  videoUrl?: string
+  videoSizeLabel?: string
+  videoDuration?: string
 }
 
 export interface CoursewareItem {
@@ -200,6 +205,8 @@ export interface CoursewareItem {
   durationOrPages: string
   summary: string
   mediaUrl?: string
+  /** 主题封面海报图片地址 */
+  posterUrl?: string
   attachments?: CourseAttachment[]
   tone: CourseTone
   pinned?: boolean

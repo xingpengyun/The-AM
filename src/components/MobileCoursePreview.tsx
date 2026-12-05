@@ -1,7 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
+import RankNameplate from '@/components/RankNameplate'
+import { SkinThemeMotif } from '@/components/SkinThemeMotif'
 import { resolveCourseMediaUrl } from '@/data/course-manage'
-import { getSession } from '@/utils/auth'
+import {
+  ALL_100_ACHIEVEMENTS,
+  NATIONAL_PEERS,
+  RANK_TIERS,
+  computeLearnerRanking
+} from '@/data/course-ranking'
+import {
+  COURSE_SKINS,
+  DEFAULT_POP_SKIN,
+  SKIN_STORAGE_KEY,
+  readActiveSkinId
+} from '@/data/course-skins'
+import { getSession, isExternalSession } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
 const TYPE_META: Record<CoursewareType, { label: string; icon: 'video' | 'file' | 'book' }> = {
@@ -11,6 +26,143 @@ const TYPE_META: Record<CoursewareType, { label: string; icon: 'video' | 'file' 
 }
 
 type DockTab = 'home' | 'exam' | 'explore' | 'settings'
+
+const ADDED_COURSES_KEY = 'bonbon:learner-added-courses'
+const STUDY_HISTORY_KEY = 'bonbon:learner-study-history'
+const STUDY_PROGRESS_KEY = 'bonbon:learner-study-progress'
+const STUDY_ELAPSED_KEY = 'bonbon:learner-study-elapsed'
+const STUDY_SECONDS_KEY = 'bonbon:course-study-seconds'
+const ITEM_STUDY_SECONDS_KEY = 'bonbon:item-study-seconds'
+
+function readItemStudySecondsMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(ITEM_STUDY_SECONDS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function readProgressMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(STUDY_PROGRESS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function readElapsedMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(STUDY_ELAPSED_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function formatStudyTime(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return rem > 0 ? `${m}m${rem}s` : `${m}m`
+}
+
+function readDefaultStudySeconds(): number {
+  try {
+    const raw = window.localStorage.getItem(STUDY_SECONDS_KEY)
+    const n = raw ? Number(raw) : 60
+    return Number.isFinite(n) && n >= 10 ? Math.round(n) : 60
+  } catch {
+    return 60
+  }
+}
+
+function ProgressRing({ pct, active }: { pct: number; active: boolean }) {
+  const safe = Math.max(0, Math.min(100, Math.round(pct)))
+  const r = 13
+  const c = 2 * Math.PI * r
+  const offset = c - (safe / 100) * c
+  return (
+    <div className="relative grid h-9 w-9 shrink-0 place-items-center">
+      <svg viewBox="0 0 34 34" className="h-9 w-9 -rotate-90" aria-hidden="true">
+        <circle
+          cx="17"
+          cy="17"
+          r={r}
+          fill="none"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth="2.8"
+        />
+        <circle
+          cx="17"
+          cy="17"
+          r={r}
+          fill="none"
+          stroke={safe >= 100 || active || safe > 0 ? '#d9ff3f' : 'rgba(255,255,255,0.28)'}
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 0.35s ease' }}
+        />
+      </svg>
+      <span
+        className={`absolute text-[8.5px] font-bold tabular-nums leading-none ${
+          safe >= 100 || active ? 'text-[var(--ios-accent-text)]' : 'text-[var(--ios-ink-2)]'
+        }`}
+      >
+        {safe}%
+      </span>
+    </div>
+  )
+}
+
+interface StudyHistoryEntry {
+  id: string
+  courseId: string
+  attId?: string
+  title: string
+  catTitle: string
+  type: CoursewareType
+  progressLabel: string
+  visitedAt: string
+}
+
+function readAddedCourseIds(): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(ADDED_COURSES_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
+}
+
+function readStudyHistory(): StudyHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(STUDY_HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as StudyHistoryEntry[]) : []
+  } catch {
+    return []
+  }
+}
+
+function nowTimeLabel(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 function todayDateLabel(): string {
   const d = new Date()
@@ -63,6 +215,10 @@ export interface MobileCoursePreviewProps {
   mode?: 'phone' | 'responsive'
   learnerBadge?: string
   justSynced?: boolean
+  /** 纯文件课程达到 100% 所需的阅读学习时长（秒） */
+  studySeconds?: number
+  /** 单个视频 / 课件的单独达标学习时长映射（秒） */
+  itemStudySecondsMap?: Record<string, number>
   /** 外部学员端退出登录回调（传入时在「设置」页底部展示退出按钮） */
   onLogout?: () => void
   /** 内部管理员在移动端预览时返回管理后台 */
@@ -75,17 +231,24 @@ export default function MobileCoursePreview({
   mode = 'phone',
   learnerBadge,
   justSynced = false,
+  studySeconds: studySecondsProp,
+  itemStudySecondsMap: itemStudySecondsMapProp,
   onLogout,
   onExitToAdmin
 }: MobileCoursePreviewProps) {
+  const effectiveStudySeconds = studySecondsProp ?? readDefaultStudySeconds()
+  const effectiveItemStudyMap = itemStudySecondsMapProp ?? readItemStudySecondsMap()
+  const getTargetSeconds = (itemId: string) =>
+    effectiveItemStudyMap[itemId] ?? effectiveStudySeconds
   const session = getSession()
+  const isAdminPreview = !isExternalSession(session)
   const watermarkText = `云阿蛮 · ${session?.displayName ?? '门店学员'} · ${todayDateLabel()}`
 
   const [dockTab, setDockTab] = useState<DockTab>('home')
   const [typeFilter, setTypeFilter] = useState<'all' | CoursewareType>('all')
   const [keyword, setKeyword] = useState('')
   const [openedCourseId, setOpenedCourseId] = useState<string | null>(null)
-  const [openedAttachmentId, setOpenedAttachmentId] = useState<string | null>(null)
+  const [openedAttachmentId] = useState<string | null>(null)
   const [simPlaying, setSimPlaying] = useState(false)
   const [simPage, setSimPage] = useState(1)
 
@@ -94,17 +257,112 @@ export default function MobileCoursePreview({
   const [selectedExamKey, setSelectedExamKey] = useState<string>('m1')
   const [quizAnswer, setQuizAnswer] = useState<number | null>(null)
 
+  /* 探索 Tab（全国排行 & 100 名成就 & 10 套皮肤）状态 */
+  const [exploreTab, setExploreTab] = useState<'rank' | 'achievements' | 'skins'>('rank')
+  const [tierFilter, setTierFilter] = useState<number | 'all'>('all')
+  const [previewTier, setPreviewTier] = useState<number | null>(null)
+  const [activeSkinId, setActiveSkinId] = useState<string>(readActiveSkinId)
+
+  const activeSkin = useMemo(
+    () =>
+      activeSkinId === 'skin-default'
+        ? DEFAULT_POP_SKIN
+        : (COURSE_SKINS.find((s) => s.id === activeSkinId) ?? DEFAULT_POP_SKIN),
+    [activeSkinId]
+  )
+
+  const selectSkin = (skinId: string) => {
+    setActiveSkinId(skinId)
+    try {
+      window.localStorage.setItem(SKIN_STORAGE_KEY, skinId)
+    } catch {
+      /* 忽略 */
+    }
+  }
+
   /* 设置 Tab 状态 */
   const [autoPlay, setAutoPlay] = useState(true)
   const [wifiOnly, setWifiOnly] = useState(true)
   const [notifyNew, setNotifyNew] = useState(true)
 
-  /* 首页打卡日历 & 轮播 & 岗位详情状态 */
+  /* 首页打卡日历 & 轮播 & 岗位详情 & 添加课程 & 历史记录状态 */
   const [calendarOpen, setCalendarOpen] = useState(false)
+  const [addCourseOpen, setAddCourseOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
+  const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
   const [checkedDays, setCheckedDays] = useState<number[]>([0, 1, 2, 4])
   const [carouselIdx, setCarouselIdx] = useState(0)
   const [openedCatId, setOpenedCatId] = useState<string | null>(null)
   const [activeFolderItemId, setActiveFolderItemId] = useState<string | null>(null)
+  const [showPureFileDoc, setShowPureFileDoc] = useState(false)
+  const [videoPlaying, setVideoPlaying] = useState(false)
+  const [progressMap, setProgressMap] = useState<Record<string, number>>(readProgressMap)
+  const [elapsedMap, setElapsedMap] = useState<Record<string, number>>(readElapsedMap)
+  const [courseSortMode, setCourseSortMode] = useState<'default' | 'subscribed' | 'progress'>(
+    'default'
+  )
+  const [progressSortDir, setProgressSortDir] = useState<'asc' | 'desc'>('asc')
+
+  const updateItemProgress = (itemId: string, pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)))
+    setProgressMap((prev) => {
+      if ((prev[itemId] ?? 0) >= clamped && clamped < 100) return prev
+      const next = { ...prev, [itemId]: Math.max(prev[itemId] ?? 0, clamped) }
+      try {
+        window.localStorage.setItem(STUDY_PROGRESS_KEY, JSON.stringify(next))
+      } catch {
+        /* 忽略 */
+      }
+      return next
+    })
+  }
+
+  const homeCourses = useMemo(() => {
+    if (addedCourseIds === null) return courses
+    const set = new Set(addedCourseIds)
+    return courses.filter((c) => set.has(c.id))
+  }, [courses, addedCourseIds])
+
+  const persistAdded = (next: string[] | null) => {
+    setAddedCourseIds(next)
+    try {
+      if (next === null) window.localStorage.removeItem(ADDED_COURSES_KEY)
+      else window.localStorage.setItem(ADDED_COURSES_KEY, JSON.stringify(next))
+    } catch {
+      /* 忽略本地存储异常 */
+    }
+  }
+
+  const toggleAddedCourse = (courseId: string) => {
+    const current = addedCourseIds === null ? courses.map((c) => c.id) : addedCourseIds
+    const exists = current.includes(courseId)
+    const next = exists ? current.filter((id) => id !== courseId) : [...current, courseId]
+    persistAdded(next)
+  }
+
+  const recordHistory = (entry: Omit<StudyHistoryEntry, 'visitedAt'>) => {
+    const nextItem: StudyHistoryEntry = { ...entry, visitedAt: nowTimeLabel() }
+    setStudyHistory((prev) => {
+      const next = [nextItem, ...prev.filter((x) => x.id !== nextItem.id)].slice(0, 20)
+      try {
+        window.localStorage.setItem(STUDY_HISTORY_KEY, JSON.stringify(next))
+      } catch {
+        /* 忽略本地存储异常 */
+      }
+      return next
+    })
+  }
+
+  const jumpToHistory = (entry: StudyHistoryEntry) => {
+    setDockTab('home')
+    setOpenedCourseId(null)
+    setOpenedCatId(entry.courseId)
+    setActiveFolderItemId(entry.attId ?? null)
+    setHistoryOpen(false)
+    setSimPlaying(false)
+    setSimPage(1)
+  }
 
   const catMap = useMemo(() => {
     const map = new Map<string, CourseCategory>()
@@ -113,8 +371,8 @@ export default function MobileCoursePreview({
   }, [categories])
 
   const carouselSlides = useMemo(
-    () => (courses.length > 0 ? courses.slice(0, Math.min(5, courses.length)) : []),
-    [courses]
+    () => (homeCourses.length > 0 ? homeCourses.slice(0, Math.min(5, homeCourses.length)) : []),
+    [homeCourses]
   )
 
   useEffect(() => {
@@ -144,27 +402,180 @@ export default function MobileCoursePreview({
       ? resolveCourseMediaUrl(openedCourse)
       : undefined
 
-  const openCourse = (course: CoursewareItem, attId?: string) => {
-    setOpenedCourseId(course.id)
-    setOpenedAttachmentId(attId ?? null)
+  /* 严格计时：只有「文件已打开（showPureFileDoc）」或「视频正在播放（simPlaying / videoPlaying）」才计入学习时长，关掉或暂停立即停止 */
+  const activeStudyItemId = useMemo(() => {
+    if (dockTab !== 'home' || !openedCatId || addCourseOpen || historyOpen || openedCourseId) {
+      return null
+    }
+    const folderCourse = courses.find((c) => c.id === openedCatId) ?? null
+    const list = folderCourse
+      ? folderCourse.attachments && folderCourse.attachments.length > 0
+        ? folderCourse.attachments.map((att) => ({
+            id: att.id,
+            type: att.type,
+            hasVideo: Boolean(att.videoName || att.videoUrl || att.type === 'video')
+          }))
+        : folderCourse.fileSizeLabel !== '待上传'
+          ? [
+              {
+                id: folderCourse.id,
+                type: folderCourse.type,
+                hasVideo: folderCourse.type === 'video'
+              }
+            ]
+          : []
+      : []
+    const hasFiles = list.some((x) => x.type !== 'video')
+    const visible = (hasFiles ? list.filter((x) => x.type !== 'video') : list).filter(
+      (x) => typeFilter === 'all' || x.type === typeFilter
+    )
+    const active = visible.find((x) => x.id === activeFolderItemId) ?? visible[0]
+    if (!active) return null
+    if (active.hasVideo) {
+      return simPlaying || videoPlaying ? active.id : null
+    }
+    return showPureFileDoc ? active.id : null
+  }, [
+    dockTab,
+    openedCatId,
+    addCourseOpen,
+    historyOpen,
+    openedCourseId,
+    courses,
+    typeFilter,
+    activeFolderItemId,
+    simPlaying,
+    videoPlaying,
+    showPureFileDoc
+  ])
+
+  useEffect(() => {
+    setShowPureFileDoc(false)
     setSimPlaying(false)
-    setSimPage(1)
-  }
+    setVideoPlaying(false)
+  }, [openedCatId, activeFolderItemId, dockTab])
+
+  useEffect(() => {
+    if (!activeStudyItemId) return
+    const targetSec = getTargetSeconds(activeStudyItemId)
+    const timer = window.setInterval(() => {
+      setElapsedMap((prev) => {
+        const nextSec = (prev[activeStudyItemId] ?? 0) + 1
+        const pct = Math.min(100, Math.round((nextSec / targetSec) * 100))
+        updateItemProgress(activeStudyItemId, pct)
+        const next = { ...prev, [activeStudyItemId]: nextSec }
+        try {
+          window.localStorage.setItem(STUDY_ELAPSED_KEY, JSON.stringify(next))
+        } catch {
+          // ignore
+        }
+        return next
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [activeStudyItemId, effectiveStudySeconds, effectiveItemStudyMap])
+
+  const learnerRanking = useMemo(() => {
+    const itemIds: string[] = []
+    courses.forEach((c) => {
+      if (c.attachments && c.attachments.length > 0) {
+        c.attachments.forEach((att) => {
+          if (att.type !== 'video') itemIds.push(att.id)
+        })
+        if (c.attachments.every((att) => att.type === 'video')) {
+          c.attachments.forEach((att) => itemIds.push(att.id))
+        }
+      } else if (c.fileSizeLabel !== '待上传') {
+        itemIds.push(c.id)
+      }
+    })
+    const progressValues = itemIds.map((id) => progressMap[id] ?? 0)
+    const startedCount = progressValues.filter((v) => v > 0).length
+    const totalStudySeconds = itemIds.reduce((sum, id) => sum + (elapsedMap[id] ?? 0), 0)
+    const targetStudySeconds = itemIds.reduce((sum, id) => sum + getTargetSeconds(id), 0)
+    return computeLearnerRanking({
+      totalItems: itemIds.length,
+      progressValues,
+      startedCount,
+      checkedDaysCount: checkedDays.length,
+      totalStudySeconds,
+      targetStudySeconds
+    })
+  }, [courses, progressMap, elapsedMap, checkedDays.length, effectiveStudySeconds, effectiveItemStudyMap])
 
   const screenBody = (
     <div
-      style={mode === 'responsive' ? { borderRadius: 0 } : undefined}
+      data-ios-skin={activeSkin.id}
+      style={{
+        ...(activeSkin.vars as CSSProperties),
+        background: activeSkin.screenBg,
+        ...(mode === 'responsive' ? { borderRadius: 0 } : {})
+      }}
       className={`ios-preview-frame ios-screen relative flex flex-col overflow-hidden transition-all duration-300 ${
         mode === 'phone'
           ? 'h-[710px]'
           : 'min-h-[100dvh] w-full flex-1 rounded-none border-0'
       } ${justSynced ? 'ring-2 ring-[var(--ios-orange)] ring-offset-2 ring-offset-[var(--paper)]' : ''}`}
     >
+      <SkinThemeMotif skinId={activeSkin.id} variant="screen" />
+      {/* SVG 液态玻璃透镜折射 + 边缘色散滤镜（供 backdrop-filter: url(#ios-liquid-glass) 调用） */}
+      <svg width="0" height="0" className="pointer-events-none absolute" aria-hidden="true">
+        <defs>
+          <filter id="ios-liquid-glass" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+            <feImage
+              href={`data:image/svg+xml;utf8,${encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" preserveAspectRatio="none">' +
+                  '<defs>' +
+                  '<linearGradient id="gx" x1="0%" y1="0%" x2="100%" y2="0%">' +
+                  '<stop offset="0%" stop-color="rgb(255,128,0)"/><stop offset="16%" stop-color="rgb(128,128,0)"/>' +
+                  '<stop offset="84%" stop-color="rgb(128,128,0)"/><stop offset="100%" stop-color="rgb(0,128,0)"/>' +
+                  '</linearGradient>' +
+                  '<linearGradient id="gy" x1="0%" y1="0%" x2="0%" y2="100%">' +
+                  '<stop offset="0%" stop-color="rgb(128,255,0)"/><stop offset="22%" stop-color="rgb(128,128,0)"/>' +
+                  '<stop offset="78%" stop-color="rgb(128,128,0)"/><stop offset="100%" stop-color="rgb(128,0,0)"/>' +
+                  '</linearGradient>' +
+                  '</defs>' +
+                  '<rect width="200" height="200" fill="rgb(128,128,0)"/>' +
+                  '<rect width="200" height="200" fill="url(#gx)" style="mix-blend-mode:overlay"/>' +
+                  '<rect width="200" height="200" fill="url(#gy)" style="mix-blend-mode:overlay"/>' +
+                  '</svg>'
+              )}`}
+              result="dispMap"
+              preserveAspectRatio="none"
+            />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="20" xChannelSelector="R" yChannelSelector="G" result="dispR" />
+            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="15" xChannelSelector="R" yChannelSelector="G" result="dispG" />
+            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green" />
+            <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="10" xChannelSelector="R" yChannelSelector="G" result="dispB" />
+            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue" />
+            <feBlend in="red" in2="green" mode="screen" result="rg" />
+            <feBlend in="rg" in2="blue" mode="screen" />
+          </filter>
+        </defs>
+      </svg>
+      {/* 支付宝风格顶部丝绸曲线装饰层 */}
+      <svg
+        viewBox="0 0 380 180"
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[180px] w-full opacity-90"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M0,0 L380,0 L380,108 C305,152 210,64 118,108 C55,138 18,120 0,96 Z"
+          fill={activeSkin.silkTint}
+        />
+        <path
+          d="M0,0 L380,0 L380,76 C290,118 220,38 112,78 C54,99 20,86 0,68 Z"
+          fill={activeSkin.silkTint}
+          opacity="0.7"
+        />
+      </svg>
       {/* iOS 状态栏 + 灵动岛 */}
       {mode === 'phone' ? (
         <div className="flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-[11px] font-semibold tracking-tight text-[var(--ios-ink)]">
           <span className="tabular-nums">7:18</span>
-          <div className="h-[22px] w-[86px] rounded-full bg-black" aria-hidden="true" />
+          <div className="h-[22px] w-[86px] rounded-full border border-white/10 bg-black" aria-hidden="true" />
           <div className="flex items-center gap-1.5 text-[10px] font-bold">
             <span>5G</span>
             <span className="rounded-[4px] border border-current px-1 py-0.2 leading-none tabular-nums">
@@ -174,12 +585,100 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 主滚动区域（底部留出透明 Dock 空间，内容可滚动到 Dock 背后呈现高透毛玻璃） */}
+      {/* 主体内容容器：首页顶部玻璃胶囊悬浮在滚动区之上，内容可从顶部玻璃与底部 Dock 背后透出 */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
+          <div
+            className={`pointer-events-none absolute inset-x-0 top-0 z-20 ${
+              mode === 'responsive'
+                ? 'mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-3'
+                : 'px-4 pt-2.5'
+            }`}
+          >
+            <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCalendarOpen((v) => !v)
+                setAddCourseOpen(false)
+                setHistoryOpen(false)
+              }}
+              aria-label="学习打卡日历"
+              className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 ${
+                calendarOpen ? 'ios-lime-pill' : 'ios-glass text-[var(--ios-ink)]'
+              }`}
+            >
+              <Ico name="calendar" size={19} />
+              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--ios-bg)] bg-[var(--ios-orange)]" />
+            </button>
+
+            <div className="ios-glass flex h-10 flex-1 items-center gap-2 rounded-full pl-3.5 pr-2">
+              <Ico name="search" size={16} className="shrink-0 text-[var(--ios-ink-3)]" />
+              <input
+                type="text"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="搜索课程或课件…"
+                className="w-full min-w-0 bg-transparent text-[12.5px] text-[var(--ios-ink)] outline-none placeholder:text-[var(--ios-ink-3)]"
+              />
+              {keyword ? (
+                <button
+                  type="button"
+                  onClick={() => setKeyword('')}
+                  className="shrink-0 px-1 text-[12px] text-[var(--ios-ink-3)]"
+                >
+                  ×
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryOpen(true)
+                  setAddCourseOpen(false)
+                  setCalendarOpen(false)
+                }}
+                aria-label="学习历史记录"
+                title="历史记录"
+                className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--ios-ink-2)] transition-colors hover:bg-white/10 hover:text-[var(--ios-ink)]"
+              >
+                <Ico name="history" size={15} />
+                {studyHistory.length > 0 ? (
+                  <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--ios-lime)]" />
+                ) : null}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAddCourseOpen(true)
+                setCalendarOpen(false)
+                setHistoryOpen(false)
+              }}
+              aria-label="添加课程到主页"
+              title="添加课程"
+              className="ios-glass grid h-10 w-10 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-all duration-200 active:scale-90"
+            >
+              <Ico name="plus" size={18} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 主滚动区域（顶部与底部均留出悬浮玻璃空间，内容可从上下玻璃背后隐约透出） */}
       <div
         className={`flex-1 overflow-y-auto no-scrollbar ${
           mode === 'responsive'
-            ? 'mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-3 pb-28 space-y-4'
-            : 'px-4 pt-2 pb-24 space-y-3.5'
+            ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-28 space-y-4 ${
+                !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
+                  ? 'pt-[64px]'
+                  : 'pt-3'
+              }`
+            : `px-4 pb-24 space-y-3.5 ${
+                !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
+                  ? 'pt-[58px]'
+                  : 'pt-2'
+              }`
         }`}
       >
         {openedCourse ? (
@@ -295,6 +794,176 @@ export default function MobileCoursePreview({
               </p>
             </div>
           </div>
+        ) : dockTab === 'home' && historyOpen ? (
+          /* ==================== 整页视图：学习历史记录 ==================== */
+          <div className="space-y-3.5 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen(false)}
+                  className="ios-glass grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-transform active:scale-90"
+                  aria-label="返回首页"
+                >
+                  <Ico name="chevron-left" size={16} />
+                </button>
+                <h2 className="truncate text-[18px] font-bold tracking-tight text-[var(--ios-ink)]">
+                  历史记录
+                </h2>
+              </div>
+              {studyHistory.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudyHistory([])
+                    try {
+                      window.localStorage.removeItem(STUDY_HISTORY_KEY)
+                    } catch {
+                      /* 忽略 */
+                    }
+                  }}
+                  className="text-[11px] font-medium text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]"
+                >
+                  清空记录
+                </button>
+              ) : null}
+            </div>
+
+            {studyHistory.length === 0 ? (
+              <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
+                暂无观看记录，点击任意课程或菜品文件后会自动记录进度
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {studyHistory.map((item) => (
+                  <button
+                    key={`his-page-${item.id}`}
+                    type="button"
+                    onClick={() => jumpToHistory(item)}
+                    className="ios-card flex w-full items-center justify-between gap-3 rounded-[20px] p-3.5 text-left transition-opacity active:opacity-80"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--ios-ink-3)]">
+                        {item.catTitle} · {item.progressLabel} · {item.visitedAt}
+                      </p>
+                    </div>
+                    <span className="ios-lime-pill shrink-0 rounded-full px-3 py-1 text-[11px] font-bold">
+                      继续看 →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : dockTab === 'home' && addCourseOpen ? (
+          /* ==================== 整页视图：添加课程到主页 ==================== */
+          <div className="space-y-3.5 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAddCourseOpen(false)}
+                  className="ios-glass grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-transform active:scale-90"
+                  aria-label="返回首页"
+                >
+                  <Ico name="chevron-left" size={16} />
+                </button>
+                <h2 className="truncate text-[18px] font-bold tracking-tight text-[var(--ios-ink)]">
+                  添加课程
+                </h2>
+              </div>
+              <span className="shrink-0 text-[11px] font-semibold text-[var(--ios-ink-2)]">
+                已选 {homeCourses.length} / {courses.length}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="ios-glass flex h-9 flex-1 items-center gap-2 rounded-full px-3">
+                <Ico name="search" size={14} className="shrink-0 text-[var(--ios-ink-3)]" />
+                <input
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="筛选可添加的课程…"
+                  className="w-full bg-transparent text-[12px] text-[var(--ios-ink)] outline-none placeholder:text-[var(--ios-ink-3)]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => persistAdded(null)}
+                className="ios-card rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ios-ink)] active:scale-95"
+              >
+                全部添加
+              </button>
+              <button
+                type="button"
+                onClick={() => persistAdded([])}
+                className="ios-card rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)] active:scale-95"
+              >
+                清空
+              </button>
+            </div>
+
+            {courses.length === 0 ? (
+              <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
+                暂无可添加的课程分类
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {courses
+                  .filter((c) => {
+                    const kw = keyword.trim().toLowerCase()
+                    return !kw || c.title.toLowerCase().includes(kw) || c.summary.toLowerCase().includes(kw)
+                  })
+                  .map((c) => {
+                    const isAdded = addedCourseIds === null || addedCourseIds.includes(c.id)
+                    const fileCount =
+                      c.attachments && c.attachments.length > 0
+                        ? c.attachments.length
+                        : c.fileSizeLabel === '待上传'
+                          ? 0
+                          : 1
+                    return (
+                      <div
+                        key={`add-page-${c.id}`}
+                        className="ios-card flex items-center justify-between gap-3 rounded-[20px] p-3.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
+                            {c.title}
+                          </p>
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--ios-ink-3)]">
+                            {fileCount} 份资料 · {c.summary}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleAddedCourse(c.id)}
+                          className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-transform active:scale-95 ${
+                            isAdded
+                              ? 'ios-lime-pill'
+                              : 'bg-white/12 text-[var(--ios-ink)] hover:bg-white/20'
+                          }`}
+                        >
+                          {isAdded ? '已添加 ✓' : '+ 添加'}
+                        </button>
+                      </div>
+                    )
+                  })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAddCourseOpen(false)}
+              className="ios-orange-card w-full rounded-full py-2.5 text-[12.5px] font-bold transition-transform active:scale-98"
+            >
+              完成并返回首页 ({homeCourses.length} 门课程)
+            </button>
+          </div>
         ) : dockTab === 'home' && openedCatId ? (
           /* ==================== 上方播放器 + 底下资料列表（点击底下资料，上面切换对应视频/PDF） ==================== */
           (() => {
@@ -307,6 +976,9 @@ export default function MobileCoursePreview({
               sizeLabel: string
               durationOrPages: string
               mediaUrl?: string
+              videoName?: string
+              videoUrl?: string
+              videoDuration?: string
             }
             const folderCourse = courses.find((c) => c.id === openedCatId) ?? null
             const rawItems: FolderMediaItem[] = folderCourse
@@ -319,7 +991,12 @@ export default function MobileCoursePreview({
                     type: att.type,
                     sizeLabel: att.sizeLabel,
                     durationOrPages: att.durationOrPages,
-                    mediaUrl: resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl })
+                    mediaUrl: resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }),
+                    videoName: att.videoName,
+                    videoUrl: att.videoName
+                      ? resolveCourseMediaUrl({ id: `${att.id}-video`, mediaUrl: att.videoUrl })
+                      : undefined,
+                    videoDuration: att.videoDuration
                   }))
                 : folderCourse.fileSizeLabel !== '待上传'
                   ? [
@@ -347,7 +1024,12 @@ export default function MobileCoursePreview({
                           type: att.type,
                           sizeLabel: att.sizeLabel,
                           durationOrPages: att.durationOrPages,
-                          mediaUrl: resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl })
+                          mediaUrl: resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }),
+                          videoName: att.videoName,
+                          videoUrl: att.videoName
+                            ? resolveCourseMediaUrl({ id: `${att.id}-video`, mediaUrl: att.videoUrl })
+                            : undefined,
+                          videoDuration: att.videoDuration
                         }))
                       : [
                           {
@@ -363,7 +1045,12 @@ export default function MobileCoursePreview({
                         ]
                   )
 
-            const visibleItems = rawItems.filter(
+            /* 若分类下已有菜品/文件，底下只显示文件列表（隐藏独立视频条目），点击文件后上方播放绑定视频；若仅存旧版视频则兜底展示 */
+            const hasFiles = rawItems.some((item) => item.type !== 'video')
+            const fileOnlyItems = hasFiles
+              ? rawItems.filter((item) => item.type !== 'video')
+              : rawItems
+            const visibleItems = fileOnlyItems.filter(
               (item) => typeFilter === 'all' || item.type === typeFilter
             )
             const selectedItem =
@@ -394,23 +1081,35 @@ export default function MobileCoursePreview({
                   </span>
                 </div>
 
-                {/* 上方：当前选中资料的视频播放器 / PDF 阅读区 */}
+                {/* 上方：点击底下菜品/文件后，优先播放该文件绑定的实操视频；未绑定视频时展示文件阅读区 */}
                 {selectedItem ? (
                   <div className="space-y-2">
-                    {selectedItem.type === 'video' ? (
+                    {selectedItem.videoUrl || selectedItem.videoName || selectedItem.type === 'video' ? (
                       <div
                         onContextMenu={(e) => e.preventDefault()}
                         className="ios-card relative overflow-hidden rounded-[20px] bg-black select-none"
                       >
-                        {selectedItem.mediaUrl ? (
+                        {selectedItem.videoUrl || (selectedItem.type === 'video' && selectedItem.mediaUrl) ? (
                           <video
-                            key={selectedItem.id}
-                            src={selectedItem.mediaUrl}
+                            key={`${selectedItem.id}-${selectedItem.videoUrl ?? selectedItem.mediaUrl}`}
+                            src={selectedItem.videoUrl ?? selectedItem.mediaUrl}
                             controls
                             controlsList="nodownload noplaybackrate"
                             disablePictureInPicture
                             playsInline
                             onContextMenu={(e) => e.preventDefault()}
+                            onPlay={() => setVideoPlaying(true)}
+                            onPause={() => setVideoPlaying(false)}
+                            onTimeUpdate={(e) => {
+                              const el = e.currentTarget
+                              if (el.duration > 0) {
+                                updateItemProgress(selectedItem.id, (el.currentTime / el.duration) * 100)
+                              }
+                            }}
+                            onEnded={() => {
+                              setVideoPlaying(false)
+                              updateItemProgress(selectedItem.id, 100)
+                            }}
                             className="aspect-video w-full object-contain"
                           />
                         ) : (
@@ -423,47 +1122,116 @@ export default function MobileCoursePreview({
                               <Ico name={simPlaying ? 'pause' : 'play'} size={17} />
                             </button>
                             <span className="text-[11px] text-[var(--ios-ink-2)]">
-                              {simPlaying ? '正在播放…' : selectedItem.durationOrPages}
+                              {simPlaying
+                                ? `正在播放 · ${formatStudyTime(elapsedMap[selectedItem.id] ?? 0)} / ${getTargetSeconds(selectedItem.id)}s`
+                                : `点击播放开始计时 · 达标 ${getTargetSeconds(selectedItem.id)}s`}
                             </span>
                           </div>
                         )}
                         <WatermarkOverlay text={watermarkText} />
                       </div>
-                    ) : selectedItem.type === 'pdf' && selectedItem.mediaUrl ? (
-                      <div
-                        onContextMenu={(e) => e.preventDefault()}
-                        className="ios-card relative overflow-hidden rounded-[20px] select-none"
-                      >
-                        <iframe
-                          key={selectedItem.id}
-                          src={`${selectedItem.mediaUrl}#toolbar=0&navpanes=0`}
-                          title={selectedItem.name}
-                          className="h-[250px] w-full border-0"
-                        />
-                        <WatermarkOverlay text={watermarkText} lightSurface />
-                      </div>
-                    ) : (
-                      <div
-                        onContextMenu={(e) => e.preventDefault()}
-                        className="ios-card relative overflow-hidden rounded-[20px] p-3.5 space-y-2 select-none"
-                      >
-                        <WatermarkOverlay text={watermarkText} />
-                        <div className="relative z-20 flex items-center justify-between text-[11px] text-[var(--ios-ink-3)]">
-                          <span>{TYPE_META[selectedItem.type].label}阅读</span>
-                          <span>{simPage} / 6</span>
+                    ) : (() => {
+                      const posterSrc = selectedItem.course.posterUrl
+                        ? resolveCourseMediaUrl({
+                            id: `${selectedItem.course.id}-poster`,
+                            mediaUrl: selectedItem.course.posterUrl
+                          })
+                        : undefined
+                      const elapsed = elapsedMap[selectedItem.id] ?? 0
+                      const targetSec = getTargetSeconds(selectedItem.id)
+                      const pct = progressMap[selectedItem.id] ?? 0
+                      return (
+                        <div className="space-y-2">
+                          <div
+                            onContextMenu={(e) => e.preventDefault()}
+                            style={
+                              posterSrc
+                                ? {
+                                    backgroundImage: `linear-gradient(180deg, rgba(7,9,20,0.22) 0%, rgba(7,9,20,0.88) 100%), url(${posterSrc})`,
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center'
+                                  }
+                                : {
+                                    background: 'linear-gradient(135deg, #6d4aff 0%, #2a1868 58%, #0d1024 100%)'
+                                  }
+                            }
+                            className="ios-card relative flex aspect-video flex-col justify-between overflow-hidden rounded-[20px] p-4 select-none"
+                          >
+                            <WatermarkOverlay text={watermarkText} />
+                            <div className="relative z-20 flex items-center justify-between gap-2">
+                              <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                                纯文件学习 · 主题海报
+                              </span>
+                              <span className="rounded-full bg-black/35 px-2.5 py-0.5 text-[10px] font-bold tabular-nums text-[#d9ff3f] backdrop-blur-sm">
+                                {pct >= 100
+                                  ? '已学完 100%'
+                                  : showPureFileDoc
+                                    ? `计时中 ${Math.min(elapsed, targetSec)}s / ${targetSec}s`
+                                    : `已暂停 · ${Math.min(elapsed, targetSec)}s / ${targetSec}s`}
+                              </span>
+                            </div>
+                            <div className="relative z-20 flex items-end justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-[15px] font-bold text-white drop-shadow-sm">
+                                  {selectedItem.name}
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-white/75">
+                                  {selectedItem.course.title} · 达标时长 {targetSec} 秒
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setShowPureFileDoc((v) => !v)}
+                                className="ios-lime-pill shrink-0 rounded-full px-3 py-1 text-[10.5px] font-bold"
+                              >
+                                {showPureFileDoc ? '收起文件' : '查看文件'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {showPureFileDoc ? (
+                            selectedItem.type === 'pdf' && selectedItem.mediaUrl ? (
+                              <div
+                                onContextMenu={(e) => e.preventDefault()}
+                                className="ios-card relative overflow-hidden rounded-[20px] select-none"
+                              >
+                                <iframe
+                                  key={selectedItem.id}
+                                  src={`${selectedItem.mediaUrl}#toolbar=0&navpanes=0`}
+                                  title={selectedItem.name}
+                                  className="h-[220px] w-full border-0"
+                                />
+                                <WatermarkOverlay text={watermarkText} lightSurface />
+                              </div>
+                            ) : (
+                              <div className="ios-card relative space-y-1.5 overflow-hidden rounded-[20px] p-4 select-none">
+                                <p className="text-[12px] font-semibold text-[var(--ios-ink)]">
+                                  正在阅读：{selectedItem.name}
+                                </p>
+                                <p className="text-[11px] leading-relaxed text-[var(--ios-ink-2)]">
+                                  {selectedItem.course.summary || '请仔细阅读当前课件资料，关闭或收起后将立即停止计时。'}
+                                </p>
+                                <WatermarkOverlay text={watermarkText} lightSurface />
+                              </div>
+                            )
+                          ) : null}
                         </div>
-                        <p className="relative z-20 text-[12px] leading-relaxed text-[var(--ios-ink-2)]">
-                          {selectedItem.course.summary}
-                        </p>
-                      </div>
-                    )}
+                      )
+                    })()}
 
                     <div className="ios-card flex items-center justify-between gap-2 rounded-[16px] px-3.5 py-2.5">
-                      <span className="truncate text-[12.5px] font-semibold text-[var(--ios-ink)]">
-                        {selectedItem.name}
-                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[12.5px] font-semibold text-[var(--ios-ink)]">
+                          {selectedItem.name}
+                        </p>
+                        {selectedItem.videoName ? (
+                          <p className="truncate text-[10.5px] text-[var(--ios-ink-3)]">
+                            绑定视频：{selectedItem.videoName}
+                          </p>
+                        ) : null}
+                      </div>
                       <span className="ios-lime-pill shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold">
-                        {TYPE_META[selectedItem.type].label}
+                        {selectedItem.videoName ? '实操视频' : TYPE_META[selectedItem.type].label}
                       </span>
                     </div>
                   </div>
@@ -510,6 +1278,15 @@ export default function MobileCoursePreview({
                             setActiveFolderItemId(item.id)
                             setSimPlaying(false)
                             setSimPage(1)
+                            recordHistory({
+                              id: `${item.course.id}:${item.attId ?? item.id}`,
+                              courseId: item.course.id,
+                              attId: item.attId,
+                              title: item.name,
+                              catTitle: item.course.title,
+                              type: item.type,
+                              progressLabel: item.videoName ? `实操视频：${item.videoName}` : TYPE_META[item.type].label
+                            })
                           }}
                           className="flex w-full items-center justify-between gap-2.5 py-3 text-left transition-opacity active:opacity-75"
                         >
@@ -518,7 +1295,7 @@ export default function MobileCoursePreview({
                               className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
                                 isCurrent
                                   ? 'ios-orange-card'
-                                  : 'bg-white/8 text-[var(--ios-lime)]'
+                                  : 'bg-[var(--ios-surface-2)] text-[var(--ios-accent-text)]'
                               }`}
                             >
                               <Ico name={TYPE_META[item.type].icon} size={14} />
@@ -533,16 +1310,14 @@ export default function MobileCoursePreview({
                               </p>
                               <p className="text-[10.5px] text-[var(--ios-ink-3)]">
                                 {TYPE_META[item.type].label} · {item.sizeLabel}
+                                {(elapsedMap[item.id] ?? 0) > 0
+                                  ? ` · 已学 ${formatStudyTime(elapsedMap[item.id] ?? 0)}`
+                                  : ''}
+                                {item.videoName ? ' · 含绑定视频' : ''}
                               </p>
                             </div>
                           </div>
-                          <span
-                            className={`shrink-0 text-[11px] font-semibold ${
-                              isCurrent ? 'text-[var(--ios-lime)]' : 'text-[var(--ios-ink-3)]'
-                            }`}
-                          >
-                            {isCurrent ? '当前播放' : item.durationOrPages}
-                          </span>
+                          <ProgressRing pct={progressMap[item.id] ?? 0} active={isCurrent} />
                         </button>
                       )
                     })}
@@ -552,43 +1327,8 @@ export default function MobileCoursePreview({
             )
           })()
         ) : dockTab === 'home' ? (
-          /* ==================== Tab 1：首页（左打卡日历 + 右搜索 + 中间轮播 + 底下课程方块依次排开） ==================== */
+          /* ==================== Tab 1：首页（顶部固定操作栏 + 中间轮播 + 底下课程方块依次排开） ==================== */
           <>
-            {/* 顶部：左边方块打卡日历 + 右边搜索 */}
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setCalendarOpen((v) => !v)}
-                aria-label="学习打卡日历"
-                className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-[13px] transition-all duration-200 active:scale-90 ${
-                  calendarOpen ? 'ios-lime-pill' : 'ios-card text-[var(--ios-ink)]'
-                }`}
-              >
-                <Ico name="calendar" size={17} />
-                <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--ios-bg)] bg-[var(--ios-orange)]" />
-              </button>
-
-              <div className="ios-card flex h-10 flex-1 items-center gap-2 rounded-[14px] px-3.5">
-                <Ico name="search" size={14} className="shrink-0 text-[var(--ios-ink-3)]" />
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="搜索课程或课件…"
-                  className="w-full bg-transparent text-[12.5px] text-[var(--ios-ink)] outline-none placeholder:text-[var(--ios-ink-3)]"
-                />
-                {keyword ? (
-                  <button
-                    type="button"
-                    onClick={() => setKeyword('')}
-                    className="text-[12px] text-[var(--ios-ink-3)]"
-                  >
-                    ×
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
             {/* 展开的方块打卡日历面板 */}
             {calendarOpen ? (
               <div className="ios-card rounded-[20px] p-3.5 space-y-2.5">
@@ -603,7 +1343,7 @@ export default function MobileCoursePreview({
                     }
                     className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold transition-transform active:scale-95 ${
                       checkedDays.includes(3)
-                        ? 'bg-[var(--ios-lime-soft)] text-[var(--ios-lime)]'
+                        ? 'bg-[var(--ios-lime-soft)] text-[var(--ios-accent-text)]'
                         : 'ios-orange-card'
                     }`}
                   >
@@ -640,187 +1380,332 @@ export default function MobileCoursePreview({
               </div>
             ) : null}
 
-            {/* 中间：精选课程轮播 */}
-            {carouselSlides.length > 0 ? (
-              (() => {
-                const activeIdx = carouselIdx % carouselSlides.length
-                const slide = carouselSlides[activeIdx]
-                const catName = catMap.get(slide.categoryId)?.name ?? '门店课程'
-                return (
-                  <div className="ios-card relative overflow-hidden rounded-[22px] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-[var(--ios-lime-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--ios-lime)]">
-                        {catName} · {TYPE_META[slide.type].label}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCarouselIdx(
-                              (i) => (i - 1 + carouselSlides.length) % carouselSlides.length
-                            )
-                          }
-                          className="grid h-6 w-6 place-items-center rounded-full bg-white/8 text-[var(--ios-ink-2)] hover:text-white"
-                          aria-label="上一张"
-                        >
-                          <Ico name="chevron-left" size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCarouselIdx((i) => (i + 1) % carouselSlides.length)
-                          }
-                          className="grid h-6 w-6 place-items-center rounded-full bg-white/8 text-[var(--ios-ink-2)] hover:text-white"
-                          aria-label="下一张"
-                        >
-                          <Ico name="chevron-right" size={12} />
-                        </button>
-                      </div>
-                    </div>
+            {/* 课程整体预览（圆形横向概览 + 上下可滑动糖果叠卡） */}
+            {(() => {
+              const kw = keyword.trim().toLowerCase()
+              const filteredCourseCards = kw
+                ? homeCourses.filter(
+                    (c) =>
+                      c.title.toLowerCase().includes(kw) ||
+                      (catMap.get(c.categoryId)?.name ?? '').toLowerCase().includes(kw) ||
+                      c.summary.toLowerCase().includes(kw)
+                  )
+                : homeCourses
 
+              const getCourseAvgProgress = (course: CoursewareItem) => {
+                const ids =
+                  course.attachments && course.attachments.length > 0
+                    ? course.attachments.map((a) => a.id)
+                    : [course.id]
+                const total = ids.reduce((sum, id) => sum + (progressMap[id] ?? 0), 0)
+                return total / ids.length
+              }
+
+              const subscribedSet = new Set(addedCourseIds ?? [])
+              const historyCourseSet = new Set(studyHistory.map((h) => h.courseId))
+
+              const visibleCourseCards =
+                courseSortMode === 'default'
+                  ? filteredCourseCards
+                  : [...filteredCourseCards].sort((a, b) => {
+                      if (courseSortMode === 'subscribed') {
+                        const aSub =
+                          subscribedSet.has(a.id) || historyCourseSet.has(a.id) ? 1 : 0
+                        const bSub =
+                          subscribedSet.has(b.id) || historyCourseSet.has(b.id) ? 1 : 0
+                        return bSub - aSub
+                      }
+                      const diff = getCourseAvgProgress(a) - getCourseAvgProgress(b)
+                      return progressSortDir === 'asc' ? diff : -diff
+                    })
+
+              if (homeCourses.length === 0) {
+                return (
+                  <div className="ios-card rounded-[22px] p-6 text-center space-y-2.5">
+                    <p className="text-[12px] text-[var(--ios-ink-2)]">
+                      主页暂未添加课程，点击右上角「+」选择需要学习的课程
+                    </p>
                     <button
                       type="button"
-                      onClick={() => openCourse(slide)}
-                      className="block w-full text-left"
+                      onClick={() => setAddCourseOpen(true)}
+                      className="ios-lime-pill rounded-full px-3.5 py-1.5 text-[11px] font-bold"
                     >
-                      <h3 className="line-clamp-1 text-[16px] font-bold text-[var(--ios-ink)]">
-                        {slide.title}
-                      </h3>
-                      <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[var(--ios-ink-2)]">
-                        {slide.summary}
-                      </p>
+                      + 添加课程
                     </button>
-
-                    <div className="flex items-center justify-between pt-0.5">
-                      <div className="flex items-center gap-1.5">
-                        {carouselSlides.map((s, idx) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => setCarouselIdx(idx)}
-                            aria-label={`切换到第 ${idx + 1} 张`}
-                            className={`h-1.5 rounded-full transition-all duration-300 ${
-                              idx === activeIdx
-                                ? 'w-5 bg-[var(--ios-orange)]'
-                                : 'w-1.5 bg-white/25'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openCourse(slide)}
-                        className="text-[11px] font-semibold text-[var(--ios-orange)]"
-                      >
-                        {slide.durationOrPages} · 立即学习 →
-                      </button>
-                    </div>
                   </div>
                 )
-              })()
-            ) : null}
+              }
 
-            {/* 底下：课件分类方块依次排开（有多少课件分类卡片就排多少，点开即看该分类下全部视频/PDF资料） */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-[11.5px] font-semibold text-[var(--ios-ink-2)]">
-                  课件分类 ({courses.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTypeFilter('all')
-                    setOpenedCatId('all')
-                  }}
-                  className="text-[11px] text-[var(--ios-ink-3)] hover:text-white"
-                >
-                  全部资料 →
-                </button>
-              </div>
-
-              {(() => {
-                const kw = keyword.trim().toLowerCase()
-                const visibleCourseCards = kw
-                  ? courses.filter(
-                      (c) =>
-                        c.title.toLowerCase().includes(kw) ||
-                        (catMap.get(c.categoryId)?.name ?? '').toLowerCase().includes(kw) ||
-                        c.summary.toLowerCase().includes(kw)
-                    )
-                  : courses
-
-                if (visibleCourseCards.length === 0) {
-                  return (
-                    <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
-                      暂无匹配的课件分类
-                    </div>
-                  )
-                }
-
+              if (visibleCourseCards.length === 0) {
                 return (
-                  <div
-                    className={`grid gap-2.5 ${
-                      mode === 'responsive' ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2'
-                    }`}
-                  >
-                    {visibleCourseCards.map((course, idx) => {
-                      const catName = catMap.get(course.categoryId)?.name ?? '通用板块'
-                      const fileCount =
-                        course.attachments && course.attachments.length > 0
-                          ? course.attachments.length
-                          : course.fileSizeLabel === '待上传'
-                            ? 0
-                            : 1
-                      const isOrange = Boolean(course.pinned) || idx === 0
-                      return (
+                  <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
+                    暂无匹配的课件分类
+                  </div>
+                )
+              }
+
+              const activeIdx = carouselSlides.length > 0 ? carouselIdx % carouselSlides.length : 0
+              const slide = carouselSlides[activeIdx]
+              const slidePoster = slide?.posterUrl
+                ? resolveCourseMediaUrl({ id: `${slide.id}-poster`, mediaUrl: slide.posterUrl })
+                : undefined
+
+              const GALLERY_GRADIENTS = [
+                'linear-gradient(135deg, #2b1d5e 0%, #6d4aff 100%)',
+                'linear-gradient(135deg, #0f2942 0%, #2563eb 100%)',
+                'linear-gradient(135deg, #0b332c 0%, #059669 100%)',
+                'linear-gradient(135deg, #3b1724 0%, #e11d48 100%)',
+                'linear-gradient(135deg, #36230c 0%, #d97706 100%)'
+              ] as const
+
+              return (
+                <div className="space-y-3.5">
+                  {/* 顶部全幅轮播图 Banner（参考图顶部大图排布） */}
+                  {slide ? (
+                    <div
+                      style={
+                        slidePoster
+                          ? {
+                              backgroundImage: `linear-gradient(90deg, rgba(8,10,18,0.88) 0%, rgba(8,10,18,0.52) 55%, rgba(8,10,18,0.22) 100%), url(${slidePoster})`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center'
+                            }
+                          : {
+                              background: 'linear-gradient(135deg, #1b1538 0%, #4c2db8 58%, #0d1326 100%)'
+                            }
+                      }
+                      className="ios-card relative flex min-h-[138px] flex-col justify-between overflow-hidden rounded-[22px] p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                          <Ico name={TYPE_META[slide.type].icon} size={11} />
+                          精选推荐 · {TYPE_META[slide.type].label}
+                        </span>
+                        {carouselSlides.length > 1 ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCarouselIdx(
+                                  (i) => (i - 1 + carouselSlides.length) % carouselSlides.length
+                                )
+                              }
+                              className="grid h-6 w-6 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:text-white"
+                              aria-label="上一张"
+                            >
+                              <Ico name="chevron-left" size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCarouselIdx((i) => (i + 1) % carouselSlides.length)
+                              }
+                              className="grid h-6 w-6 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:text-white"
+                              aria-label="下一张"
+                            >
+                              <Ico name="chevron-right" size={12} />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter('all')
+                          setOpenedCatId(slide.id)
+                          recordHistory({
+                            id: `${slide.id}:`,
+                            courseId: slide.id,
+                            title: slide.title,
+                            catTitle: slide.title,
+                            type: slide.type,
+                            progressLabel: '精选轮播进入'
+                          })
+                        }}
+                        className="mt-2 block w-full text-left"
+                      >
+                        <h3 className="ios-hero-title line-clamp-1 text-[17px] font-extrabold tracking-tight text-white drop-shadow-sm">
+                          {slide.title}
+                        </h3>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-white/80">
+                          {slide.summary}
+                        </p>
+                      </button>
+
+                      <div className="mt-2 flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          {carouselSlides.map((s, idx) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setCarouselIdx(idx)}
+                              aria-label={`切换到第 ${idx + 1} 张`}
+                              className={`h-1.5 rounded-full transition-all duration-300 ${
+                                idx === activeIdx ? 'w-5 bg-[#d9ff3f]' : 'w-1.5 bg-white/35'
+                              }`}
+                            />
+                          ))}
+                        </div>
                         <button
-                          key={course.id}
                           type="button"
                           onClick={() => {
                             setTypeFilter('all')
-                            setOpenedCatId(course.id)
+                            setOpenedCatId(slide.id)
+                            recordHistory({
+                              id: `${slide.id}:`,
+                              courseId: slide.id,
+                              title: slide.title,
+                              catTitle: slide.title,
+                              type: slide.type,
+                              progressLabel: '精选轮播进入'
+                            })
                           }}
-                          className={`flex min-h-[124px] flex-col justify-between rounded-[22px] p-3.5 text-left transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-[0.97] ${
-                            isOrange ? 'ios-orange-card' : 'ios-card'
+                          className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-sm hover:bg-white/28"
+                        >
+                          立即学习 →
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* 下方：我的课程 双列画廊卡片（底部深色半透标题条 + ↗ 箭头，复刻参考图排布） */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <h2 className="shrink-0 text-[15px] font-bold tracking-tight text-[var(--ios-ink)]">
+                        我的课程 ({visibleCourseCards.length})
+                      </h2>
+                      <div
+                        role="group"
+                        aria-label="课程排序"
+                        className="ios-segment inline-flex items-center gap-0.5 rounded-full p-0.5 text-[10.5px] font-semibold"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setCourseSortMode('default')}
+                          className={`rounded-full px-2.5 py-1 transition-all ${
+                            courseSortMode === 'default'
+                              ? 'ios-lime-pill shadow-xs'
+                              : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className={`truncate text-[10px] font-semibold ${
-                                isOrange ? 'opacity-80' : 'text-[var(--ios-ink-3)]'
-                              }`}
-                            >
-                              {catName}
-                            </span>
-                            <span className={isOrange ? 'opacity-85' : 'text-[var(--ios-lime)]'}>
-                              <Ico name={TYPE_META[course.type].icon} size={15} />
-                            </span>
-                          </div>
-
-                          <div>
-                            <div
-                              className={`text-[24px] font-normal leading-none tracking-tight tabular-nums ${
-                                isOrange ? '' : 'text-[var(--ios-ink)]'
-                              }`}
-                            >
-                              {fileCount}
-                              <span className="ml-0.5 text-[12px] opacity-70">份</span>
-                            </div>
-                            <p
-                              className={`mt-1.5 line-clamp-2 text-[12px] font-semibold leading-snug ${
-                                isOrange ? 'opacity-95' : 'text-[var(--ios-ink)]'
-                              }`}
-                            >
-                              {course.title}
-                            </p>
-                          </div>
+                          默认
                         </button>
-                      )
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => setCourseSortMode('subscribed')}
+                          className={`rounded-full px-2.5 py-1 transition-all ${
+                            courseSortMode === 'subscribed'
+                              ? 'ios-lime-pill shadow-xs'
+                              : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                          }`}
+                        >
+                          订阅
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (courseSortMode === 'progress') {
+                              setProgressSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                            } else {
+                              setCourseSortMode('progress')
+                            }
+                          }}
+                          title={
+                            progressSortDir === 'asc'
+                              ? '进度：未学过 → 已学过（点击切换顺序）'
+                              : '进度：已学过 → 未学过（点击切换顺序）'
+                          }
+                          className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 transition-all ${
+                            courseSortMode === 'progress'
+                              ? 'ios-lime-pill shadow-xs'
+                              : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                          }`}
+                        >
+                          <span>进度</span>
+                          <span aria-hidden="true" className="text-[11px] leading-none font-bold">
+                            {progressSortDir === 'asc' ? '↑' : '↓'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`grid gap-2.5 ${
+                        mode === 'responsive'
+                          ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                          : 'grid-cols-2'
+                      }`}
+                    >
+                      {visibleCourseCards.map((course, idx) => {
+                        const fileCount =
+                          course.attachments && course.attachments.length > 0
+                            ? course.attachments.length
+                            : course.fileSizeLabel === '待上传'
+                              ? 0
+                              : 1
+                        const posterSrc = course.posterUrl
+                          ? resolveCourseMediaUrl({
+                              id: `${course.id}-poster`,
+                              mediaUrl: course.posterUrl
+                            })
+                          : undefined
+                        const bgFallback = GALLERY_GRADIENTS[idx % GALLERY_GRADIENTS.length]
+
+                        return (
+                          <button
+                            key={course.id}
+                            type="button"
+                            onClick={() => {
+                              setTypeFilter('all')
+                              setOpenedCatId(course.id)
+                              recordHistory({
+                                id: `${course.id}:`,
+                                courseId: course.id,
+                                title: course.title,
+                                catTitle: course.title,
+                                type: course.type,
+                                progressLabel: `${fileCount} 份学习资料`
+                              })
+                            }}
+                            style={
+                              posterSrc
+                                ? {
+                                    backgroundImage: `url(${posterSrc})`,
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center'
+                                  }
+                                : { background: bgFallback }
+                            }
+                            className="ios-card group relative flex min-h-[144px] flex-col justify-between overflow-hidden rounded-[20px] p-2.5 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97]"
+                          >
+                            {/* 顶部角标：左份数 + 右类型图标 */}
+                            <div className="flex items-center justify-between">
+                              <span className="rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-sm">
+                                {fileCount} 份
+                              </span>
+                              <span className="grid h-6 w-6 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm">
+                                <Ico name={TYPE_META[course.type].icon} size={12} />
+                              </span>
+                            </div>
+
+                            {/* 底部半透明深色标题条 + 右侧 ↗ 箭头（完全复刻参考图样式） */}
+                            <div className="mt-auto flex items-center justify-between gap-1.5 rounded-xl bg-black/55 px-2.5 py-1.5 backdrop-blur-md">
+                              <span className="truncate text-[11.5px] font-semibold text-white">
+                                {course.title}
+                              </span>
+                              <span className="shrink-0 text-[11px] font-bold text-white/85 transition-transform group-hover:translate-x-0.5">
+                                ↗
+                              </span>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                )
-              })()}
-            </div>
+                </div>
+              )
+            })()}
           </>
         ) : dockTab === 'exam' ? (
           /* ==================== Tab 2：考试（复刻图一 Evenings + 图二 荧光绿日期/模块条） ==================== */
@@ -903,7 +1788,7 @@ export default function MobileCoursePreview({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       quizAnswer === DEMO_QUIZ.correctIndex
-                        ? 'bg-[var(--ios-lime-soft)] text-[var(--ios-lime)]'
+                        ? 'bg-[var(--ios-lime-soft)] text-[var(--ios-accent-text)]'
                         : 'bg-[var(--ios-orange-soft)] text-[var(--ios-orange)]'
                     }`}
                   >
@@ -944,7 +1829,7 @@ export default function MobileCoursePreview({
             {/* 历史考试记录 */}
             <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-4">
               {[
-                { date: '食安合规 · S6', val: '96 分', color: 'text-[var(--ios-lime)]' },
+                { date: '食安合规 · S6', val: '96 分', color: 'text-[var(--ios-accent-text)]' },
                 { date: '现制茶底萃取', val: '88 分', color: 'text-[var(--ios-ink-2)]' },
                 { date: '高峰客诉话术', val: '待考', color: 'text-[var(--ios-orange)]' }
               ].map((row) => (
@@ -956,13 +1841,367 @@ export default function MobileCoursePreview({
             </div>
           </div>
         ) : dockTab === 'explore' ? (
-          /* ==================== Tab 3：探索（预留空白页） ==================== */
-          <div className="flex min-h-[460px] flex-col items-center justify-center pt-1 text-center">
-            <div className="ios-card grid h-14 w-14 place-items-center rounded-2xl text-[var(--ios-ink-3)]">
-              <Ico name="search" size={22} />
+          /* ==================== Tab 3：探索（全国学习进度排行 + 100 名段位成就墙） ==================== */
+          <div className="space-y-3.5 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[22px] font-bold tracking-tight text-[var(--ios-ink)]">
+                排行与成就
+              </h2>
+              <span className="ios-lime-pill rounded-full px-2.5 py-0.5 text-[10.5px] font-bold">
+                第 {learnerRanking.rank} 名 · 超越 {learnerRanking.beatPercent}%
+              </span>
             </div>
-            <h2 className="mt-4 text-[18px] font-bold text-[var(--ios-ink)]">探索</h2>
-            <p className="mt-1 text-[12px] text-[var(--ios-ink-3)]">预留功能区</p>
+
+            {/* 个人段位成就总览卡 */}
+            {(() => {
+              const displayedAchievement = previewTier
+                ? (ALL_100_ACHIEVEMENTS[(previewTier - 1) * 10] ?? learnerRanking.achievement)
+                : learnerRanking.achievement
+              return (
+                <div className="ios-orange-card rounded-[22px] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-1.5">
+                      <p className="text-[10.5px] font-semibold text-white/75">
+                        {previewTier ? '测试预览铭牌' : '当前荣誉铭牌'}
+                      </p>
+                      <RankNameplate achievement={displayedAchievement} skinId={activeSkin.id} />
+                    </div>
+                    <div className="rounded-2xl bg-black/30 px-3 py-1.5 text-center backdrop-blur-sm">
+                      <p className="text-[9.5px] text-white/70">综合学习分</p>
+                      <p className="text-[18px] font-bold leading-tight tabular-nums text-[#d9ff3f]">
+                        {learnerRanking.score}
+                      </p>
+                    </div>
+                  </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-2.5 text-center">
+                <div>
+                  <p className="text-[10px] text-white/70">课件进度 (45%)</p>
+                  <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
+                    {learnerRanking.avgProgress}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-white/70">文件时长 (25%)</p>
+                  <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
+                    {formatStudyTime(learnerRanking.totalStudySeconds)} · {learnerRanking.durationRate}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-white/70">课程覆盖 (15%)</p>
+                  <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
+                    {learnerRanking.coverageRate}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-white/70">打卡活跃 (15%)</p>
+                  <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
+                    {learnerRanking.streakRate}%
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-white/85">
+                {learnerRanking.nextAchievement
+                  ? `再提升 ${Math.max(1, learnerRanking.nextAchievement.minScore - learnerRanking.score)} 分即可解锁第 ${learnerRanking.nextAchievement.rank} 名「${learnerRanking.nextAchievement.fullTitle}」`
+                  : '已登顶第 1 名「创世至尊 · X」，全国巅峰成就！'}
+              </p>
+
+              {/* 管理员可点击试看全部 10 阶铭牌效果 */}
+              {isAdminPreview ? (
+                <div className="space-y-1.5 border-t border-white/15 pt-2.5">
+                  <div className="flex items-center justify-between text-[10px] text-white/75">
+                    <span>试看全部 10 阶铭牌</span>
+                    {previewTier !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTier(null)}
+                        className="font-semibold text-[#d9ff3f] hover:underline"
+                      >
+                        恢复真实段位
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="flex gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                    {RANK_TIERS.map((t) => (
+                      <button
+                        key={`pv-tier-${t.tier}`}
+                        type="button"
+                        onClick={() => setPreviewTier(previewTier === t.tier ? null : t.tier)}
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-semibold transition-colors ${
+                          previewTier === t.tier
+                            ? 'bg-[#d9ff3f] text-[#090b14]'
+                            : 'bg-black/25 text-white/80 hover:bg-black/40'
+                        }`}
+                      >
+                        {t.tier}.{t.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+              )
+            })()}
+
+            {/* 分段切换：全国榜单 / 100 名成就墙 / 10 套成就皮肤 */}
+            <div className="ios-segment grid grid-cols-3 rounded-full p-1 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setExploreTab('rank')}
+                className={`rounded-full py-1.5 transition-all ${
+                  exploreTab === 'rank'
+                    ? 'bg-white/14 text-[var(--ios-ink)] shadow-xs'
+                    : 'text-[var(--ios-ink-3)]'
+                }`}
+              >
+                全国排行
+              </button>
+              <button
+                type="button"
+                onClick={() => setExploreTab('achievements')}
+                className={`rounded-full py-1.5 transition-all ${
+                  exploreTab === 'achievements'
+                    ? 'bg-white/14 text-[var(--ios-ink)] shadow-xs'
+                    : 'text-[var(--ios-ink-3)]'
+                }`}
+              >
+                成就 ({101 - learnerRanking.rank}/100)
+              </button>
+              <button
+                type="button"
+                onClick={() => setExploreTab('skins')}
+                className={`rounded-full py-1.5 transition-all ${
+                  exploreTab === 'skins'
+                    ? 'bg-white/14 text-[var(--ios-ink)] shadow-xs'
+                    : 'text-[var(--ios-ink-3)]'
+                }`}
+              >
+                个性皮肤 (10)
+              </button>
+            </div>
+
+            {exploreTab === 'rank' ? (
+              <div className="space-y-2.5">
+                <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-3.5">
+                  {(() => {
+                    const meEntry = {
+                      id: 'me',
+                      name: `${session?.displayName ?? '当前学员'}（我）`,
+                      store: session?.storeName ?? '直营/加盟学习中心',
+                      score: learnerRanking.score,
+                      isMe: true
+                    }
+                    const combined = [
+                      ...NATIONAL_PEERS.map((p) => ({ ...p, isMe: false })),
+                      meEntry
+                    ].sort((a, b) => b.score - a.score)
+
+                    return combined.map((person, idx) => {
+                      const pos = person.isMe ? learnerRanking.rank : idx + 1
+                      const ach =
+                        ALL_100_ACHIEVEMENTS[
+                          Math.max(0, Math.min(99, 99 - Math.floor(person.score * 0.99)))
+                        ]
+                      return (
+                        <div
+                          key={person.id}
+                          className={`flex items-center justify-between gap-2.5 py-2.5 ${
+                            person.isMe ? '-mx-2 rounded-xl bg-[var(--ios-lime-soft)] px-2' : ''
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums ${
+                                pos <= 3
+                                  ? 'ios-lime-pill'
+                                  : person.isMe
+                                    ? 'ios-orange-card'
+                                    : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)]'
+                              }`}
+                            >
+                              {pos}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[13px] font-semibold text-[var(--ios-ink)]">
+                                {person.name}
+                              </p>
+                              <p className="truncate text-[11px] text-[var(--ios-ink-3)]">
+                                {person.store} · {ach?.fullTitle}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 text-[13px] font-bold tabular-nums text-[var(--ios-accent-text)]">
+                            {person.score} 分
+                          </span>
+                        </div>
+                      )
+                    })
+                  })()}
+                </div>
+
+                <div className="ios-card rounded-[18px] p-3 text-[10.5px] leading-relaxed text-[var(--ios-ink-3)]">
+                  排行算法：综合学习分 = 平均课件进度 × 60% + 课程覆盖率 × 20% + 本周打卡活跃 × 20%。按 S 型分布映射全国超越比例，每提升 1 分即可晋升成就名次，人人均可逐步解锁全部 100 名成就。
+                </div>
+              </div>
+            ) : exploreTab === 'achievements' ? (
+              <div className="space-y-2.5">
+                {/* 10 大境界快速筛选 */}
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setTierFilter('all')}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
+                      tierFilter === 'all'
+                        ? 'ios-lime-pill'
+                        : 'ios-card text-[var(--ios-ink-2)]'
+                    }`}
+                  >
+                    全部 100 名
+                  </button>
+                  {RANK_TIERS.map((t) => (
+                    <button
+                      key={t.tier}
+                      type="button"
+                      onClick={() => setTierFilter(t.tier)}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
+                        tierFilter === t.tier
+                          ? 'ios-lime-pill'
+                          : 'ios-card text-[var(--ios-ink-2)]'
+                      }`}
+                    >
+                      {t.tier}. {t.name}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {ALL_100_ACHIEVEMENTS.filter(
+                    (a) => tierFilter === 'all' || a.tier === tierFilter
+                  ).map((ach) => {
+                    const unlocked = learnerRanking.rank <= ach.rank
+                    const isCurrent = learnerRanking.rank === ach.rank
+                    return (
+                      <div
+                        key={ach.rank}
+                        className={`rounded-[16px] border p-2.5 transition-all ${
+                          isCurrent
+                            ? 'ios-orange-card'
+                            : unlocked
+                              ? 'ios-card border-[var(--ios-lime)]/35'
+                              : 'ios-card opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <AchievementBadgeSvg
+                            tier={ach.tier}
+                            skinId={activeSkin.id}
+                            size={26}
+                            className="shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className="text-[10.5px] font-bold tabular-nums"
+                                style={{ color: isCurrent ? '#d9ff3f' : 'var(--ios-accent-text)' }}
+                              >
+                                第 {ach.rank} 名
+                              </span>
+                              <span
+                                className={`text-[10px] font-semibold ${
+                                  isCurrent ? 'text-white/85' : 'text-[var(--ios-ink-2)]'
+                                }`}
+                              >
+                                {isCurrent ? '当前称号' : unlocked ? '已解锁 ✓' : `需 ${ach.minScore} 分`}
+                              </span>
+                            </div>
+                            <p
+                              className={`mt-0.5 truncate text-[12.5px] font-bold ${
+                                isCurrent ? 'text-white' : 'text-[var(--ios-ink)]'
+                              }`}
+                            >
+                              {ach.fullTitle}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {activeSkin.id !== 'skin-default' ? (
+                  <button
+                    type="button"
+                    onClick={() => selectSkin('skin-default')}
+                    className="ios-card flex w-full items-center justify-between rounded-[18px] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--ios-ink)]"
+                  >
+                    <span>恢复默认「清透白昼｜经典默认」</span>
+                    <span className="rounded-full bg-[#6d4aff] px-2.5 py-0.5 text-[10.5px] font-bold text-white">
+                      恢复默认
+                    </span>
+                  </button>
+                ) : null}
+                {COURSE_SKINS.map((skin) => {
+                  const unlocked =
+                    isAdminPreview || learnerRanking.achievement.tier <= skin.tier || skin.tier === 10
+                  const isActive = activeSkin.id === skin.id
+                  return (
+                    <div
+                      key={skin.id}
+                      className={`ios-card overflow-hidden rounded-[20px] p-3 transition-all ${
+                        isActive ? 'ring-2 ring-[var(--ios-lime)]' : ''
+                      }`}
+                    >
+                      {/* 皮肤迷你预览渐变条 + 动物/植物/星象矢量元素 + 对应成就徽章 */}
+                      <div
+                        style={{ background: skin.screenBg }}
+                        className="relative mb-2.5 flex h-13 items-center justify-between overflow-hidden rounded-xl border border-white/15 px-3"
+                      >
+                        <SkinThemeMotif skinId={skin.id} variant="banner" />
+                        <div className="relative z-10 flex items-center gap-2">
+                          <AchievementBadgeSvg
+                            tier={skin.tier}
+                            skinId={skin.id}
+                            size={30}
+                          />
+                        </div>
+                        <span className="relative z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-sm">
+                          第 {skin.tier} 阶
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-bold text-[var(--ios-ink)]">
+                            {skin.name}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => selectSkin(skin.id)}
+                          className={`shrink-0 rounded-full px-3 py-1.5 text-[10.5px] font-bold transition-transform active:scale-95 ${
+                            isActive
+                              ? 'ios-lime-pill'
+                              : unlocked
+                                ? 'ios-orange-card'
+                                : 'bg-white/10 text-[var(--ios-ink-3)] opacity-60 cursor-not-allowed'
+                          }`}
+                        >
+                          {isActive
+                            ? '使用中 ✓'
+                            : unlocked
+                              ? '换上皮肤'
+                              : `需${skin.tierName}`}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         ) : (
           /* ==================== Tab 4：设置 ==================== */
@@ -981,6 +2220,59 @@ export default function MobileCoursePreview({
                 </p>
                 <p className="text-[11px] text-[var(--ios-ink-3)]">仅限课程学习权限 · 已就绪</p>
               </div>
+            </div>
+
+            {/* 学习历史记录 */}
+            <div className="ios-card rounded-[22px] p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-bold text-[var(--ios-ink)]">
+                  学习历史记录 ({studyHistory.length})
+                </span>
+                {studyHistory.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudyHistory([])
+                      try {
+                        window.localStorage.removeItem(STUDY_HISTORY_KEY)
+                      } catch {
+                        /* 忽略 */
+                      }
+                    }}
+                    className="text-[11px] text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]"
+                  >
+                    清空记录
+                  </button>
+                ) : null}
+              </div>
+              {studyHistory.length === 0 ? (
+                <p className="text-[11.5px] text-[var(--ios-ink-3)]">
+                  暂无观看记录，点击任意课程或菜品文件后会自动记录进度
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {studyHistory.map((item) => (
+                    <button
+                      key={`his-${item.id}`}
+                      type="button"
+                      onClick={() => jumpToHistory(item)}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl bg-[var(--ios-surface-2)] px-3 py-2 text-left transition-opacity active:opacity-80"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[12px] font-semibold text-[var(--ios-ink)]">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[10px] text-[var(--ios-ink-3)]">
+                          {item.catTitle} · {item.progressLabel} · {item.visitedAt}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold text-[var(--ios-accent-text)]">
+                        继续看 →
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-4">
@@ -1013,7 +2305,7 @@ export default function MobileCoursePreview({
                   <span className="text-[var(--ios-ink)]">{item.label}</span>
                   <span
                     className={`font-semibold ${
-                      item.active ? 'text-[var(--ios-lime)]' : 'text-[var(--ios-ink-3)]'
+                      item.active ? 'text-[var(--ios-accent-text)]' : 'text-[var(--ios-ink-3)]'
                     }`}
                   >
                     {item.val} &gt;
@@ -1045,23 +2337,24 @@ export default function MobileCoursePreview({
           </div>
         )}
       </div>
+      </div>
 
-      {/* 底部高透悬浮导航栏（固定 4 项：首页 / 考试 / 探索 / 设置） */}
+      {/* 底部纯玻璃悬浮胶囊栏（选中白圆 + 深色图标，未选中深灰圆 + 白色图标） */}
       <div
-        className={`pointer-events-none inset-x-0 bottom-3.5 z-30 flex justify-center px-4 ${
+        className={`pointer-events-none inset-x-0 bottom-4 z-30 flex justify-center px-4 ${
           mode === 'responsive' ? 'fixed' : 'absolute'
         }`}
       >
         <nav
           aria-label="底部主导航"
-          className="ios-dock pointer-events-auto grid w-full max-w-[340px] grid-cols-4 items-center rounded-[26px] p-1.5"
+          className="ios-dock pointer-events-auto flex w-full max-w-[310px] items-center justify-between rounded-full px-2 py-1.5"
         >
           {(
             [
               { key: 'home', icon: 'home', label: '首页' },
-              { key: 'exam', icon: 'clipboard', label: '考试' },
-              { key: 'explore', icon: 'search', label: '探索' },
-              { key: 'settings', icon: 'settings', label: '设置' }
+              { key: 'exam', icon: 'shield', label: '考试' },
+              { key: 'explore', icon: 'book', label: '探索' },
+              { key: 'settings', icon: 'user', label: '我的' }
             ] as const
           ).map((tab) => {
             const active = !openedCourse && dockTab === tab.key
@@ -1069,18 +2362,24 @@ export default function MobileCoursePreview({
               <button
                 key={tab.key}
                 type="button"
+                aria-label={tab.label}
+                title={tab.label}
                 onClick={() => {
                   setOpenedCourseId(null)
+                  setAddCourseOpen(false)
+                  setHistoryOpen(false)
                   setDockTab(tab.key)
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-[20px] py-1.5 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-90 ${
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-full transition-all duration-200 active:scale-90 ${
                   active
-                    ? 'bg-white/12 text-[var(--ios-orange)]'
-                    : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                    ? 'bg-[#d9ff3f] px-4 text-[#090b14] shadow-[0_4px_14px_rgba(217,255,63,0.38)]'
+                    : 'w-11 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
                 }`}
               >
-                <Ico name={tab.icon} size={16} />
-                <span className="text-[10px] font-semibold leading-none">{tab.label}</span>
+                <Ico name={tab.icon} size={19} strokeWidth={active ? 2.1 : 1.85} />
+                {active ? (
+                  <span className="text-[12.5px] font-semibold leading-none">{tab.label}</span>
+                ) : null}
               </button>
             )
           })}
@@ -1093,5 +2392,15 @@ export default function MobileCoursePreview({
     return screenBody
   }
 
-  return <div className="ios-bezel mx-auto w-full max-w-[384px]">{screenBody}</div>
+  return (
+    <div
+      style={{
+        background: activeSkin.bezelBg,
+        boxShadow: `0 0 0 1.5px ${activeSkin.bezelRing}, 0 28px 56px -14px rgba(4, 6, 18, 0.5)`
+      }}
+      className="ios-bezel mx-auto w-full max-w-[384px]"
+    >
+      {screenBody}
+    </div>
+  )
 }

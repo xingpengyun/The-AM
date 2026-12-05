@@ -570,23 +570,30 @@
   --brand-soft: rgba(16, 185, 129, .14);
 }
 
-/* ------------------------------ 移动端 OLED 橙绿双色精密仪表盘预览 ------------------------------ */
+/* ------------------------------ 移动端深邃午夜紫 + 酸柠荧光配色预览 ------------------------------ */
 .ios-preview-frame {
-  --ios-bg: #0c0d10;
-  --ios-surface: #15171c;
-  --ios-surface-2: #1e2027;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  --ios-bg: #070914;
+  --ios-surface: rgba(18, 22, 40, 0.88);
+  --ios-surface-2: rgba(28, 34, 60, 0.9);
   --ios-ink: #ffffff;
-  --ios-ink-2: #a2a7b2;
-  --ios-ink-3: #636874;
-  --ios-border: rgba(255, 255, 255, 0.08);
-  --ios-orange: #ff5b1f;
-  --ios-orange-soft: rgba(255, 91, 31, 0.16);
-  --ios-lime: #c4f135;
-  --ios-lime-soft: rgba(196, 241, 53, 0.16);
-  --ios-dock-bg: rgba(24, 26, 32, 0.36);
-  --ios-dock-border: rgba(255, 255, 255, 0.18);
-  --ios-bezel: #050507;
-  --ios-bezel-ring: #2d3038;
+  --ios-ink-2: #a6b0cc;
+  --ios-ink-3: #6c7696;
+  --ios-border: rgba(148, 163, 255, 0.14);
+  --ios-orange: #6d4aff;
+  --ios-orange-soft: rgba(109, 74, 255, 0.2);
+  --ios-lime: #d9ff3f;
+  --ios-lime-soft: rgba(217, 255, 63, 0.16);
+  --ios-accent-text: var(--ios-lime);
+  --ios-dock-bg: rgba(16, 19, 36, 0.28);
+  --ios-dock-border: rgba(255, 255, 255, 0.24);
+  --ios-bezel: #05060b;
+  --ios-bezel-ring: #24283b;
 }
 
 .ios-bezel {
@@ -594,27 +601,35 @@
   background: var(--ios-bezel);
   padding: 9px;
   box-shadow:
-    0 0 0 2px var(--ios-bezel-ring),
-    0 28px 56px -14px rgba(0, 0, 0, 0.55);
+    0 0 0 1.5px var(--ios-bezel-ring),
+    0 28px 56px -14px rgba(4, 6, 18, 0.65);
 }
 
 .ios-screen {
-  background: var(--ios-bg);
+  background:
+    radial-gradient(circle at 54% 96%, rgba(109, 74, 255, 0.42) 0%, rgba(62, 38, 158, 0.2) 38%, transparent 72%),
+    radial-gradient(circle at 88% 8%, rgba(86, 62, 220, 0.18) 0%, transparent 44%),
+    var(--ios-bg);
   color: var(--ios-ink);
   border-radius: 38px;
 }
 
 .ios-preview-frame h1,
 .ios-preview-frame h2,
-.ios-preview-frame h3,
+.ios-preview-frame h3:not(.ios-hero-title),
 .ios-preview-frame h4,
 .ios-preview-frame h5 {
-  color: var(--ios-ink);
+  color: var(--ios-ink) !important;
+}
+
+.ios-preview-frame .ios-hero-title {
+  color: #ffffff !important;
 }
 
 .ios-card {
   background: var(--ios-surface);
   border: 1px solid var(--ios-border);
+  box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.45);
 }
 
 .ios-segment {
@@ -623,21 +638,155 @@
 }
 
 .ios-orange-card {
-  background: var(--ios-orange);
-  color: #111215;
+  background: linear-gradient(135deg, #6d4aff 0%, #4a26b8 100%);
+  color: #ffffff;
+  border: 1px solid rgba(167, 139, 250, 0.32);
+  box-shadow: 0 10px 26px -8px rgba(109, 74, 255, 0.48);
 }
 
 .ios-lime-pill {
-  background: var(--ios-lime);
-  color: #111215;
+  background: #d9ff3f;
+  color: #090b14;
+}
+
+/* 纯液态透明玻璃（Pure Liquid Glass）：零雾面模糊，仅保留 SVG 透镜折射 + RGB 色散 + 高光玻璃边 */
+.ios-glass {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: url(#ios-liquid-glass) saturate(1.35);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) saturate(1.35);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    0 10px 24px -10px rgba(0, 0, 0, 0.5);
 }
 
 .ios-dock {
-  background: var(--ios-dock-bg);
-  border: 1px solid var(--ios-dock-border);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: rgba(16, 19, 38, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: url(#ios-liquid-glass) saturate(1.4);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) saturate(1.4);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 14px 34px -8px rgba(0, 0, 0, 0.65);
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.14),
+    0 14px 32px -10px rgba(0, 0, 0, 0.6);
+}
+
+/* 浅色皮肤（含默认白底）液态玻璃控件、底部导航栏与高对比度强调字色 */
+.ios-preview-frame[data-ios-skin='skin-default'] {
+  --ios-accent-text: #4f46e5;
+  --ios-lime-soft: rgba(79, 70, 229, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-9'] {
+  --ios-accent-text: #14532d;
+  --ios-lime-soft: rgba(20, 83, 45, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-8'] {
+  --ios-accent-text: #b91c1c;
+  --ios-lime-soft: rgba(185, 28, 28, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-6'] {
+  --ios-accent-text: #0369a1;
+  --ios-lime-soft: rgba(3, 105, 161, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-5'] {
+  --ios-accent-text: #1d4ed8;
+  --ios-lime-soft: rgba(29, 78, 216, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-3'] {
+  --ios-accent-text: #047857;
+  --ios-lime-soft: rgba(4, 120, 87, 0.12);
+}
+
+.ios-preview-frame[data-ios-skin='skin-default'] .ios-card {
+  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.12);
+}
+
+.ios-preview-frame[data-ios-skin='skin-default'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-9'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-8'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-6'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-5'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-3'] .ios-glass {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: url(#ios-liquid-glass) blur(4px) saturate(1.55);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(4px) saturate(1.55);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.05),
+    0 8px 20px -10px rgba(15, 23, 42, 0.16);
+}
+
+.ios-preview-frame[data-ios-skin='skin-default'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-9'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-8'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-6'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-5'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-3'] .ios-dock {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.6);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.05),
+    0 12px 28px -10px rgba(15, 23, 42, 0.18);
+}
+
+/* 10 套学习皮肤克制材质与边框语言（保持默认 skin-default 不变） */
+.ios-preview-frame[data-ios-skin='skin-10'] .ios-card {
+  box-shadow: inset 0 1px 0 rgba(230, 196, 106, 0.22), 0 8px 22px -10px rgba(4, 7, 17, 0.55);
+}
+.ios-preview-frame[data-ios-skin='skin-9'] .ios-card {
+  border-radius: 14px;
+  box-shadow: inset 3px 0 0 rgba(140, 98, 57, 0.42), 0 4px 14px -8px rgba(80, 56, 30, 0.14);
+}
+.ios-preview-frame[data-ios-skin='skin-8'] .ios-card {
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(212, 163, 72, 0.28), 0 6px 16px -8px rgba(180, 83, 9, 0.14);
+}
+.ios-preview-frame[data-ios-skin='skin-7'] .ios-card {
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px rgba(184, 134, 74, 0.24), 0 8px 20px -10px rgba(0, 0, 0, 0.45);
+}
+.ios-preview-frame[data-ios-skin='skin-6'] .ios-card {
+  backdrop-filter: blur(14px) saturate(1.25);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 6px 20px -10px rgba(79, 141, 166, 0.18);
+}
+.ios-preview-frame[data-ios-skin='skin-5'] .ios-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px -10px rgba(37, 99, 235, 0.12);
+}
+.ios-preview-frame[data-ios-skin='skin-4'] .ios-card {
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(94, 234, 212, 0.25), 0 10px 24px -10px rgba(8, 145, 178, 0.35);
+}
+.ios-preview-frame[data-ios-skin='skin-3'] .ios-card {
+  border-radius: 20px 10px 20px 10px;
+  box-shadow: 0 6px 18px -10px rgba(5, 150, 105, 0.16);
+}
+.ios-preview-frame[data-ios-skin='skin-2'] .ios-card {
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(244, 114, 182, 0.32), 0 10px 26px -10px rgba(168, 85, 247, 0.35);
+}
+.ios-preview-frame[data-ios-skin='skin-1'] .ios-card {
+  box-shadow: inset 0 1px 0 rgba(250, 204, 21, 0.32), inset 0 -1px 0 rgba(153, 27, 27, 0.25), 0 12px 28px -10px rgba(0, 0, 0, 0.7);
+}
+
+/* 游戏段位铭牌金属扫光动效 */
+@keyframes nameplateSheen {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  45%, 100% { transform: translateX(240%) skewX(-22deg); }
+}
+.rank-nameplate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
+  animation: nameplateSheen 4.2s ease-in-out infinite;
 }

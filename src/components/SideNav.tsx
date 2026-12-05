@@ -1,14 +1,16 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
+import { toast } from '@/lib/toast'
 import { departments, isDepartmentKey } from '@/data/org'
 import {
   allowedDepartmentsOf,
   canAccessModule,
   canAccessStores,
   getSession,
-  isExternalSession
+  isExternalSession,
+  logout
 } from '@/utils/auth'
 import type { DepartmentKey } from '@/types/domain'
 
@@ -33,8 +35,27 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isInspection = location.pathname.startsWith('/inspection')
   const isTraining = location.pathname.startsWith('/training')
   const isCourseManage = location.pathname.startsWith('/course-manage')
-  const isSettings = location.pathname.startsWith('/settings')
   const currentDeptKey = parseDeptKey(location.pathname)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [userMenuOpen])
 
   const navRef = useRef<HTMLElement | null>(null)
   const [pill, setPill] = useState<{ top: number; height: number; visible: boolean; animate: boolean }>({
@@ -124,7 +145,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isHome ? 'page' : undefined}
                 onClick={() => goTo('/home', isHome, !canSeeGlobal)}
               >
-                <Ico name="grid" size={16} />
+                <Ico name="grid" size={18} />
                 <span className="side-item-label">首页看板</span>
                 {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -136,7 +157,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isOverview ? 'page' : undefined}
                 onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
               >
-                <Ico name="pulse" size={16} />
+                <Ico name="pulse" size={18} />
                 <span className="side-item-label">全周期总览</span>
                 {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -148,7 +169,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isStores ? 'page' : undefined}
                 onClick={() => goTo('/stores', isStores, !canSeeStores)}
               >
-                <Ico name="store" size={16} />
+                <Ico name="store" size={18} />
                 <span className="side-item-label">全门店管理</span>
                 {!canSeeStores ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -171,7 +192,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
                   >
-                    <Ico name={d.icon} size={16} />
+                    <Ico name={d.icon} size={18} />
                     <span className="side-item-label">{d.name}</span>
                     {!allowed ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                   </button>
@@ -191,7 +212,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   aria-current={isInspection ? 'page' : undefined}
                   onClick={() => goTo('/inspection', isInspection, !canInspection)}
                 >
-                  <Ico name="clipboard" size={16} />
+                  <Ico name="clipboard" size={18} />
                   <span className="side-item-label">督导巡店</span>
                   {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                 </button>
@@ -203,7 +224,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   aria-current={isTraining ? 'page' : undefined}
                   onClick={() => goTo('/training', isTraining, !canTraining)}
                 >
-                  <Ico name="book" size={16} />
+                  <Ico name="book" size={18} />
                   <span className="side-item-label">加盟商管理</span>
                   {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                 </button>
@@ -217,26 +238,107 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               aria-current={isCourseManage ? 'page' : undefined}
               onClick={() => goTo('/course-manage', isCourseManage, !canCourseManage)}
             >
-              <Ico name="video" size={16} />
+              <Ico name="video" size={18} />
               <span className="side-item-label">{isExternal ? '课程预览' : '培训管理'}</span>
               {!canCourseManage ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
           </div>
         </nav>
 
-        {!isExternal ? (
-          <div className="aside-foot">
-            <button
-              type="button"
-              className={`side-item${isSettings ? ' active' : ''}`}
-              aria-current={isSettings ? 'page' : undefined}
-              onClick={() => goTo('/settings', isSettings)}
+        <div ref={userMenuRef} className="aside-foot relative">
+          {userMenuOpen ? (
+            <div
+              role="menu"
+              aria-label="账号菜单"
+              className="min-pop-in absolute bottom-[calc(100%+8px)] left-2 right-2 z-50 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-1.5 shadow-[var(--elevation-pop)]"
             >
-              <Ico name="settings" size={16} />
-              <span className="side-item-label">系统设置</span>
-            </button>
-          </div>
-        ) : null}
+              {!isExternal ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserMenuOpen(false)
+                      navigate('/settings')
+                      onNavigateMobile?.()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-ink)] transition hover:bg-[var(--min-pod-soft)]"
+                  >
+                    <Ico name="user" size={14} className="text-[var(--min-ink-3)]" />
+                    <span className="truncate">{session?.displayName ?? '邢鹏昀'} · 个人资料</span>
+                  </button>
+                  {session?.role === 'admin' ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        navigate('/settings/permissions')
+                        onNavigateMobile?.()
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-ink)] transition hover:bg-[var(--min-pod-soft)]"
+                    >
+                      <Ico name="users" size={14} className="text-[var(--min-ink-3)]" />
+                      <span>人员权限</span>
+                    </button>
+                  ) : null}
+                  <div className="my-1 h-px bg-[var(--line-soft)]" />
+                </>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setUserMenuOpen(false)
+                  logout()
+                  toast('已退出登录', 'success')
+                  navigate('/login', { replace: true })
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-coral-ink)] transition hover:bg-[var(--min-coral-soft)]"
+              >
+                <Ico name="logout" size={14} />
+                <span>退出登录</span>
+              </button>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            aria-expanded={userMenuOpen}
+            aria-label={`账号：${session?.displayName ?? '邢鹏昀'}`}
+            onClick={() => setUserMenuOpen((v) => !v)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[14px] border border-[var(--sidebar-border)] bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-2 text-left shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] transition hover:border-[var(--line-strong)] active:scale-[0.98]"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--min-lavender-soft)] text-[13.5px] font-bold text-[var(--min-lavender-ink)] ring-1 ring-[var(--line-soft)]">
+                {(session?.displayName ?? '邢鹏昀').slice(0, 1)}
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[var(--min-flow-surface,#fff)] bg-emerald-500"
+                />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-[12.5px] font-semibold leading-tight text-[var(--min-ink)]">
+                  {session?.displayName ?? '邢鹏昀'}
+                </div>
+                <div className="mt-0.5 truncate text-[10.5px] leading-tight text-[var(--min-ink-3)]">
+                  {session?.role === 'admin'
+                    ? '总管理员'
+                    : session?.role === 'dept_admin'
+                      ? '部门管理员'
+                      : isExternal
+                        ? '门店学习端'
+                        : '部门成员'}
+                </div>
+              </div>
+            </div>
+            <Ico
+              name="chevron-down"
+              size={14}
+              className={`shrink-0 text-[var(--min-ink-3)] transition-transform duration-150 ${userMenuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
       </div>
     </aside>
   )
