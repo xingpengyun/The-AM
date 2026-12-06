@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
@@ -12,6 +13,7 @@ import {
   PROVINCE_CITIES,
   PROVINCE_LIST,
   STORE_STATUSES,
+  syncPushedDrawingsFromCases,
   toggleStorePin,
   updateStoreRecord,
   useStoresStore,
@@ -22,6 +24,61 @@ import {
   type StoreStatus
 } from '@/data/stores'
 import { toast } from '@/lib/toast'
+import { getSession, listAccounts, type Session } from '@/utils/auth'
+
+const SPECIAL_POLICY_KEY = 'bonbon:store-special-info-policy'
+
+interface SpecialInfoPolicy {
+  allowDeptAdmin: boolean
+  allowStaff: boolean
+  blockedUsernames: string[]
+}
+
+const DEFAULT_SPECIAL_POLICY: SpecialInfoPolicy = {
+  allowDeptAdmin: true,
+  allowStaff: false,
+  blockedUsernames: []
+}
+
+function readSpecialPolicy(): SpecialInfoPolicy {
+  try {
+    const raw = window.localStorage.getItem(SPECIAL_POLICY_KEY)
+    if (!raw) return DEFAULT_SPECIAL_POLICY
+    const parsed = JSON.parse(raw) as Partial<SpecialInfoPolicy>
+    return {
+      allowDeptAdmin: parsed.allowDeptAdmin ?? true,
+      allowStaff: parsed.allowStaff ?? false,
+      blockedUsernames: Array.isArray(parsed.blockedUsernames)
+        ? parsed.blockedUsernames.filter((x): x is string => typeof x === 'string')
+        : []
+    }
+  } catch {
+    return DEFAULT_SPECIAL_POLICY
+  }
+}
+
+function saveSpecialPolicy(policy: SpecialInfoPolicy): void {
+  try {
+    window.localStorage.setItem(SPECIAL_POLICY_KEY, JSON.stringify(policy))
+  } catch {
+    /* ignore */
+  }
+}
+
+function canViewSpecialInfo(session: Session | null, policy: SpecialInfoPolicy): boolean {
+  if (!session) return false
+  if (session.role === 'admin') return true
+  if (policy.blockedUsernames.includes(session.username)) return false
+  if (session.role === 'dept_admin') return policy.allowDeptAdmin
+  return policy.allowStaff
+}
+
+function countStoreDrawings(d?: StoreRecord['drawings'] | StoreFormState): number {
+  if (!d) return 0
+  return [d.constructionFile, d.floorplanFile, d.renderingFile, d.renderingLink].filter(
+    (v) => typeof v === 'string' && v.trim() !== ''
+  ).length
+}
 
 type ModeFilter = 'all' | CooperationMode
 type TierFilter = 'all' | CityTier
@@ -53,6 +110,19 @@ interface StoreFormState {
   bizManager: string
   regionalManager: string
   remark: string
+  constructionFile: string
+  floorplanFile: string
+  renderingFile: string
+  renderingLink: string
+  drawingDate: string
+  drawingPushedBy: string
+  drawingPushedAt: string
+  drawingSourceCaseId: string
+}
+
+function hasStoreDrawings(record: StoreRecord): boolean {
+  const d = record.drawings
+  return Boolean(d && (d.constructionFile || d.floorplanFile || d.renderingFile || d.renderingLink))
 }
 
 function createEmptyForm(): StoreFormState {
@@ -83,7 +153,15 @@ function createEmptyForm(): StoreFormState {
     bizCircleType: '',
     bizManager: '',
     regionalManager: '',
-    remark: ''
+    remark: '',
+    constructionFile: '',
+    floorplanFile: '',
+    renderingFile: '',
+    renderingLink: '',
+    drawingDate: '',
+    drawingPushedBy: '',
+    drawingPushedAt: '',
+    drawingSourceCaseId: ''
   }
 }
 
@@ -113,7 +191,15 @@ function formFromRecord(record: StoreRecord): StoreFormState {
     bizCircleType: record.bizCircleType ?? '',
     bizManager: record.bizManager ?? '',
     regionalManager: record.regionalManager,
-    remark: record.remark
+    remark: record.remark,
+    constructionFile: record.drawings?.constructionFile ?? '',
+    floorplanFile: record.drawings?.floorplanFile ?? '',
+    renderingFile: record.drawings?.renderingFile ?? '',
+    renderingLink: record.drawings?.renderingLink ?? '',
+    drawingDate: record.drawings?.drawingDate ?? '',
+    drawingPushedBy: record.drawings?.pushedBy ?? '',
+    drawingPushedAt: record.drawings?.pushedAt ?? '',
+    drawingSourceCaseId: record.drawings?.sourceCaseId ?? ''
   }
 }
 
@@ -145,6 +231,18 @@ function statusPillActiveClass(status: StoreStatus): string {
 
 export default function StoresView() {
   const stores = useStoresStore()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const session = getSession()
+  const isRootAdmin = session?.role === 'admin'
+  const [specialPolicy, setSpecialPolicy] = useState<SpecialInfoPolicy>(readSpecialPolicy)
+  const [policyModalOpen, setPolicyModalOpen] = useState(false)
+  const canSeeSpecial = canViewSpecialInfo(session, specialPolicy)
+  const [showSpecialCols, setShowSpecialCols] = useState(false)
+  const [openSections, setOpenSections] = useState<{
+    general: boolean
+    drawings: boolean
+    special: boolean
+  }>({ general: true, drawings: false, special: false })
 
   const [query, setQuery] = useState('')
   const [provinceFilter, setProvinceFilter] = useState<string>('all')
@@ -252,14 +350,36 @@ export default function StoresView() {
   function openCreateModal(): void {
     setEditingId(null)
     setForm(createEmptyForm())
+    setOpenSections({ general: true, drawings: false, special: false })
     setModalOpen(true)
   }
 
   function openEditModal(record: StoreRecord): void {
     setEditingId(record.id)
     setForm(formFromRecord(record))
+    setOpenSections({ general: true, drawings: false, special: false })
     setModalOpen(true)
   }
+
+  /* 进入全门店管理时，自动回填设计部历史已推送给客服部的图纸到对应门店 */
+  useEffect(() => {
+    syncPushedDrawingsFromCases()
+  }, [])
+
+  /* 从设计部图纸推送通知点击「查看门店图纸」进入时，自动打开对应门店的编辑信息弹窗并展开图纸区 */
+  useEffect(() => {
+    const editStoreId = searchParams.get('editStore')
+    if (!editStoreId) return
+    const target = stores.find((s) => s.id === editStoreId)
+    if (!target) return
+    setEditingId(target.id)
+    setForm(formFromRecord(target))
+    setOpenSections({ general: false, drawings: true, special: false })
+    setModalOpen(true)
+    const next = new URLSearchParams(searchParams)
+    next.delete('editStore')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, stores])
 
   function handleFormProvinceChange(nextProvince: string): void {
     const cities = PROVINCE_CITIES[nextProvince] ?? []
@@ -280,8 +400,9 @@ export default function StoresView() {
       toast('请选择所属省市', 'warning')
       return
     }
-    if (!form.franchiseeName.trim()) {
-      toast('请填写加盟商姓名', 'warning')
+    if (canSeeSpecial && !editingId && !form.franchiseeName.trim()) {
+      setOpenSections((prev) => ({ ...prev, special: true }))
+      toast('请在「特殊信息」中填写加盟商姓名', 'warning')
       return
     }
 
@@ -319,7 +440,24 @@ export default function StoresView() {
       bizCircleType: form.bizCircleType.trim(),
       bizManager: form.bizManager.trim(),
       regionalManager: form.regionalManager.trim() || '-',
-      remark: form.remark.trim() || '-'
+      remark: form.remark.trim() || '-',
+      drawings:
+        form.constructionFile.trim() ||
+        form.floorplanFile.trim() ||
+        form.renderingFile.trim() ||
+        form.renderingLink.trim() ||
+        form.drawingDate.trim()
+          ? {
+              constructionFile: form.constructionFile.trim() || undefined,
+              floorplanFile: form.floorplanFile.trim() || undefined,
+              renderingFile: form.renderingFile.trim() || undefined,
+              renderingLink: form.renderingLink.trim() || undefined,
+              drawingDate: form.drawingDate.trim() || undefined,
+              pushedBy: form.drawingPushedBy || undefined,
+              pushedAt: form.drawingPushedAt || undefined,
+              sourceCaseId: form.drawingSourceCaseId || undefined
+            }
+          : undefined
     }
 
     if (editingId) {
@@ -352,6 +490,25 @@ export default function StoresView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canSeeSpecial ? (
+            <button
+              type="button"
+              onClick={() => setShowSpecialCols((v) => !v)}
+              className={`min-pill-btn ${showSpecialCols ? 'is-primary' : ''}`}
+            >
+              {showSpecialCols ? '收起特殊信息列' : '展开特殊信息列'}
+            </button>
+          ) : null}
+          {isRootAdmin ? (
+            <button
+              type="button"
+              onClick={() => setPolicyModalOpen(true)}
+              className="min-pill-btn"
+            >
+              <Ico name="lock" size={13} />
+              <span>特殊信息可见设置</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={openCreateModal}
@@ -580,6 +737,11 @@ export default function StoresView() {
                               提前
                             </span>
                           ) : null}
+                          {hasStoreDrawings(store) ? (
+                            <span className="rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-mint-ink)]">
+                              含图纸
+                            </span>
+                          ) : null}
                         </div>
                         <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
                           {[store.province, store.city, store.cityTier].filter(Boolean).join(' · ') || '未填省市'}
@@ -596,12 +758,6 @@ export default function StoresView() {
                   </div>
 
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-[var(--min-pod-soft)] p-3 text-[12px]">
-                    <div>
-                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">加盟商 / 电话</dt>
-                      <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
-                        {store.franchiseeName || '—'} {store.phone ? `· ${store.phone}` : ''}
-                      </dd>
-                    </div>
                     <div>
                       <dt className="text-[10.5px] text-[var(--min-ink-3)]">区域经理</dt>
                       <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
@@ -620,6 +776,22 @@ export default function StoresView() {
                         {[store.openedAt, store.managementFee].filter(Boolean).join(' · ') || '—'}
                       </dd>
                     </div>
+                    <div>
+                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">设计图纸</dt>
+                      <dd className="mt-0.5 truncate text-[var(--min-ink-2)]">
+                        {countStoreDrawings(store.drawings) > 0
+                          ? `已同步 ${countStoreDrawings(store.drawings)} 项`
+                          : '暂无图纸'}
+                      </dd>
+                    </div>
+                    {canSeeSpecial ? (
+                      <div className="col-span-2">
+                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">加盟商 / 电话（特殊信息）</dt>
+                        <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
+                          {store.franchiseeName || '—'} {store.phone ? `· ${store.phone}` : ''}
+                        </dd>
+                      </div>
+                    ) : null}
                     {store.address ? (
                       <div className="col-span-2">
                         <dt className="text-[10.5px] text-[var(--min-ink-3)]">详细地址</dt>
@@ -648,9 +820,13 @@ export default function StoresView() {
               ))}
             </div>
 
-            {/* 桌面端横向全量字段表格 */}
+            {/* 桌面端横向台账表格（默认仅展示一般信息，有权限时可展开特殊信息列） */}
             <div className="hidden overflow-x-auto rounded-[10px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] md:block">
-            <table className="w-full min-w-[1620px] border-collapse text-left text-[12.5px]">
+            <table
+              className={`w-full border-collapse text-left text-[12.5px] ${
+                canSeeSpecial && showSpecialCols ? 'min-w-[1680px]' : 'min-w-[1160px]'
+              }`}
+            >
               <thead>
                 <tr className="border-b border-[var(--min-frosted-border)] bg-[var(--min-pod-soft)] text-[11px] font-semibold whitespace-nowrap text-[var(--min-ink-3)]">
                   <th className="sticky left-0 z-10 bg-[var(--min-pod-soft)] px-4 py-3 shadow-[1px_0_0_var(--min-frosted-border)]">
@@ -667,19 +843,24 @@ export default function StoresView() {
                   <th className="px-3 py-3">营销活动</th>
                   <th className="px-3 py-3">管理费</th>
                   <th className="px-3 py-3">开业时间</th>
-                  <th className="px-3 py-3">加盟商姓名</th>
-                  <th className="px-3 py-3">联系方式</th>
-                  <th className="px-3 py-3">邮箱</th>
-                  <th className="px-3 py-3">签约时间</th>
-                  <th className="px-3 py-3">合作期限</th>
-                  <th className="px-3 py-3">合同金额</th>
-                  <th className="px-3 py-3">保证金</th>
-                  <th className="px-3 py-3">门店面积</th>
-                  <th className="px-3 py-3">租金</th>
                   <th className="px-3 py-3">商圈类型</th>
-                  <th className="px-3 py-3">招商经理</th>
                   <th className="px-3 py-3">区域经理</th>
-                  <th className="px-3 py-3">备注</th>
+                  <th className="px-3 py-3">图纸</th>
+                  {canSeeSpecial && showSpecialCols ? (
+                    <>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">加盟商姓名</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">联系方式</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">邮箱</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">签约时间</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">合作期限</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">合同金额</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">保证金</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">门店面积</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">租金</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">招商经理</th>
+                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">备注</th>
+                    </>
+                  ) : null}
                   <th className="sticky right-0 z-10 bg-[var(--min-pod-soft)] px-4 py-3 text-right shadow-[-1px_0_0_var(--min-frosted-border)]">
                     操作
                   </th>
@@ -701,6 +882,11 @@ export default function StoresView() {
                         {store.pinned ? (
                           <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-blue-ink)]">
                             提前
+                          </span>
+                        ) : null}
+                        {hasStoreDrawings(store) ? (
+                          <span className="rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-mint-ink)]">
+                            含图纸
                           </span>
                         ) : null}
                       </div>
@@ -753,48 +939,57 @@ export default function StoresView() {
                     <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
                       {store.openedAt || '—'}
                     </td>
-                    <td className="px-3 py-3 whitespace-nowrap font-medium text-[var(--min-ink)]">
-                      {store.franchiseeName || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap font-mono text-[12px] text-[var(--min-ink-2)]">
-                      {store.phone || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.email || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.signDate || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.coopTerm || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.contractAmount || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.deposit || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.storeArea || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.rent || '—'}
-                    </td>
                     <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
                       {store.bizCircleType || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.bizManager || '—'}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink)]">
                       {store.regionalManager || '—'}
                     </td>
-                    <td
-                      className="max-w-[200px] truncate px-3 py-3 text-[var(--min-ink-3)]"
-                      title={store.remark}
-                    >
-                      {store.remark || '—'}
+                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
+                      {countStoreDrawings(store.drawings) > 0
+                        ? `${countStoreDrawings(store.drawings)} 项`
+                        : '—'}
                     </td>
+                    {canSeeSpecial && showSpecialCols ? (
+                      <>
+                        <td className="px-3 py-3 whitespace-nowrap font-medium text-[var(--min-ink)]">
+                          {store.franchiseeName || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap font-mono text-[12px] text-[var(--min-ink-2)]">
+                          {store.phone || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
+                          {store.email || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
+                          {store.signDate || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
+                          {store.coopTerm || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
+                          {store.contractAmount || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
+                          {store.deposit || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
+                          {store.storeArea || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
+                          {store.rent || '—'}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
+                          {store.bizManager || '—'}
+                        </td>
+                        <td
+                          className="max-w-[200px] truncate px-3 py-3 text-[var(--min-ink-3)]"
+                          title={store.remark}
+                        >
+                          {store.remark || '—'}
+                        </td>
+                      </>
+                    ) : null}
                     <td className="sticky right-0 z-10 bg-[var(--min-pod)] px-4 py-3 text-right whitespace-nowrap shadow-[-1px_0_0_var(--min-frosted-border)] group-hover:bg-[var(--min-pod-soft)]">
                       <div className="inline-flex items-center gap-2">
                         <button
@@ -858,6 +1053,23 @@ export default function StoresView() {
                 <button
                   type="button"
                   className="min-pill-btn"
+                  onClick={() => {
+                    const allOpen =
+                      openSections.general && openSections.drawings && (!canSeeSpecial || openSections.special)
+                    setOpenSections({
+                      general: !allOpen,
+                      drawings: !allOpen,
+                      special: canSeeSpecial ? !allOpen : false
+                    })
+                  }}
+                >
+                  {openSections.general && openSections.drawings && (!canSeeSpecial || openSections.special)
+                    ? '全部收起'
+                    : '全部展开'}
+                </button>
+                <button
+                  type="button"
+                  className="min-pill-btn"
                   onClick={() => setModalOpen(false)}
                 >
                   关闭 ×
@@ -865,8 +1077,37 @@ export default function StoresView() {
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="space-y-1 sm:col-span-2 lg:col-span-1">
+            <div className="mt-4 space-y-3">
+              {/* 折叠分区一：一般信息（所有人可见） */}
+              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+                <button
+                  type="button"
+                  onClick={() => setOpenSections((p) => ({ ...p, general: !p.general }))}
+                  className="flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-bold text-[var(--min-ink)]">一般信息</span>
+                      <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
+                        所有人可见
+                      </span>
+                    </div>
+                    {!openSections.general ? (
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--min-ink-3)]">
+                        {[form.name || '未填店名', form.province, form.city, form.regionalManager]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-[11.5px] font-semibold text-[var(--min-ink-3)]">
+                    {openSections.general ? '收起 ▲' : '展开 ▼'}
+                  </span>
+                </button>
+
+                {openSections.general ? (
+                  <div className="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="space-y-1 sm:col-span-2 lg:col-span-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   门店名称 *
                 </span>
@@ -1027,11 +1268,190 @@ export default function StoresView() {
 
               <label className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  加盟商姓名 *
+                  商圈类型
                 </span>
                 <input
                   type="text"
-                  required
+                  value={form.bizCircleType}
+                  onChange={(e) => setForm((p) => ({ ...p, bizCircleType: e.target.value }))}
+                  placeholder="例如：商业综合体 / 街铺"
+                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                  区域经理
+                </span>
+                <input
+                  type="text"
+                  value={form.regionalManager}
+                  onChange={(e) => setForm((p) => ({ ...p, regionalManager: e.target.value }))}
+                  placeholder="请输入区域经理姓名"
+                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                />
+              </label>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* 折叠分区二：一般信息 · 设计部图纸档案（所有人可见） */}
+              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+                <button
+                  type="button"
+                  onClick={() => setOpenSections((p) => ({ ...p, drawings: !p.drawings }))}
+                  className="flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Ico name="file" size={14} className="text-[var(--min-blue-ink)]" />
+                    <span className="text-[13px] font-bold text-[var(--min-ink)]">
+                      一般信息 · 设计部图纸档案
+                    </span>
+                    <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-mint-ink)]">
+                      {countStoreDrawings(form) > 0
+                        ? `已上传 ${countStoreDrawings(form)} 项`
+                        : '暂无图纸'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-[11.5px] font-semibold text-[var(--min-ink-3)]">
+                    {openSections.drawings ? '收起 ▲' : '展开 ▼'}
+                  </span>
+                </button>
+
+                {openSections.drawings ? (
+                  <div className="space-y-3 p-4">
+                    {form.drawingPushedBy || form.drawingPushedAt ? (
+                      <div className="text-[11px] text-[var(--min-ink-3)]">
+                        {[
+                          form.drawingPushedBy ? `推送人：${form.drawingPushedBy}` : '',
+                          form.drawingPushedAt
+                            ? `同步时间：${form.drawingPushedAt.slice(0, 16).replace('T', ' ')}`
+                            : ''
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    ) : null}
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {(
+                        [
+                          { key: 'constructionFile', label: '施工图文件', placeholder: '未上传施工图' },
+                          { key: 'floorplanFile', label: '平面图文件', placeholder: '未上传平面图' },
+                          { key: 'renderingFile', label: '效果图文件', placeholder: '未上传效果图' }
+                        ] as const
+                      ).map((item) => (
+                        <div key={item.key} className="space-y-1">
+                          <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
+                            {item.label}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={form[item.key]}
+                              onChange={(e) => setForm((p) => ({ ...p, [item.key]: e.target.value }))}
+                              placeholder={item.placeholder}
+                              className="h-9 min-w-0 flex-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                            />
+                            <label className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod-soft)] px-2.5 text-[11px] font-semibold text-[var(--min-ink-2)] hover:text-[var(--min-ink)]">
+                              上传
+                              <input
+                                type="file"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0]
+                                  if (file) {
+                                    setForm((p) => ({ ...p, [item.key]: file.name }))
+                                    toast(`已选择${item.label}：${file.name}`, 'info')
+                                  }
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
+                          出图时间
+                        </span>
+                        <input
+                          type="text"
+                          value={form.drawingDate}
+                          onChange={(e) => setForm((p) => ({ ...p, drawingDate: e.target.value }))}
+                          placeholder="例如：2026-12-06"
+                          className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1 sm:col-span-2">
+                        <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
+                          效果图在线链接
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={form.renderingLink}
+                            onChange={(e) => setForm((p) => ({ ...p, renderingLink: e.target.value }))}
+                            placeholder="效果图云盘 / 预览链接"
+                            className="h-9 min-w-0 flex-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-2.5 text-[12px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                          />
+                          {/^https?:\/\//i.test(form.renderingLink.trim()) ? (
+                            <a
+                              href={form.renderingLink.trim()}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-9 shrink-0 items-center rounded-[8px] bg-[var(--min-blue-soft)] px-3 text-[11.5px] font-semibold text-[var(--min-blue-ink)] hover:opacity-85"
+                            >
+                              打开链接 ↗
+                            </a>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* 折叠分区三：特殊信息（可设置部分人不可见） */}
+              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+                <button
+                  type="button"
+                  disabled={!canSeeSpecial}
+                  onClick={() => {
+                    if (!canSeeSpecial) return
+                    setOpenSections((p) => ({ ...p, special: !p.special }))
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition ${
+                    canSeeSpecial ? 'hover:opacity-90' : 'cursor-not-allowed opacity-70'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Ico name="lock" size={13} className="text-[var(--min-amber-ink)]" />
+                    <span className="text-[13px] font-bold text-[var(--min-ink)]">
+                      特殊信息（加盟商 · 合同 · 商务财务）
+                    </span>
+                    <span className="rounded-full bg-[var(--min-amber-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-amber-ink)]">
+                      {canSeeSpecial ? '受控可见' : '无权限查看'}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-[11.5px] font-semibold text-[var(--min-ink-3)]">
+                    {!canSeeSpecial ? '已隐藏' : openSections.special ? '收起 ▲' : '展开 ▼'}
+                  </span>
+                </button>
+
+                {!canSeeSpecial ? (
+                  <div className="px-4 py-3 text-[11.5px] text-[var(--min-ink-3)]">
+                    当前账号未被授权查看加盟商联系方式、合同金额、租金等特殊信息（由总管理员在「特殊信息可见设置」中控制）。
+                  </div>
+                ) : openSections.special ? (
+                  <div className="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-1">
+                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                  加盟商姓名
+                </span>
+                <input
+                  type="text"
                   value={form.franchiseeName}
                   onChange={(e) => setForm((p) => ({ ...p, franchiseeName: e.target.value }))}
                   placeholder="请输入加盟商姓名"
@@ -1145,19 +1565,6 @@ export default function StoresView() {
 
               <label className="space-y-1">
                 <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  商圈类型
-                </span>
-                <input
-                  type="text"
-                  value={form.bizCircleType}
-                  onChange={(e) => setForm((p) => ({ ...p, bizCircleType: e.target.value }))}
-                  placeholder="例如：商业综合体 / 街铺"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                   招商经理
                 </span>
                 <input
@@ -1165,19 +1572,6 @@ export default function StoresView() {
                   value={form.bizManager}
                   onChange={(e) => setForm((p) => ({ ...p, bizManager: e.target.value }))}
                   placeholder="请输入招商经理姓名"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  区域经理
-                </span>
-                <input
-                  type="text"
-                  value={form.regionalManager}
-                  onChange={(e) => setForm((p) => ({ ...p, regionalManager: e.target.value }))}
-                  placeholder="请输入区域经理姓名"
                   className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
                 />
               </label>
@@ -1194,6 +1588,9 @@ export default function StoresView() {
                   className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
                 />
               </label>
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             <div className="mt-5 flex items-center justify-end gap-2 border-t border-[var(--min-frosted-border)] pt-4">
@@ -1212,6 +1609,125 @@ export default function StoresView() {
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {/* 特殊信息可见范围配置弹窗（仅总管理员可见） */}
+      {policyModalOpen && isRootAdmin ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="特殊信息可见范围设置"
+          onClick={() => setPolicyModalOpen(false)}
+        >
+          <div
+            className="min-frosted-card max-h-[85vh] w-full max-w-md space-y-4 overflow-y-auto p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--min-frosted-border)] pb-3">
+              <div>
+                <h2 className="text-[16px] font-bold text-[var(--min-ink)]">特殊信息可见设置</h2>
+                <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                  控制加盟商、联系方式、合同金额、租金等特殊信息的可见人员
+                </p>
+              </div>
+              <button
+                type="button"
+                className="min-pill-btn"
+                onClick={() => setPolicyModalOpen(false)}
+              >
+                关闭 ×
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
+                <span className="font-semibold text-[var(--min-ink)]">总管理员（默认始终可见）</span>
+                <span className="text-[11px] font-semibold text-[var(--min-mint-ink)]">已开启</span>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
+                <span className="font-medium text-[var(--min-ink)]">允许「部门管理员」查看特殊信息</span>
+                <input
+                  type="checkbox"
+                  checked={specialPolicy.allowDeptAdmin}
+                  onChange={(e) => {
+                    const next = { ...specialPolicy, allowDeptAdmin: e.target.checked }
+                    setSpecialPolicy(next)
+                    saveSpecialPolicy(next)
+                  }}
+                  className="h-4 w-4 accent-[var(--min-black)]"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
+                <span className="font-medium text-[var(--min-ink)]">允许「普通员工」查看特殊信息</span>
+                <input
+                  type="checkbox"
+                  checked={specialPolicy.allowStaff}
+                  onChange={(e) => {
+                    const next = { ...specialPolicy, allowStaff: e.target.checked }
+                    setSpecialPolicy(next)
+                    saveSpecialPolicy(next)
+                  }}
+                  className="h-4 w-4 accent-[var(--min-black)]"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[12px] font-bold text-[var(--min-ink)]">
+                单独屏蔽指定账号（勾选后该账号不可见特殊信息）
+              </div>
+              <div className="max-h-[200px] space-y-1.5 overflow-y-auto rounded-xl border border-[var(--min-frosted-border)] p-2">
+                {listAccounts()
+                  .filter((acc) => acc.role !== 'admin')
+                  .map((acc) => {
+                    const blocked = specialPolicy.blockedUsernames.includes(acc.username)
+                    return (
+                      <label
+                        key={acc.username}
+                        className="flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] hover:bg-[var(--min-pod-soft)]"
+                      >
+                        <span className="text-[var(--min-ink)]">
+                          {acc.displayName}{' '}
+                          <span className="text-[11px] text-[var(--min-ink-3)]">
+                            ({acc.role === 'dept_admin' ? '部门管理员' : '普通员工'})
+                          </span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={blocked}
+                          onChange={(e) => {
+                            const nextBlocked = e.target.checked
+                              ? [...specialPolicy.blockedUsernames, acc.username]
+                              : specialPolicy.blockedUsernames.filter((u) => u !== acc.username)
+                            const next = { ...specialPolicy, blockedUsernames: nextBlocked }
+                            setSpecialPolicy(next)
+                            saveSpecialPolicy(next)
+                          }}
+                          className="h-4 w-4 accent-[var(--min-coral)]"
+                        />
+                      </label>
+                    )
+                  })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="min-pill-btn is-primary"
+                onClick={() => {
+                  toast('特殊信息可见规则已保存', 'success')
+                  setPolicyModalOpen(false)
+                }}
+              >
+                完成
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

@@ -12,7 +12,12 @@ import {
   type AppNotification
 } from '@/data/notifications'
 import { standardTasks } from '@/data/tasks'
+import { toast } from '@/lib/toast'
 import { getSession } from '@/utils/auth'
+
+function isDrawingPushItem(item?: AppNotification): boolean {
+  return Boolean(item && item.kind === 'kefu_handoff' && (item.note ?? '').includes('图纸抄送'))
+}
 
 export default function AssignmentPushPopup() {
   const navigate = useNavigate()
@@ -23,7 +28,15 @@ export default function AssignmentPushPopup() {
   if (!session || (unread.length === 0 && !detailCase)) return null
 
   const handleOpenNotification = (item: AppNotification) => {
-    markNotificationRead(item.id)
+    const drawingPush = isDrawingPushItem(item)
+    /* 设计部图纸推送：查看门店/详情时不自动消退，必须由客服部点击「确认已读」才算结束 */
+    if (!drawingPush) {
+      markNotificationRead(item.id)
+    }
+    if (drawingPush && item.targetPath) {
+      navigate(item.targetPath)
+      return
+    }
     if (item.kind === 'kefu_handoff') {
       const found =
         getCustomerCases('kefu').find((c) => c.id === item.caseId) ??
@@ -42,8 +55,7 @@ export default function AssignmentPushPopup() {
   const firstKind = firstItem?.kind ?? 'lead_assign'
   const targetUrl = firstItem ? notificationTargetUrl(firstItem) : '/home'
 
-  const isDrawingPush =
-    firstKind === 'kefu_handoff' && (unread[0]?.note ?? '').includes('图纸抄送')
+  const isDrawingPush = unread.some((item) => isDrawingPushItem(item))
 
   const heading =
     firstKind === 'handover_review'
@@ -120,19 +132,26 @@ export default function AssignmentPushPopup() {
                   type="button"
                   className="min-pill-btn"
                   onClick={() => {
-                    markAllNotificationsReadForSession(session)
+                    if (!isDrawingPush) {
+                      markAllNotificationsReadForSession(session)
+                    }
                     navigate(targetUrl)
                   }}
                 >
-                  前往查看
+                  {isDrawingPush ? '查看门店图纸' : '前往查看'}
                 </button>
                 <button
                   type="button"
                   className="min-pill-btn is-primary"
-                  onClick={() => markAllNotificationsReadForSession(session)}
+                  onClick={() => {
+                    markAllNotificationsReadForSession(session)
+                    if (isDrawingPush) {
+                      toast('已确认查收设计部图纸推送', 'success')
+                    }
+                  }}
                 >
                   <Ico name="check" size={13} />
-                  <span>已阅读</span>
+                  <span>{isDrawingPush ? '确认已读' : '已阅读'}</span>
                 </button>
               </div>
             </aside>,

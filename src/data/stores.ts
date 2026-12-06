@@ -6,12 +6,23 @@
  */
 
 import { useSyncExternalStore } from 'react'
-import type { CustomerCase } from '@/data/customer-pipeline'
+import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
 
 export type CooperationMode = '单店' | '代理'
 export type CityTier = '一线' | '新一线' | '二线' | '三线' | '四线及以下'
 export type StoreStatus = '营业中' | '筹备中' | '闭店'
+
+export interface StoreDrawingRecord {
+  constructionFile?: string
+  floorplanFile?: string
+  renderingFile?: string
+  renderingLink?: string
+  drawingDate?: string
+  pushedBy?: string
+  pushedAt?: string
+  sourceCaseId?: string
+}
 
 export interface StoreRecord {
   id: string
@@ -44,6 +55,7 @@ export interface StoreRecord {
   pinnedAt?: string
   sourceCaseId?: string
   importedFields?: Array<{ key: string; label: string; value: string }>
+  drawings?: StoreDrawingRecord
 }
 
 export interface StoreImportField {
@@ -344,4 +356,107 @@ export function createStoreFromCustomerCase(
   const input = extractStoreInputFromCustomerCase(customerCase, options)
   const record = addStoreRecord(input)
   return { record, created: true }
+}
+
+/* 设计部推送图纸后，自动同步到对应门店的图纸信息区（若台账暂无该门店，则自动建筹备中档案并挂载） */
+export function attachDrawingsToStore(params: {
+  storeName: string
+  drawings: StoreDrawingRecord
+}): { record: StoreRecord; created: boolean } {
+  const cleanName = params.storeName.trim() || '未命名门店'
+  const existing =
+    (params.drawings.sourceCaseId
+      ? memoryStores.find((s) => s.sourceCaseId === params.drawings.sourceCaseId)
+      : undefined) ??
+    memoryStores.find((s) => s.name.trim() === cleanName) ??
+    memoryStores.find((s) => s.name.trim().includes(cleanName) || cleanName.includes(s.name.trim()))
+
+  if (existing) {
+    const mergedDrawings: StoreDrawingRecord = {
+      ...existing.drawings,
+      ...params.drawings
+    }
+    const nextRecord: StoreRecord = { ...existing, drawings: mergedDrawings }
+    commit(memoryStores.map((item) => (item.id === existing.id ? nextRecord : item)))
+    return { record: nextRecord, created: false }
+  }
+
+  const created = addStoreRecord({
+    name: cleanName,
+    status: '筹备中',
+    province: '云南省',
+    city: '昆明市',
+    address: '-',
+    warehouse: '-',
+    cooperationMode: '',
+    cityTier: '',
+    menuPricing: '-',
+    marketingActivity: '暂无活动',
+    managementFee: '-',
+    openedAt: '-',
+    franchiseeName: '-',
+    phone: '-',
+    regionalManager: '-',
+    remark: '由营建空间设计部图纸抄送自动建档',
+    sourceCaseId: params.drawings.sourceCaseId,
+    drawings: params.drawings
+  })
+  return { record: created, created: true }
+}
+
+/* 回填同步：把设计部历史已推送给客服部的图纸自动同步到对应门店档案，确保已有门店也能立刻展示图纸 */
+export function syncPushedDrawingsFromCases(): void {
+  const candidates = [...getCustomerCases('kefu'), ...getCustomerCases('yingjian')].filter(
+    (c) =>
+      c.handoffStatus === 'handed_over_kefu' &&
+      Boolean(c.steps['yingjian:s5:4']?.extra)
+  )
+  if (candidates.length === 0) return
+
+  let changed = false
+  const nextStores = memoryStores.map((store) => {
+    const hasDrawings = Boolean(
+      store.drawings &&
+        (store.drawings.constructionFile ||
+          store.drawings.floorplanFile ||
+          store.drawings.renderingFile ||
+          store.drawings.renderingLink)
+    )
+    if (hasDrawings) return store
+
+    const matched = candidates.find((c) => {
+      const dr = c.steps['yingjian:s5:4']?.extra
+      const drName = (dr?.storeName || c.title || '').trim()
+      if (!drName) return false
+      const stName = store.name.trim()
+      return (
+        c.id === store.sourceCaseId ||
+        stName === drName ||
+        stName.includes(drName) ||
+        drName.includes(stName)
+      )
+    })
+    if (!matched) return store
+
+    const dr = matched.steps['yingjian:s5:4']?.extra
+    if (!dr) return store
+    changed = true
+    return {
+      ...store,
+      drawings: {
+        constructionFile: dr.constructionFile?.trim() || undefined,
+        floorplanFile: dr.floorplanFile?.trim() || undefined,
+        renderingFile: dr.renderingFile?.trim() || undefined,
+        renderingLink: dr.renderingLink?.trim() || undefined,
+        drawingDate: dr.drawingDate?.trim() || undefined,
+        pushedBy: matched.submittedBy || '营建空间设计部',
+        pushedAt: matched.handedOverAt || matched.updatedAt,
+        sourceCaseId: matched.id
+      }
+    }
+  })
+
+  if (changed) {
+    commit(nextStores)
+  }
 }

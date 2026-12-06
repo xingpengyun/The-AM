@@ -37,6 +37,7 @@ import {
   pushLeadAssignNotification
 } from '@/data/notifications'
 import { useLocationReviews } from '@/data/location-reviews'
+import { attachDrawingsToStore } from '@/data/stores'
 import { getTaskRecord } from '@/data/task-records'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
@@ -730,18 +731,33 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
     const drExtra = item.steps['yingjian:s5:4']?.extra
     const dateNote = drExtra?.drawingDate ? ` · 出图时间 ${drExtra.drawingDate}` : ''
+    const targetStoreName = (drExtra?.storeName || updated.title || '').trim()
+    const { record: syncedStore } = attachDrawingsToStore({
+      storeName: targetStoreName,
+      drawings: {
+        constructionFile: drExtra?.constructionFile?.trim() || undefined,
+        floorplanFile: drExtra?.floorplanFile?.trim() || undefined,
+        renderingFile: drExtra?.renderingFile?.trim() || undefined,
+        renderingLink: drExtra?.renderingLink?.trim() || undefined,
+        drawingDate: drExtra?.drawingDate?.trim() || undefined,
+        pushedBy: session?.displayName ?? '营建空间设计部',
+        pushedAt: now,
+        sourceCaseId: updated.id
+      }
+    })
+
     pushLeadAssignNotification({
       recipientName: '客服部',
       kind: 'kefu_handoff',
       targetRole: 'kefu_team',
-      targetPath: '/dept/kefu?stage=s5',
+      targetPath: `/stores?editStore=${encodeURIComponent(syncedStore.id)}`,
       caseId: kefuCase.id,
-      customerTitle: updated.title,
-      note: `营建空间设计部已推送图纸抄送${dateNote}`,
+      customerTitle: syncedStore.name,
+      note: `营建空间设计部已推送图纸抄送${dateNote}，图纸已自动上传至门店信息（点击「确认已读」结束提醒）`,
       assignedBy: session?.displayName ?? '营建空间设计部',
       dept: 'kefu'
     })
-    toast(`已将「${updated.title}」图纸推送至运营中心客服部`, 'success')
+    toast(`已将「${syncedStore.name}」图纸推送至客服部，并自动同步到门店编辑信息`, 'success')
   }
 
   /* 检测右侧任务流是否产生溢出滚动 */

@@ -1497,14 +1497,18 @@ button.min-task-cell.is-selected .min-task-code {
   overflow-y: visible;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
-  display: grid;
-  grid-template-columns: minmax(170px, 1.05fr) minmax(240px, 2.2fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  justify-content: space-between;
+  gap: 10px 14px;
   padding: 10px 14px;
+  min-width: 0;
+  overflow: hidden;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-card-top {
   min-width: 0;
+  flex: 1 1 160px;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-steps {
   flex-direction: row;
@@ -1512,14 +1516,18 @@ button.min-task-cell.is-selected .min-task-code {
   align-items: center;
   gap: 6px 14px;
   min-width: 0;
+  flex: 2 1 200px;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding-top: 0;
   border-top: 0;
-  flex-shrink: 0;
+  max-width: 100%;
+  margin-left: auto;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-btn {
   white-space: nowrap;

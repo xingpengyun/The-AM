@@ -104,8 +104,8 @@ export default function EyeRobot() {
       const dx = pointer.x - (r.left + r.width / 2)
       const dy = pointer.y - (r.top + r.height / 2)
       const d = Math.hypot(dx, dy) || 1
-      /* 跟随半径随视口缩放：近处细腻不抖，远处能明显看过去 */
-      const reach = Math.max(240, Math.min(window.innerWidth, window.innerHeight) * 0.5)
+      /* 跟随半径随视口缩放：手机窄屏与桌面宽屏都能灵敏看向手指/鼠标 */
+      const reach = Math.max(140, Math.min(window.innerWidth, window.innerHeight) * 0.45)
       const far = Math.min(0.85, Math.tanh(d / reach) * 1.05)
       turn.tx = (dx / d) * far
       turn.ty = (dy / d) * far
@@ -144,30 +144,61 @@ export default function EyeRobot() {
       if (!raf && !document.hidden) raf = requestAnimationFrame(tick)
     }
 
-    function track(event: PointerEvent): void {
-      pointer.x = event.clientX
-      pointer.y = event.clientY
+    let touchRestTimer = 0
+
+    function trackPoint(clientX: number, clientY: number): void {
+      if (touchRestTimer) {
+        window.clearTimeout(touchRestTimer)
+        touchRestTimer = 0
+      }
+      pointer.x = clientX
+      pointer.y = clientY
       pointer.active = true
     }
 
+    function trackPointer(event: PointerEvent): void {
+      trackPoint(event.clientX, event.clientY)
+    }
+
+    function trackTouch(event: TouchEvent): void {
+      const t = event.touches[0]
+      if (t) trackPoint(t.clientX, t.clientY)
+    }
+
     function rest(): void {
+      if (touchRestTimer) {
+        window.clearTimeout(touchRestTimer)
+        touchRestTimer = 0
+      }
       pointer.active = false
       turn.tx = 0
       turn.ty = 0
     }
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    function scheduleTouchRest(): void {
+      if (touchRestTimer) window.clearTimeout(touchRestTimer)
+      touchRestTimer = window.setTimeout(() => {
+        touchRestTimer = 0
+        rest()
+      }, 1200)
+    }
 
-    /* 触屏或减少动态：静态正脸，只画一次 */
-    if (reduced || !finePointer) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    /* 仅在系统开启「减少动态效果」时保持静态正脸；手机触屏同样支持眨眼与手指滑动跟随 */
+    if (reduced) {
       draw(1)
       return
     }
 
     draw(1)
     raf = requestAnimationFrame(tick)
-    window.addEventListener('pointermove', track, { passive: true })
+    window.addEventListener('pointermove', trackPointer, { passive: true })
+    window.addEventListener('pointerdown', trackPointer, { passive: true })
+    window.addEventListener('touchstart', trackTouch, { passive: true })
+    window.addEventListener('touchmove', trackTouch, { passive: true })
+    window.addEventListener('touchend', scheduleTouchRest, { passive: true })
+    window.addEventListener('touchcancel', scheduleTouchRest, { passive: true })
     document.documentElement.addEventListener('pointerleave', rest)
     window.addEventListener('blur', rest)
     document.addEventListener('visibilitychange', resume)
@@ -175,7 +206,13 @@ export default function EyeRobot() {
     return () => {
       cancelAnimationFrame(raf)
       raf = 0
-      window.removeEventListener('pointermove', track)
+      if (touchRestTimer) window.clearTimeout(touchRestTimer)
+      window.removeEventListener('pointermove', trackPointer)
+      window.removeEventListener('pointerdown', trackPointer)
+      window.removeEventListener('touchstart', trackTouch)
+      window.removeEventListener('touchmove', trackTouch)
+      window.removeEventListener('touchend', scheduleTouchRest)
+      window.removeEventListener('touchcancel', scheduleTouchRest)
       document.documentElement.removeEventListener('pointerleave', rest)
       window.removeEventListener('blur', rest)
       document.removeEventListener('visibilitychange', resume)
