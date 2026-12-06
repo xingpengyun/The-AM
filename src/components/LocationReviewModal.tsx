@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import AmapLocationPicker from '@/components/AmapLocationPicker'
 import Ico from '@/components/Ico'
 import { addLocationComment, type LocationReviewItem } from '@/data/location-reviews'
 import { pushLeadAssignNotification } from '@/data/notifications'
 import { toast } from '@/lib/toast'
 import { getSession, isAnyAdmin, roleLabel } from '@/utils/auth'
+
+const AmapLocationPicker = lazy(() => import('@/components/AmapLocationPicker'))
 
 export interface LocationReviewModalProps {
   item: LocationReviewItem | null
@@ -127,18 +128,26 @@ export default function LocationReviewModal({ item, onClose }: LocationReviewMod
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <AmapLocationPicker
-            readOnly
-            heightClass="h-[250px]"
-            value={{
-              mallName: item.mallName,
-              address: item.address,
-              province: item.province,
-              city: item.city,
-              lng: item.lng,
-              lat: item.lat
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-[250px] items-center justify-center rounded-xl bg-[var(--min-pod-soft)] text-[12px] text-[var(--min-ink-3)]">
+                正在加载高德地图…
+              </div>
+            }
+          >
+            <AmapLocationPicker
+              readOnly
+              heightClass="h-[250px]"
+              value={{
+                mallName: item.mallName,
+                address: item.address,
+                province: item.province,
+                city: item.city,
+                lng: item.lng,
+                lat: item.lat
+              }}
+            />
+          </Suspense>
 
           {item.remark ? (
             <div className="rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--min-ink-2)]">

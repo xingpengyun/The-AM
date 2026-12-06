@@ -97,7 +97,13 @@ function commitState(next: CourseManageState): void {
   try {
     const serializableCourses = next.courses.map((c) => ({
       ...c,
-      mediaUrl: c.mediaUrl?.startsWith('blob:') ? undefined : c.mediaUrl
+      mediaUrl: c.mediaUrl?.startsWith('blob:') ? undefined : c.mediaUrl,
+      posterUrl: c.posterUrl?.startsWith('blob:') ? undefined : c.posterUrl,
+      attachments: c.attachments?.map((att) => ({
+        ...att,
+        mediaUrl: att.mediaUrl?.startsWith('blob:') ? undefined : att.mediaUrl,
+        videoUrl: att.videoUrl?.startsWith('blob:') ? undefined : att.videoUrl
+      }))
     }))
     window.localStorage.setItem(
       STORAGE_KEY,

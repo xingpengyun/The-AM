@@ -637,7 +637,118 @@ export default function PermissionsView() {
           </div>
         </div>
 
-        <div className="perm-table-wrap">
+        {/* 移动端卡片式人员权限列表 */}
+        <div className="space-y-3 md:hidden">
+          {filteredAccounts.map((row) => {
+            const manageable = canManageAccount(session, row)
+            const taskInfo = taskSummaryInfo(row)
+            return (
+              <article
+                key={row.username}
+                className="min-pod rounded-2xl border border-[var(--line-soft)] p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="perm-user min-w-0">
+                    <span
+                      className={`perm-avatar${
+                        row.role === 'admin'
+                          ? ' is-admin'
+                          : row.role === 'dept_admin'
+                            ? ' is-dept-admin'
+                            : ''
+                      }`}
+                    >
+                      {row.displayName.slice(0, 1)}
+                    </span>
+                    <div className="perm-user-meta min-w-0">
+                      <b className="truncate">{row.displayName}</b>
+                      <span className="truncate">{row.phone ?? row.username}</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge variant={statusVariant(row.permission)}>
+                      {statusText(row.permission)}
+                    </Badge>
+                    {row.role === 'admin' ? (
+                      <Badge variant="lavender">原始管理员</Badge>
+                    ) : row.role === 'dept_admin' ? (
+                      <Badge variant="sky">部门管理员</Badge>
+                    ) : (
+                      <Badge variant="default">部门成员</Badge>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-3 space-y-2 rounded-xl bg-[var(--min-pod-soft)] p-3 text-[12px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--min-ink-3)]">部门范围</span>
+                    <span className="font-medium text-[var(--min-ink)]">
+                      {row.role === 'admin' ? '全部部门' : isRootAdmin ? scopeText(row) : departmentText(row)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--min-ink-3)]">任务权限</span>
+                    <span className="font-medium text-[var(--min-ink)]">{taskInfo.label}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[var(--min-ink-3)]">专项模块</span>
+                    {row.role === 'admin' ? (
+                      <span className="text-[var(--min-ink-2)]">全部开通</span>
+                    ) : manageable ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { key: 'inspection', label: '巡店' },
+                            { key: 'training', label: '加盟商' },
+                            { key: 'course_manage', label: '培训管理' }
+                          ] as const
+                        ).map((mod) => (
+                          <button
+                            key={mod.key}
+                            type="button"
+                            className={`scope-pill-btn min-h-[36px]${!row.modules.includes(mod.key) ? ' is-empty-warn' : ''}`}
+                            onClick={() => toggleModuleAccess(row, mod.key)}
+                          >
+                            <span className="scope-text">
+                              {row.modules.includes(mod.key) ? `✓ ${mod.label}` : `+ ${mod.label}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[var(--min-ink-2)]">
+                        {row.modules.length > 0
+                          ? row.modules
+                              .map((m) =>
+                                m === 'inspection' ? '巡店' : m === 'training' ? '加盟商' : '培训管理'
+                              )
+                              .join(' / ')
+                          : '未开通'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {row.role !== 'admin' && manageable ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {row.role === 'staff' ? (
+                      <Button size="sm" variant="outline" className="min-h-[44px] flex-1" onClick={() => openTaskModal(row)}>
+                        任务权限
+                      </Button>
+                    ) : null}
+                    {isRootAdmin ? (
+                      <Button size="sm" variant="outline" className="min-h-[44px] flex-1" onClick={() => openScope(row)}>
+                        部门范围
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </article>
+            )
+          })}
+        </div>
+
+        <div className="perm-table-wrap hidden md:block">
           <table className="perm-table">
             <thead>
               <tr>
@@ -741,17 +852,31 @@ export default function PermissionsView() {
                             type="button"
                             className={`scope-pill-btn${!row.modules.includes('training') ? ' is-empty-warn' : ''}`}
                             onClick={() => toggleModuleAccess(row, 'training')}
-                            title="点击切换「加盟商培训」模块权限"
+                            title="点击切换「加盟商管理」模块权限"
                           >
                             <span className="scope-text">
-                              {row.modules.includes('training') ? '✓ 培训' : '+ 培训'}
+                              {row.modules.includes('training') ? '✓ 加盟商' : '+ 加盟商'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`scope-pill-btn${!row.modules.includes('course_manage') ? ' is-empty-warn' : ''}`}
+                            onClick={() => toggleModuleAccess(row, 'course_manage')}
+                            title="点击切换「培训管理」模块权限"
+                          >
+                            <span className="scope-text">
+                              {row.modules.includes('course_manage') ? '✓ 培训管理' : '+ 培训管理'}
                             </span>
                           </button>
                         </div>
                       ) : (
                         <span className="scope-text muted">
                           {row.modules.length > 0
-                            ? row.modules.map((m) => (m === 'inspection' ? '巡店' : '培训')).join(' / ')
+                            ? row.modules
+                                .map((m) =>
+                                  m === 'inspection' ? '巡店' : m === 'training' ? '加盟商' : '培训管理'
+                                )
+                                .join(' / ')
                             : '未开通'}
                         </span>
                       )}

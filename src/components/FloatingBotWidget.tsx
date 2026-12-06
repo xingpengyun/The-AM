@@ -102,7 +102,7 @@ export default function FloatingBotWidget() {
   // 点击外部或按 Esc 关闭占位气泡
   useEffect(() => {
     if (!panelOpen) return
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setPanelOpen(false)
       }
@@ -110,10 +110,10 @@ export default function FloatingBotWidget() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPanelOpen(false)
     }
-    window.addEventListener('mousedown', onDown)
+    window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('keydown', onKey)
     }
   }, [panelOpen])

@@ -1,20 +1,29 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { Navigate, Outlet, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import AppLayout from '@/App'
-import LoginView from '@/views/LoginView'
-import RegisterView from '@/views/RegisterView'
-import SettingsView from '@/views/SettingsView'
-import PermissionsView from '@/views/PermissionsView'
-import DeptOverview from '@/views/DeptOverview'
-import DeptTodo from '@/views/DeptTodo'
-import StageBoard from '@/views/StageBoard'
-import TaskFormView from '@/views/TaskFormView'
-import OverviewView from '@/views/OverviewView'
-import StoresView from '@/views/StoresView'
-import InspectionView from '@/views/InspectionView'
-import TrainingView from '@/views/TrainingView'
-import TrainingManageView from '@/views/TrainingManageView'
 import { toast } from '@/lib/toast'
+
+const LoginView = lazy(() => import('@/views/LoginView'))
+const RegisterView = lazy(() => import('@/views/RegisterView'))
+const SettingsView = lazy(() => import('@/views/SettingsView'))
+const PermissionsView = lazy(() => import('@/views/PermissionsView'))
+const DeptOverview = lazy(() => import('@/views/DeptOverview'))
+const DeptTodo = lazy(() => import('@/views/DeptTodo'))
+const StageBoard = lazy(() => import('@/views/StageBoard'))
+const TaskFormView = lazy(() => import('@/views/TaskFormView'))
+const OverviewView = lazy(() => import('@/views/OverviewView'))
+const StoresView = lazy(() => import('@/views/StoresView'))
+const InspectionView = lazy(() => import('@/views/InspectionView'))
+const TrainingView = lazy(() => import('@/views/TrainingView'))
+const TrainingManageView = lazy(() => import('@/views/TrainingManageView'))
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[240px] w-full items-center justify-center p-8 text-[12.5px] text-[var(--min-ink-3,var(--ink-3))]">
+      正在加载页面…
+    </div>
+  )
+}
 import { lastRoute } from '@/lib/route-memory'
 import {
   allowedDepartmentsOf,
@@ -157,7 +166,8 @@ function RestoreRoute() {
 
 export default function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       <Route path="/login" element={<PublicOnly><LoginView /></PublicOnly>} />
       <Route path="/register" element={<PublicOnly><RegisterView /></PublicOnly>} />
       <Route element={<RequireAuth />}>
@@ -193,6 +203,7 @@ export default function AppRoutes() {
           <Route path="*" element={<RestoreRoute />} />
         </Route>
       </Route>
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }

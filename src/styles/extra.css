@@ -638,10 +638,10 @@
 }
 
 .ios-orange-card {
-  background: linear-gradient(135deg, #6d4aff 0%, #4a26b8 100%);
+  background: var(--ios-hero-bg, linear-gradient(135deg, #6d4aff 0%, #4a26b8 100%));
   color: #ffffff;
-  border: 1px solid rgba(167, 139, 250, 0.32);
-  box-shadow: 0 10px 26px -8px rgba(109, 74, 255, 0.48);
+  border: 1px solid var(--ios-hero-border, rgba(167, 139, 250, 0.32));
+  box-shadow: var(--ios-hero-shadow, 0 10px 26px -8px rgba(109, 74, 255, 0.48));
 }
 
 .ios-lime-pill {
@@ -677,25 +677,21 @@
   --ios-accent-text: #4f46e5;
   --ios-lime-soft: rgba(79, 70, 229, 0.12);
 }
-.ios-preview-frame[data-ios-skin='skin-9'] {
-  --ios-accent-text: #14532d;
-  --ios-lime-soft: rgba(20, 83, 45, 0.12);
+.ios-preview-frame[data-ios-skin='skin-10'] {
+  --ios-accent-text: #23593d;
+  --ios-lime-soft: rgba(47, 111, 78, 0.14);
 }
 .ios-preview-frame[data-ios-skin='skin-8'] {
-  --ios-accent-text: #b91c1c;
-  --ios-lime-soft: rgba(185, 28, 28, 0.12);
+  --ios-accent-text: #b53955;
+  --ios-lime-soft: rgba(217, 93, 117, 0.14);
 }
 .ios-preview-frame[data-ios-skin='skin-6'] {
-  --ios-accent-text: #0369a1;
-  --ios-lime-soft: rgba(3, 105, 161, 0.12);
+  --ios-accent-text: #2f5d87;
+  --ios-lime-soft: rgba(59, 101, 138, 0.14);
 }
 .ios-preview-frame[data-ios-skin='skin-5'] {
-  --ios-accent-text: #1d4ed8;
-  --ios-lime-soft: rgba(29, 78, 216, 0.12);
-}
-.ios-preview-frame[data-ios-skin='skin-3'] {
-  --ios-accent-text: #047857;
-  --ios-lime-soft: rgba(4, 120, 87, 0.12);
+  --ios-accent-text: #1d7a6e;
+  --ios-lime-soft: rgba(29, 122, 110, 0.14);
 }
 
 .ios-preview-frame[data-ios-skin='skin-default'] .ios-card {
@@ -703,15 +699,14 @@
 }
 
 .ios-preview-frame[data-ios-skin='skin-default'] .ios-glass,
-.ios-preview-frame[data-ios-skin='skin-9'] .ios-glass,
+.ios-preview-frame[data-ios-skin='skin-10'] .ios-glass,
 .ios-preview-frame[data-ios-skin='skin-8'] .ios-glass,
 .ios-preview-frame[data-ios-skin='skin-6'] .ios-glass,
-.ios-preview-frame[data-ios-skin='skin-5'] .ios-glass,
-.ios-preview-frame[data-ios-skin='skin-3'] .ios-glass {
-  background: rgba(255, 255, 255, 0.28);
-  border-color: rgba(255, 255, 255, 0.65);
-  backdrop-filter: url(#ios-liquid-glass) blur(4px) saturate(1.55);
-  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(4px) saturate(1.55);
+.ios-preview-frame[data-ios-skin='skin-5'] .ios-glass {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.55);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.55);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.95),
     inset 0 -1px 1px rgba(15, 23, 42, 0.05),
@@ -719,19 +714,54 @@
 }
 
 .ios-preview-frame[data-ios-skin='skin-default'] .ios-dock,
-.ios-preview-frame[data-ios-skin='skin-9'] .ios-dock,
+.ios-preview-frame[data-ios-skin='skin-10'] .ios-dock,
 .ios-preview-frame[data-ios-skin='skin-8'] .ios-dock,
 .ios-preview-frame[data-ios-skin='skin-6'] .ios-dock,
-.ios-preview-frame[data-ios-skin='skin-5'] .ios-dock,
-.ios-preview-frame[data-ios-skin='skin-3'] .ios-dock {
-  background: rgba(255, 255, 255, 0.24);
-  border-color: rgba(255, 255, 255, 0.65);
-  backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.6);
-  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(6px) saturate(1.6);
+.ios-preview-frame[data-ios-skin='skin-5'] .ios-dock {
+  background: rgba(255, 255, 255, 0.48);
+  border-color: rgba(255, 255, 255, 0.75);
+  backdrop-filter: url(#ios-liquid-glass) blur(8px) saturate(1.6);
+  -webkit-backdrop-filter: url(#ios-liquid-glass) blur(8px) saturate(1.6);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.92),
     inset 0 -1px 1px rgba(15, 23, 42, 0.05),
     0 12px 28px -10px rgba(15, 23, 42, 0.18);
+}
+
+/* 移动端与 iOS Safari：保持高透液态玻璃透视感（低底色透明度 + 轻量折射模糊 + 亮玻璃高光边） */
+@media (pointer: coarse), (max-width: 767px) {
+  .ios-glass {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(6px) saturate(1.6) brightness(1.06);
+    -webkit-backdrop-filter: blur(6px) saturate(1.6) brightness(1.06);
+  }
+  .ios-dock {
+    background: rgba(14, 17, 34, 0.22);
+    border-color: rgba(255, 255, 255, 0.32);
+    backdrop-filter: blur(8px) saturate(1.65);
+    -webkit-backdrop-filter: blur(8px) saturate(1.65);
+  }
+  .ios-preview-frame[data-ios-skin='skin-default'] .ios-glass,
+  .ios-preview-frame[data-ios-skin='skin-10'] .ios-glass,
+  .ios-preview-frame[data-ios-skin='skin-8'] .ios-glass,
+  .ios-preview-frame[data-ios-skin='skin-6'] .ios-glass,
+  .ios-preview-frame[data-ios-skin='skin-5'] .ios-glass {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(6px) saturate(1.65);
+    -webkit-backdrop-filter: blur(6px) saturate(1.65);
+  }
+  .ios-preview-frame[data-ios-skin='skin-default'] .ios-dock,
+  .ios-preview-frame[data-ios-skin='skin-10'] .ios-dock,
+  .ios-preview-frame[data-ios-skin='skin-8'] .ios-dock,
+  .ios-preview-frame[data-ios-skin='skin-6'] .ios-dock,
+  .ios-preview-frame[data-ios-skin='skin-5'] .ios-dock {
+    background: rgba(255, 255, 255, 0.26);
+    border-color: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(8px) saturate(1.7);
+    -webkit-backdrop-filter: blur(8px) saturate(1.7);
+  }
 }
 
 /* 10 套学习皮肤克制材质与边框语言（保持默认 skin-default 不变） */

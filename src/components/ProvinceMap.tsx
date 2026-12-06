@@ -5,8 +5,6 @@ import { toast } from '@/lib/toast'
 import { fmtMoneyShort, fmtNum, provinceByShort, provinceStoreByShort } from '@/data/business'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import type { GeoCollection, MapState } from '@/types/domain'
-/* 直接打进包体，避免部署环境缺少 public 文件或返回 HTML 导致地图整块失败 */
-import chinaGeoRaw from '@/assets/china.json?raw'
 
 /* 城市纬度的中国地图比例，避免高纬度被纵向拉伸 */
 const CHINA_ASPECT_SCALE = Math.cos((35 * Math.PI) / 180)
@@ -325,8 +323,12 @@ function pointLatitude(point: unknown): number {
   return Number.NaN
 }
 
-function loadGeo(): GeoCollection {
-  const geo = JSON.parse(chinaGeoRaw) as GeoCollection
+let cachedGeo: GeoCollection | null = null
+
+async function loadGeo(): Promise<GeoCollection> {
+  if (cachedGeo) return cachedGeo
+  const mod = await import('@/assets/china.json?raw')
+  const geo = JSON.parse(mod.default) as GeoCollection
   if (!geo.features?.length) throw new Error('geo empty')
 
   /* 去掉南海诸岛要素，并剔除海南三沙等纬度低于 17.5° 的离岛，
@@ -341,6 +343,7 @@ function loadGeo(): GeoCollection {
     })
     f.geometry.coordinates = kept as unknown as number[][][][]
   })
+  cachedGeo = geo
   return geo
 }
 
@@ -394,9 +397,12 @@ export default function ProvinceMap() {
         await waitForSize(el)
         if (cancelled) return
 
+        const geo = await loadGeo()
+        if (cancelled) return
+
         echarts.registerMap(
           CHINA_MAP_NAME,
-          loadGeo() as unknown as Parameters<typeof echarts.registerMap>[1]
+          geo as unknown as Parameters<typeof echarts.registerMap>[1]
         )
         /* HMR 或重复挂载时清掉旧实例，避免 canvas 叠加/初始化失败 */
         echarts.getInstanceByDom(el)?.dispose()

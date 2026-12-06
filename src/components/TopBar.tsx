@@ -177,6 +177,21 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     }
   }
 
+  const parentCrumbTarget = crumbs.length >= 2 ? crumbs[crumbs.length - 2]?.to : undefined
+  const showMobileBack = location.pathname !== rootTarget
+
+  function handleMobileBack(): void {
+    if (parentCrumbTarget && parentCrumbTarget !== location.pathname) {
+      navigate(parentCrumbTarget)
+      return
+    }
+    if (window.history.length > 1) {
+      navigate(-1)
+      return
+    }
+    navigate(rootTarget)
+  }
+
   return (
     <header className="topbar">
       <div className="top-left">
@@ -202,6 +217,30 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
             </svg>
           </button>
         </Tooltip>
+
+        {showMobileBack ? (
+          <button
+            type="button"
+            className="top-back-btn"
+            aria-label="返回上一页"
+            onClick={handleMobileBack}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width={16}
+              height={16}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 3.5 5.5 8 10 12.5" />
+            </svg>
+            <span className="top-back-label">返回</span>
+          </button>
+        ) : null}
 
         <span className="top-nav-divider" aria-hidden="true" />
 

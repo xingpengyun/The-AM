@@ -434,7 +434,49 @@ export default function InspectionView() {
               </Button>
             </div>
 
-            <div className="min-pod overflow-x-auto p-3">
+            {/* 移动端卡片式红黑榜 */}
+            <div className="space-y-2.5 md:hidden">
+              {sortedStores.map((st, idx) => {
+                const stBadge = storeStatusBadge(st.status)
+                return (
+                  <article key={st.id} className="min-pod rounded-2xl p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--min-pod-soft)] text-[11.5px] font-bold text-[var(--min-ink)]">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[14px] font-bold text-[var(--min-ink)]">{st.name}</div>
+                          <div className="text-[11.5px] text-[var(--min-ink-3)]">
+                            {st.city} · 店长 {st.managerName}
+                          </div>
+                        </div>
+                      </div>
+                      <Badge variant={stBadge.variant}>{stBadge.label}</Badge>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[var(--min-pod-soft)] px-3 py-2 text-[12px]">
+                      <span className="text-[var(--min-ink-2)]">督导 {st.supervisor}</span>
+                      <span className="tabular-nums text-[var(--min-ink-2)]">
+                        持证 {st.certifiedCount}/{st.staffCount}
+                      </span>
+                      <span className="tabular-nums font-bold text-[var(--min-ink)]">{st.lastScore} 分</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="min-pill-btn mt-3 w-full justify-center"
+                      onClick={() => {
+                        handleSelectStore(st)
+                        setTab('conduct')
+                      }}
+                    >
+                      去巡店
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+
+            <div className="min-pod hidden overflow-x-auto p-3 md:block">
               <table className="w-full text-left text-[12.5px]">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-[11px] font-semibold text-[var(--min-ink-3)]">

@@ -12,54 +12,54 @@ const TIER_PLATE_PALETTE: Record<
   { bg: string; border: string; glow: string }
 > = {
   1: {
-    bg: 'linear-gradient(125deg, #1b1306 0%, #5c4310 50%, #0d0a04 100%)',
-    border: '#fde047',
-    glow: '0 0 16px rgba(250, 204, 21, 0.36), inset 0 1px 0 rgba(254,240,138,0.45)'
+    bg: 'linear-gradient(125deg, #211606 0%, #6b4b12 50%, #100b04 100%)',
+    border: '#f6d28b',
+    glow: '0 0 18px rgba(246, 210, 139, 0.44), inset 0 1px 0 rgba(255,251,235,0.5)'
   },
   2: {
-    bg: 'linear-gradient(125deg, #1e1038 0%, #6d28d9 50%, #0e0820 100%)',
-    border: '#f472b6',
-    glow: '0 0 14px rgba(244, 114, 182, 0.34), inset 0 1px 0 rgba(255,255,255,0.35)'
+    bg: 'linear-gradient(125deg, #241705 0%, #92600d 52%, #130c03 100%)',
+    border: '#eab308',
+    glow: '0 0 15px rgba(234, 179, 8, 0.36), inset 0 1px 0 rgba(254,249,195,0.4)'
   },
   3: {
     bg: 'linear-gradient(125deg, #0b1936 0%, #1d4ed8 52%, #081024 100%)',
     border: '#60a5fa',
-    glow: '0 0 14px rgba(96, 165, 250, 0.32), inset 0 1px 0 rgba(191,219,254,0.35)'
+    glow: '0 0 14px rgba(96, 165, 250, 0.34), inset 0 1px 0 rgba(224,242,254,0.38)'
   },
   4: {
-    bg: 'linear-gradient(125deg, #06261c 0%, #059669 52%, #051610 100%)',
-    border: '#34d399',
-    glow: '0 0 12px rgba(52, 211, 153, 0.3), inset 0 1px 0 rgba(167,243,208,0.35)'
+    bg: 'linear-gradient(125deg, #2b0b16 0%, #b91c1c 50%, #16060c 100%)',
+    border: '#f05252',
+    glow: '0 0 14px rgba(240, 82, 82, 0.34), inset 0 1px 0 rgba(255,228,230,0.36)'
   },
   5: {
-    bg: 'linear-gradient(125deg, #281606 0%, #b45309 50%, #170d04 100%)',
-    border: '#fbbf24',
-    glow: '0 0 12px rgba(251, 191, 36, 0.3), inset 0 1px 0 rgba(253,230,138,0.32)'
+    bg: 'linear-gradient(125deg, #240c36 0%, #86198f 50%, #130620 100%)',
+    border: '#e879f9',
+    glow: '0 0 14px rgba(232, 121, 249, 0.32), inset 0 1px 0 rgba(250,232,255,0.34)'
   },
   6: {
-    bg: 'linear-gradient(125deg, #2b0b16 0%, #be123c 50%, #16060c 100%)',
-    border: '#fb7185',
-    glow: '0 0 12px rgba(251, 113, 133, 0.28), inset 0 1px 0 rgba(254,205,211,0.32)'
+    bg: 'linear-gradient(125deg, #1d1033 0%, #6d28d9 52%, #110820 100%)',
+    border: '#a855f7',
+    glow: '0 0 12px rgba(168, 85, 247, 0.3), inset 0 1px 0 rgba(243,232,255,0.32)'
   },
   7: {
-    bg: 'linear-gradient(125deg, #0b2136 0%, #0284c7 52%, #071422 100%)',
-    border: '#38bdf8',
-    glow: '0 0 12px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(186,230,253,0.32)'
+    bg: 'linear-gradient(125deg, #072622 0%, #0f766e 52%, #051614 100%)',
+    border: '#5eead4',
+    glow: '0 0 12px rgba(94, 234, 212, 0.3), inset 0 1px 0 rgba(204,251,241,0.34)'
   },
   8: {
-    bg: 'linear-gradient(125deg, #1d1033 0%, #7e22ce 52%, #110820 100%)',
-    border: '#c084fc',
-    glow: '0 0 10px rgba(192, 132, 252, 0.26), inset 0 1px 0 rgba(233,213,255,0.28)'
+    bg: 'linear-gradient(125deg, #261808 0%, #926024 52%, #140d04 100%)',
+    border: '#e2b068',
+    glow: '0 0 12px rgba(226, 176, 104, 0.28), inset 0 1px 0 rgba(254,243,199,0.3)'
   },
   9: {
-    bg: 'linear-gradient(125deg, #1a222d 0%, #475569 52%, #0f151d 100%)',
-    border: '#94a3b8',
-    glow: '0 4px 10px rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(226,232,240,0.22)'
+    bg: 'linear-gradient(125deg, #121e36 0%, #3b5998 52%, #0c1424 100%)',
+    border: '#7da6e8',
+    glow: '0 4px 12px rgba(59, 89, 152, 0.34), inset 0 1px 0 rgba(219,234,254,0.28)'
   },
   10: {
     bg: 'linear-gradient(125deg, #161a24 0%, #334155 52%, #0e1118 100%)',
     border: '#cbd5e1',
-    glow: '0 4px 10px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.2)'
+    glow: '0 4px 10px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.22)'
   }
 }
 

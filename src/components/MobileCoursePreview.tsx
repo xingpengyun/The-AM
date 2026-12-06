@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
 import RankNameplate from '@/components/RankNameplate'
@@ -33,6 +33,20 @@ const STUDY_PROGRESS_KEY = 'bonbon:learner-study-progress'
 const STUDY_ELAPSED_KEY = 'bonbon:learner-study-elapsed'
 const STUDY_SECONDS_KEY = 'bonbon:course-study-seconds'
 const ITEM_STUDY_SECONDS_KEY = 'bonbon:item-study-seconds'
+const CHECKED_DAYS_KEY = 'bonbon:learner-checked-days'
+
+function readCheckedDays(): number[] {
+  try {
+    const raw = window.localStorage.getItem(CHECKED_DAYS_KEY)
+    if (!raw) return [0, 1, 2, 4]
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is number => typeof x === 'number' && x >= 0 && x <= 6)
+      : [0, 1, 2, 4]
+  } catch {
+    return [0, 1, 2, 4]
+  }
+}
 
 function readItemStudySecondsMap(): Record<string, number> {
   try {
@@ -291,7 +305,42 @@ export default function MobileCoursePreview({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
-  const [checkedDays, setCheckedDays] = useState<number[]>([0, 1, 2, 4])
+  const [checkedDays, setCheckedDays] = useState<number[]>(readCheckedDays)
+  const [scoreFormulaOpen, setScoreFormulaOpen] = useState(false)
+  const scorePressTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CHECKED_DAYS_KEY, JSON.stringify(checkedDays))
+    } catch {
+      /* ignore */
+    }
+  }, [checkedDays])
+
+  useEffect(() => {
+    return () => {
+      if (scorePressTimerRef.current !== null) {
+        window.clearTimeout(scorePressTimerRef.current)
+      }
+    }
+  }, [])
+
+  function startScoreLongPress(): void {
+    if (scorePressTimerRef.current !== null) {
+      window.clearTimeout(scorePressTimerRef.current)
+    }
+    scorePressTimerRef.current = window.setTimeout(() => {
+      scorePressTimerRef.current = null
+      setScoreFormulaOpen(true)
+    }, 420)
+  }
+
+  function cancelScoreLongPress(): void {
+    if (scorePressTimerRef.current !== null) {
+      window.clearTimeout(scorePressTimerRef.current)
+      scorePressTimerRef.current = null
+    }
+  }
   const [carouselIdx, setCarouselIdx] = useState(0)
   const [openedCatId, setOpenedCatId] = useState<string | null>(null)
   const [activeFolderItemId, setActiveFolderItemId] = useState<string | null>(null)
@@ -489,17 +538,23 @@ export default function MobileCoursePreview({
         itemIds.push(c.id)
       }
     })
-    const progressValues = itemIds.map((id) => progressMap[id] ?? 0)
-    const startedCount = progressValues.filter((v) => v > 0).length
+    const itemDurationRatios = itemIds.map((id) => {
+      const target = getTargetSeconds(id)
+      const elapsed = elapsedMap[id] ?? 0
+      const ratioFromTime = target > 0 ? Math.min(1, elapsed / target) : 0
+      const ratioFromPct = Math.min(1, Math.max(0, (progressMap[id] ?? 0) / 100))
+      return Math.max(ratioFromTime, ratioFromPct)
+    })
+    const startedCount = itemIds.filter(
+      (id) => (elapsedMap[id] ?? 0) > 0 || (progressMap[id] ?? 0) > 0
+    ).length
     const totalStudySeconds = itemIds.reduce((sum, id) => sum + (elapsedMap[id] ?? 0), 0)
-    const targetStudySeconds = itemIds.reduce((sum, id) => sum + getTargetSeconds(id), 0)
     return computeLearnerRanking({
       totalItems: itemIds.length,
-      progressValues,
+      itemDurationRatios,
       startedCount,
       checkedDaysCount: checkedDays.length,
-      totalStudySeconds,
-      targetStudySeconds
+      totalStudySeconds
     })
   }, [courses, progressMap, elapsedMap, checkedDays.length, effectiveStudySeconds, effectiveItemStudyMap])
 
@@ -589,13 +644,36 @@ export default function MobileCoursePreview({
       <div className="relative flex min-h-0 flex-1 flex-col">
         {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
           <div
-            className={`pointer-events-none absolute inset-x-0 top-0 z-20 ${
+            className={`pointer-events-none inset-x-0 top-0 z-20 ${
               mode === 'responsive'
-                ? 'mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-3'
-                : 'px-4 pt-2.5'
+                ? 'fixed mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
+                : 'absolute px-4 pt-2.5'
             }`}
           >
             <div className="pointer-events-auto flex items-center gap-2">
+            {mode === 'responsive' && onExitToAdmin ? (
+              <button
+                type="button"
+                onClick={onExitToAdmin}
+                aria-label="返回管理后台"
+                title="返回管理后台"
+                className="ios-glass grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-all duration-200 active:scale-90"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width={18}
+                  height={18}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10 3.5 5.5 8 10 12.5" />
+                </svg>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -604,7 +682,9 @@ export default function MobileCoursePreview({
                 setHistoryOpen(false)
               }}
               aria-label="学习打卡日历"
-              className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 ${
+              className={`relative grid shrink-0 place-items-center rounded-full transition-all duration-200 active:scale-90 ${
+                mode === 'responsive' ? 'h-11 w-11' : 'h-10 w-10'
+              } ${
                 calendarOpen ? 'ios-lime-pill' : 'ios-glass text-[var(--ios-ink)]'
               }`}
             >
@@ -669,10 +749,10 @@ export default function MobileCoursePreview({
       <div
         className={`flex-1 overflow-y-auto no-scrollbar ${
           mode === 'responsive'
-            ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-28 space-y-4 ${
+            ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
                 !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
-                  ? 'pt-[64px]'
-                  : 'pt-3'
+                  ? 'pt-[calc(68px+env(safe-area-inset-top,0px))]'
+                  : 'pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
               }`
             : `px-4 pb-24 space-y-3.5 ${
                 !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
@@ -1866,37 +1946,57 @@ export default function MobileCoursePreview({
                       </p>
                       <RankNameplate achievement={displayedAchievement} skinId={activeSkin.id} />
                     </div>
-                    <div className="rounded-2xl bg-black/30 px-3 py-1.5 text-center backdrop-blur-sm">
-                      <p className="text-[9.5px] text-white/70">综合学习分</p>
+                    <button
+                      type="button"
+                      onPointerDown={startScoreLongPress}
+                      onPointerUp={cancelScoreLongPress}
+                      onPointerLeave={cancelScoreLongPress}
+                      onPointerCancel={cancelScoreLongPress}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        setScoreFormulaOpen(true)
+                      }}
+                      title="长按查看计分规则"
+                      aria-label="综合学习分，长按查看算法解释"
+                      className="select-none rounded-2xl bg-black/30 px-3 py-1.5 text-center backdrop-blur-sm transition active:scale-95"
+                    >
+                      <p className="text-[9.5px] text-white/75">综合学习分</p>
                       <p className="text-[18px] font-bold leading-tight tabular-nums text-[#d9ff3f]">
                         {learnerRanking.score}
                       </p>
-                    </div>
+                      <p className="mt-0.5 text-[8.5px] text-white/55">长按看算法</p>
+                    </button>
                   </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-black/20 p-2.5 text-center">
+              <div className="grid grid-cols-3 gap-2 rounded-2xl bg-black/20 p-2.5 text-center">
                 <div>
-                  <p className="text-[10px] text-white/70">课件进度 (45%)</p>
+                  <p className="text-[10px] text-white/70">课程时长</p>
                   <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
-                    {learnerRanking.avgProgress}%
+                    {learnerRanking.durationScore}
+                    <span className="text-[10px] font-normal text-white/60">/50分</span>
+                  </p>
+                  <p className="mt-0.5 text-[9.5px] tabular-nums text-white/60">
+                    {formatStudyTime(learnerRanking.totalStudySeconds)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-white/70">文件时长 (25%)</p>
+                  <p className="text-[10px] text-white/70">课程覆盖</p>
                   <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
-                    {formatStudyTime(learnerRanking.totalStudySeconds)} · {learnerRanking.durationRate}%
+                    {learnerRanking.coverageScore}
+                    <span className="text-[10px] font-normal text-white/60">/30分</span>
+                  </p>
+                  <p className="mt-0.5 text-[9.5px] tabular-nums text-white/60">
+                    {learnerRanking.startedCount}/{learnerRanking.totalItems} 节
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-white/70">课程覆盖 (15%)</p>
+                  <p className="text-[10px] text-white/70">学习打卡</p>
                   <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
-                    {learnerRanking.coverageRate}%
+                    {learnerRanking.streakScore}
+                    <span className="text-[10px] font-normal text-white/60">/20分</span>
                   </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-white/70">打卡活跃 (15%)</p>
-                  <p className="mt-0.5 text-[13px] font-bold tabular-nums text-white">
-                    {learnerRanking.streakRate}%
+                  <p className="mt-0.5 text-[9.5px] tabular-nums text-white/60">
+                    {learnerRanking.checkedDaysCount}/7 天
                   </p>
                 </div>
               </div>
@@ -1904,7 +2004,7 @@ export default function MobileCoursePreview({
               <p className="text-[11px] text-white/85">
                 {learnerRanking.nextAchievement
                   ? `再提升 ${Math.max(1, learnerRanking.nextAchievement.minScore - learnerRanking.score)} 分即可解锁第 ${learnerRanking.nextAchievement.rank} 名「${learnerRanking.nextAchievement.fullTitle}」`
-                  : '已登顶第 1 名「创世至尊 · X」，全国巅峰成就！'}
+                  : '已登顶第 1 名「圣贤 · X」，全国巅峰成就！'}
               </p>
 
               {/* 管理员可点击试看全部 10 阶铭牌效果 */}
@@ -2038,10 +2138,6 @@ export default function MobileCoursePreview({
                       )
                     })
                   })()}
-                </div>
-
-                <div className="ios-card rounded-[18px] p-3 text-[10.5px] leading-relaxed text-[var(--ios-ink-3)]">
-                  排行算法：综合学习分 = 平均课件进度 × 60% + 课程覆盖率 × 20% + 本周打卡活跃 × 20%。按 S 型分布映射全国超越比例，每提升 1 分即可晋升成就名次，人人均可逐步解锁全部 100 名成就。
                 </div>
               </div>
             ) : exploreTab === 'achievements' ? (
@@ -2339,10 +2435,88 @@ export default function MobileCoursePreview({
       </div>
       </div>
 
+      {/* 综合学习分计分规则弹窗：手机预览模式下约束在手机屏内，全屏移动端下覆盖全视口 */}
+      {scoreFormulaOpen ? (
+        <div
+          className={`${mode === 'responsive' ? 'fixed' : 'absolute'} inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="综合学习分算法说明"
+          onClick={() => setScoreFormulaOpen(false)}
+        >
+          <div
+            className="w-full max-w-[320px] space-y-3 rounded-3xl border border-white/20 bg-[#14172b]/95 p-4 text-left text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[14.5px] font-bold">综合学习分计分规则</p>
+                <p className="mt-0.5 text-[11px] text-white/65">
+                  满分 100 分，谁总分高谁排前面
+                </p>
+              </div>
+              <span className="rounded-xl bg-[#d9ff3f]/15 px-2.5 py-1 text-[13.5px] font-bold tabular-nums text-[#d9ff3f]">
+                {learnerRanking.score} 分
+              </span>
+            </div>
+
+            <div className="space-y-2 rounded-2xl bg-white/6 p-3 text-[11.5px] leading-relaxed">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-white">1. 课程学习时长（满分 50 分）</p>
+                  <p className="text-[10.5px] text-white/65">
+                    每节课独立按「已学秒数 ÷ 达标秒数」封顶 100% 计算平均，单节挂机无法刷满分。
+                  </p>
+                </div>
+                <span className="shrink-0 font-bold tabular-nums text-[#d9ff3f]">
+                  {learnerRanking.durationScore}/50
+                </span>
+              </div>
+
+              <div className="h-px bg-white/10" />
+
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-white">2. 课程覆盖率（满分 30 分）</p>
+                  <p className="text-[10.5px] text-white/65">
+                    按「已学课程节数 ÷ 总课程节数」计分（当前 {learnerRanking.startedCount}/{learnerRanking.totalItems} 节）。
+                  </p>
+                </div>
+                <span className="shrink-0 font-bold tabular-nums text-[#d9ff3f]">
+                  {learnerRanking.coverageScore}/30
+                </span>
+              </div>
+
+              <div className="h-px bg-white/10" />
+
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-white">3. 学习打卡（满分 20 分）</p>
+                  <p className="text-[10.5px] text-white/65">
+                    按「本周打卡天数 ÷ 7」计分，本周全勤 7 天拿满 20 分（当前 {learnerRanking.checkedDaysCount}/7 天）。
+                  </p>
+                </div>
+                <span className="shrink-0 font-bold tabular-nums text-[#d9ff3f]">
+                  {learnerRanking.streakScore}/20
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setScoreFormulaOpen(false)}
+              className="min-h-[44px] w-full rounded-2xl bg-[#d9ff3f] text-[13px] font-bold text-[#090b14] transition active:scale-[0.98]"
+            >
+              知道了
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* 底部纯玻璃悬浮胶囊栏（选中白圆 + 深色图标，未选中深灰圆 + 白色图标） */}
       <div
-        className={`pointer-events-none inset-x-0 bottom-4 z-30 flex justify-center px-4 ${
-          mode === 'responsive' ? 'fixed' : 'absolute'
+        className={`pointer-events-none inset-x-0 z-30 flex justify-center px-4 ${
+          mode === 'responsive' ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]' : 'absolute bottom-4'
         }`}
       >
         <nav

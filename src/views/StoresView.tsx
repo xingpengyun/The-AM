@@ -333,6 +333,7 @@ export default function StoresView() {
   }
 
   function handleDeleteStore(record: StoreRecord): void {
+    if (!window.confirm(`确定移除门店「${record.name}」吗？此操作不可撤销。`)) return
     deleteStoreRecord(record.id)
     toast(`已移除门店「${record.name}」`, 'info')
   }
@@ -555,7 +556,100 @@ export default function StoresView() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-[10px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+          <>
+            {/* 移动端卡片式展示（< 768px 替代 26 列宽表格） */}
+            <div className="space-y-3 md:hidden">
+              {filteredStores.map((store) => (
+                <article
+                  key={store.id}
+                  className="min-pod rounded-2xl border border-[var(--min-frosted-border)] p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <BouncyBookmarkButton
+                        pinned={Boolean(store.pinned)}
+                        onToggle={() => handleTogglePin(store)}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="truncate text-[14.5px] font-bold text-[var(--min-ink)]">
+                            {store.name}
+                          </h3>
+                          {store.pinned ? (
+                            <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-blue-ink)]">
+                              提前
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
+                          {[store.province, store.city, store.cityTier].filter(Boolean).join(' · ') || '未填省市'}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant={statusBadgeVariant(store.status)}>
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${statusDotClass(store.status)}`}
+                      />
+                      {store.status}
+                    </Badge>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-[var(--min-pod-soft)] p-3 text-[12px]">
+                    <div>
+                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">加盟商 / 电话</dt>
+                      <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
+                        {store.franchiseeName || '—'} {store.phone ? `· ${store.phone}` : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">区域经理</dt>
+                      <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
+                        {store.regionalManager || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">归属仓库 / 模式</dt>
+                      <dd className="mt-0.5 truncate text-[var(--min-ink-2)]">
+                        {[store.warehouse, store.cooperationMode].filter(Boolean).join(' · ') || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">开业时间 / 管理费</dt>
+                      <dd className="mt-0.5 truncate tabular-nums text-[var(--min-ink-2)]">
+                        {[store.openedAt, store.managementFee].filter(Boolean).join(' · ') || '—'}
+                      </dd>
+                    </div>
+                    {store.address ? (
+                      <div className="col-span-2">
+                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">详细地址</dt>
+                        <dd className="mt-0.5 text-[var(--min-ink-2)]">{store.address}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+
+                  <div className="mt-3 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(store)}
+                      className="min-h-[44px] flex-1 rounded-xl bg-[var(--min-pod-soft)] px-3 text-[13px] font-semibold text-[var(--min-ink)] transition-colors active:opacity-80"
+                    >
+                      编辑 / 查看全部字段
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteStore(store)}
+                      className="min-h-[44px] min-w-[76px] rounded-xl bg-[var(--min-coral-soft)] px-3 text-[13px] font-semibold text-[var(--min-coral-ink)] transition-opacity active:opacity-80"
+                    >
+                      删除
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {/* 桌面端横向全量字段表格 */}
+            <div className="hidden overflow-x-auto rounded-[10px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] md:block">
             <table className="w-full min-w-[1620px] border-collapse text-left text-[12.5px]">
               <thead>
                 <tr className="border-b border-[var(--min-frosted-border)] bg-[var(--min-pod-soft)] text-[11px] font-semibold whitespace-nowrap text-[var(--min-ink-3)]">
@@ -724,6 +818,7 @@ export default function StoresView() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 

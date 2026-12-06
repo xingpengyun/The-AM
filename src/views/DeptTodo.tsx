@@ -3,12 +3,24 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { departmentOfParam, displayStageOf, formatStageLabel, stages } from '@/data/org'
-import { getAllTaskRecords } from '@/data/task-records'
+import { getAllTaskRecords, saveTaskRecord, type TaskRecord } from '@/data/task-records'
 import { taskTriggerLabels, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
-import { canAccessTask } from '@/utils/auth'
-import type { StageKey, TaskStatus } from '@/types/domain'
+import { toast } from '@/lib/toast'
+import { canAccessTask, getSession } from '@/utils/auth'
+import type { StageKey, StandardTask, TaskStatus } from '@/types/domain'
 
 type TodoTab = 'todo' | 'active' | 'done' | 'all'
+
+const KANBAN_COLUMNS: Array<{
+  key: 'todo' | 'active' | 'done'
+  label: string
+  targetStatus: TaskStatus
+  badgeCls: string
+}> = [
+  { key: 'todo', label: '待办理', targetStatus: 'todo', badgeCls: 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]' },
+  { key: 'active', label: '推进中', targetStatus: 'doing', badgeCls: 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]' },
+  { key: 'done', label: '已完成', targetStatus: 'done', badgeCls: 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]' }
+]
 
 export default function DeptTodo() {
   const { dept: deptParam } = useParams()
@@ -18,8 +30,13 @@ export default function DeptTodo() {
   const [tab, setTab] = useState<TodoTab>('todo')
   const [stageFilter, setStageFilter] = useState<'all' | StageKey>('all')
   const [query, setQuery] = useState('')
+  const [recordVersion, setRecordVersion] = useState(0)
+  const [statusPickerTask, setStatusPickerTask] = useState<StandardTask | null>(null)
 
-  const records = useMemo(() => getAllTaskRecords(), [])
+  const records = useMemo(() => {
+    void recordVersion
+    return getAllTaskRecords()
+  }, [recordVersion])
   const deptTasks = useMemo(() => tasksOfDepartment(dept.key), [dept.key])
   const deptStageList = useMemo(() => {
     const keys = new Set(deptTasks.map((t) => t.stage))
@@ -27,6 +44,30 @@ export default function DeptTodo() {
   }, [deptTasks])
 
   const statusOf = (id: string): TaskStatus => records[id]?.status ?? 'todo'
+
+  function moveTaskToStatus(task: StandardTask, nextStatus: TaskStatus): void {
+    const prev = records[task.id]
+    const now = new Date().toISOString()
+    const next: TaskRecord = {
+      id: task.id,
+      result: nextStatus === 'done' ? 'pass' : prev?.result ?? 'conditional',
+      status: nextStatus,
+      executor: prev?.executor || getSession()?.displayName || '当前成员',
+      completedAt: nextStatus === 'done' ? now.slice(0, 10) : prev?.completedAt ?? '',
+      partnerConfirm: prev?.partnerConfirm ?? '',
+      note: prev?.note ?? '',
+      checked: nextStatus === 'done' ? true : prev?.checked ?? false,
+      attachments: prev?.attachments ?? [],
+      communications: prev?.communications,
+      summary: prev?.summary,
+      submittedAt: now
+    }
+    saveTaskRecord(next)
+    setRecordVersion((v) => v + 1)
+    setStatusPickerTask(null)
+    const label = nextStatus === 'done' ? '已完成' : nextStatus === 'todo' ? '待办理' : '推进中'
+    toast(`已将「${task.name}」移至「${label}」`, 'success')
+  }
 
   const counts = useMemo(() => {
     let todo = 0
@@ -201,6 +242,86 @@ export default function DeptTodo() {
           </div>
         </div>
 
+        {/* 移动端横向滑动三列看板：左右滑动切换列，点击卡片选择目标列，无需拖拽 */}
+        <div className="md:hidden">
+          <div className="mb-2 flex items-center justify-between text-[11px] text-[var(--min-ink-3)]">
+            <span>左右滑动切换状态列 · 点击卡片可切换列或办理</span>
+          </div>
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 no-scrollbar">
+            {KANBAN_COLUMNS.map((col) => {
+              const colTasks = deptTasks.filter((t) => {
+                const s = statusOf(t.id)
+                const inCol =
+                  col.key === 'todo' ? s === 'todo' : col.key === 'done' ? s === 'done' : s !== 'todo' && s !== 'done'
+                if (!inCol) return false
+                if (stageFilter !== 'all' && t.stage !== stageFilter) return false
+                const q = query.trim().toLowerCase()
+                if (!q) return true
+                return (
+                  t.name.toLowerCase().includes(q) ||
+                  t.code.toLowerCase().includes(q) ||
+                  (t.partner ?? '').toLowerCase().includes(q)
+                )
+              })
+              return (
+                <div
+                  key={col.key}
+                  className="w-[86%] shrink-0 snap-center rounded-2xl border border-[var(--line-soft)] bg-[var(--min-pod-soft)] p-3"
+                >
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${col.badgeCls}`}>
+                      {col.label}
+                    </span>
+                    <span className="text-[11.5px] font-semibold tabular-nums text-[var(--min-ink-3)]">
+                      {colTasks.length} 项
+                    </span>
+                  </div>
+                  {colTasks.length === 0 ? (
+                    <div className="rounded-xl bg-[var(--min-pod)] px-3 py-6 text-center text-[12px] text-[var(--min-ink-3)]">
+                      本列暂无任务
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {colTasks.map((task) => {
+                        const st = displayStageOf(dept.key, task.stage)
+                        const locked = !canAccessTask(task.id, dept.key)
+                        return (
+                          <button
+                            key={task.id}
+                            type="button"
+                            disabled={locked}
+                            onClick={() => setStatusPickerTask(task)}
+                            className={`min-pod flex min-h-[56px] w-full flex-col gap-1.5 rounded-xl p-3 text-left transition active:scale-[0.98] ${
+                              locked ? 'stage-row-locked' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold text-[var(--min-ink-3)]">
+                                {task.code}
+                              </span>
+                              <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-ink-2)]">
+                                {formatStageLabel(st)}
+                              </span>
+                            </div>
+                            <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                              {task.name}
+                            </div>
+                            <div className="text-[11px] text-[var(--min-ink-3)]">
+                              {locked ? '无权限 · 已置灰' : '点按选择目标列或进入办理'}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* 桌面端列表视图 */}
+        <div className="hidden md:block">
         {filtered.length === 0 ? (
           <div className="min-pod p-12 text-center">
             <p className="text-[14px] font-semibold text-[var(--min-ink)]">当前队列已清空</p>
@@ -299,7 +420,82 @@ export default function DeptTodo() {
             })}
           </div>
         )}
+        </div>
       </section>
+
+      {/* 移动端点击卡片后的目标列选择弹窗 */}
+      {statusPickerTask ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 backdrop-blur-[2px] md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="移动任务到目标列"
+          onClick={() => setStatusPickerTask(null)}
+        >
+          <div
+            className="w-full max-w-[440px] rounded-2xl border border-[var(--line-soft)] bg-[var(--min-pod)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[var(--elevation-pop)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-[11px] font-bold text-[var(--min-ink-3)]">
+                  {statusPickerTask.code}
+                </div>
+                <h3 className="mt-0.5 truncate text-[15px] font-bold text-[var(--min-ink)]">
+                  {statusPickerTask.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={() => setStatusPickerTask(null)}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[20px] text-[var(--min-ink-3)]"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="mt-2 text-[12px] text-[var(--min-ink-3)]">选择要移入的目标状态列：</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {KANBAN_COLUMNS.map((col) => {
+                const cur = statusOf(statusPickerTask.id)
+                const isCurrent =
+                  col.key === 'todo'
+                    ? cur === 'todo'
+                    : col.key === 'done'
+                      ? cur === 'done'
+                      : cur !== 'todo' && cur !== 'done'
+                return (
+                  <button
+                    key={col.key}
+                    type="button"
+                    onClick={() => moveTaskToStatus(statusPickerTask, col.targetStatus)}
+                    className={`min-h-[44px] rounded-xl border text-[13px] font-bold transition ${
+                      isCurrent
+                        ? 'border-[var(--min-black)] bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                        : 'border-[var(--line-soft)] bg-[var(--min-pod-soft)] text-[var(--min-ink)]'
+                    }`}
+                  >
+                    {col.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const target = statusPickerTask
+                setStatusPickerTask(null)
+                navigate(`/dept/${dept.key}/stage/${target.stage}/task/${encodeURIComponent(target.code)}`)
+              }}
+              className="min-pill-btn is-primary mt-3 w-full justify-center"
+            >
+              进入任务详情 / 填报表单 →
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

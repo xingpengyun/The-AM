@@ -75,10 +75,26 @@ export default function AppLayout() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0')
+      if (window.innerWidth > 860) {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0')
+      }
     } catch {
       /* 忽略本地存储异常 */
     }
+  }, [sidebarCollapsed])
+
+  /* 移动端抽屉展开时锁定背景滚动 */
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const isNarrow = window.innerWidth <= 860
+    if (isNarrow && !sidebarCollapsed) {
+      const prev = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+      return () => {
+        document.body.style.overflow = prev
+      }
+    }
+    return undefined
   }, [sidebarCollapsed])
 
   useLayoutEffect(() => {

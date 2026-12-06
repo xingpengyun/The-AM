@@ -175,7 +175,7 @@ export default function TrainingManageView() {
     const mobileCourses = saved.courses.length > 0 ? saved.courses : draftCourses
     const mobileCategories = saved.courses.length > 0 ? saved.categories : draftCategories
     return (
-      <div className="ios-screen flex min-h-[100dvh] w-full flex-col">
+      <div className="flex min-h-[100dvh] w-full flex-col">
         <MobileCoursePreview
           categories={mobileCategories}
           courses={mobileCourses}
@@ -714,12 +714,50 @@ export default function TrainingManageView() {
                     {/* 卡片头部摘要行 */}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <span
-                          className="grid h-8 w-6 shrink-0 cursor-grab place-items-center rounded-lg text-[var(--min-ink-3)] hover:bg-[var(--min-pod)] hover:text-[var(--min-ink)] active:cursor-grabbing"
-                          title="按住拖动排序"
-                        >
-                          <Ico name="grip" size={14} />
-                        </span>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <span
+                            className="hidden h-8 w-6 cursor-grab place-items-center rounded-lg text-[var(--min-ink-3)] hover:bg-[var(--min-pod)] hover:text-[var(--min-ink)] active:cursor-grabbing lg:grid"
+                            title="按住拖动排序"
+                          >
+                            <Ico name="grip" size={14} />
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="上移一位"
+                            title="上移一位"
+                            disabled={draftCourses[0]?.id === course.id}
+                            onClick={() => {
+                              const idx = draftCourses.findIndex((c) => c.id === course.id)
+                              if (idx <= 0) return
+                              const next = [...draftCourses]
+                              const [item] = next.splice(idx, 1)
+                              next.splice(idx - 1, 0, item)
+                              setDraftCourses(next)
+                              setDirty(true)
+                            }}
+                            className="grid h-8 w-7 place-items-center rounded-lg text-[12px] font-bold text-[var(--min-ink-2)] transition hover:bg-[var(--min-pod)] disabled:opacity-30"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="下移一位"
+                            title="下移一位"
+                            disabled={draftCourses[draftCourses.length - 1]?.id === course.id}
+                            onClick={() => {
+                              const idx = draftCourses.findIndex((c) => c.id === course.id)
+                              if (idx < 0 || idx >= draftCourses.length - 1) return
+                              const next = [...draftCourses]
+                              const [item] = next.splice(idx, 1)
+                              next.splice(idx + 1, 0, item)
+                              setDraftCourses(next)
+                              setDirty(true)
+                            }}
+                            className="grid h-8 w-7 place-items-center rounded-lg text-[12px] font-bold text-[var(--min-ink-2)] transition hover:bg-[var(--min-pod)] disabled:opacity-30"
+                          >
+                            ↓
+                          </button>
+                        </div>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">

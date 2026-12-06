@@ -75,30 +75,13 @@ export const MENU_PRICING_OPTIONS: string[] = [
   'D类校园/下沉价'
 ]
 
-export const PROVINCE_CITIES: Record<string, string[]> = {
-  云南省: ['昆明市', '大理市', '丽江市', '曲靖市', '玉溪市', '西双版纳州'],
-  四川省: ['成都市', '绵阳市', '德阳市', '宜宾市', '乐山市', '南充市'],
-  广东省: ['广州市', '深圳市', '佛山市', '东莞市', '珠海市', '中山市'],
-  浙江省: ['杭州市', '宁波市', '温州市', '嘉兴市', '绍兴市', '金华市'],
-  江苏省: ['南京市', '苏州市', '无锡市', '常州市', '南通市', '扬州市'],
-  上海市: ['上海市'],
-  北京市: ['北京市'],
-  湖北省: ['武汉市', '宜昌市', '襄阳市', '荆州市'],
-  湖南省: ['长沙市', '株洲市', '湘潭市', '衡阳市', '岳阳市'],
-  福建省: ['福州市', '厦门市', '泉州市', '漳州市'],
-  山东省: ['济南市', '青岛市', '烟台市', '潍坊市', '临沂市'],
-  陕西省: ['西安市', '咸阳市', '宝鸡市', '渭南市'],
-  重庆市: ['重庆市'],
-  河南省: ['郑州市', '洛阳市', '开封市', '南阳市'],
-  安徽省: ['合肥市', '芜湖市', '蚌埠市', '马鞍山市'],
-  河北省: ['石家庄市', '唐山市', '保定市', '廊坊市'],
-  辽宁省: ['沈阳市', '大连市', '鞍山市'],
-  江西省: ['南昌市', '赣州市', '九江市'],
-  广西壮族自治区: ['南宁市', '桂林市', '柳州市'],
-  贵州省: ['贵阳市', '遵义市']
-}
+import { CHINA_REGIONS } from '@/data/china-regions'
 
-export const PROVINCE_LIST: string[] = Object.keys(PROVINCE_CITIES)
+export const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
+  CHINA_REGIONS.map((reg) => [reg.province, reg.cities])
+)
+
+export const PROVINCE_LIST: string[] = CHINA_REGIONS.map((reg) => reg.province)
 
 export const initialStoreRecords: StoreRecord[] = []
 

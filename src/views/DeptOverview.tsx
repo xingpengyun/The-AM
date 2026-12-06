@@ -1,14 +1,15 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { motion, useMotionValue, useScroll } from 'motion/react'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import DeptCustomerCalendar from '@/components/DeptCustomerCalendar'
 import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
 import LocationReviewModal from '@/components/LocationReviewModal'
-import ProvinceMap from '@/components/ProvinceMap'
 import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
+
+const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
+const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import { toast } from '@/lib/toast'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
@@ -966,7 +967,15 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
             <div className="home-panel">
               <div className="home-region">
                 <div className="home-map-wrap">
-                  <ProvinceMap />
+                  <Suspense
+                    fallback={
+                      <div className="panel map-card flex min-h-[340px] items-center justify-center text-[12.5px] text-[var(--min-ink-3)]">
+                        正在加载全国门店地图…
+                      </div>
+                    }
+                  >
+                    <ProvinceMap />
+                  </Suspense>
                 </div>
 
                 <div className="home-region-side">
@@ -1481,18 +1490,26 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               </div>
 
               {dept ? (
-                <DeptCustomerCalendar
-                  deptKey={dept.key}
-                  cases={visibleCases}
-                  allDeptTasks={deptTasks}
-                  scopeLabel={
-                    dept.key === 'yingjian'
-                      ? `${dept.name} · 出图记录`
-                      : isAnyAdmin(session)
-                        ? `${dept.name} · 全部人员`
-                        : `${session?.displayName ?? '当前员工'} · 我的客户`
+                <Suspense
+                  fallback={
+                    <div className="min-pod flex min-h-[180px] items-center justify-center text-[12px] text-[var(--min-ink-3)]">
+                      正在加载日历看板…
+                    </div>
                   }
-                />
+                >
+                  <DeptCustomerCalendar
+                    deptKey={dept.key}
+                    cases={visibleCases}
+                    allDeptTasks={deptTasks}
+                    scopeLabel={
+                      dept.key === 'yingjian'
+                        ? `${dept.name} · 出图记录`
+                        : isAnyAdmin(session)
+                          ? `${dept.name} · 全部人员`
+                          : `${session?.displayName ?? '当前员工'} · 我的客户`
+                    }
+                  />
+                </Suspense>
               ) : null}
             </div>
           </section>

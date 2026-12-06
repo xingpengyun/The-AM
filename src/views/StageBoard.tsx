@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import { departmentOfParam, stageOfParam, stages } from '@/data/org'
-import { getTaskRecord } from '@/data/task-records'
+import { getAllTaskRecords, type TaskRecord } from '@/data/task-records'
 import { childTasksOf, taskTriggerLabels, tasksOf, triggerTypeOf } from '@/data/tasks'
 import { canAccessTask, isAdminOnlyTask } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
@@ -11,20 +11,22 @@ type StageFilter = 'all' | 'pending' | 'done'
 
 function StageTaskRow({
   task,
+  record,
   expanded,
   onToggleExpand,
   onOpen,
   isChild = false
 }: {
   task: StandardTask
+  record?: TaskRecord
   expanded: boolean
   onToggleExpand: () => void
   onOpen: () => void
   isChild?: boolean
 }) {
   const locked = !canAccessTask(task.id, task.dept)
-  const record = locked ? undefined : getTaskRecord(task.id)
-  const status = record?.status ?? 'todo'
+  const effectiveRecord = locked ? undefined : record
+  const status = effectiveRecord?.status ?? 'todo'
   const trigger = triggerTypeOf(task)
   const hasSop = !locked && Boolean(task.action || task.deliverable || task.trigger || task.iface)
 
@@ -127,7 +129,7 @@ function StageTaskRow({
                 : 'rounded-full bg-[var(--min-black)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-88'
             }
           >
-            {locked ? '无权限' : record ? '查看' : '填报 →'}
+            {locked ? '无权限' : effectiveRecord ? '查看' : '填报 →'}
           </button>
         </div>
       </div>
@@ -176,9 +178,10 @@ export default function StageBoard() {
   const [filter, setFilter] = useState<StageFilter>('all')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
 
-  const list = stage ? tasksOf(dept.key, stage.key) : []
-  const topTasks = list.filter((task) => !task.parent)
-  const doneCount = list.filter((t) => getTaskRecord(t.id)?.status === 'done').length
+  const list = useMemo(() => (stage ? tasksOf(dept.key, stage.key) : []), [dept.key, stage])
+  const topTasks = useMemo(() => list.filter((task) => !task.parent), [list])
+  const allRecords = useMemo(() => getAllTaskRecords(), [dept.key, stage?.key])
+  const doneCount = list.filter((t) => allRecords[t.id]?.status === 'done').length
   const pendingCount = list.length - doneCount
   const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0
 
@@ -188,20 +191,19 @@ export default function StageBoard() {
 
   const normalizedQuery = query.trim().toLowerCase()
 
-  const matches = (task: StandardTask): boolean => {
-    const status = getTaskRecord(task.id)?.status ?? 'todo'
-    if (filter === 'done' && status !== 'done') return false
-    if (filter === 'pending' && status === 'done') return false
-    if (!normalizedQuery) return true
-    return (
-      task.name.toLowerCase().includes(normalizedQuery) ||
-      task.code.toLowerCase().includes(normalizedQuery) ||
-      (task.action ?? '').toLowerCase().includes(normalizedQuery) ||
-      (task.partner ?? '').toLowerCase().includes(normalizedQuery)
-    )
-  }
-
   const visibleGroups = useMemo(() => {
+    const matches = (task: StandardTask): boolean => {
+      const status = allRecords[task.id]?.status ?? 'todo'
+      if (filter === 'done' && status !== 'done') return false
+      if (filter === 'pending' && status === 'done') return false
+      if (!normalizedQuery) return true
+      return (
+        task.name.toLowerCase().includes(normalizedQuery) ||
+        task.code.toLowerCase().includes(normalizedQuery) ||
+        (task.action ?? '').toLowerCase().includes(normalizedQuery) ||
+        (task.partner ?? '').toLowerCase().includes(normalizedQuery)
+      )
+    }
     return topTasks
       .map((parent) => {
         const allChildren = childTasksOf(parent)
@@ -214,7 +216,7 @@ export default function StageBoard() {
         }
       })
       .filter((g): g is { parent: StandardTask; children: StandardTask[] } => g !== null)
-  }, [topTasks, normalizedQuery, filter])
+  }, [topTasks, allRecords, normalizedQuery, filter])
 
   function openTask(task: StandardTask): void {
     if (!stage) return
@@ -251,6 +253,7 @@ export default function StageBoard() {
               <button
                 type="button"
                 className="min-circle-btn"
+                aria-label={`上一阶段：${prevStage.no} ${prevStage.name}`}
                 title={`上一阶段：${prevStage.no} ${prevStage.name}`}
                 onClick={() => navigate(`/dept/${dept.key}/stage/${prevStage.key}`)}
               >
@@ -261,6 +264,7 @@ export default function StageBoard() {
               <button
                 type="button"
                 className="min-circle-btn"
+                aria-label={`下一阶段：${nextStage.no} ${nextStage.name}`}
                 title={`下一阶段：${nextStage.no} ${nextStage.name}`}
                 onClick={() => navigate(`/dept/${dept.key}/stage/${nextStage.key}`)}
               >
@@ -378,6 +382,7 @@ export default function StageBoard() {
                 <article key={parent.id} className="min-pod overflow-hidden">
                   <StageTaskRow
                     task={parent}
+                    record={allRecords[parent.id]}
                     expanded={Boolean(expandedIds[parent.id])}
                     onToggleExpand={() =>
                       setExpandedIds((prev) => ({ ...prev, [parent.id]: !prev[parent.id] }))
@@ -390,6 +395,7 @@ export default function StageBoard() {
                         <StageTaskRow
                           key={child.id}
                           task={child}
+                          record={allRecords[child.id]}
                           expanded={Boolean(expandedIds[child.id])}
                           onToggleExpand={() =>
                             setExpandedIds((prev) => ({ ...prev, [child.id]: !prev[child.id] }))

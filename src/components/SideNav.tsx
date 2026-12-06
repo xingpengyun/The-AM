@@ -41,7 +41,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
 
   useEffect(() => {
     if (!userMenuOpen) return
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false)
       }
@@ -49,10 +49,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setUserMenuOpen(false)
     }
-    window.addEventListener('mousedown', onDown)
+    window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('keydown', onKey)
     }
   }, [userMenuOpen])
@@ -124,6 +124,14 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
         <div className="side-brand">
           <span className="side-brand-wordmark">云阿蛮</span>
           <GraphiteClock size={42} />
+          <button
+            type="button"
+            className="side-mobile-close"
+            aria-label="收起导航抽屉"
+            onClick={() => onNavigateMobile?.()}
+          >
+            ×
+          </button>
         </div>
 
         <nav ref={navRef} className="side-nav" aria-label="主导航">

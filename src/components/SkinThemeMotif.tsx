@@ -1,4 +1,4 @@
-/* 10 套皮肤专属植物 / 动物 / 星象细线矢量装饰元素（低饱和克制呈现，不遮挡正文） */
+/* 10 套场景化意境主题全屏插画与横幅纹样（白丁 → 圣贤） */
 
 export interface SkinThemeMotifProps {
   skinId: string
@@ -9,95 +9,446 @@ export function SkinThemeMotif({ skinId, variant = 'banner' }: SkinThemeMotifPro
   if (skinId === 'skin-default') return null
 
   const isScreen = variant === 'screen'
-  const wrapClass = isScreen
-    ? 'pointer-events-none absolute inset-0 overflow-hidden select-none z-0'
-    : 'pointer-events-none absolute inset-y-0 right-10 flex items-center opacity-55 select-none'
 
-  const renderArtwork = () => {
+  const renderScreenScene = () => {
     switch (skinId) {
-      case 'skin-10': // 星宇征途：星轨 + 弯月 + 飞星
+      case 'skin-10': // 白丁 · 晨雾竹篱
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-20' : 'h-11 w-28'} fill="none">
-            <ellipse cx="64" cy="24" rx="46" ry="12" stroke="#e6c46a" strokeWidth="1" strokeDasharray="3 3" transform="rotate(-12 64 24)" />
-            <path d="M36 16a9 9 0 1 0 11 11 7 7 0 1 1-11-11Z" stroke="#93c5fd" strokeWidth="1.2" />
-            <path d="M88 12l1.6 3.8 3.8 1.6-3.8 1.6L88 22.8l-1.6-3.8-3.8-1.6 3.8-1.6L88 12Z" stroke="#e6c46a" strokeWidth="1" />
-            <circle cx="58" cy="14" r="1.4" fill="#e6c46a" />
-            <circle cx="98" cy="30" r="1.2" fill="#93c5fd" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-55"
+            fill="none"
+          >
+            {/* 晨雾暖日 */}
+            <circle cx="305" cy="118" r="46" fill="#fef9c3" fillOpacity="0.55" />
+            <circle cx="305" cy="118" r="78" fill="#dcfce7" fillOpacity="0.28" />
+            {/* 远山雾影 */}
+            <path d="M0 320Q95 250 190 295T390 270V460H0Z" fill="#86b899" fillOpacity="0.2" />
+            <path d="M0 370Q120 315 240 355T390 330V520H0Z" fill="#4f8c68" fillOpacity="0.16" />
+            {/* 左侧翠竹枝叶 */}
+            <g stroke="#2f6f4e" strokeLinecap="round" opacity="0.45">
+              <path d="M28 844C34 650 38 420 50 120" strokeWidth="4.5" />
+              <path d="M54 844C58 680 62 490 70 210" strokeWidth="3" />
+              <path d="M44 260C68 242 96 244 114 260C92 268 66 268 44 260Z" fill="#2f6f4e" fillOpacity="0.32" />
+              <path d="M40 340C18 326 4 330 -6 346C14 352 28 350 40 340Z" fill="#2f6f4e" fillOpacity="0.28" />
+              <path d="M62 420C90 402 120 406 136 424C112 432 84 430 62 420Z" fill="#2f6f4e" fillOpacity="0.28" />
+              <path d="M52 540C84 522 114 528 128 546C102 552 74 550 52 540Z" fill="#2f6f4e" fillOpacity="0.25" />
+            </g>
+            {/* 右下竹篱与石灯 */}
+            <g stroke="#3d7356" strokeWidth="1.6" opacity="0.34">
+              <path d="M240 740H390M250 770H390M270 710V844M310 710V844M350 710V844" />
+            </g>
+            <path d="M0 640Q195 615 390 650V844H0Z" fill="#2f6f4e" fillOpacity="0.08" />
           </svg>
         )
-      case 'skin-9': // 青简书院：翠竹叶 + 飞燕
+
+      case 'skin-9': // 书生 · 雨窗青灯
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-22' : 'h-11 w-28'} fill="none">
-            <path d="M26 44C30 30 34 18 40 6" stroke="#1b4332" strokeWidth="1.3" strokeLinecap="round" />
-            <path d="M33 26c-7-4-12-2-15 2 5 2 10 1 15-2Z" stroke="#2d6a4f" strokeWidth="1.1" />
-            <path d="M36 17c7-4 13-2 16 2-5 2-11 1-16-2Z" stroke="#2d6a4f" strokeWidth="1.1" />
-            <path d="M76 20c5-5 11-5 15-1 4-4 10-4 14 1-5-1-10 1-14 5-4-4-9-6-15-5Z" stroke="#9e2a2b" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-60"
+            fill="none"
+          >
+            {/* 窗棂冰裂格纹（上半屏） */}
+            <g stroke="#60a5fa" strokeOpacity="0.16" strokeWidth="1.2">
+              <rect x="24" y="48" width="342" height="310" rx="14" />
+              <path d="M195 48V358M24 203H366M110 48L195 203L280 48M110 358L195 203L280 358" />
+            </g>
+            {/* 暖黄书灯光晕 */}
+            <circle cx="308" cy="186" r="72" fill="#f4c675" fillOpacity="0.16" />
+            <circle cx="308" cy="186" r="24" fill="#fde68a" fillOpacity="0.32" />
+            <path d="M294 176H322L318 206H298Z" stroke="#f4c675" strokeWidth="1.6" fill="#f4c675" fillOpacity="0.22" />
+            <path d="M308 148V176" stroke="#f4c675" strokeWidth="1.5" />
+            {/* 细密斜雨丝 */}
+            <g stroke="#93c5fd" strokeOpacity="0.24" strokeWidth="1.1" strokeLinecap="round">
+              <path d="M60 110l-12 36M125 84l-14 42M210 120l-12 36M340 96l-14 42M84 420l-16 48M170 460l-14 44M276 410l-16 48M330 520l-14 44M62 630l-14 44M240 670l-16 48" />
+            </g>
+            {/* 底部青石檐影 */}
+            <path d="M0 730Q180 700 390 738V844H0Z" fill="#1e3a5f" fillOpacity="0.45" />
           </svg>
         )
-      case 'skin-8': // 桂榜登科：桂花枝 + 锦鲤剪影
+
+      case 'skin-8': // 俊才 · 曲水流觞
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-22' : 'h-11 w-28'} fill="none">
-            <path d="M22 36c14-10 26-14 42-16" stroke="#b45309" strokeWidth="1.2" strokeLinecap="round" />
-            <circle cx="38" cy="22" r="2.2" stroke="#d97706" strokeWidth="1.1" />
-            <circle cx="46" cy="18" r="1.8" stroke="#b91c1c" strokeWidth="1.1" />
-            <circle cx="56" cy="24" r="2" stroke="#d97706" strokeWidth="1.1" />
-            <path d="M74 28c7-6 17-6 24 0-5 5-14 6-24 0Zm24 0l7-5-2 5 2 5-7-5Z" stroke="#b91c1c" strokeWidth="1.2" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-60"
+            fill="none"
+          >
+            {/* 柔粉春日流云 */}
+            <ellipse cx="95" cy="120" rx="88" ry="26" fill="#fbcfe8" fillOpacity="0.38" />
+            <ellipse cx="310" cy="210" rx="96" ry="28" fill="#fecdd3" fillOpacity="0.32" />
+            {/* 曲水溪流 S 形碧波 */}
+            <path
+              d="M-20 520C90 470 150 570 250 530C320 502 360 545 410 520V660C340 690 280 620 190 655C105 688 55 620 -20 650Z"
+              fill="#99d5c9"
+              fillOpacity="0.28"
+            />
+            <path
+              d="M-10 565C95 530 165 605 265 568C325 546 365 575 405 560"
+              stroke="#5ea89b"
+              strokeOpacity="0.34"
+              strokeWidth="1.5"
+              strokeDasharray="8 6"
+            />
+            {/* 右上角垂樱枝与花瓣 */}
+            <path d="M390 70C330 96 286 126 238 176" stroke="#9e4b5c" strokeWidth="2.4" strokeLinecap="round" opacity="0.45" />
+            <g fill="#f47292" fillOpacity="0.48">
+              <circle cx="318" cy="108" r="6.5" />
+              <circle cx="294" cy="132" r="5" />
+              <circle cx="264" cy="152" r="6" />
+              <circle cx="348" cy="126" r="4.5" />
+              {/* 飘落花瓣 */}
+              <ellipse cx="145" cy="235" rx="5" ry="2.6" transform="rotate(-25 145 235)" />
+              <ellipse cx="220" cy="310" rx="4.5" ry="2.4" transform="rotate(20 220 310)" />
+              <ellipse cx="92" cy="430" rx="5" ry="2.5" transform="rotate(-35 92 430)" />
+              <ellipse cx="305" cy="480" rx="4.5" ry="2.4" transform="rotate(15 305 480)" />
+              <ellipse cx="176" cy="705" rx="5" ry="2.5" transform="rotate(-18 176 705)" />
+            </g>
           </svg>
         )
-      case 'skin-7': // 松窗砚影：古松枝 + 仙鹤
+
+      case 'skin-7': // 才子 · 枫桥夜泊
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-24' : 'h-11 w-28'} fill="none">
-            <path d="M18 36c14-8 24-10 38-8" stroke="#d4a36a" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M30 28l-5-7m5 7l2-8m11-11l-4-6m4 6l3-6" stroke="#5eead4" strokeWidth="1" strokeLinecap="round" />
-            <path d="M78 30c6-7 13-11 20-8-4-4-2-9 2-11 2 4 1 8-2 11 4 2 7 5 9 9-7-2-13-1-18 3-4-2-7-3-11-4Z" stroke="#e2e8f0" strokeWidth="1.1" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-65"
+            fill="none"
+          >
+            {/* 残月 */}
+            <path
+              d="M300 96A34 34 0 1 0 338 140A26 26 0 1 1 300 96Z"
+              fill="#fde68a"
+              fillOpacity="0.65"
+            />
+            {/* 远山与石拱桥剪影 */}
+            <path d="M0 540Q110 475 215 520T390 495V620H0Z" fill="#3b1d36" fillOpacity="0.55" />
+            <path
+              d="M40 605Q195 510 350 605H318Q195 538 72 605Z"
+              fill="#120916"
+              fillOpacity="0.72"
+            />
+            {/* 江面渔火倒影 */}
+            <circle cx="195" cy="635" r="8" fill="#fbbf24" fillOpacity="0.6" />
+            <g stroke="#fb923c" strokeOpacity="0.38" strokeWidth="1.8" strokeLinecap="round">
+              <path d="M175 655h40M162 672h66M180 690h30M95 720h48M258 740h54" />
+            </g>
+            {/* 飘落红枫叶 */}
+            <g fill="#ea580c" fillOpacity="0.55">
+              <path d="M62 150l6 10 10-4-6 10 8 8-12 2-4 10-6-10-12 2 8-8-6-10 10 4Z" />
+              <path d="M245 250l4 7 7-3-4 7 6 6-8 1-3 7-4-7-8 1 6-6-4-7 7 3Z" />
+              <path d="M330 380l5 8 8-3-5 8 7 7-10 1-3 8-5-8-10 1 7-7-5-8 8 3Z" />
+            </g>
           </svg>
         )
-      case 'skin-6': // 云阶问道：祥云 + 凌空飞鹤
+
+      case 'skin-6': // 名士 · 松雪寒梅
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-25' : 'h-11 w-28'} fill="none">
-            <path d="M22 32h28a6 6 0 0 0 0-12 8 8 0 0 0-15-3 6 6 0 0 0-13 15Z" stroke="#0369a1" strokeWidth="1.1" strokeLinejoin="round" />
-            <path d="M70 18c6-5 13-4 17 2 5-5 12-5 17 1-6-1-12 2-17 7-5-5-11-8-17-10Z" stroke="#0284c7" strokeWidth="1.2" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-60"
+            fill="none"
+          >
+            {/* 银雪远峰 */}
+            <path d="M0 360L95 255L185 335L295 230L390 320V470H0Z" fill="#b8d4ec" fillOpacity="0.32" />
+            <path d="M0 430L120 355L240 420L355 340L390 375V540H0Z" fill="#95bad9" fillOpacity="0.24" />
+            {/* 苍劲梅枝 + 朱砂红梅 */}
+            <path
+              d="M0 150C72 142 126 168 192 144C230 130 264 136 292 156"
+              stroke="#475569"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              opacity="0.48"
+            />
+            <path d="M120 156C144 180 164 196 196 206" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" opacity="0.42" />
+            <g fill="#c9384a" fillOpacity="0.62">
+              <circle cx="88" cy="144" r="5.5" />
+              <circle cx="152" cy="154" r="6" />
+              <circle cx="198" cy="142" r="5" />
+              <circle cx="248" cy="140" r="6.5" />
+              <circle cx="182" cy="198" r="5" />
+              <circle cx="278" cy="152" r="4.5" />
+            </g>
+            {/* 飘雪微尘 */}
+            <g fill="#ffffff" fillOpacity="0.85">
+              <circle cx="64" cy="240" r="2.6" />
+              <circle cx="320" cy="190" r="3" />
+              <circle cx="150" cy="390" r="2.2" />
+              <circle cx="288" cy="460" r="2.8" />
+              <circle cx="88" cy="590" r="2.4" />
+              <circle cx="332" cy="640" r="3" />
+              <circle cx="205" cy="720" r="2.2" />
+            </g>
           </svg>
         )
-      case 'skin-5': // 圣光学院：月桂枝 + 和平鸽
+
+      case 'skin-5': // 贤达 · 烟波画舫
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-22' : 'h-11 w-28'} fill="none">
-            <path d="M26 36c4-12 12-20 22-24" stroke="#d97706" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M32 28c-5-2-7-6-5-9 4 1 7 4 5 9Zm9-9c-4-3-5-7-2-10 4 2 5 6 2 10Z" stroke="#d97706" strokeWidth="1" />
-            <path d="M74 26c6-7 14-8 21-3 3-3 7-3 10 0-4 2-6 5-7 9-6-2-11-1-16 3-3-3-5-6-8-9Z" stroke="#2563eb" strokeWidth="1.2" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-60"
+            fill="none"
+          >
+            {/* 宋画青绿叠嶂 */}
+            <path d="M0 280Q85 180 175 240T390 200V420H0Z" fill="#2d9588" fillOpacity="0.22" />
+            <path d="M0 345Q115 260 220 320T390 290V470H0Z" fill="#1d7a6e" fillOpacity="0.18" />
+            <path d="M0 410Q130 355 255 400T390 370V520H0Z" fill="#c89b4b" fillOpacity="0.14" />
+            {/* 飞雁三只 */}
+            <g stroke="#2d5c56" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.52">
+              <path d="M250 128c6-5 12-4 16 2 4-6 10-7 16-2" />
+              <path d="M286 152c5-4 10-3 13 2 3-5 8-6 13-2" />
+              <path d="M224 162c4-3 8-2 11 1 3-3 7-4 11-1" />
+            </g>
+            {/* 烟波孤舟 */}
+            <g opacity="0.46">
+              <path d="M220 676Q262 692 308 676L294 690H234Z" fill="#1d7a6e" />
+              <path d="M248 676V652L284 676Z" fill="#c89b4b" fillOpacity="0.7" />
+              <path d="M180 704Q265 696 348 706" stroke="#1d7a6e" strokeWidth="1.4" strokeDasharray="10 6" />
+            </g>
           </svg>
         )
-      case 'skin-4': // 苍澜碧海：海浪 + 海星 + 灵豚
+
+      case 'skin-4': // 鸿儒 · 绛帐藏书
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-24' : 'h-11 w-28'} fill="none">
-            <path d="M18 34c8-6 16-6 24 0s16 6 24 0 16-6 24 0" stroke="#5eead4" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M36 16l2 5 5 .5-3.8 3.3 1.2 5-4.4-2.7-4.4 2.7 1.2-5-3.8-3.3 5-.5 2-5Z" stroke="#fde047" strokeWidth="1" strokeLinejoin="round" />
-            <path d="M78 26c5-8 14-10 21-4-4 1-6 4-7 7-5-3-9-3-14-3Z" stroke="#7dd3fc" strokeWidth="1.2" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-55"
+            fill="none"
+          >
+            {/* 宫墙雕花拱门轮廓 */}
+            <path
+              d="M42 844V220A153 153 0 0 1 348 220V844"
+              stroke="#e6b86a"
+              strokeOpacity="0.28"
+              strokeWidth="2"
+            />
+            <path
+              d="M58 844V226A137 137 0 0 1 332 226V844"
+              stroke="#e6b86a"
+              strokeOpacity="0.16"
+              strokeWidth="1.2"
+              strokeDasharray="6 6"
+            />
+            {/* 顶部金色回纹云盖 */}
+            <circle cx="195" cy="140" r="46" stroke="#f2c97d" strokeOpacity="0.25" strokeWidth="1.4" />
+            <circle cx="195" cy="140" r="32" stroke="#f2c97d" strokeOpacity="0.18" strokeWidth="1" />
+            {/* 鎏金祥云带 */}
+            <path
+              d="M0 640Q80 612 160 638T390 622"
+              stroke="#e6b86a"
+              strokeOpacity="0.26"
+              strokeWidth="1.6"
+            />
+            <path
+              d="M0 676Q110 650 220 678T390 662"
+              stroke="#e6b86a"
+              strokeOpacity="0.18"
+              strokeWidth="1.2"
+            />
           </svg>
         )
-      case 'skin-3': // 灵木长生：藤蔓新芽 + 灵蝶
+
+      case 'skin-3': // 国士 · 长城烽云
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-24' : 'h-11 w-28'} fill="none">
-            <path d="M22 36c10-12 22-18 38-18" stroke="#059669" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M34 26c-4-6-2-11 3-13 3 5 2 10-3 13Zm14-7c2-6 7-9 12-7-1 5-6 8-12 7Z" stroke="#10b981" strokeWidth="1.1" />
-            <path d="M84 22c-6-6-13-4-12 3 1 5 7 6 12 1 5 5 11 4 12-1 1-7-6-9-12-3Z" stroke="#047857" strokeWidth="1.2" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-60"
+            fill="none"
+          >
+            {/* 苍穹星点 */}
+            <g fill="#93c5fd" fillOpacity="0.55">
+              <circle cx="64" cy="96" r="1.8" />
+              <circle cx="140" cy="68" r="1.4" />
+              <circle cx="242" cy="110" r="2" />
+              <circle cx="330" cy="84" r="1.6" />
+              <circle cx="304" cy="168" r="1.4" />
+            </g>
+            {/* 翻涌云海 */}
+            <path d="M0 490Q95 450 195 480T390 462V620H0Z" fill="#60a5fa" fillOpacity="0.12" />
+            {/* 群山与长城烽火台剪影 */}
+            <path
+              d="M0 645L76 588L142 612L220 554L278 584L336 538L390 572V844H0Z"
+              fill="#071528"
+              fillOpacity="0.72"
+            />
+            <path
+              d="M210 554V534H234V554M326 538V516H352V538"
+              stroke="#93c5fd"
+              strokeOpacity="0.42"
+              strokeWidth="1.8"
+            />
+            {/* 烽台微火金光 */}
+            <circle cx="339" cy="510" r="16" fill="#fbbf24" fillOpacity="0.28" />
+            <circle cx="339" cy="510" r="4" fill="#fde68a" fillOpacity="0.8" />
           </svg>
         )
-      case 'skin-2': // 幻彩星河：水晶棱镜 + 萤火微光
+
+      case 'skin-2': // 泰斗 · 紫微星穹
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-25' : 'h-11 w-28'} fill="none">
-            <polygon points="44,10 56,24 44,38 32,24" stroke="#f472b6" strokeWidth="1.2" />
-            <line x1="44" y1="10" x2="44" y2="38" stroke="#38bdf8" strokeWidth="1" />
-            <path d="M76 20c5-5 11-5 14 0-3 5-9 5-14 0Zm14 0c5-5 11-5 14 0-3 5-9 5-14 0Z" stroke="#c084fc" strokeWidth="1.1" />
-            <circle cx="90" cy="20" r="1.8" fill="#fde047" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-65"
+            fill="none"
+          >
+            {/* 浑天仪星轨大圆环 */}
+            <circle cx="195" cy="240" r="142" stroke="#c084fc" strokeOpacity="0.22" strokeWidth="1.2" />
+            <circle cx="195" cy="240" r="110" stroke="#fde047" strokeOpacity="0.2" strokeWidth="1" strokeDasharray="4 6" />
+            <ellipse
+              cx="195"
+              cy="240"
+              rx="168"
+              ry="52"
+              transform="rotate(-22 195 240)"
+              stroke="#a855f7"
+              strokeOpacity="0.34"
+              strokeWidth="1.4"
+            />
+            <ellipse
+              cx="195"
+              cy="240"
+              rx="168"
+              ry="52"
+              transform="rotate(24 195 240)"
+              stroke="#38bdf8"
+              strokeOpacity="0.28"
+              strokeWidth="1.2"
+            />
+            {/* 北斗七星连线 */}
+            <path
+              d="M72 560L124 548L172 574L216 592L232 634L288 640L302 594"
+              stroke="#fde047"
+              strokeOpacity="0.45"
+              strokeWidth="1.2"
+            />
+            <g fill="#fef08a">
+              <circle cx="72" cy="560" r="2.6" />
+              <circle cx="124" cy="548" r="2.2" />
+              <circle cx="172" cy="574" r="2.4" />
+              <circle cx="216" cy="592" r="2.8" />
+              <circle cx="232" cy="634" r="2.2" />
+              <circle cx="288" cy="640" r="2.6" />
+              <circle cx="302" cy="594" r="3" />
+            </g>
           </svg>
         )
-      case 'skin-1': // 创世神徽：神兽羽翼 + 金辉环纹
+
+      case 'skin-1': // 圣贤 · 昆仑曦光
         return (
-          <svg viewBox="0 0 120 48" className={isScreen ? 'h-32 w-64 opacity-25' : 'h-11 w-28'} fill="none">
-            <circle cx="62" cy="24" r="15" stroke="#eab308" strokeWidth="1" strokeDasharray="3 2" />
-            <path d="M46 24c-8-6-16-6-22-2 5 3 10 4 15 4-6 3-11 5-16 6 8 2 16 0 23-8Z" stroke="#facc15" strokeWidth="1.1" strokeLinejoin="round" />
-            <path d="M78 24c8-6 16-6 22-2-5 3-10 4-15 4 6 3 11 5 16 6-8 2-16 0-23-8Z" stroke="#facc15" strokeWidth="1.1" strokeLinejoin="round" />
+          <svg
+            viewBox="0 0 390 844"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full opacity-70"
+            fill="none"
+          >
+            {/* 昆仑金曦破晓光环与放射光线 */}
+            <circle cx="195" cy="148" r="92" fill="#facc15" fillOpacity="0.16" />
+            <circle cx="195" cy="148" r="56" stroke="#fde68a" strokeOpacity="0.42" strokeWidth="1.4" />
+            <circle cx="195" cy="148" r="76" stroke="#d4a348" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="3 5" />
+            <g stroke="#fde68a" strokeOpacity="0.2" strokeWidth="1.2">
+              <path d="M195 20V74M72 148H126M264 148H318M108 62L144 98M282 62L246 98" />
+            </g>
+            {/* 圣峰剪影与鎏金祥云 */}
+            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630V844H0Z" fill="#1a1207" fillOpacity="0.72" />
+            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630" stroke="#f6d28b" strokeOpacity="0.45" strokeWidth="1.4" />
+            <path d="M18 712Q110 688 195 712T372 706" stroke="#facc15" strokeOpacity="0.34" strokeWidth="1.5" />
+            <path d="M46 746Q140 726 230 748T360 740" stroke="#d4a348" strokeOpacity="0.24" strokeWidth="1.2" />
+          </svg>
+        )
+
+      default:
+        return null
+    }
+  }
+
+  const renderBannerMotif = () => {
+    switch (skinId) {
+      case 'skin-10': // 白丁 · 晨雾竹篱
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M22 44C26 30 32 16 38 4" stroke="#2f6f4e" strokeWidth="1.8" strokeLinecap="round" />
+            <path d="M32 24c10-6 20-4 25 2-9 3-17 2-25-2Z" fill="#2f6f4e" fillOpacity="0.35" stroke="#2f6f4e" strokeWidth="1" />
+            <path d="M64 38Q86 22 114 36" stroke="#4f8c68" strokeWidth="1.3" strokeOpacity="0.65" />
+            <circle cx="94" cy="15" r="7" fill="#fef08a" fillOpacity="0.65" />
+          </svg>
+        )
+      case 'skin-9': // 书生 · 雨窗青灯
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <rect x="64" y="10" width="22" height="24" rx="4" stroke="#f4c675" strokeWidth="1.3" fill="#f4c675" fillOpacity="0.2" />
+            <circle cx="75" cy="22" r="4" fill="#fde68a" />
+            <path d="M24 10l-6 18M40 8l-6 20M54 14l-6 18M98 10l-6 20" stroke="#93c5fd" strokeWidth="1.1" strokeLinecap="round" />
+          </svg>
+        )
+      case 'skin-8': // 俊才 · 曲水流觞
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M10 34Q40 24 68 34T114 30" stroke="#5ea89b" strokeWidth="1.6" strokeLinecap="round" />
+            <circle cx="38" cy="18" r="4" fill="#f47292" fillOpacity="0.7" />
+            <circle cx="56" cy="13" r="3" fill="#fb7185" fillOpacity="0.6" />
+            <circle cx="84" cy="20" r="3.5" fill="#f47292" fillOpacity="0.65" />
+          </svg>
+        )
+      case 'skin-7': // 才子 · 枫桥夜泊
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M24 38Q60 16 96 38" stroke="#fb923c" strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="88" cy="14" r="6" fill="#fde68a" fillOpacity="0.75" />
+            <path d="M48 42h24" stroke="#fbbf24" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        )
+      case 'skin-6': // 名士 · 松雪寒梅
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M16 32C42 22 68 24 104 14" stroke="#475569" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx="44" cy="24" r="3.5" fill="#c9384a" />
+            <circle cx="72" cy="20" r="4" fill="#c9384a" />
+            <circle cx="92" cy="16" r="3" fill="#c9384a" />
+            <circle cx="28" cy="14" r="2" fill="#93c5fd" />
+          </svg>
+        )
+      case 'skin-5': // 贤达 · 烟波画舫
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M12 36Q38 14 66 28T114 22V42H12Z" fill="#1d7a6e" fillOpacity="0.28" />
+            <path d="M74 14c4-3 8-2 10 2 3-4 7-5 10-2" stroke="#1d7a6e" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        )
+      case 'skin-4': // 鸿儒 · 绛帐藏书
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M30 42V22A30 20 0 0 1 90 22V42" stroke="#f2c97d" strokeWidth="1.5" />
+            <circle cx="60" cy="24" r="8" stroke="#f2c97d" strokeWidth="1.2" />
+          </svg>
+        )
+      case 'skin-3': // 国士 · 长城烽云
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <path d="M10 40L38 22L64 32L90 16L114 34" stroke="#60a5fa" strokeWidth="1.6" strokeLinejoin="round" />
+            <circle cx="90" cy="12" r="3.5" fill="#fde68a" />
+          </svg>
+        )
+      case 'skin-2': // 泰斗 · 紫微星穹
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <ellipse cx="62" cy="24" rx="38" ry="12" transform="rotate(-14 62 24)" stroke="#c084fc" strokeWidth="1.3" />
+            <ellipse cx="62" cy="24" rx="38" ry="12" transform="rotate(14 62 24)" stroke="#fde047" strokeWidth="1.1" />
+            <circle cx="62" cy="24" r="3.5" fill="#fef08a" />
+          </svg>
+        )
+      case 'skin-1': // 圣贤 · 昆仑曦光
+        return (
+          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
+            <circle cx="60" cy="18" r="10" fill="#facc15" fillOpacity="0.35" stroke="#fde68a" strokeWidth="1.3" />
+            <path d="M14 40L40 24L60 32L82 22L108 40" stroke="#f6d28b" strokeWidth="1.6" strokeLinejoin="round" />
           </svg>
         )
       default:
@@ -110,11 +461,11 @@ export function SkinThemeMotif({ skinId, variant = 'banner' }: SkinThemeMotifPro
       aria-hidden="true"
       className={
         isScreen
-          ? `${wrapClass} flex items-start justify-end pr-2 pt-14`
-          : wrapClass
+          ? 'pointer-events-none absolute inset-0 z-0 overflow-hidden select-none'
+          : 'pointer-events-none absolute inset-y-0 right-10 flex items-center opacity-70 select-none'
       }
     >
-      {renderArtwork()}
+      {isScreen ? renderScreenScene() : renderBannerMotif()}
     </div>
   )
 }

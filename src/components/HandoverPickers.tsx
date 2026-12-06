@@ -3,24 +3,24 @@ import Ico from '@/components/Ico'
 import { CHINA_REGIONS, pinyinInitialOf } from '@/data/china-regions'
 
 const triggerCls =
-  'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] px-3 text-left text-[13px] text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)]'
+  'flex min-h-[44px] sm:min-h-0 sm:h-9 w-full items-center justify-between gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] px-3 text-left text-[13px] text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)]'
 
 const popoverCls =
-  'min-pop-in absolute left-0 top-[calc(100%+6px)] z-50 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-2.5 shadow-[var(--elevation-pop)]'
+  'min-pop-in absolute left-0 top-[calc(100%+6px)] z-50 max-w-[calc(100vw-24px)] rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-2.5 shadow-[var(--elevation-pop)]'
 
 function useClickOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    window.addEventListener('mousedown', onDown)
+    window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('keydown', onKey)
     }
   }, [open, onClose, ref])

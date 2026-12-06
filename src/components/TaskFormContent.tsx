@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useState, type FormEvent, type ReactNode } from 'react'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import LeadAssignModal from '@/components/LeadAssignModal'
@@ -7,9 +7,10 @@ import { toast } from '@/lib/toast'
 import { appendCommunication, getTaskRecord, saveTaskRecord, type TaskRecord } from '@/data/task-records'
 import { appendStoreCommunication, saveStoreTaskRecord, useStoreTaskRecord } from '@/services'
 import { getSession } from '@/utils/auth'
-import DistanceMap from '@/components/DistanceMap'
 import { statusOfResult, taskResultOptions, taskStatusLabels } from '@/data/tasks'
 import type { Department, Stage, StandardTask, TaskResult } from '@/types/domain'
+
+const DistanceMap = lazy(() => import('@/components/DistanceMap'))
 
 const resultDesc: Record<TaskResult, string> = {
   pass: '达成标准，流转下一节点',
@@ -396,7 +397,15 @@ export default function TaskFormContent({
 
           {isReport ? (
             <div className="mb-4">
-              <DistanceMap />
+              <Suspense
+                fallback={
+                  <div className="flex h-[240px] items-center justify-center rounded-2xl bg-[var(--min-pod-soft)] text-[12px] text-[var(--min-ink-3)]">
+                    正在加载距离测算地图…
+                  </div>
+                }
+              >
+                <DistanceMap />
+              </Suspense>
             </div>
           ) : null}
 

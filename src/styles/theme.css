@@ -478,12 +478,15 @@ body.workspace-active {
   flex: 1;
   min-height: 0;
   width: 100%;
-  padding: 10px 10px 8px;
+  padding: 10px 10px 16px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 .shell.is-minimal .side-active-pill {
   position: absolute;
@@ -512,6 +515,7 @@ body.workspace-active {
 }
 .shell.is-minimal .side-group {
   width: 100%;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -599,6 +603,7 @@ body.workspace-active {
   position: relative;
   z-index: 1;
   width: 100%;
+  flex-shrink: 0;
   height: 36px;
   padding: 0 13px;
   display: flex;
@@ -947,48 +952,162 @@ body.workspace-active {
 
 /* 已取消切换导航进入页面时的弹性入场与错峰动画，保持页面瞬时稳定呈现 */
 
-/* ---------------- 响应式：小屏侧栏变为抽屉式整栏展开/收起 ---------------- */
+/* ---------------- 响应式：小屏侧栏变为抽屉式整栏展开/收起 + 安全区 + 44px 触控基线 ---------------- */
+.top-back-btn,
+.side-mobile-close {
+  display: none;
+}
+
 @media (max-width: 860px) {
+  .shell {
+    min-height: 100dvh;
+  }
+  .main {
+    min-height: 100dvh;
+  }
   .shell.is-minimal .aside {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
-    z-index: 60;
-    width: 204px;
-    flex-basis: 204px;
-    height: 100vh;
+    z-index: 70;
+    width: min(260px, 80vw);
+    flex-basis: min(260px, 80vw);
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
     box-shadow: var(--elevation-pop);
     transform: translateX(0);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
   }
+  .shell.is-minimal .side-inner {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+  }
+  .shell.is-minimal .side-group.side-group--apps {
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
   .shell.is-minimal .aside.is-collapsed {
-    width: 204px;
-    flex-basis: 204px;
+    width: min(260px, 80vw);
+    flex-basis: min(260px, 80vw);
     transform: translateX(-100%);
     opacity: 0;
     pointer-events: none;
+  }
+  .shell.is-minimal .aside-foot {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .shell.is-minimal .side-brand {
+    justify-content: space-between;
+    padding: 0 10px 0 16px;
+  }
+  .side-mobile-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--sidebar-ink-strong);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .side-mobile-close:active {
+    background: var(--sidebar-hover);
+  }
+  .shell.is-minimal .side-item {
+    min-height: 44px;
+    height: auto;
+    padding: 8px 14px;
   }
   .side-mobile-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 55;
-    background: rgba(15, 23, 42, 0.34);
-    backdrop-filter: blur(1px);
+    z-index: 65;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
   }
   .shell.is-minimal .topbar {
-    padding: 0 14px 0 10px;
+    height: auto;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) calc(10px + env(safe-area-inset-right, 0px)) 0
+      calc(8px + env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+  .shell.is-minimal .top-left {
+    gap: 4px;
+  }
+  .shell.is-minimal .top-nav-trigger {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+  .top-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--sidebar-ink-strong);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .top-back-btn:active {
+    background: var(--sidebar-hover);
+  }
+  .shell.is-minimal .top-icon,
+  .shell.is-minimal .top-avatar {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .shell.is-minimal .stage-axis {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+  }
+  .shell.is-minimal .stage-chip,
+  .shell.is-minimal .min-pill-btn,
+  .shell.is-minimal .min-circle-btn {
+    min-height: 44px;
+  }
+  .shell.is-minimal .min-circle-btn {
+    min-width: 44px;
   }
   .shell.is-minimal .content {
     min-width: 0;
-    padding: 16px 16px 32px;
+    padding: 14px calc(14px + env(safe-area-inset-right, 0px))
+      calc(32px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+  }
+  /* 移动端恢复地图指标切换 Tab */
+  .map-tabs {
+    display: inline-flex;
+  }
+  .map-tabs button {
+    min-height: 36px;
+    padding: 4px 12px;
   }
 }
 
 @media (max-width: 560px) {
   .shell.is-minimal .content {
-    padding: 12px 12px 28px;
+    padding: 12px calc(12px + env(safe-area-inset-right, 0px))
+      calc(28px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
   }
   .shell.is-minimal .home-cards,
   .shell.is-minimal .home-cards-2,
@@ -996,15 +1115,21 @@ body.workspace-active {
   .shell.is-minimal .home-cards-4 {
     grid-template-columns: 1fr;
   }
-  /* 窄屏面包屑隐藏最前段，保留最近两级避免拥挤 */
-  .shell.is-minimal .top-crumbs > .top-crumb-seg:nth-last-child(n + 3) {
+  .top-back-label {
     display: none;
   }
-  .shell.is-minimal .top-crumbs > .top-crumb-seg:nth-last-child(2) .top-crumb-chevron {
+  .shell.is-minimal .top-nav-divider {
     display: none;
+  }
+  /* 极窄屏只保留最后一段当前页面标题，避免与返回按钮拥挤 */
+  .shell.is-minimal .top-crumbs > .top-crumb-seg:not(:last-child) {
+    display: none !important;
+  }
+  .shell.is-minimal .top-crumbs > .top-crumb-seg:last-child .top-crumb-chevron {
+    display: none !important;
   }
   .shell.is-minimal .top-crumb-current {
-    max-width: 48vw;
+    max-width: 38vw;
     font-size: 13px;
   }
 }
@@ -1420,6 +1545,8 @@ body.workspace-active {
   color: var(--yunaman-ink);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 180ms ease-out, border-color 180ms ease-out;
 }
@@ -1456,7 +1583,46 @@ body.workspace-active {
 
 @media (max-width: 720px) {
   .ym-line-stage {
-    height: 124px;
+    height: clamp(112px, 31vw, 136px);
+  }
+  .ym-line-hud-top {
+    top: 6px;
+    left: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+  .ym-line-brand {
+    gap: 5px;
+  }
+  .ym-line-mini-canvas {
+    width: 16px;
+    height: 16px;
+  }
+  .ym-line-brand b {
+    font-size: clamp(9.5px, 2.7vw, 11.5px);
+  }
+  .ym-line-dept-tag {
+    padding: 1px 6px;
+    font-size: clamp(9px, 2.5vw, 10.5px);
+    max-width: 28vw;
+  }
+  .ym-line-motion-btn {
+    position: relative;
+    min-height: 22px;
+    padding: 0 8px;
+    font-size: clamp(9px, 2.5vw, 10.5px);
+  }
+  /* 保持视觉纤巧不遮挡「云阿蛮」，同时通过透明伪元素扩展触控热区到 ~44px */
+  .ym-line-motion-btn::after {
+    content: '';
+    position: absolute;
+    inset: -11px -6px;
+  }
+  .ym-line-hud-bottom {
+    left: 10px;
+    right: 10px;
+    bottom: 5px;
+    font-size: clamp(9px, 2.4vw, 10.5px);
   }
   .ym-line-status,
   .ym-line-hud-bottom span:last-child {
