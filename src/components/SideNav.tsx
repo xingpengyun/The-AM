@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
@@ -138,10 +138,15 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
           <span
             aria-hidden="true"
             className={`side-active-pill${pill.visible ? ' is-visible' : ''}${pill.animate ? ' is-animated' : ''}`}
-            style={{
-              height: `${pill.height}px`,
-              transform: `translate3d(0, ${pill.top}px, 0)`
-            }}
+            style={
+              {
+                height: `${pill.height}px`,
+                transform: `translate3d(0, ${pill.top}px, 0)`,
+                /* 仅当选中胶囊处于顶部斜向光束覆盖区间（top < 250px）内时触发反光，光束外反光归零 */
+                '--pill-glare': Math.max(0, Math.min(1, 1 - Math.max(0, pill.top - 48) / 200)).toFixed(2),
+                '--pill-glare-x': `${Math.min(86, Math.max(38, 42 + (pill.top / 230) * 44)).toFixed(0)}%`
+              } as CSSProperties
+            }
           />
           {!isExternal ? (
             <div className="side-group">

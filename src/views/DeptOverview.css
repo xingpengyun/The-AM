@@ -904,19 +904,25 @@
 .min-single-head {
   position: static;
   width: 100%;
+  min-height: 22px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   margin-bottom: 8px;
 }
 .min-single-pod .min-node-medallion {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: auto;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 6px;
-  font-size: 11.5px;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 0 0 14px 0;
+  font-size: 12px;
   font-weight: 750;
+  letter-spacing: 0.02em;
 }
 .min-single-title {
   margin-top: 0;
@@ -1380,11 +1386,33 @@ button.min-task-cell.is-selected .min-task-code {
   margin-left: calc(-1 * clamp(115px, 11.5vw, 185px));
   width: calc(100% + clamp(115px, 11.5vw, 185px));
   padding: 0 18px 14px;
-  border-color: var(--line-soft);
-  box-shadow: -14px 10px 34px -10px rgba(15, 23, 42, 0.16);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.56) 36%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  backdrop-filter: blur(10px) saturate(1.85);
+  -webkit-backdrop-filter: blur(10px) saturate(1.85);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.92),
+    -14px 10px 34px -10px rgba(15, 23, 42, 0.16);
+}
+.min-flow-body.has-store-side > .dept-stage-side.is-expanded .min-bento-head {
+  background: transparent !important;
 }
 [data-theme="dark"] .min-flow-body.has-store-side > .dept-stage-side.is-expanded > .dept-stage-fill {
-  box-shadow: -14px 10px 36px -8px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(
+    90deg,
+    rgba(16, 17, 27, 0.42) 0%,
+    rgba(16, 17, 27, 0.62) 38%,
+    rgba(16, 17, 27, 0.78) 100%
+  );
+  border-color: rgba(167, 139, 250, 0.28);
+  box-shadow:
+    inset 1px 1px 0 rgba(196, 181, 253, 0.16),
+    -14px 10px 36px -8px rgba(0, 0, 0, 0.62);
 }
 .dept-stage-expand-btn {
   position: absolute;

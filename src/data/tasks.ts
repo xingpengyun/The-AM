@@ -97,7 +97,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:2",
-    code: "1",
+    code: "一",
     stage: "s5",
     dept: "kefu",
     name: "设计阶段",
@@ -111,7 +111,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:shoupi",
-    code: "2",
+    code: "二",
     stage: "s5",
     dept: "kefu",
     name: "首批阶段",
@@ -125,7 +125,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:jiandang",
-    code: "3",
+    code: "三",
     stage: "s5",
     dept: "kefu",
     name: "建档资料",
@@ -139,7 +139,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:daohuo",
-    code: "4",
+    code: "四",
     stage: "s5",
     dept: "kefu",
     name: "到货时间",
@@ -153,7 +153,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:fahuo",
-    code: "5",
+    code: "五",
     stage: "s5",
     dept: "kefu",
     name: "发货阶段",
@@ -167,7 +167,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:guanggao",
-    code: "6",
+    code: "六",
     stage: "s5",
     dept: "kefu",
     name: "广告物料",
@@ -181,7 +181,7 @@ export const standardTasks: StandardTask[] = [
   },
   {
     id: "kefu:s5:kaiye",
-    code: "7",
+    code: "七",
     stage: "s5",
     dept: "kefu",
     name: "开业准备",
