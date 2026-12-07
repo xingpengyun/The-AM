@@ -1366,19 +1366,19 @@ button.min-task-cell.is-selected .min-task-code {
   background: var(--min-flow-surface);
   border-radius: 12px;
   transition:
-    margin-left 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.3s ease,
-    border-color 0.3s ease;
+    margin-left 0.44s cubic-bezier(0.16, 1, 0.3, 1),
+    width 0.44s cubic-bezier(0.16, 1, 0.3, 1),
+    padding 0.44s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s ease,
+    border-color 0.35s ease;
   border: 1px solid transparent;
 }
 .min-flow-body.has-store-side > .dept-stage-side > .dept-stage-fill::-webkit-scrollbar {
   display: none;
 }
 .min-flow-body.has-store-side > .dept-stage-side.is-expanded > .dept-stage-fill {
-  margin-left: calc(-1 * clamp(210px, 22vw, 300px));
-  width: calc(100% + clamp(210px, 22vw, 300px));
+  margin-left: calc(-1 * clamp(115px, 11.5vw, 185px));
+  width: calc(100% + clamp(115px, 11.5vw, 185px));
   padding: 0 18px 14px;
   border-color: var(--line-soft);
   box-shadow: -14px 10px 34px -10px rgba(15, 23, 42, 0.16);
@@ -1401,10 +1401,13 @@ button.min-task-cell.is-selected .min-task-code {
   color: var(--min-ink-2);
   cursor: pointer;
   box-shadow: var(--min-shadow-pod);
-  transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s var(--ease), color 0.16s var(--ease);
+  transition: left 0.44s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s var(--ease), color 0.18s var(--ease), transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.dept-stage-expand-btn:hover {
+  transform: scale(1.06);
 }
 .dept-stage-side.is-expanded .dept-stage-expand-btn {
-  left: calc(-1 * clamp(210px, 22vw, 300px) + 8px);
+  left: calc(-1 * clamp(115px, 11.5vw, 185px) + 8px);
 }
 .dept-stage-expand-btn:hover {
   background: var(--min-black);
@@ -1498,6 +1501,7 @@ button.min-task-cell.is-selected .min-task-code {
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -2100,7 +2104,15 @@ button.min-task-cell.is-selected .min-task-code {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background 0.15s var(--ease);
+  transition:
+    transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 0.18s var(--ease),
+    box-shadow 0.22s var(--ease),
+    background 0.18s var(--ease);
+}
+.dept-rec-card:hover {
+  transform: translateY(-2.5px);
+  box-shadow: 0 12px 24px -14px rgba(15, 23, 42, 0.2);
 }
 .dept-rec-card.is-tone-sky {
   border-left-color: var(--min-blue);

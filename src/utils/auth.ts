@@ -17,6 +17,7 @@
 import { defaultDepartmentKey, departmentByKey, isDepartmentKey } from '@/data/org'
 import { findStoreStaffByPhone, listActiveSopStaffAccounts } from '@/data/inspection-training'
 import { standardTasks } from '@/data/tasks'
+import { backendRequest, loginBackend, setStoredBackendToken } from '@/services/backendClient'
 import type { AppModuleKey, DepartmentKey, StoreStaffAccount } from '@/types/domain'
 
 const ACCOUNT_KEY = 'bonbon.accounts.v1'
@@ -474,6 +475,26 @@ export async function registerAccount(input: RegisterInput): Promise<AccountSumm
   }
   if (findAccount(phone)) throw new AuthError('该手机号已注册')
 
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: phone,
+        displayName: name,
+        password: input.password,
+        phone,
+        department: input.department,
+        gender: input.gender
+      })
+    })
+    if (res.status === 409) {
+      throw new AuthError('该手机号已注册')
+    }
+  } catch (err) {
+    if (err instanceof AuthError) throw err
+  }
+
   const saltBytes = new Uint8Array(SALT_BYTES)
   crypto.getRandomValues(saltBytes)
   const salt = toBase64(saltBytes)
@@ -551,6 +572,19 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
     updatedAt: now
   }
   writeAccounts([...readAccounts(), account])
+  void backendRequest('/api/users', {
+    method: 'POST',
+    body: JSON.stringify({
+      username: phone,
+      displayName: name,
+      password: input.password,
+      phone,
+      department: input.department,
+      gender: input.gender,
+      role: targetRole,
+      taskIds: account.taskIds
+    })
+  })
   return toSummary(account)
 }
 
@@ -609,7 +643,34 @@ export function setAccountPermission(
   }
   accounts[index] = updated
   writeAccounts(accounts)
+  void backendRequest(`/api/users/${encodeURIComponent(updated.username)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status: permission })
+  })
   return toSummary(updated)
+}
+
+/* 管理员删除人员账号（同步删除后端 PostgreSQL 记录；不可删除原始管理员或本人） */
+export function deleteAccount(username: string): void {
+  const accounts = readAccounts()
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+  const target = accounts[index]
+  if (target.role === 'admin') {
+    throw new AuthError('原始管理员不可删除')
+  }
+  const operator = getSession()
+  if (operator && operator.username.toLowerCase() === target.username.toLowerCase()) {
+    throw new AuthError('不可删除当前登录账号')
+  }
+  assertOperatorForTarget(target)
+
+  writeAccounts(accounts.filter((_, i) => i !== index))
+  void backendRequest(`/api/users/${encodeURIComponent(target.username)}`, {
+    method: 'DELETE'
+  })
 }
 
 /* 管理员设置账号的可查看 / 管辖部门 */
@@ -756,7 +817,7 @@ async function buildDemoAccounts(now: string): Promise<StoredAccount[]> {
       dept: 'kefu',
       gender: 'male',
       role: 'staff',
-      taskIds: ['kefu:s5:2', 'kefu:s5:D4-N4']
+      taskIds: ['kefu:s5:2', 'kefu:s5:shoupi']
     }
   ]
 
@@ -1044,6 +1105,7 @@ export async function login(
     remember
   })
   persistSession(session)
+  void loginBackend(name, password, remember)
   return session
 }
 
@@ -1197,4 +1259,5 @@ export function clearSession(): void {
 
 export function logout(): void {
   clearSession()
+  setStoredBackendToken(null)
 }

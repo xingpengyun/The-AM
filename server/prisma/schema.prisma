@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  dept_admin
+  staff
+}
+
+enum PermissionStatus {
+  pending
+  active
+  disabled
+}
+
+enum ScopeType {
+  department
+  task
+  module
+}
+
+enum StoreStatus {
+  OPERATING // 营业中
+  PREPARING // 筹备中
+  CLOSED    // 闭店
+}
+
+model SysUser {
+  id                BigInt           @id @default(autoincrement())
+  username          String           @unique @db.VarChar(64)
+  displayName       String           @map("display_name") @db.VarChar(64)
+  passwordHash      String           @map("password_hash") @db.VarChar(255)
+  role              UserRole         @default(staff)
+  permissionStatus  PermissionStatus @default(pending) @map("permission_status")
+  phone             String           @default("") @db.VarChar(32)
+  gender            String?          @db.VarChar(16)
+  primaryDepartment String?          @map("primary_department") @db.VarChar(32)
+  position          String?          @db.VarChar(64)
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  scopes SysUserScope[]
+
+  @@map("sys_users")
+}
+
+model SysUserScope {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  scopeType ScopeType @map("scope_type")
+  scopeKey  String    @map("scope_key") @db.VarChar(64)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user SysUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scopeType, scopeKey])
+  @@map("sys_user_scopes")
+}
+
+model SysLoginGuard {
+  username    String    @id @db.VarChar(64)
+  failCount   Int       @default(0) @map("fail_count")
+  lockedUntil DateTime? @map("locked_until")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("sys_login_guards")
+}
+
+model Store {
+  id                String      @id @default(cuid()) @db.VarChar(64)
+  name              String      @db.VarChar(128)
+  status            StoreStatus @default(PREPARING)
+  province          String      @db.VarChar(32)
+  city              String      @default("") @db.VarChar(32)
+  address           String      @default("") @db.VarChar(255)
+  lng               Decimal?    @db.Decimal(10, 6)
+  lat               Decimal?    @db.Decimal(10, 6)
+  warehouse         String      @default("") @db.VarChar(64)
+  cooperationMode   String      @default("") @map("cooperation_mode") @db.VarChar(16)
+  cityTier          String      @default("") @map("city_tier") @db.VarChar(16)
+  menuPricing       String      @default("") @map("menu_pricing") @db.VarChar(32)
+  marketingActivity String      @default("") @map("marketing_activity") @db.VarChar(255)
+  managementFee     String      @default("") @map("management_fee") @db.VarChar(64)
+  openedAt          DateTime?   @map("opened_at") @db.Date
+  franchiseeName    String      @default("") @map("franchisee_name") @db.VarChar(64)
+  phone             String      @default("") @db.VarChar(32)
+  email             String?     @db.VarChar(128)
+  signDate          DateTime?   @map("sign_date") @db.Date
+  coopTerm          String?     @map("coop_term") @db.VarChar(32)
+  contractAmount    String?     @map("contract_amount") @db.VarChar(64)
+  deposit           String?     @db.VarChar(64)
+  storeArea         String?     @map("store_area") @db.VarChar(32)
+  rent              String?     @db.VarChar(64)
+  bizCircleType     String?     @map("biz_circle_type") @db.VarChar(64)
+  bizManager        String?     @map("biz_manager") @db.VarChar(64)
+  regionalManager   String      @default("") @map("regional_manager") @db.VarChar(64)
+  remark            String      @default("") @db.Text
+  sourceCaseId      String?     @map("source_case_id") @db.VarChar(64)
+  extraJson         Json?       @map("extra_json")
+  pinned            Boolean     @default(false)
+  pinnedAt          DateTime?   @map("pinned_at")
+  deletedAt         DateTime?   @map("deleted_at")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  @@index([status, province])
+  @@index([pinned, updatedAt])
+  @@map("stores")
+}

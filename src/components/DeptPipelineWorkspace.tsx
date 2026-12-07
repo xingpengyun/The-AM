@@ -517,7 +517,64 @@ export function DeptPipelineForm({
                   </span>
                 ) : null}
               </div>
-              {headerRight}
+              <div className="flex shrink-0 items-center gap-2">
+                {isHandover ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const samples = [
+                        { name: '周明远', region: '云南省 / 昆明市', mall: '南亚风情第壹城', addr: '西山区滇池路569号一楼中庭旁' },
+                        { name: '苏晚晴', region: '四川省 / 成都市', mall: '成都万象城', addr: '成华区双庆路8号B1层连廊口' },
+                        { name: '陆景行', region: '河南省 / 安阳市', mall: '安阳吾悦广场', addr: '文峰区中华路与海河大道交叉口一楼' },
+                        { name: '许嘉禾', region: '湖北省 / 武汉市', mall: '武汉国金天地', addr: '江汉区解放大道690号负一楼' },
+                        { name: '顾星辰', region: '浙江省 / 杭州市', mall: '龙湖滨江天街', addr: '滨江区江汉路1515号一楼东侧' }
+                      ]
+                      const pick = samples[Math.floor(Math.random() * samples.length)]
+                      const rand4 = String(Math.floor(1000 + Math.random() * 9000))
+                      const today = new Date()
+                      const pad = (n: number) => String(n).padStart(2, '0')
+                      const signDate = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+                      const endDate = `${today.getFullYear() + 3}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+                      setHandoverValues((prev) => ({
+                        ...prev,
+                        customerName: `${pick.name}${rand4.slice(-2)}`,
+                        signDate,
+                        contact: `138${rand4}${rand4}`,
+                        signLevel: '单店',
+                        signRegion: pick.region,
+                        signMall: pick.mall,
+                        email: `test${rand4}@bonbon.cn`,
+                        coopTerm: `${signDate} ~ ${endDate}`,
+                        managementFee: '30',
+                        contractAmount: '5',
+                        deposit: '1',
+                        trainingDeposit: '0.5',
+                        hasIntendedStore: '有',
+                        designBy: '公司设计',
+                        storeAddress: pick.addr,
+                        storeArea: String(65 + (Number(rand4) % 45)),
+                        rent: '1.2',
+                        bizCircleLevel: 'A级',
+                        bizCircleType: '商场店',
+                        promoWillingness: '配合',
+                        experience: '有',
+                        budget: '50万',
+                        partnerContact: '无',
+                        storeManager: pick.name,
+                        customerAge: '32',
+                        customerConcerns: '希望尽快出图并安排首批发货',
+                        remark: '测试一键生成签约移交单',
+                        deliveryInfo: `${pick.region} ${pick.addr}`
+                      }))
+                      toast('已一键生成测试签约数据（可直接提交测试）', 'success')
+                    }}
+                    className="rounded-full border border-[var(--min-blue)] bg-[var(--min-blue-soft)] px-3 py-1 text-[11.5px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85"
+                  >
+                    ✨ 一键生成测试数据
+                  </button>
+                ) : null}
+                {headerRight}
+              </div>
             </div>
             <p className="min-bento-sub mt-1 w-full">
               {formatStageLabel(st)}
@@ -1061,6 +1118,29 @@ export function DeptPipelineRecords({
   const [detailCaseId, setDetailCaseId] = useState<string | null>(null)
   const [importCaseId, setImportCaseId] = useState<string | null>(null)
   const [detailLocationId, setDetailLocationId] = useState<string | null>(null)
+  const [readDrawingIds, setReadDrawingIds] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('bonbon:kefu-drawing-read-ids')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? (parsed as string[]) : []
+    } catch {
+      return []
+    }
+  })
+  const isKefuPushPanel = activeTask.dept === 'kefu' && activeTask.stage === 's5'
+  const markDrawingRead = (caseId: string, title: string) => {
+    setReadDrawingIds((prev) => {
+      if (prev.includes(caseId)) return prev
+      const next = [...prev, caseId]
+      try {
+        window.localStorage.setItem('bonbon:kefu-drawing-read-ids', JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+    toast(`已确认收到「${title}」的设计图纸`, 'success')
+  }
   const recordsWrapRef = useRef<HTMLElement | null>(null)
 
   const detailLocation = useMemo(
@@ -1111,7 +1191,7 @@ export function DeptPipelineRecords({
   const normalizedQuery = keyword.trim().toLowerCase()
   const visibleCases = useMemo(() => {
     if (!activeTaskAllowed) return []
-    const base = showAll ? cases : cases.filter((c) => c.currentTaskId === activeTask.id)
+    const base = isKefuPushPanel || showAll ? cases : cases.filter((c) => c.currentTaskId === activeTask.id)
     if (!normalizedQuery) return base
     return base.filter((item) => {
       if (item.title.toLowerCase().includes(normalizedQuery)) return true
@@ -1145,16 +1225,24 @@ export function DeptPipelineRecords({
   }
 
   return (
-    <aside ref={recordsWrapRef} className="dept-node-info" aria-label="已记录信息">
+    <aside
+      ref={recordsWrapRef}
+      className="dept-node-info"
+      aria-label={isKefuPushPanel ? '推送展示' : '已记录信息'}
+    >
       <div className="dept-rec-head">
         <div>
-          <span className="dept-info-kicker">已记录信息</span>
+          <span className="dept-info-kicker">{isKefuPushPanel ? '推送展示' : '已记录信息'}</span>
           <div className="dept-rec-sub">
-            {normalizedQuery
-              ? `匹配 ${visibleCases.length} / ${showAll ? cases.length : currentCount} 位客户`
-              : showAll
-                ? `全部阶段 · 共 ${cases.length} 位客户`
-                : `当前 ${tasks.length === 1 ? activeTask.name : activeTask.code} · ${currentCount} 位客户`}
+            {isKefuPushPanel
+              ? normalizedQuery
+                ? `匹配 ${visibleCases.length} / ${cases.length} 条推送`
+                : `招商建店推送 · 设计图纸抄送（共 ${cases.length} 条）`
+              : normalizedQuery
+                ? `匹配 ${visibleCases.length} / ${showAll ? cases.length : currentCount} 位客户`
+                : showAll
+                  ? `全部阶段 · 共 ${cases.length} 位客户`
+                  : `当前 ${tasks.length === 1 ? activeTask.name : activeTask.code} · ${currentCount} 位客户`}
           </div>
         </div>
         <div className="dept-rec-tabs">
@@ -1593,6 +1681,39 @@ export function DeptPipelineRecords({
                         >
                           推送客服部 →
                         </button>
+                      ) : null}
+                    </>
+                  ) : isKefuPushPanel ? (
+                    <>
+                      {item.handoffFrom === 'zhaoshang' || Boolean(item.steps['zhaoshang:s4:L9a']) ? (
+                        stores.some((s) => s.sourceCaseId === item.id) ? (
+                          <button type="button" className="dept-rec-btn" disabled>
+                            ✓ 已入门店台账
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dept-rec-btn is-next"
+                            onClick={() => setImportCaseId(item.id)}
+                          >
+                            + 一键新增门店
+                          </button>
+                        )
+                      ) : null}
+                      {item.handoffFrom === 'yingjian' || Boolean(item.steps['yingjian:s5:4']) ? (
+                        readDrawingIds.includes(item.id) ? (
+                          <button type="button" className="dept-rec-btn" disabled>
+                            ✓ 已确认已读
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dept-rec-btn is-next"
+                            onClick={() => markDrawingRead(item.id, item.title)}
+                          >
+                            确认已读
+                          </button>
+                        )
                       ) : null}
                     </>
                   ) : (

@@ -8,6 +8,8 @@
 import { useSyncExternalStore } from 'react'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
+import type { PageResult } from '@/services/api'
+import { backendRequest } from '@/services/backendClient'
 
 export type CooperationMode = '单店' | '代理'
 export type CityTier = '一线' | '新一线' | '二线' | '三线' | '四线及以下'
@@ -144,6 +146,7 @@ function loadStores(): StoreRecord[] {
 
 let memoryStores: StoreRecord[] = loadStores()
 const listeners = new Set<() => void>()
+let backendHydrated = false
 
 function commit(next: StoreRecord[]): void {
   memoryStores = next
@@ -155,8 +158,19 @@ function commit(next: StoreRecord[]): void {
   listeners.forEach((fn) => fn())
 }
 
+export async function hydrateStoresFromBackend(): Promise<void> {
+  const res = await backendRequest<PageResult<StoreRecord>>('/api/stores?page=1&pageSize=200')
+  if (res && res.ok && Array.isArray(res.data.items)) {
+    commit(res.data.items)
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  if (!backendHydrated && typeof window !== 'undefined') {
+    backendHydrated = true
+    void hydrateStoresFromBackend()
+  }
   return () => {
     listeners.delete(listener)
   }
@@ -176,15 +190,26 @@ export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
     id: `st-${Date.now().toString(36)}`
   }
   commit([created, ...memoryStores])
+  void backendRequest<StoreRecord>('/api/stores', {
+    method: 'POST',
+    body: JSON.stringify(created)
+  })
   return created
 }
 
 export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): void {
   commit(memoryStores.map((item) => (item.id === id ? { ...item, ...patch, id } : item)))
+  void backendRequest<StoreRecord>(`/api/stores/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(patch)
+  })
 }
 
 export function deleteStoreRecord(id: string): void {
   commit(memoryStores.filter((item) => item.id !== id))
+  void backendRequest<{ id: string }>(`/api/stores/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  })
 }
 
 export function toggleStorePin(id: string): boolean {
@@ -201,6 +226,9 @@ export function toggleStorePin(id: string): boolean {
       }
     })
   )
+  void backendRequest<StoreRecord>(`/api/stores/${encodeURIComponent(id)}/pin`, {
+    method: 'PATCH'
+  })
   return nextPinned
 }
 
@@ -313,7 +341,7 @@ export function extractStoreInputFromCustomerCase(
 
   return {
     name: options?.storeName?.trim() || suggestStoreNameFromCustomerCase(customerCase),
-    status: '营业中',
+    status: '筹备中',
     province,
     city,
     address: storeAddress || signMall || '',

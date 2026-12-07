@@ -206,6 +206,11 @@ const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey,
   zhaoshang: ZHAOSHANG_STAGE_DISPLAY,
   yingjian: {
     s5: { routeKey: 's1', no: '', name: '图纸抄送' }
+  },
+  kefu: {
+    s5: { routeKey: 's1', no: '', name: '任务管理' },
+    s8: { routeKey: 's2', no: '', name: '运营管理诊断' },
+    s10: { routeKey: 's3', no: '', name: '续约/转让/退出' }
   }
 }
 

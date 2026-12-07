@@ -13,6 +13,7 @@ import {
   allowedDepartmentsOf,
   canManageAccount,
   createMemberAccount,
+  deleteAccount,
   ensureSeeded,
   getSession,
   isAdminOnlyTask,
@@ -231,6 +232,20 @@ export default function PermissionsView() {
       refresh()
     } catch (err) {
       toast(err instanceof Error ? err.message : '操作失败，请稍后重试', 'warning')
+    }
+  }
+
+  function handleDeleteAccount(row: AccountSummary): void {
+    const confirmed = window.confirm(
+      `确定删除人员「${row.displayName}（${row.username}）」吗？删除后不可恢复。`
+    )
+    if (!confirmed) return
+    try {
+      deleteAccount(row.username)
+      toast(`已删除人员 ${row.displayName}`, 'success')
+      refresh()
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '删除失败，请稍后重试', 'warning')
     }
   }
 
@@ -929,6 +944,15 @@ export default function PermissionsView() {
                             onClick={() => togglePermission(row)}
                           >
                             {row.permission === 'active' ? '停用' : '开通'}
+                          </Button>
+
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                            onClick={() => handleDeleteAccount(row)}
+                          >
+                            删除
                           </Button>
                         </div>
                       )}

@@ -7,6 +7,7 @@ import LocationReviewModal from '@/components/LocationReviewModal'
 import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
+import { KefuStoreTaskBoard } from '@/components/KefuStoreTaskBoard'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
 const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
@@ -652,7 +653,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       recipientName: '客服部',
       kind: 'kefu_handoff',
       targetRole: 'kefu_team',
-      targetPath: '/dept/kefu?stage=s5',
+      targetPath: '/dept/kefu?stage=s1',
       caseId: kefuCase.id,
       customerTitle: updated.title,
       note: `招商中心已审核移交${regionText}，请建服务群对接`,
@@ -1196,7 +1197,34 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   <Ico name={formExpanded ? 'chevron-right' : 'chevron-left'} size={14} />
                 </button>
                 <section ref={formScrollRef} className="dept-stage-fill" onScroll={syncFormScroll}>
-                  {selectedTask && dept ? (
+                  {dept?.key === 'kefu' && focusedStageKey === 's5' ? (
+                    <KefuStoreTaskBoard
+                      activeStageName={selectedTask?.name}
+                      headerRight={
+                        formHasOverflow ? (
+                          <figure className="min-scroll-ring" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-bg"
+                              />
+                              <motion.circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-indicator"
+                                style={{ pathLength: formScrollYProgress }}
+                              />
+                            </svg>
+                          </figure>
+                        ) : null
+                      }
+                    />
+                  ) : selectedTask && dept ? (
                     <DeptPipelineForm
                       tasks={pipelineTasks}
                       allDeptTasks={deptTasks}
