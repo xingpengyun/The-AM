@@ -853,22 +853,33 @@
   animation: nameplateSheen 3.8s ease-in-out infinite;
 }
 
-/* 游戏段位铭牌金属扫光动效 */
+/* 游戏段位铭牌：仅中高阶开启金属扫光，高阶开启流光脉冲（低阶保持破败/素朴无光） */
 @keyframes nameplateSheen {
   0% { transform: translateX(-140%) skewX(-22deg); }
-  45%, 100% { transform: translateX(240%) skewX(-22deg); }
+  45%, 100% { transform: translateX(260%) skewX(-22deg); }
 }
-.rank-nameplate::after {
+@keyframes nameplateGlowPulse {
+  0%, 100% { filter: brightness(1) drop-shadow(0 0 6px rgba(250, 204, 21, 0.35)); }
+  50% { filter: brightness(1.12) drop-shadow(0 0 14px rgba(253, 224, 71, 0.72)); }
+}
+.rank-nameplate--sheen::after {
   content: '';
   position: absolute;
   inset: 0;
   width: 45%;
   pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
-  animation: nameplateSheen 4.2s ease-in-out infinite;
+  animation: nameplateSheen 4s ease-in-out infinite;
+}
+.rank-nameplate--supreme::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.45) 50%, transparent 100%);
+  animation-duration: 2.9s;
+}
+.rank-nameplate--radiant {
+  animation: nameplateGlowPulse 3.2s ease-in-out infinite;
 }
 
-/* 十阶递进荣誉徽章动态光效 */
+/* 皮肤氛围与荣誉徽章动态光效 */
 @keyframes abSpinSlow {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -885,6 +896,17 @@
   0%, 100% { opacity: 0.35; transform: translateY(0) scale(0.85); }
   50% { opacity: 1; transform: translateY(-4px) scale(1.25); }
 }
+@keyframes abMetalGlint {
+  0%, 58% { background-position: 170% 0; opacity: 0; }
+  66% { opacity: 1; }
+  88% { background-position: -70% 0; opacity: 0.9; }
+  100% { background-position: -70% 0; opacity: 0; }
+}
+@keyframes abStarGlint {
+  0%, 100% { transform: scale(0.15) rotate(0deg); opacity: 0; }
+  45% { transform: scale(1) rotate(22deg); opacity: 0.96; }
+  65% { transform: scale(0.7) rotate(45deg); opacity: 0.65; }
+}
 .ab-spin-slow {
   transform-origin: 50px 50px;
   animation: abSpinSlow 14s linear infinite;
@@ -900,15 +922,44 @@
 .ab-spark-1 { animation: abFloatSpark 2.1s ease-in-out infinite; }
 .ab-spark-2 { animation: abFloatSpark 2.7s ease-in-out 0.6s infinite; }
 .ab-spark-3 { animation: abFloatSpark 1.9s ease-in-out 1.1s infinite; }
+.ab-metal-glint {
+  background-size: 240% 240%;
+  animation: abMetalGlint 4.2s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+}
+.ab-metal-glint-fast {
+  background-size: 240% 240%;
+  animation: abMetalGlint 3.1s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+}
+.ab-star-glint-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: abStarGlint 2.6s ease-in-out infinite;
+}
+.ab-star-glint-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: abStarGlint 3.1s ease-in-out 0.95s infinite;
+}
+.ab-star-glint-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: abStarGlint 2.8s ease-in-out 1.75s infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .rank-nameplate::after,
+  .rank-nameplate--sheen::after,
+  .rank-nameplate--radiant,
   .ab-spin-slow,
   .ab-spin-rev,
   .ab-pulse-aura,
   .ab-spark-1,
   .ab-spark-2,
   .ab-spark-3,
+  .ab-metal-glint,
+  .ab-metal-glint-fast,
+  .ab-star-glint-1,
+  .ab-star-glint-2,
+  .ab-star-glint-3,
   .badge-flip-card,
   .ios-dock-pill {
     animation: none;
@@ -923,9 +974,12 @@
 .badge-flip-card {
   position: relative;
   width: 100%;
-  height: 132px;
+  height: 152px;
   transform-style: preserve-3d;
   transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.badge-flip-card--hero {
+  height: 132px;
 }
 .badge-flip-card.is-flipped {
   transform: rotateY(180deg);

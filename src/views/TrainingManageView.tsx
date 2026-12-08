@@ -7,6 +7,8 @@ import {
   courseToneOrder,
   formatFileSizeLabel,
   registerSessionMediaUrl,
+  removeSessionMediaUrl,
+  resolveCourseMediaUrl,
   saveCourseManageLayout,
   useCourseManageStore
 } from '@/data/course-manage'
@@ -24,7 +26,7 @@ const TONE_PILL: Record<CourseTone, string> = {
 
 const TYPE_LABEL: Record<CoursewareType, string> = {
   video: '视频',
-  pdf: 'PDF',
+  pdf: '文档',
   doc: '文档'
 }
 
@@ -253,7 +255,7 @@ export default function TrainingManageView() {
             ? 'pdf'
             : 'doc'
       const objectUrl = URL.createObjectURL(file)
-      registerSessionMediaUrl(attId, objectUrl)
+      registerSessionMediaUrl(attId, objectUrl, file)
       return {
         id: attId,
         name: file.name.replace(/\.[^.]+$/, '') || file.name,
@@ -287,6 +289,8 @@ export default function TrainingManageView() {
   }
 
   function handleRemoveAttachment(courseId: string, attId: string): void {
+    removeSessionMediaUrl(attId)
+    removeSessionMediaUrl(`${attId}-video`)
     const nextCourses = draftCourses.map((c) => {
       if (c.id !== courseId) return c
       const nextAttachments = (c.attachments ?? []).filter((a) => a.id !== attId)
@@ -306,7 +310,7 @@ export default function TrainingManageView() {
     const file = files?.[0]
     if (!file) return
     const objectUrl = URL.createObjectURL(file)
-    registerSessionMediaUrl(`${attId}-video`, objectUrl)
+    registerSessionMediaUrl(`${attId}-video`, objectUrl, file)
     const videoName = file.name.replace(/\.[^.]+$/, '') || file.name
     const videoSizeLabel = formatFileSizeLabel(file.size)
     const nextCourses = draftCourses.map((c) => {
@@ -336,6 +340,7 @@ export default function TrainingManageView() {
   }
 
   function handleUnbindVideo(courseId: string, attId: string): void {
+    removeSessionMediaUrl(`${attId}-video`)
     const nextCourses = draftCourses.map((c) => {
       if (c.id !== courseId) return c
       return {
@@ -364,12 +369,13 @@ export default function TrainingManageView() {
     const file = files?.[0]
     if (!file) return
     const objectUrl = URL.createObjectURL(file)
-    registerSessionMediaUrl(`${courseId}-poster`, objectUrl)
+    registerSessionMediaUrl(`${courseId}-poster`, objectUrl, file)
     updateCourse(courseId, { posterUrl: objectUrl })
     toast('已上传主题海报并同步到左侧预览', 'success')
   }
 
   function handleRemovePoster(courseId: string): void {
+    removeSessionMediaUrl(`${courseId}-poster`)
     updateCourse(courseId, { posterUrl: undefined })
     toast('已移除主题海报', 'info')
   }
@@ -915,7 +921,7 @@ export default function TrainingManageView() {
                               </span>
                               <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)] transition-opacity hover:opacity-85">
                                 <Ico name="file" size={12} />
-                                + 上传文件 / PDF
+                                + 上传文档
                                 <input
                                   type="file"
                                   multiple
@@ -952,10 +958,24 @@ export default function TrainingManageView() {
                                       <span className="shrink-0 text-[10.5px] text-[var(--min-ink-3)]">
                                         {att.sizeLabel}
                                       </span>
+                                      {!resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }) ? (
+                                        <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
+                                          文档需重传
+                                        </span>
+                                      ) : null}
                                       {att.videoName ? (
                                         <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
                                           <Ico name="video" size={10} />
                                           <span className="truncate">{att.videoName}</span>
+                                        </span>
+                                      ) : null}
+                                      {att.videoName &&
+                                      !resolveCourseMediaUrl({
+                                        id: `${att.id}-video`,
+                                        mediaUrl: att.videoUrl
+                                      }) ? (
+                                        <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
+                                          视频需重传
                                         </span>
                                       ) : null}
                                     </div>
@@ -999,7 +1019,7 @@ export default function TrainingManageView() {
                               </p>
                             ) : (
                               <p className="text-[11px] text-[var(--min-ink-3)]">
-                                暂未上传文件，请先点击「+ 上传文件 / PDF」添加菜品文件，再为文件绑定对应实操视频
+                                暂未上传文档，请先点击「+ 上传文档」添加菜品/SOP 文档，再为文档绑定对应实操视频
                               </p>
                             )}
                           </div>

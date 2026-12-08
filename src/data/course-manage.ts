@@ -11,6 +11,8 @@ import { useSyncExternalStore } from 'react'
 import type { CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
 
 const STORAGE_KEY = 'bonbon.course-manage.v2'
+const MEDIA_DB_NAME = 'bonbon.course-media.v1'
+const MEDIA_STORE_NAME = 'blobs'
 
 export interface CourseManageState {
   categories: CourseCategory[]
@@ -20,7 +22,58 @@ export interface CourseManageState {
 
 const sessionMediaUrls = new Map<string, string>()
 
-export function registerSessionMediaUrl(courseId: string, url: string): void {
+function openMediaDb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(MEDIA_DB_NAME, 1)
+      req.onupgradeneeded = () => {
+        const db = req.result
+        if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
+          db.createObjectStore(MEDIA_STORE_NAME)
+        }
+      }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => resolve(null)
+    } catch {
+      resolve(null)
+    }
+  })
+}
+
+async function persistMediaBlob(key: string, blob: Blob): Promise<void> {
+  const db = await openMediaDb()
+  if (!db) return
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite')
+      tx.objectStore(MEDIA_STORE_NAME).put(blob, key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
+async function deletePersistedMediaBlob(key: string): Promise<void> {
+  const db = await openMediaDb()
+  if (!db) return
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite')
+      tx.objectStore(MEDIA_STORE_NAME).delete(key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
+export function registerSessionMediaUrl(courseId: string, url: string, file?: Blob): void {
   const prev = sessionMediaUrls.get(courseId)
   if (prev && prev !== url && prev.startsWith('blob:')) {
     try {
@@ -30,6 +83,22 @@ export function registerSessionMediaUrl(courseId: string, url: string): void {
     }
   }
   sessionMediaUrls.set(courseId, url)
+  if (file) {
+    void persistMediaBlob(courseId, file)
+  }
+}
+
+export function removeSessionMediaUrl(courseId: string): void {
+  const prev = sessionMediaUrls.get(courseId)
+  if (prev && prev.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(prev)
+    } catch {
+      /* ignore revoke errors */
+    }
+  }
+  sessionMediaUrls.delete(courseId)
+  void deletePersistedMediaBlob(courseId)
 }
 
 export function resolveCourseMediaUrl(course: Pick<CoursewareItem, 'id' | 'mediaUrl'>): string | undefined {
@@ -91,6 +160,42 @@ const listeners = new Set<() => void>()
 function emitChange(): void {
   listeners.forEach((fn) => fn())
 }
+
+/* 启动时从浏览器 IndexedDB 自动恢复已上传的视频 / 文档 / 海报，刷新与重启浏览器不丢失 */
+async function hydrateMediaFromIndexedDB(): Promise<void> {
+  const db = await openMediaDb()
+  if (!db) return
+  let restoredAny = false
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readonly')
+      const req = tx.objectStore(MEDIA_STORE_NAME).openCursor()
+      req.onsuccess = () => {
+        const cursor = req.result
+        if (!cursor) {
+          resolve()
+          return
+        }
+        const key = String(cursor.key)
+        const val = cursor.value
+        if (val instanceof Blob && !sessionMediaUrls.has(key)) {
+          sessionMediaUrls.set(key, URL.createObjectURL(val))
+          restoredAny = true
+        }
+        cursor.continue()
+      }
+      req.onerror = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+  if (restoredAny) {
+    cachedState = { ...cachedState }
+    emitChange()
+  }
+}
+
+void hydrateMediaFromIndexedDB()
 
 function commitState(next: CourseManageState): void {
   cachedState = next
