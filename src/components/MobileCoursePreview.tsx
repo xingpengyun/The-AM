@@ -2596,42 +2596,67 @@ export default function MobileCoursePreview({
       >
         <nav
           aria-label="底部主导航"
-          className="ios-dock pointer-events-auto flex w-full max-w-[310px] items-center justify-between rounded-full px-2 py-1.5"
+          className="ios-dock pointer-events-auto relative grid w-full max-w-[316px] grid-cols-4 items-center rounded-full p-1.5"
         >
-          {(
-            [
+          {(() => {
+            const dockTabs = [
               { key: 'home', icon: 'home', label: '首页' },
               { key: 'exam', icon: 'shield', label: '考试' },
               { key: 'explore', icon: 'book', label: '探索' },
               { key: 'settings', icon: 'user', label: '我的' }
             ] as const
-          ).map((tab) => {
-            const active = !openedCourse && dockTab === tab.key
+            const activeIndex = dockTabs.findIndex((t) => t.key === dockTab)
+            const showIndicator = !openedCourse && activeIndex >= 0
             return (
-              <button
-                key={tab.key}
-                type="button"
-                aria-label={tab.label}
-                title={tab.label}
-                onClick={() => {
-                  setOpenedCourseId(null)
-                  setAddCourseOpen(false)
-                  setHistoryOpen(false)
-                  setDockTab(tab.key)
-                }}
-                className={`flex h-10 items-center justify-center gap-1.5 rounded-full transition-all duration-200 active:scale-90 ${
-                  active
-                    ? 'ios-orange-card px-4 text-white'
-                    : 'w-11 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
-                }`}
-              >
-                <Ico name={tab.icon} size={19} strokeWidth={active ? 2.1 : 1.85} />
-                {active ? (
-                  <span className="text-[12.5px] font-semibold leading-none">{tab.label}</span>
-                ) : null}
-              </button>
+              <>
+                <span
+                  aria-hidden="true"
+                  className="ios-dock-pill ios-orange-card pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-full"
+                  style={{
+                    width: 'calc((100% - 12px) / 4)',
+                    transform: `translate3d(${Math.max(0, activeIndex) * 100}%, 0, 0)`,
+                    opacity: showIndicator ? 1 : 0
+                  }}
+                />
+                {dockTabs.map((tab) => {
+                  const active = !openedCourse && dockTab === tab.key
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      aria-label={tab.label}
+                      title={tab.label}
+                      onClick={() => {
+                        setOpenedCourseId(null)
+                        setAddCourseOpen(false)
+                        setHistoryOpen(false)
+                        setDockTab(tab.key)
+                      }}
+                      className={`relative z-10 flex h-10 items-center justify-center gap-1 rounded-full transition-colors duration-250 active:scale-92 ${
+                        active
+                          ? 'text-white'
+                          : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                      }`}
+                    >
+                      <Ico
+                        name={tab.icon}
+                        size={17}
+                        strokeWidth={active ? 2.15 : 1.85}
+                        className="shrink-0 transition-transform duration-300"
+                      />
+                      <span
+                        className={`overflow-hidden whitespace-nowrap text-[12px] font-semibold leading-none transition-all duration-300 ${
+                          active ? 'max-w-[32px] opacity-100' : 'max-w-0 opacity-0'
+                        }`}
+                      >
+                        {tab.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </>
             )
-          })}
+          })()}
         </nav>
       </div>
     </div>
