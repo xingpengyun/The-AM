@@ -79,7 +79,7 @@ export default function RankNameplate({
         boxShadow: pal.glow
       }}
       className={`rank-nameplate relative inline-flex items-center overflow-hidden border ${
-        compact ? 'gap-2 rounded-lg px-2.5 py-1' : 'gap-2.5 rounded-xl px-3 py-1.5'
+        compact ? 'gap-1.5 rounded-lg px-2.5 py-1' : 'gap-2 rounded-xl px-3 py-1.5'
       }`}
     >
       <AchievementBadgeSvg

@@ -273,7 +273,7 @@ export default function MobileCoursePreview({
 
   /* 探索 Tab（全国排行 & 100 名成就 & 10 套皮肤）状态 */
   const [exploreTab, setExploreTab] = useState<'rank' | 'achievements' | 'skins'>('rank')
-  const [tierFilter, setTierFilter] = useState<number | 'all'>('all')
+  const [flippedAchievementTiers, setFlippedAchievementTiers] = useState<number[]>([])
   const [previewTier, setPreviewTier] = useState<number | null>(null)
   const [activeSkinId, setActiveSkinId] = useState<string>(readActiveSkinId)
 
@@ -2066,7 +2066,7 @@ export default function MobileCoursePreview({
                     : 'text-[var(--ios-ink-3)]'
                 }`}
               >
-                成就 (100/100)
+                成就 (10/10)
               </button>
               <button
                 type="button"
@@ -2141,89 +2141,165 @@ export default function MobileCoursePreview({
                 </div>
               </div>
             ) : exploreTab === 'achievements' ? (
-              <div className="space-y-2.5">
-                {/* 10 大境界快速筛选 */}
-                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setTierFilter('all')}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
-                      tierFilter === 'all'
-                        ? 'ios-lime-pill'
-                        : 'ios-card text-[var(--ios-ink-2)]'
-                    }`}
-                  >
-                    全部 100 名
-                  </button>
-                  {RANK_TIERS.map((t) => (
+              <div className="grid grid-cols-2 gap-2.5">
+                {RANK_TIERS.map((t) => {
+                  const lv = 11 - t.tier
+                  const rankFrom = (t.tier - 1) * 10 + 1
+                  const rankTo = t.tier * 10
+                  const minScore = Math.max(0, 100 - rankTo)
+                  const maxScore = 100 - (rankFrom - 1)
+                  const isCurrent = learnerRanking.achievement.tier === t.tier
+                  const isFlipped = flippedAchievementTiers.includes(t.tier)
+                  const tierIntroMap: Record<number, string> = {
+                    1: '登峰造极，百城榜首宗师之境，享昆仑曦光至尊荣誉。',
+                    2: '盖世英雄，门店经营与学习双优标杆，气场全开。',
+                    3: '威震一方，区域领军骨干，督导与实操兼修。',
+                    4: '风云人物，体系融会贯通，业绩与口碑齐飞。',
+                    5: '武林新锐，势头正盛，稳步迈入高阶阵营。',
+                    6: '独当一面，门店核心主理能力已成，可独立带教。',
+                    7: '声名渐起，课程覆盖与打卡保持高水准。',
+                    8: '崭露头角，SOP 标准熟练掌握，初显锋芒。',
+                    9: '小有所成，勤学蓄力，踏实稳步进阶中。',
+                    10: '初入江湖，启蒙起步徽章，开启云阿蛮成长之路。'
+                  }
+                  const tierStageMap: Record<
+                    number,
+                    { bg: string; border: string; glow: string; accent: string }
+                  > = {
+                    1: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(250,204,21,0.22) 0%, transparent 62%), linear-gradient(145deg, #211606 0%, #3d280b 52%, #0e0903 100%)',
+                      border: 'rgba(253, 224, 71, 0.72)',
+                      glow: '0 8px 22px -6px rgba(234, 179, 8, 0.48), inset 0 1px 0 rgba(255,251,235,0.45)',
+                      accent: '#fde047'
+                    },
+                    2: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(239,68,68,0.2) 0%, transparent 62%), linear-gradient(145deg, #2a0d0b 0%, #5c1914 52%, #130606 100%)',
+                      border: 'rgba(251, 191, 36, 0.65)',
+                      glow: '0 8px 20px -6px rgba(220, 38, 38, 0.42), inset 0 1px 0 rgba(254,243,199,0.38)',
+                      accent: '#fbbf24'
+                    },
+                    3: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(244,63,94,0.18) 0%, transparent 62%), linear-gradient(145deg, #290915 0%, #5e122c 52%, #14050b 100%)',
+                      border: 'rgba(251, 113, 133, 0.6)',
+                      glow: '0 6px 18px -6px rgba(225, 29, 72, 0.36), inset 0 1px 0 rgba(255,228,230,0.32)',
+                      accent: '#fda4af'
+                    },
+                    4: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(168,85,247,0.2) 0%, transparent 62%), linear-gradient(145deg, #1e0b33 0%, #44166e 52%, #0f061a 100%)',
+                      border: 'rgba(192, 132, 252, 0.56)',
+                      glow: '0 6px 16px -6px rgba(124, 58, 237, 0.36), inset 0 1px 0 rgba(243,232,255,0.3)',
+                      accent: '#d8b4fe'
+                    },
+                    5: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(109,74,255,0.18) 0%, transparent 62%), linear-gradient(145deg, #151036 0%, #312178 52%, #0c091f 100%)',
+                      border: 'rgba(165, 180, 252, 0.52)',
+                      glow: '0 6px 15px -6px rgba(99, 102, 241, 0.34), inset 0 1px 0 rgba(224,231,255,0.28)',
+                      accent: '#a5b4fc'
+                    },
+                    6: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(56,189,248,0.16) 0%, transparent 62%), linear-gradient(145deg, #0b1936 0%, #163b7a 52%, #071024 100%)',
+                      border: 'rgba(125, 211, 252, 0.48)',
+                      glow: '0 5px 14px -6px rgba(14, 165, 233, 0.3), inset 0 1px 0 rgba(224,242,254,0.26)',
+                      accent: '#7dd3fc'
+                    },
+                    7: {
+                      bg: 'radial-gradient(circle at 50% 38%, rgba(52,211,153,0.14) 0%, transparent 62%), linear-gradient(145deg, #07221d 0%, #0f4f42 52%, #051412 100%)',
+                      border: 'rgba(110, 231, 183, 0.44)',
+                      glow: '0 4px 12px -6px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(209,250,229,0.24)',
+                      accent: '#6ee7b7'
+                    },
+                    8: {
+                      bg: 'linear-gradient(145deg, #0b2029 0%, #134152 52%, #07131a 100%)',
+                      border: 'rgba(103, 232, 249, 0.38)',
+                      glow: '0 4px 10px -6px rgba(8, 145, 178, 0.25), inset 0 1px 0 rgba(207,250,254,0.2)',
+                      accent: '#67e8f9'
+                    },
+                    9: {
+                      bg: 'linear-gradient(145deg, #111c33 0%, #243b6b 52%, #0b1222 100%)',
+                      border: 'rgba(147, 197, 253, 0.34)',
+                      glow: '0 4px 10px -6px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(219,234,254,0.18)',
+                      accent: '#93c5fd'
+                    },
+                    10: {
+                      bg: 'linear-gradient(145deg, #171c26 0%, #2c3547 52%, #0f131b 100%)',
+                      border: 'rgba(203, 213, 225, 0.28)',
+                      glow: '0 4px 10px -6px rgba(15, 23, 42, 0.35), inset 0 1px 0 rgba(255,255,255,0.14)',
+                      accent: '#cbd5e1'
+                    }
+                  }
+                  const stage = tierStageMap[t.tier] ?? tierStageMap[10]
+                  const toggleFlip = () => {
+                    setFlippedAchievementTiers((prev) =>
+                      prev.includes(t.tier) ? prev.filter((item) => item !== t.tier) : [...prev, t.tier]
+                    )
+                  }
+                  return (
                     <button
                       key={t.tier}
                       type="button"
-                      onClick={() => setTierFilter(t.tier)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
-                        tierFilter === t.tier
-                          ? 'ios-lime-pill'
-                          : 'ios-card text-[var(--ios-ink-2)]'
-                      }`}
+                      onClick={toggleFlip}
+                      aria-pressed={isFlipped}
+                      className="badge-flip-scene text-left cursor-pointer focus:outline-none"
                     >
-                      {t.tier}. {t.name}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {ALL_100_ACHIEVEMENTS.filter(
-                    (a) => tierFilter === 'all' || a.tier === tierFilter
-                  ).map((ach) => {
-                    const unlocked = true
-                    const isCurrent = learnerRanking.rank === ach.rank
-                    return (
-                      <div
-                        key={ach.rank}
-                        className={`rounded-[16px] border p-2.5 transition-all ${
-                          isCurrent
-                            ? 'ios-orange-card'
-                            : unlocked
-                              ? 'ios-card border-[var(--ios-lime)]/35'
-                              : 'ios-card opacity-55'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
+                      <div className={`badge-flip-card ${isFlipped ? 'is-flipped' : ''}`}>
+                        {/* 正面：暗夜展示底座 + 大尺寸光效徽章（浅色皮肤下也能清晰呈现光效） */}
+                        <div
+                          style={{
+                            background: stage.bg,
+                            borderColor: stage.border,
+                            boxShadow: stage.glow
+                          }}
+                          className="badge-flip-face flex flex-col items-center justify-center rounded-[18px] border p-2.5"
+                        >
+                          {isCurrent ? (
+                            <span className="ios-lime-pill absolute top-2 right-2 rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none">
+                              当前
+                            </span>
+                          ) : null}
                           <AchievementBadgeSvg
-                            tier={ach.tier}
+                            tier={t.tier}
                             skinId={activeSkin.id}
-                            size={42}
-                            className="shrink-0"
+                            size={82}
                           />
-                          <div className="min-w-0 flex-1">
+                          <span className="mt-1 text-[10.5px] font-semibold tracking-wide text-white/75">
+                            点击查看介绍
+                          </span>
+                        </div>
+
+                        {/* 背面：等级、名次区间与详细说明 */}
+                        <div
+                          style={{
+                            background: stage.bg,
+                            borderColor: stage.border,
+                            boxShadow: stage.glow
+                          }}
+                          className="badge-flip-face badge-flip-back flex flex-col justify-between rounded-[18px] border p-3"
+                        >
+                          <div>
                             <div className="flex items-center justify-between gap-1">
                               <span
-                                className="text-[10.5px] font-bold tabular-nums"
-                                style={{ color: isCurrent ? '#d9ff3f' : 'var(--ios-accent-text)' }}
+                                className="text-[11px] font-extrabold tabular-nums"
+                                style={{ color: stage.accent }}
                               >
-                                第 {ach.rank} 名
+                                Lv.{lv} · {t.name}
                               </span>
-                              <span
-                                className={`text-[10px] font-semibold ${
-                                  isCurrent ? 'text-white/85' : 'text-[var(--ios-ink-2)]'
-                                }`}
-                              >
-                                {isCurrent ? '当前称号' : unlocked ? '已解锁 ✓' : `需 ${ach.minScore} 分`}
+                              <span className="text-[9.5px] font-semibold tabular-nums text-white/70">
+                                第{rankFrom}–{rankTo}名
                               </span>
                             </div>
-                            <p
-                              className={`mt-0.5 truncate text-[12.5px] font-bold ${
-                                isCurrent ? 'text-white' : 'text-[var(--ios-ink)]'
-                              }`}
-                            >
-                              {ach.fullTitle}
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-white/90">
+                              {tierIntroMap[t.tier]}
                             </p>
+                          </div>
+                          <div className="flex items-center justify-between border-t border-white/15 pt-1.5 text-[9.5px] text-white/70">
+                            <span>需 {minScore}–{maxScore} 分</span>
+                            <span>点击翻回徽章</span>
                           </div>
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
+                    </button>
+                  )
+                })}
               </div>
             ) : (
               <div className="space-y-2.5">

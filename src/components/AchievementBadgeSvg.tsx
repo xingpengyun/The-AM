@@ -373,10 +373,22 @@ export default function AchievementBadgeSvg({
           : 'M50 23l20 7.8v15.5c0 12.2-8.4 22-20 26.2-11.6-4.2-20-14-20-26.2V30.8L50 23z'
 
   const rayCount = level === 10 ? 12 : 8
+  const viewBox =
+    level === 1
+      ? '24 22 52 52'
+      : level === 2
+        ? '21 19 58 58'
+        : level <= 4
+          ? '15 16 70 70'
+          : level === 5
+            ? '10 10 80 80'
+            : level <= 8
+              ? '4 5 92 92'
+              : '0 0 100 100'
 
   return (
     <svg
-      viewBox="0 0 100 100"
+      viewBox={viewBox}
       width={size}
       height={size}
       fill="none"
