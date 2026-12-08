@@ -2632,10 +2632,10 @@ export default function MobileCoursePreview({
                         setHistoryOpen(false)
                         setDockTab(tab.key)
                       }}
-                      className={`relative z-10 flex h-10 items-center justify-center gap-1 rounded-full transition-colors duration-250 active:scale-92 ${
+                      className={`relative z-10 flex h-10 items-center justify-center rounded-full transition-colors duration-250 active:scale-92 ${
                         active
-                          ? 'text-white'
-                          : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                          ? 'gap-1 text-white'
+                          : 'gap-0 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
                       }`}
                     >
                       <Ico
