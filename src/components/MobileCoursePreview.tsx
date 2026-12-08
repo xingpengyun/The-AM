@@ -2004,7 +2004,7 @@ export default function MobileCoursePreview({
               <p className="text-[11px] text-white/85">
                 {learnerRanking.nextAchievement
                   ? `再提升 ${Math.max(1, learnerRanking.nextAchievement.minScore - learnerRanking.score)} 分即可解锁第 ${learnerRanking.nextAchievement.rank} 名「${learnerRanking.nextAchievement.fullTitle}」`
-                  : '已登顶第 1 名「圣贤 · X」，全国巅峰成就！'}
+                  : '已登顶第 1 名「登峰造极 · X」，全国巅峰成就！'}
               </p>
 
               {/* 管理员可点击试看全部 10 阶铭牌效果 */}
@@ -2066,7 +2066,7 @@ export default function MobileCoursePreview({
                     : 'text-[var(--ios-ink-3)]'
                 }`}
               >
-                成就 ({101 - learnerRanking.rank}/100)
+                成就 (100/100)
               </button>
               <button
                 type="button"
@@ -2175,7 +2175,7 @@ export default function MobileCoursePreview({
                   {ALL_100_ACHIEVEMENTS.filter(
                     (a) => tierFilter === 'all' || a.tier === tierFilter
                   ).map((ach) => {
-                    const unlocked = learnerRanking.rank <= ach.rank
+                    const unlocked = true
                     const isCurrent = learnerRanking.rank === ach.rank
                     return (
                       <div
@@ -2192,7 +2192,7 @@ export default function MobileCoursePreview({
                           <AchievementBadgeSvg
                             tier={ach.tier}
                             skinId={activeSkin.id}
-                            size={26}
+                            size={42}
                             className="shrink-0"
                           />
                           <div className="min-w-0 flex-1">
@@ -2240,8 +2240,7 @@ export default function MobileCoursePreview({
                   </button>
                 ) : null}
                 {COURSE_SKINS.map((skin) => {
-                  const unlocked =
-                    isAdminPreview || learnerRanking.achievement.tier <= skin.tier || skin.tier === 10
+                  const unlocked = true
                   const isActive = activeSkin.id === skin.id
                   return (
                     <div
@@ -2253,14 +2252,14 @@ export default function MobileCoursePreview({
                       {/* 皮肤迷你预览渐变条 + 动物/植物/星象矢量元素 + 对应成就徽章 */}
                       <div
                         style={{ background: skin.screenBg }}
-                        className="relative mb-2.5 flex h-13 items-center justify-between overflow-hidden rounded-xl border border-white/15 px-3"
+                        className="relative mb-2.5 flex h-16 items-center justify-between overflow-hidden rounded-xl border border-white/15 px-3"
                       >
                         <SkinThemeMotif skinId={skin.id} variant="banner" />
                         <div className="relative z-10 flex items-center gap-2">
                           <AchievementBadgeSvg
                             tier={skin.tier}
                             skinId={skin.id}
-                            size={30}
+                            size={48}
                           />
                         </div>
                         <span className="relative z-10 rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-sm">
@@ -2546,7 +2545,7 @@ export default function MobileCoursePreview({
                 }}
                 className={`flex h-10 items-center justify-center gap-1.5 rounded-full transition-all duration-200 active:scale-90 ${
                   active
-                    ? 'bg-[#d9ff3f] px-4 text-[#090b14] shadow-[0_4px_14px_rgba(217,255,63,0.38)]'
+                    ? 'ios-orange-card px-4 text-white'
                     : 'w-11 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
                 }`}
               >

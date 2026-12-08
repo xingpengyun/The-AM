@@ -1,23 +1,23 @@
 /* 培训管理移动端：100 名段位成就体系与全国学习进度排行算法 */
 
 export interface RankTierMeta {
-  tier: number // 1 (最高: 圣贤) ~ 10 (起步: 白丁)
+  tier: number // 1 (最高: 登峰造极) ~ 10 (起步: 初入江湖)
   name: string
   color: string
   softBg: string
 }
 
 export const RANK_TIERS: readonly RankTierMeta[] = [
-  { tier: 1, name: '圣贤', color: '#f6d28b', softBg: 'rgba(246, 210, 139, 0.2)' },
-  { tier: 2, name: '泰斗', color: '#eab308', softBg: 'rgba(234, 179, 8, 0.2)' },
-  { tier: 3, name: '国士', color: '#60a5fa', softBg: 'rgba(96, 165, 250, 0.2)' },
-  { tier: 4, name: '鸿儒', color: '#f05252', softBg: 'rgba(240, 82, 82, 0.18)' },
-  { tier: 5, name: '贤达', color: '#e879f9', softBg: 'rgba(232, 121, 249, 0.18)' },
-  { tier: 6, name: '名士', color: '#a855f7', softBg: 'rgba(168, 85, 247, 0.18)' },
-  { tier: 7, name: '才子', color: '#5eead4', softBg: 'rgba(94, 234, 212, 0.18)' },
-  { tier: 8, name: '俊才', color: '#e2b068', softBg: 'rgba(226, 176, 104, 0.18)' },
-  { tier: 9, name: '书生', color: '#7da6e8', softBg: 'rgba(125, 166, 232, 0.18)' },
-  { tier: 10, name: '白丁', color: '#cbd5e1', softBg: 'rgba(203, 213, 225, 0.14)' }
+  { tier: 1, name: '登峰造极', color: '#f6d28b', softBg: 'rgba(246, 210, 139, 0.2)' },
+  { tier: 2, name: '盖世英雄', color: '#eab308', softBg: 'rgba(234, 179, 8, 0.2)' },
+  { tier: 3, name: '威震一方', color: '#60a5fa', softBg: 'rgba(96, 165, 250, 0.2)' },
+  { tier: 4, name: '风云人物', color: '#f05252', softBg: 'rgba(240, 82, 82, 0.18)' },
+  { tier: 5, name: '武林新锐', color: '#e879f9', softBg: 'rgba(232, 121, 249, 0.18)' },
+  { tier: 6, name: '独当一面', color: '#a855f7', softBg: 'rgba(168, 85, 247, 0.18)' },
+  { tier: 7, name: '声名渐起', color: '#5eead4', softBg: 'rgba(94, 234, 212, 0.18)' },
+  { tier: 8, name: '崭露头角', color: '#e2b068', softBg: 'rgba(226, 176, 104, 0.18)' },
+  { tier: 9, name: '小有所成', color: '#7da6e8', softBg: 'rgba(125, 166, 232, 0.18)' },
+  { tier: 10, name: '初入江湖', color: '#cbd5e1', softBg: 'rgba(203, 213, 225, 0.14)' }
 ] as const
 
 const ROMAN_STEPS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const
@@ -35,11 +35,11 @@ export interface AchievementRank {
 
 /**
  * 100 个成就名次：10 大境界 × 每境界 10 阶（I ~ X）
- * 第 100 名为「白丁 · I」（0 分即可解锁），第 1 名为「圣贤 · X」（99~100 分）
+ * 第 100 名为「初入江湖 · I」（0 分即可解锁），第 1 名为「登峰造极 · X」（99~100 分）
  */
 export const ALL_100_ACHIEVEMENTS: readonly AchievementRank[] = Array.from({ length: 100 }, (_, i) => {
   const rank = i + 1 // 1..100
-  const tierIdx = Math.floor(i / 10) // 0..9 (0 = 圣贤, 9 = 白丁)
+  const tierIdx = Math.floor(i / 10) // 0..9 (0 = 登峰造极, 9 = 初入江湖)
   const meta = RANK_TIERS[tierIdx] ?? RANK_TIERS[9]
   const stepIdx = 9 - (i % 10) // rank 1 -> X, rank 10 -> I
   const stepLabel = ROMAN_STEPS[stepIdx] ?? 'I'

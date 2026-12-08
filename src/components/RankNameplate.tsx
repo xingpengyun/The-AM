@@ -85,7 +85,7 @@ export default function RankNameplate({
       <AchievementBadgeSvg
         tier={achievement.tier}
         skinId={skinId}
-        size={compact ? 22 : 30}
+        size={compact ? 30 : 44}
         className="relative z-10 shrink-0"
       />
 

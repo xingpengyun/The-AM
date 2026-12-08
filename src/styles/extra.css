@@ -645,8 +645,8 @@
 }
 
 .ios-lime-pill {
-  background: #d9ff3f;
-  color: #090b14;
+  background: var(--ios-lime, #d9ff3f);
+  color: var(--ios-lime-ink, #090b14);
 }
 
 /* 纯液态透明玻璃（Pure Liquid Glass）：零雾面模糊，仅保留 SVG 透镜折射 + RGB 色散 + 高光玻璃边 */
@@ -662,36 +662,40 @@
 }
 
 .ios-dock {
-  background: rgba(16, 19, 38, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: color-mix(in srgb, var(--ios-surface-2, rgba(16, 19, 38, 0.45)) 72%, transparent);
+  border: 1px solid var(--ios-border, rgba(255, 255, 255, 0.26));
   backdrop-filter: url(#ios-liquid-glass) saturate(1.4);
   -webkit-backdrop-filter: url(#ios-liquid-glass) saturate(1.4);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.4),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.14),
-    0 14px 32px -10px rgba(0, 0, 0, 0.6);
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    0 14px 32px -10px rgba(0, 0, 0, 0.52);
 }
 
 /* 浅色皮肤（含默认白底）液态玻璃控件、底部导航栏与高对比度强调字色 */
 .ios-preview-frame[data-ios-skin='skin-default'] {
   --ios-accent-text: #4f46e5;
-  --ios-lime-soft: rgba(79, 70, 229, 0.12);
+  --ios-lime-soft: rgba(79, 70, 229, 0.14);
 }
 .ios-preview-frame[data-ios-skin='skin-10'] {
   --ios-accent-text: #23593d;
-  --ios-lime-soft: rgba(47, 111, 78, 0.14);
+  --ios-lime-ink: #ffffff;
+  --ios-lime-soft: rgba(47, 111, 78, 0.22);
 }
 .ios-preview-frame[data-ios-skin='skin-8'] {
   --ios-accent-text: #b53955;
-  --ios-lime-soft: rgba(217, 93, 117, 0.14);
+  --ios-lime-ink: #ffffff;
+  --ios-lime-soft: rgba(217, 93, 117, 0.24);
 }
 .ios-preview-frame[data-ios-skin='skin-6'] {
   --ios-accent-text: #2f5d87;
-  --ios-lime-soft: rgba(59, 101, 138, 0.14);
+  --ios-lime-ink: #ffffff;
+  --ios-lime-soft: rgba(201, 56, 74, 0.24);
 }
 .ios-preview-frame[data-ios-skin='skin-5'] {
   --ios-accent-text: #1d7a6e;
-  --ios-lime-soft: rgba(29, 122, 110, 0.14);
+  --ios-lime-ink: #ffffff;
+  --ios-lime-soft: rgba(181, 132, 46, 0.24);
 }
 
 .ios-preview-frame[data-ios-skin='skin-default'] .ios-card {
@@ -791,19 +795,56 @@
 .ios-preview-frame[data-ios-skin='skin-4'] .ios-card {
   backdrop-filter: blur(12px) saturate(1.4);
   -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  box-shadow: inset 0 1px 0 rgba(94, 234, 212, 0.25), 0 10px 24px -10px rgba(8, 145, 178, 0.35);
+  box-shadow: inset 0 1px 0 rgba(242, 201, 125, 0.28), 0 10px 24px -10px rgba(158, 31, 44, 0.42);
 }
 .ios-preview-frame[data-ios-skin='skin-3'] .ios-card {
-  border-radius: 20px 10px 20px 10px;
-  box-shadow: 0 6px 18px -10px rgba(5, 150, 105, 0.16);
+  border-radius: 18px;
+  backdrop-filter: blur(12px) saturate(1.45);
+  -webkit-backdrop-filter: blur(12px) saturate(1.45);
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.32), 0 10px 26px -10px rgba(37, 99, 235, 0.36);
 }
 .ios-preview-frame[data-ios-skin='skin-2'] .ios-card {
-  backdrop-filter: blur(14px) saturate(1.5);
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgba(244, 114, 182, 0.32), 0 10px 26px -10px rgba(168, 85, 247, 0.35);
+  backdrop-filter: blur(14px) saturate(1.55);
+  -webkit-backdrop-filter: blur(14px) saturate(1.55);
+  box-shadow:
+    inset 0 1px 0 rgba(253, 224, 71, 0.32),
+    inset 0 0 18px rgba(168, 85, 247, 0.14),
+    0 12px 30px -10px rgba(124, 58, 237, 0.48);
+}
+.ios-preview-frame[data-ios-skin='skin-2'] .ios-dock {
+  border-color: rgba(253, 224, 71, 0.42);
+  box-shadow:
+    inset 0 1px 1px rgba(253, 224, 71, 0.38),
+    0 14px 34px -8px rgba(109, 40, 217, 0.55);
 }
 .ios-preview-frame[data-ios-skin='skin-1'] .ios-card {
-  box-shadow: inset 0 1px 0 rgba(250, 204, 21, 0.32), inset 0 -1px 0 rgba(153, 27, 27, 0.25), 0 12px 28px -10px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.44),
+    inset 0 -1px 0 rgba(212, 163, 72, 0.25),
+    0 14px 34px -10px rgba(234, 179, 8, 0.28);
+}
+.ios-preview-frame[data-ios-skin='skin-1'] .ios-dock {
+  border-color: rgba(254, 240, 138, 0.52);
+  box-shadow:
+    inset 0 1px 1px rgba(254, 240, 138, 0.55),
+    0 14px 36px -8px rgba(212, 163, 72, 0.42);
+}
+.ios-preview-frame[data-ios-skin='skin-2'] .ios-orange-card,
+.ios-preview-frame[data-ios-skin='skin-1'] .ios-orange-card {
+  position: relative;
+  overflow: hidden;
+}
+.ios-preview-frame[data-ios-skin='skin-2'] .ios-orange-card::after,
+.ios-preview-frame[data-ios-skin='skin-1'] .ios-orange-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.24) 50%, transparent 100%);
+  animation: nameplateSheen 3.8s ease-in-out infinite;
 }
 
 /* 游戏段位铭牌金属扫光动效 */
@@ -819,4 +860,49 @@
   pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
   animation: nameplateSheen 4.2s ease-in-out infinite;
+}
+
+/* 十阶递进荣誉徽章动态光效 */
+@keyframes abSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes abSpinRev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes abPulseAura {
+  0%, 100% { opacity: 0.52; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.07); }
+}
+@keyframes abFloatSpark {
+  0%, 100% { opacity: 0.35; transform: translateY(0) scale(0.85); }
+  50% { opacity: 1; transform: translateY(-4px) scale(1.25); }
+}
+.ab-spin-slow {
+  transform-origin: 50px 50px;
+  animation: abSpinSlow 14s linear infinite;
+}
+.ab-spin-rev {
+  transform-origin: 50px 50px;
+  animation: abSpinRev 10s linear infinite;
+}
+.ab-pulse-aura {
+  transform-origin: 50px 49px;
+  animation: abPulseAura 2.6s ease-in-out infinite;
+}
+.ab-spark-1 { animation: abFloatSpark 2.1s ease-in-out infinite; }
+.ab-spark-2 { animation: abFloatSpark 2.7s ease-in-out 0.6s infinite; }
+.ab-spark-3 { animation: abFloatSpark 1.9s ease-in-out 1.1s infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-nameplate::after,
+  .ab-spin-slow,
+  .ab-spin-rev,
+  .ab-pulse-aura,
+  .ab-spark-1,
+  .ab-spark-2,
+  .ab-spark-3 {
+    animation: none;
+  }
 }

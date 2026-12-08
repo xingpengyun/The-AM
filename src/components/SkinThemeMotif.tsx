@@ -255,112 +255,144 @@ export function SkinThemeMotif({ skinId, variant = 'banner' }: SkinThemeMotifPro
           </svg>
         )
 
-      case 'skin-3': // 国士 · 长城烽云
+      case 'skin-3': // 威震一方 · 长城烽云
         return (
           <svg
             viewBox="0 0 390 844"
             preserveAspectRatio="xMidYMid slice"
-            className="h-full w-full opacity-60"
+            className="h-full w-full opacity-75"
             fill="none"
           >
-            {/* 苍穹星点 */}
-            <g fill="#93c5fd" fillOpacity="0.55">
-              <circle cx="64" cy="96" r="1.8" />
-              <circle cx="140" cy="68" r="1.4" />
-              <circle cx="242" cy="110" r="2" />
-              <circle cx="330" cy="84" r="1.6" />
-              <circle cx="304" cy="168" r="1.4" />
+            {/* 苍穹闪烁星点 */}
+            <g fill="#93c5fd">
+              <circle cx="64" cy="96" r="2" className="ab-spark-1" />
+              <circle cx="140" cy="68" r="1.6" className="ab-spark-2" />
+              <circle cx="242" cy="110" r="2.2" className="ab-spark-3" />
+              <circle cx="330" cy="84" r="1.8" className="ab-spark-1" />
+              <circle cx="304" cy="168" r="1.6" className="ab-spark-2" />
             </g>
             {/* 翻涌云海 */}
-            <path d="M0 490Q95 450 195 480T390 462V620H0Z" fill="#60a5fa" fillOpacity="0.12" />
+            <path d="M0 490Q95 450 195 480T390 462V620H0Z" fill="#60a5fa" fillOpacity="0.16" />
             {/* 群山与长城烽火台剪影 */}
             <path
               d="M0 645L76 588L142 612L220 554L278 584L336 538L390 572V844H0Z"
               fill="#071528"
-              fillOpacity="0.72"
+              fillOpacity="0.78"
             />
             <path
               d="M210 554V534H234V554M326 538V516H352V538"
               stroke="#93c5fd"
-              strokeOpacity="0.42"
+              strokeOpacity="0.52"
               strokeWidth="1.8"
             />
-            {/* 烽台微火金光 */}
-            <circle cx="339" cy="510" r="16" fill="#fbbf24" fillOpacity="0.28" />
-            <circle cx="339" cy="510" r="4" fill="#fde68a" fillOpacity="0.8" />
+            {/* 烽台脉冲金光 */}
+            <circle
+              cx="339"
+              cy="510"
+              r="28"
+              fill="#fbbf24"
+              fillOpacity="0.28"
+              style={{ transformOrigin: '339px 510px' }}
+              className="ab-pulse-aura"
+            />
+            <circle cx="339" cy="510" r="5" fill="#fde68a" fillOpacity="0.95" />
           </svg>
         )
 
-      case 'skin-2': // 泰斗 · 紫微星穹
+      case 'skin-2': // 盖世英雄 · 紫微星穹
         return (
           <svg
             viewBox="0 0 390 844"
             preserveAspectRatio="xMidYMid slice"
-            className="h-full w-full opacity-65"
+            className="h-full w-full opacity-85"
             fill="none"
           >
-            {/* 浑天仪星轨大圆环 */}
-            <circle cx="195" cy="240" r="142" stroke="#c084fc" strokeOpacity="0.22" strokeWidth="1.2" />
-            <circle cx="195" cy="240" r="110" stroke="#fde047" strokeOpacity="0.2" strokeWidth="1" strokeDasharray="4 6" />
-            <ellipse
+            {/* 紫金星云脉冲光晕 */}
+            <circle
               cx="195"
               cy="240"
-              rx="168"
-              ry="52"
-              transform="rotate(-22 195 240)"
-              stroke="#a855f7"
-              strokeOpacity="0.34"
-              strokeWidth="1.4"
+              r="150"
+              fill="#a855f7"
+              fillOpacity="0.14"
+              style={{ transformOrigin: '195px 240px' }}
+              className="ab-pulse-aura"
             />
-            <ellipse
-              cx="195"
-              cy="240"
-              rx="168"
-              ry="52"
-              transform="rotate(24 195 240)"
-              stroke="#38bdf8"
-              strokeOpacity="0.28"
-              strokeWidth="1.2"
-            />
-            {/* 北斗七星连线 */}
+            {/* 旋转浑天仪星轨 */}
+            <g style={{ transformOrigin: '195px 240px' }} className="ab-spin-slow">
+              <circle cx="195" cy="240" r="144" stroke="#c084fc" strokeOpacity="0.34" strokeWidth="1.3" strokeDasharray="8 6" />
+              <ellipse cx="195" cy="240" rx="170" ry="52" transform="rotate(-22 195 240)" stroke="#a855f7" strokeOpacity="0.44" strokeWidth="1.5" />
+            </g>
+            <g style={{ transformOrigin: '195px 240px' }} className="ab-spin-rev">
+              <circle cx="195" cy="240" r="108" stroke="#fde047" strokeOpacity="0.32" strokeWidth="1.2" strokeDasharray="4 6" />
+              <ellipse cx="195" cy="240" rx="164" ry="50" transform="rotate(24 195 240)" stroke="#38bdf8" strokeOpacity="0.38" strokeWidth="1.3" />
+            </g>
+            {/* 北斗七星连线与跃动星芒 */}
             <path
               d="M72 560L124 548L172 574L216 592L232 634L288 640L302 594"
               stroke="#fde047"
-              strokeOpacity="0.45"
-              strokeWidth="1.2"
+              strokeOpacity="0.58"
+              strokeWidth="1.4"
             />
             <g fill="#fef08a">
-              <circle cx="72" cy="560" r="2.6" />
-              <circle cx="124" cy="548" r="2.2" />
-              <circle cx="172" cy="574" r="2.4" />
-              <circle cx="216" cy="592" r="2.8" />
-              <circle cx="232" cy="634" r="2.2" />
-              <circle cx="288" cy="640" r="2.6" />
-              <circle cx="302" cy="594" r="3" />
+              <circle cx="72" cy="560" r="3" className="ab-spark-1" />
+              <circle cx="124" cy="548" r="2.5" className="ab-spark-2" />
+              <circle cx="172" cy="574" r="2.8" className="ab-spark-3" />
+              <circle cx="216" cy="592" r="3.2" className="ab-spark-1" />
+              <circle cx="232" cy="634" r="2.5" className="ab-spark-2" />
+              <circle cx="288" cy="640" r="3" className="ab-spark-3" />
+              <circle cx="302" cy="594" r="3.4" className="ab-spark-1" />
             </g>
           </svg>
         )
 
-      case 'skin-1': // 圣贤 · 昆仑曦光
+      case 'skin-1': // 登峰造极 · 昆仑曦光
         return (
           <svg
             viewBox="0 0 390 844"
             preserveAspectRatio="xMidYMid slice"
-            className="h-full w-full opacity-70"
+            className="h-full w-full opacity-95"
             fill="none"
           >
-            {/* 昆仑金曦破晓光环与放射光线 */}
-            <circle cx="195" cy="148" r="92" fill="#facc15" fillOpacity="0.16" />
-            <circle cx="195" cy="148" r="56" stroke="#fde68a" strokeOpacity="0.42" strokeWidth="1.4" />
-            <circle cx="195" cy="148" r="76" stroke="#d4a348" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="3 5" />
-            <g stroke="#fde68a" strokeOpacity="0.2" strokeWidth="1.2">
-              <path d="M195 20V74M72 148H126M264 148H318M108 62L144 98M282 62L246 98" />
+            {/* 昆仑破晓万丈旋转金光 */}
+            <circle
+              cx="195"
+              cy="148"
+              r="118"
+              fill="#facc15"
+              fillOpacity="0.22"
+              style={{ transformOrigin: '195px 148px' }}
+              className="ab-pulse-aura"
+            />
+            <g style={{ transformOrigin: '195px 148px' }} className="ab-spin-slow">
+              {Array.from({ length: 12 }).map((_, idx) => {
+                const deg = idx * 30
+                return (
+                  <path
+                    key={deg}
+                    d="M195 148L185 12H205Z"
+                    fill="#fde047"
+                    fillOpacity="0.14"
+                    transform={`rotate(${deg} 195 148)`}
+                  />
+                )
+              })}
+              <circle cx="195" cy="148" r="82" stroke="#d4a348" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="4 6" />
+            </g>
+            <circle cx="195" cy="148" r="54" stroke="#fde68a" strokeOpacity="0.6" strokeWidth="1.6" />
+            <circle cx="195" cy="148" r="32" fill="#fef08a" fillOpacity="0.34" />
+            {/* 升腾鎏金星尘粒子 */}
+            <g fill="#fef08a">
+              <circle cx="68" cy="240" r="2.4" className="ab-spark-1" />
+              <circle cx="322" cy="210" r="2.6" className="ab-spark-2" />
+              <circle cx="110" cy="430" r="2.2" className="ab-spark-3" />
+              <circle cx="290" cy="410" r="2.4" className="ab-spark-1" />
+              <circle cx="195" cy="472" r="2.8" className="ab-spark-2" />
             </g>
             {/* 圣峰剪影与鎏金祥云 */}
-            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630V844H0Z" fill="#1a1207" fillOpacity="0.72" />
-            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630" stroke="#f6d28b" strokeOpacity="0.45" strokeWidth="1.4" />
-            <path d="M18 712Q110 688 195 712T372 706" stroke="#facc15" strokeOpacity="0.34" strokeWidth="1.5" />
-            <path d="M46 746Q140 726 230 748T360 740" stroke="#d4a348" strokeOpacity="0.24" strokeWidth="1.2" />
+            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630V844H0Z" fill="#1a1207" fillOpacity="0.78" />
+            <path d="M0 640L88 532L152 578L195 504L244 574L312 522L390 630" stroke="#fde68a" strokeOpacity="0.65" strokeWidth="1.8" />
+            <path d="M18 712Q110 688 195 712T372 706" stroke="#facc15" strokeOpacity="0.45" strokeWidth="1.6" />
+            <path d="M46 746Q140 726 230 748T360 740" stroke="#d4a348" strokeOpacity="0.34" strokeWidth="1.3" />
           </svg>
         )
 
@@ -436,19 +468,32 @@ export function SkinThemeMotif({ skinId, variant = 'banner' }: SkinThemeMotifPro
             <circle cx="90" cy="12" r="3.5" fill="#fde68a" />
           </svg>
         )
-      case 'skin-2': // 泰斗 · 紫微星穹
+      case 'skin-2': // 盖世英雄 · 紫微星穹
         return (
-          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
-            <ellipse cx="62" cy="24" rx="38" ry="12" transform="rotate(-14 62 24)" stroke="#c084fc" strokeWidth="1.3" />
-            <ellipse cx="62" cy="24" rx="38" ry="12" transform="rotate(14 62 24)" stroke="#fde047" strokeWidth="1.1" />
-            <circle cx="62" cy="24" r="3.5" fill="#fef08a" />
+          <svg viewBox="0 0 120 48" className="h-12 w-32" fill="none">
+            <circle cx="62" cy="24" r="18" fill="#a855f7" fillOpacity="0.22" style={{ transformOrigin: '62px 24px' }} className="ab-pulse-aura" />
+            <g style={{ transformOrigin: '62px 24px' }} className="ab-spin-slow">
+              <ellipse cx="62" cy="24" rx="40" ry="12" transform="rotate(-14 62 24)" stroke="#c084fc" strokeWidth="1.4" />
+            </g>
+            <g style={{ transformOrigin: '62px 24px' }} className="ab-spin-rev">
+              <ellipse cx="62" cy="24" rx="40" ry="12" transform="rotate(14 62 24)" stroke="#fde047" strokeWidth="1.2" />
+            </g>
+            <circle cx="62" cy="24" r="4" fill="#fef08a" />
+            <circle cx="24" cy="14" r="1.8" fill="#fde047" className="ab-spark-1" />
+            <circle cx="102" cy="34" r="1.8" fill="#FFFFFF" className="ab-spark-2" />
           </svg>
         )
-      case 'skin-1': // 圣贤 · 昆仑曦光
+      case 'skin-1': // 登峰造极 · 昆仑曦光
         return (
-          <svg viewBox="0 0 120 48" className="h-11 w-28" fill="none">
-            <circle cx="60" cy="18" r="10" fill="#facc15" fillOpacity="0.35" stroke="#fde68a" strokeWidth="1.3" />
-            <path d="M14 40L40 24L60 32L82 22L108 40" stroke="#f6d28b" strokeWidth="1.6" strokeLinejoin="round" />
+          <svg viewBox="0 0 120 48" className="h-12 w-32" fill="none">
+            <circle cx="60" cy="20" r="16" fill="#facc15" fillOpacity="0.28" style={{ transformOrigin: '60px 20px' }} className="ab-pulse-aura" />
+            <g style={{ transformOrigin: '60px 20px' }} className="ab-spin-slow">
+              <path d="M60 2l2 14h-4zM60 38l2-14h-4zM42 20l14 2v-4zM78 20l-14 2v-4z" fill="#fde047" fillOpacity="0.55" />
+            </g>
+            <circle cx="60" cy="20" r="8" fill="#facc15" fillOpacity="0.45" stroke="#fde68a" strokeWidth="1.4" />
+            <path d="M12 42L40 24L60 33L82 22L110 42" stroke="#fde68a" strokeWidth="1.8" strokeLinejoin="round" />
+            <circle cx="26" cy="14" r="1.8" fill="#fef08a" className="ab-spark-1" />
+            <circle cx="94" cy="12" r="2" fill="#FFFFFF" className="ab-spark-2" />
           </svg>
         )
       default:

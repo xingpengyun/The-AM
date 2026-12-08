@@ -1,33 +1,352 @@
 import { useId } from 'react'
 
-/* 10 阶晶芒星徽矢量徽章（tier 10 白丁 → tier 1 圣贤，逐阶进化切面星芒 + 翼弧 + 星轨） */
+/* 10 阶递进荣誉徽章（tier 10 初入江湖 Lv.1 → tier 1 登峰造极 Lv.10）
+ * 从素朴圆章逐阶进化至棱盾、侧鳍、星轨、双翼、黄金月桂、皇冠与日冕流光 */
 
 export interface AchievementBadgeSvgProps {
-  tier: number // 1 (最高: 圣贤) ~ 10 (起步: 白丁)
+  tier: number // 1 (最高: 登峰造极) ~ 10 (起步: 初入江湖)
   skinId?: string
   size?: number
   className?: string
 }
 
-interface TierMetalPalette {
-  light: string // 高光亮面
-  mid: string // 主金属/晶石色
-  deep: string // 暗面阴影色
-  accent: string // 星点/光晕色
+interface RankVisualSpec {
+  rim1: string
+  rim2: string
+  core1: string
+  core2: string
+  glow: string
+  ribbon: string
+  scale: number
+  shape: 'circle' | 'roundShield' | 'hex' | 'shield'
+  stars: number
+  fins: boolean
+  ring: boolean
+  wings: 0 | 1 | 2
+  laurel: boolean
+  crown: 0 | 1 | 2
+  rays: boolean
+  sparks: boolean
+  glowPx: number
 }
 
-/* 与参考图 10 阶星徽配色严格对应（10 起步银白 → 1 巅峰璨金圣辉） */
-const TIER_PALETTES: Record<number, TierMetalPalette> = {
-  10: { light: '#f8fafc', mid: '#cbd5e1', deep: '#64748b', accent: '#ffffff' }, // 无名新兵：银辉初星
-  9: { light: '#dbeafe', mid: '#7da6e8', deep: '#3b5998', accent: '#bfdbfe' }, // 踏路行者：冰蓝棱星
-  8: { light: '#fef3c7', mid: '#e2b068', deep: '#926024', accent: '#fde68a' }, // 初露锋芒：暖金锋刃
-  7: { light: '#ccfbf1', mid: '#5eead4', deep: '#115e59', accent: '#99f6e4' }, // 行家里手：翡翠玉翼
-  6: { light: '#f3e8ff', mid: '#a855f7', deep: '#581c87', accent: '#d8b4fe' }, // 一方豪杰：紫晶星环
-  5: { light: '#fae8ff', mid: '#c044e8', deep: '#6b1887', accent: '#f0abfc' }, // 绝代宗师：绯紫长芒
-  4: { light: '#ffe4e6', mid: '#f05252', deep: '#881337', accent: '#fda4af' }, // 不朽传说：赤焰凰翼
-  3: { light: '#e0f2fe', mid: '#60a5fa', deep: '#1e3a8a', accent: '#93c5fd' }, // 万域之王：苍蓝星渊
-  2: { light: '#fef9c3', mid: '#eab308', deep: '#854d0e', accent: '#fde047' }, // 寰宇霸主：赤金圣翼
-  1: { light: '#fffbeb', mid: '#f6d28b', deep: '#9a6b24', accent: '#ffffff' } // 创世至尊：璨金双轨神辉
+const RANK_SPECS: Record<number, RankVisualSpec> = {
+  1: {
+    rim1: '#CBD5E1',
+    rim2: '#64748B',
+    core1: '#475569',
+    core2: '#1E293B',
+    glow: 'transparent',
+    ribbon: '#334155',
+    scale: 0.74,
+    shape: 'circle',
+    stars: 0,
+    fins: false,
+    ring: false,
+    wings: 0,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 0
+  },
+  2: {
+    rim1: '#93C5FD',
+    rim2: '#2563EB',
+    core1: '#2563EB',
+    core2: '#1E3A8A',
+    glow: '#3B82F6',
+    ribbon: '#1D4ED8',
+    scale: 0.78,
+    shape: 'roundShield',
+    stars: 1,
+    fins: false,
+    ring: false,
+    wings: 0,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 4
+  },
+  3: {
+    rim1: '#67E8F9',
+    rim2: '#0891B2',
+    core1: '#0891B2',
+    core2: '#164E63',
+    glow: '#22D3EE',
+    ribbon: '#0E7490',
+    scale: 0.82,
+    shape: 'hex',
+    stars: 1,
+    fins: false,
+    ring: false,
+    wings: 0,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 8
+  },
+  4: {
+    rim1: '#6EE7B7',
+    rim2: '#059669',
+    core1: '#10B981',
+    core2: '#064E3B',
+    glow: '#34D399',
+    ribbon: '#047857',
+    scale: 0.86,
+    shape: 'hex',
+    stars: 2,
+    fins: true,
+    ring: false,
+    wings: 0,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 11
+  },
+  5: {
+    rim1: '#7DD3FC',
+    rim2: '#0284C7',
+    core1: '#0D5BD9',
+    core2: '#1E3A8A',
+    glow: '#38BDF8',
+    ribbon: '#1D4ED8',
+    scale: 0.9,
+    shape: 'shield',
+    stars: 2,
+    fins: true,
+    ring: true,
+    wings: 0,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 14
+  },
+  6: {
+    rim1: '#C4B5FD',
+    rim2: '#5B21B6',
+    core1: '#6D4AFF',
+    core2: '#2E1065',
+    glow: '#8B5CF6',
+    ribbon: '#4C1D95',
+    scale: 0.94,
+    shape: 'shield',
+    stars: 3,
+    fins: false,
+    ring: true,
+    wings: 1,
+    laurel: false,
+    crown: 0,
+    rays: false,
+    sparks: false,
+    glowPx: 16
+  },
+  7: {
+    rim1: '#FDE68A',
+    rim2: '#7E22CE',
+    core1: '#7C3AED',
+    core2: '#3B0764',
+    glow: '#C084FC',
+    ribbon: '#6B21A8',
+    scale: 0.98,
+    shape: 'shield',
+    stars: 3,
+    fins: false,
+    ring: true,
+    wings: 1,
+    laurel: true,
+    crown: 0,
+    rays: false,
+    sparks: true,
+    glowPx: 19
+  },
+  8: {
+    rim1: '#FDE047',
+    rim2: '#B45309',
+    core1: '#E11D48',
+    core2: '#881337',
+    glow: '#FB7185',
+    ribbon: '#9F1239',
+    scale: 1.01,
+    shape: 'shield',
+    stars: 4,
+    fins: false,
+    ring: true,
+    wings: 1,
+    laurel: true,
+    crown: 1,
+    rays: false,
+    sparks: true,
+    glowPx: 22
+  },
+  9: {
+    rim1: '#FEF08A',
+    rim2: '#B45309',
+    core1: '#DC2626',
+    core2: '#7F1D1D',
+    glow: '#F59E0B',
+    ribbon: '#B91C1C',
+    scale: 1.04,
+    shape: 'shield',
+    stars: 4,
+    fins: false,
+    ring: true,
+    wings: 2,
+    laurel: true,
+    crown: 1,
+    rays: true,
+    sparks: true,
+    glowPx: 25
+  },
+  10: {
+    rim1: '#FFFBEB',
+    rim2: '#D97706',
+    core1: '#8B5CF6',
+    core2: '#3B0764',
+    glow: '#FDE047',
+    ribbon: '#7E22CE',
+    scale: 1.08,
+    shape: 'shield',
+    stars: 5,
+    fins: false,
+    ring: true,
+    wings: 2,
+    laurel: true,
+    crown: 2,
+    rays: true,
+    sparks: true,
+    glowPx: 28
+  }
+}
+
+function renderRankEmblem(level: number) {
+  switch (level) {
+    case 1:
+      return (
+        <path
+          d="M50 57v-8c0-4.5 3.4-7.5 7.5-8-.6 4-3.5 6.8-7.5 7.3M50 51c-3.8-.6-6.2-3-6.8-6.4 3.4.5 6.2 2.8 6.8 6.4"
+          stroke="#E2E8F0"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )
+    case 2:
+      return (
+        <>
+          <path
+            d="M41 42c3.2-1.2 6.4-.6 9 1.3 2.6-1.9 5.8-2.5 9-1.3v14c-3.2-1.2-6.4-.6-9 1.3-2.6-1.9-5.8-2.5-9-1.3V42z"
+            stroke="#EFF6FF"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M50 43.5v13.8" stroke="#BFDBFE" strokeWidth="1.6" />
+        </>
+      )
+    case 3:
+      return (
+        <path
+          d="M50 37l6.5 11L50 61l-6.5-13L50 37z"
+          stroke="#ECFEFF"
+          strokeWidth="2"
+          fill="#67E8F9"
+          fillOpacity="0.28"
+          strokeLinejoin="round"
+        />
+      )
+    case 4:
+      return (
+        <path
+          d="M56 39l-11 11-2 6 6-2 11-11-4-4z"
+          stroke="#ECFDF5"
+          strokeWidth="2"
+          fill="#A7F3D0"
+          fillOpacity="0.25"
+          strokeLinejoin="round"
+        />
+      )
+    case 5:
+      return (
+        <>
+          <path d="M50 37l8.5 11L50 59l-8.5-11L50 37z" fill="#E0F2FE" />
+          <path d="M50 41l4.5 7-4.5 7-4.5-7 4.5-7z" fill="#0284C7" />
+        </>
+      )
+    case 6:
+      return (
+        <>
+          <path
+            d="M42.5 58V47.5a7.5 7.5 0 0 1 15 0V58"
+            stroke="#F5F3FF"
+            strokeWidth="2.2"
+          />
+          <circle cx="50" cy="48" r="3" fill="#FDE047" />
+        </>
+      )
+    case 7:
+      return (
+        <>
+          <rect
+            x="41"
+            y="40"
+            width="18"
+            height="16"
+            rx="3"
+            stroke="#FEF3C7"
+            strokeWidth="2"
+            fill="#FDE68A"
+            fillOpacity="0.16"
+          />
+          <path
+            d="M44.5 45.5h11M44.5 50.5h7.5"
+            stroke="#FEF08A"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </>
+      )
+    case 8:
+      return (
+        <>
+          <path
+            d="M50 37v21M43 42c0 5 3.5 7.5 7 7.5s7-2.5 7-7.5"
+            stroke="#FEF08A"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <circle cx="50" cy="36.5" r="2.6" fill="#FFFFFF" />
+        </>
+      )
+    case 9:
+      return (
+        <>
+          <path d="M50 36l6.5 11-6.5 13-6.5-13L50 36z" fill="#FEF08A" />
+          <path
+            d="M40.5 44.5L50 49l9.5-4.5"
+            stroke="#FFFFFF"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </>
+      )
+    default:
+      return (
+        <>
+          <path
+            d="M50 35.5l4.2 8.5 9.3 1.3-6.7 6.5 1.6 9.2L50 56.6l-8.4 4.4 1.6-9.2-6.7-6.5 9.3-1.3L50 35.5z"
+            fill="#FEF08A"
+            stroke="#FFFFFF"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          <circle cx="50" cy="49.5" r="3.2" fill="#FFFFFF" fillOpacity="0.88" />
+        </>
+      )
+  }
 }
 
 export default function AchievementBadgeSvg({
@@ -37,16 +356,27 @@ export default function AchievementBadgeSvg({
 }: AchievementBadgeSvgProps) {
   const uid = useId().replace(/:/g, '')
   const safeTier = Math.max(1, Math.min(10, Math.round(tier)))
-  const level = 11 - safeTier // 1 (无名新兵) -> 10 (创世至尊)
-  const pal = TIER_PALETTES[safeTier] ?? TIER_PALETTES[10]
+  const level = 11 - safeTier // 1 (白丁) -> 10 (圣贤)
+  const spec = RANK_SPECS[level] ?? RANK_SPECS[1]
 
-  const gMain = `ab-m-${uid}`
-  const gFacet = `ab-f-${uid}`
-  const gGlow = `ab-g-${uid}`
+  const gRim = `ab-rim-${uid}`
+  const gCore = `ab-core-${uid}`
+  const gAura = `ab-aura-${uid}`
+
+  const shapePath =
+    spec.shape === 'circle'
+      ? 'M50 26a22 22 0 1 1 0 44 22 22 0 0 1 0-44z'
+      : spec.shape === 'roundShield'
+        ? 'M50 25l19 6v14c0 12-8 21-19 25-11-4-19-13-19-25V31l19-6z'
+        : spec.shape === 'hex'
+          ? 'M50 24l18 7.5 2 14.5c0 11.2-8.2 20.5-20 24.5-11.8-4-20-13.3-20-24.5l2-14.5L50 24z'
+          : 'M50 23l20 7.8v15.5c0 12.2-8.4 22-20 26.2-11.6-4.2-20-14-20-26.2V30.8L50 23z'
+
+  const rayCount = level === 10 ? 12 : 8
 
   return (
     <svg
-      viewBox="0 0 64 64"
+      viewBox="0 0 100 100"
       width={size}
       height={size}
       fill="none"
@@ -54,326 +384,208 @@ export default function AchievementBadgeSvg({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={gMain} x1="12%" y1="6%" x2="88%" y2="94%">
-          <stop offset="0%" stopColor={pal.light} />
-          <stop offset="48%" stopColor={pal.mid} />
-          <stop offset="100%" stopColor={pal.deep} />
+        <linearGradient id={gRim} x1="20" y1="15" x2="80" y2="85" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={spec.rim1} />
+          <stop offset="100%" stopColor={spec.rim2} />
         </linearGradient>
-        <linearGradient id={gFacet} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={pal.accent} />
-          <stop offset="55%" stopColor={pal.mid} />
-          <stop offset="100%" stopColor={pal.deep} />
+        <linearGradient id={gCore} x1="28" y1="22" x2="72" y2="74" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={spec.core1} />
+          <stop offset="100%" stopColor={spec.core2} />
         </linearGradient>
-        <radialGradient id={gGlow} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={pal.accent} stopOpacity="0.6" />
-          <stop offset="55%" stopColor={pal.mid} stopOpacity="0.18" />
-          <stop offset="100%" stopColor={pal.mid} stopOpacity="0" />
+        <radialGradient id={gAura} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor={spec.glow} stopOpacity="0.62" />
+          <stop offset="55%" stopColor={spec.glow} stopOpacity="0.2" />
+          <stop offset="100%" stopColor={spec.glow} stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* 高阶柔和星辉底光 */}
-      {level >= 6 ? <circle cx="32" cy="32" r={level === 10 ? 27 : 22} fill={`url(#${gGlow})`} /> : null}
+      {/* 渐进式背光晕：Lv.2 起逐级增强，Lv.4 起带呼吸脉冲 */}
+      {spec.glowPx > 0 ? (
+        <circle
+          cx="50"
+          cy="49"
+          r={24 + level * 2.1}
+          fill={`url(#${gAura})`}
+          className={level >= 4 ? 'ab-pulse-aura' : undefined}
+        />
+      ) : null}
 
-      {/* ========== Level 1（无名新兵）：银辉细环 + 4向微菱 + 极简四角星 ========== */}
-      {level === 1 ? (
-        <g>
-          <circle cx="32" cy="32" r="20" stroke={`url(#${gMain})`} strokeWidth="1.5" strokeOpacity="0.88" />
-          <path d="M32 8 33.4 12 32 15 30.6 12Z" fill={pal.light} />
-          <path d="M32 56 33.4 52 32 49 30.6 52Z" fill={pal.mid} />
-          <path d="M8 32 12 30.6 15 32 12 33.4Z" fill={pal.light} />
-          <path d="M56 32 52 30.6 49 32 52 33.4Z" fill={pal.mid} />
-          <circle cx="32" cy="5.2" r="1.2" fill={pal.light} />
-          <circle cx="32" cy="58.8" r="1.2" fill={pal.mid} />
-          <circle cx="5.2" cy="32" r="1.2" fill={pal.light} />
-          <circle cx="58.8" cy="32" r="1.2" fill={pal.mid} />
+      {/* Lv.9–10 旋转圣焰/日冕放射光束 */}
+      {spec.rays ? (
+        <g className="ab-spin-slow" opacity={level === 10 ? 0.85 : 0.58}>
+          {Array.from({ length: rayCount }).map((_, i) => {
+            const deg = i * (360 / rayCount)
+            return (
+              <path
+                key={deg}
+                d="M50 4l2.6 22h-5.2L50 4z"
+                fill={`url(#${gRim})`}
+                opacity="0.34"
+                transform={`rotate(${deg} 50 50)`}
+              />
+            )
+          })}
         </g>
       ) : null}
 
-      {/* ========== Level 2（踏路行者）：冰蓝双弧盾环 + 四向尖矛 ========== */}
-      {level === 2 ? (
-        <g>
-          <path
-            d="M21 15.5A20 20 0 0 0 15.5 21M43 15.5A20 20 0 0 1 48.5 21M15.5 43A20 20 0 0 0 21 48.5M48.5 43A20 20 0 0 1 43 48.5"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
+      {/* Lv.5+ 星环轨道（Lv.7 起反向旋转） */}
+      {spec.ring ? (
+        <g className={level >= 7 ? 'ab-spin-rev' : undefined} opacity={0.48 + level * 0.045}>
+          <circle
+            cx="50"
+            cy="49"
+            r={level >= 9 ? 36 : 33}
+            stroke={`url(#${gRim})`}
+            strokeWidth={level >= 8 ? 1.6 : 1.1}
+            strokeDasharray={level >= 8 ? '5 3' : '3 4'}
           />
-          <circle cx="32" cy="32" r="20.5" stroke={pal.mid} strokeWidth="1" strokeOpacity="0.55" />
-          <path d="M32 6 35 16 32 20 29 16Z" fill={`url(#${gMain})`} />
-          <path d="M32 58 35 48 32 44 29 48Z" fill={`url(#${gMain})`} />
-          <path d="M6 32 16 29 20 32 16 35Z" fill={`url(#${gMain})`} />
-          <path d="M58 32 48 29 44 32 48 35Z" fill={`url(#${gMain})`} />
         </g>
       ) : null}
 
-      {/* ========== Level 3（初露锋芒）：暖金双层菱框 + 侧弧刃 ========== */}
-      {level === 3 ? (
-        <g>
+      {/* 主体：体量随等级递增 */}
+      <g transform={`translate(50 50) scale(${spec.scale}) translate(-50 -50)`}>
+        {/* 双翼 / 侧鳍 */}
+        {spec.wings === 1 ? (
+          <g>
+            <path
+              d="M29 41c-9-2.5-16-8-19-14 5.5 1.8 11 3.8 16.5 7-4-1.5-8.5-4.5-11.5-8.5 5.8 1.5 11.2 4.2 15.8 8.5"
+              fill={`url(#${gRim})`}
+              opacity="0.92"
+            />
+            <path
+              d="M71 41c9-2.5 16-8 19-14-5.5 1.8-11 3.8-16.5 7 4-1.5 8.5-4.5 11.5-8.5-5.8 1.5-11.2 4.2-15.8 8.5"
+              fill={`url(#${gRim})`}
+              opacity="0.92"
+            />
+          </g>
+        ) : spec.wings === 2 ? (
+          <g>
+            <path
+              d="M29 45c-11-2-19-8-23-16 6.8 2 13.5 4.2 20 8-5.5-2-11-5.5-15-11 7 2 13.5 5 19.2 10.2"
+              fill={`url(#${gRim})`}
+            />
+            <path
+              d="M71 45c11-2 19-8 23-16-6.8 2-13.5 4.2-20 8 5.5-2 11-5.5 15-11-7 2-13.5 5-19.2 10.2"
+              fill={`url(#${gRim})`}
+            />
+            <path
+              d="M28 53c-8.5-.5-15-4.5-19-10 5.5 1.2 11 2.2 16.5 4"
+              fill={`url(#${gRim})`}
+              opacity="0.72"
+            />
+            <path
+              d="M72 53c8.5-.5 15-4.5 19-10-5.5 1.2-11 2.2-16.5 4"
+              fill={`url(#${gRim})`}
+              opacity="0.72"
+            />
+          </g>
+        ) : spec.fins ? (
           <path
-            d="M32 8 44 19 56 32 44 45 32 56 20 45 8 32 20 19Z"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.2"
+            d="M28 42l-7 4 7 6M72 42l7 4-7 6"
+            stroke={`url(#${gRim})`}
+            strokeWidth="2.1"
             strokeLinejoin="round"
           />
-          <path
-            d="M17 20C12 26 12 38 17 44M47 20C52 26 52 38 47 44"
-            stroke={pal.light}
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-          <path d="M32 5 35.5 15 32 19 28.5 15Z" fill={`url(#${gMain})`} />
-          <path d="M32 59 35.5 49 32 45 28.5 49Z" fill={`url(#${gMain})`} />
-        </g>
-      ) : null}
+        ) : null}
 
-      {/* ========== Level 4（行家里手）：翡翠四向流刃翼 ========== */}
-      {level === 4 ? (
-        <g>
-          <path
-            d="M14 26C15 17 22 12 30 13M50 26C49 17 42 12 34 13M14 38C15 47 22 52 30 51M50 38C49 47 42 52 34 51"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M10 32C15 24 19 22 23 23M54 32C49 24 45 22 41 23M10 32C15 40 19 42 23 41M54 32C49 40 45 42 41 41"
-            stroke={pal.light}
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          <path d="M32 4 35.5 16 32 20 28.5 16Z" fill={`url(#${gMain})`} />
-          <path d="M32 60 35.5 48 32 44 28.5 48Z" fill={`url(#${gMain})`} />
-        </g>
-      ) : null}
+        {/* 月桂枝蔓 (Lv.7+) */}
+        {spec.laurel ? (
+          <g stroke={`url(#${gRim})`} strokeWidth="2" strokeLinecap="round">
+            <path d="M31 69c-7.5-5.5-11-13.5-11-22 0-5.5 1.4-10.5 4.2-14.5" />
+            <path d="M69 69c7.5-5.5 11-13.5 11-22 0-5.5-1.4-10.5-4.2-14.5" />
+            <path d="M20.5 52l4.2-1.5M21 44l4.2-.8M23.5 36.5l3.8.8" strokeWidth="1.8" />
+            <path d="M79.5 52l-4.2-1.5M79 44l-4.2-.8M76.5 36.5l-3.8.8" strokeWidth="1.8" />
+          </g>
+        ) : null}
 
-      {/* ========== Level 5（一方豪杰）：紫晶星轨 + 锐利纵矛 ========== */}
-      {level === 5 ? (
-        <g>
-          <ellipse
-            cx="32"
-            cy="32"
-            rx="24"
-            ry="11"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2"
-            strokeOpacity="0.9"
-          />
-          <path
-            d="M16 21C21 15 26 13 32 13C38 13 43 15 48 21M16 43C21 49 26 51 32 51C38 51 43 49 48 43"
-            stroke={pal.accent}
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-          <path d="M32 4 36 18 32 22 28 18Z" fill={`url(#${gMain})`} />
-          <path d="M32 60 36 46 32 42 28 46Z" fill={`url(#${gMain})`} />
-          <path d="M6 32 17 29 20 32 17 35Z" fill={pal.accent} />
-          <path d="M58 32 47 29 44 32 47 35Z" fill={pal.accent} />
-        </g>
-      ) : null}
+        {/* 皇冠 (Lv.8–10) */}
+        {spec.crown === 1 ? (
+          <g>
+            <path
+              d="M38 24l3.5-8.5 8.5 5.2 8.5-5.2L62 24H38z"
+              fill={`url(#${gRim})`}
+              stroke="#FFFBEB"
+              strokeWidth="0.9"
+              strokeLinejoin="round"
+            />
+            <circle cx="50" cy="14.5" r="1.8" fill="#FFFFFF" />
+          </g>
+        ) : spec.crown === 2 ? (
+          <g>
+            <path
+              d="M35 23.5l4-10.5 6.2 5.5 4.8-7.5 4.8 7.5 6.2-5.5 4 10.5H35z"
+              fill={`url(#${gRim})`}
+              stroke="#FFFFFF"
+              strokeWidth="1"
+              strokeLinejoin="round"
+            />
+            <circle cx="50" cy="9.5" r="2.2" fill="#FEF08A" />
+            <circle cx="39" cy="11.5" r="1.6" fill="#FFFFFF" />
+            <circle cx="61" cy="11.5" r="1.6" fill="#FFFFFF" />
+          </g>
+        ) : null}
 
-      {/* ========== Level 6（绝代宗师）：绯紫双翼 + 冠尖 + 下垂晶坠 ========== */}
-      {level === 6 ? (
-        <g>
-          <path
-            d="M13 32C13 20 21 13 32 11C43 13 51 20 51 32"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-          <path
-            d="M10 34C13 43 20 48 29 50M54 34C51 43 44 48 35 50"
-            stroke={pal.accent}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path d="M32 4 35.5 15 32 19 28.5 15Z" fill={`url(#${gMain})`} />
-          <path d="M32 54 34.5 58 32 62 29.5 58Z" fill={pal.accent} />
-          <path d="M32 45 35 51 32 54 29 51Z" fill={`url(#${gMain})`} />
-        </g>
-      ) : null}
-
-      {/* ========== Level 7（不朽传说）：赤焰凰翼 + 烈焰尖冠 ========== */}
-      {level === 7 ? (
-        <g>
-          <path
-            d="M12 31C11 20 18 14 27 12M52 31C53 20 46 14 37 12"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M9 34C13 44 21 50 32 52C43 50 51 44 55 34"
-            stroke={pal.light}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M16 39C20 44 25 46 32 47C39 46 44 44 48 39"
-            stroke={pal.mid}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path d="M32 4 36 16 32 21 28 16Z" fill={`url(#${gMain})`} />
-          <path d="M32 59 35 49 32 46 29 49Z" fill={pal.mid} />
-        </g>
-      ) : null}
-
-      {/* ========== Level 8（万域之王）：苍蓝星翼 + 倾斜星轨 + 底部星珠 ========== */}
-      {level === 8 ? (
-        <g>
-          <ellipse
-            cx="32"
-            cy="35"
-            rx="22"
-            ry="8.5"
-            stroke={pal.accent}
-            strokeWidth="1.4"
-            strokeOpacity="0.82"
-          />
-          <path
-            d="M14 28C15 17 22 12 30 11M50 28C49 17 42 12 34 11"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M13 36C16 44 22 49 32 52C42 49 48 44 51 36"
-            stroke={pal.light}
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-          <path d="M32 3 36 17 32 22 28 17Z" fill={`url(#${gMain})`} />
-          <circle cx="32" cy="57.5" r="2.6" fill={pal.light} stroke={pal.mid} strokeWidth="1" />
-          <path d="M9 28l1.2-2.4L11.4 28l-1.2 2.4Z" fill={pal.light} />
-          <path d="M55 28l1.2-2.4L57.4 28l-1.2 2.4Z" fill={pal.light} />
-        </g>
-      ) : null}
-
-      {/* ========== Level 9（寰宇霸主）：赤金双层圣翼 + 冠顶星芒 ========== */}
-      {level === 9 ? (
-        <g>
-          <path
-            d="M13 28C13 17 21 11 32 10C43 11 51 17 51 28"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M9 33C12 44 20 50 32 53C44 50 52 44 55 33"
-            stroke={pal.light}
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M15 36C18 43 24 47 32 48C40 47 46 43 49 36"
-            stroke={pal.mid}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          <path d="M32 6 36 18 32 22 28 18Z" fill={`url(#${gMain})`} />
-          <path d="M32 60 35.5 48 32 44 28.5 48Z" fill={`url(#${gMain})`} />
-          <circle cx="32" cy="3.2" r="1.5" fill={pal.light} />
-        </g>
-      ) : null}
-
-      {/* ========== Level 10（创世至尊）：璨金光环 + 双交叉星轨 + 圣翼 + 四角星芒 + 贯穿光柱 ========== */}
-      {level === 10 ? (
-        <g>
-          <circle cx="32" cy="32" r="23.5" stroke={pal.mid} strokeWidth="1.15" strokeOpacity="0.72" />
-          <ellipse
-            cx="32"
-            cy="32"
-            rx="26.5"
-            ry="10.5"
-            transform="rotate(-24 32 32)"
-            stroke={pal.light}
-            strokeWidth="1.35"
-            strokeOpacity="0.88"
-          />
-          <ellipse
-            cx="32"
-            cy="32"
-            rx="26.5"
-            ry="10.5"
-            transform="rotate(24 32 32)"
-            stroke={pal.mid}
-            strokeWidth="1.25"
-            strokeOpacity="0.82"
-          />
-          <path
-            d="M14 27C15 17 22 12 30 11M50 27C49 17 42 12 34 11"
-            stroke={`url(#${gMain})`}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M11 35C14 44 22 50 32 52C42 50 50 44 53 35"
-            stroke={pal.light}
-            strokeWidth="2.8"
-            strokeLinecap="round"
-          />
-          <path d="M32 2 36 17 32 22 28 17Z" fill={`url(#${gMain})`} />
-          <path d="M32 62 35.5 47 32 43 28.5 47Z" fill={`url(#${gMain})`} />
-          <path d="M12 14l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5Z" fill={pal.light} />
-          <path d="M52 14l1.2-2.4 1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2Z" fill={pal.light} />
-          <circle cx="13" cy="49" r="1.4" fill={pal.light} />
-          <circle cx="51" cy="49" r="1.4" fill={pal.light} />
-        </g>
-      ) : null}
-
-      {/* ========== 公共核心：切面四角晶芒菱星（随阶层放大并叠加强光核） ========== */}
-      <g>
-        {/* 外部切面菱形主星 */}
+        {/* 盾体金属外框 + 内核 */}
+        <path d={shapePath} fill={`url(#${gRim})`} />
         <path
-          d={
-            level >= 8
-              ? 'M32 14 38.5 25.5 50 32 38.5 38.5 32 50 25.5 38.5 14 32 25.5 25.5Z'
-              : level >= 4
-                ? 'M32 16 37.5 26.5 48 32 37.5 37.5 32 48 26.5 37.5 16 32 26.5 26.5Z'
-                : 'M32 18 36.5 27.5 46 32 36.5 36.5 32 46 27.5 36.5 18 32 27.5 27.5Z'
-          }
-          fill={`url(#${gFacet})`}
-          stroke={pal.light}
+          d={shapePath}
+          transform="translate(50 48) scale(0.84) translate(-50 -48)"
+          fill={`url(#${gCore})`}
+        />
+        <path
+          d={shapePath}
+          transform="translate(50 48) scale(0.84) translate(-50 -48)"
+          stroke="#FFFFFF"
+          strokeOpacity={0.18 + level * 0.03}
           strokeWidth="1"
-          strokeLinejoin="round"
         />
-        {/* 立体切面暗部（右下半） */}
-        <path
-          d={
-            level >= 8
-              ? 'M32 32 50 32 38.5 38.5 32 50Z'
-              : level >= 4
-                ? 'M32 32 48 32 37.5 37.5 32 48Z'
-                : 'M32 32 46 32 36.5 36.5 32 46Z'
-          }
-          fill={pal.deep}
-          fillOpacity="0.45"
-        />
-        {/* 立体切面亮部（左上半） */}
-        <path
-          d={
-            level >= 8
-              ? 'M32 14 25.5 25.5 14 32 32 32Z'
-              : level >= 4
-                ? 'M32 16 26.5 26.5 16 32 32 32Z'
-                : 'M32 18 27.5 27.5 18 32 32 32Z'
-          }
-          fill={pal.light}
-          fillOpacity="0.6"
-        />
-        {/* 内嵌菱晶核心（2阶以上出现） */}
-        {level >= 2 ? (
-          <path
-            d={
-              level >= 9
-                ? 'M32 21 36.5 27.5 43 32 36.5 36.5 32 43 27.5 36.5 21 32 27.5 27.5Z'
-                : 'M32 24 35.5 28.5 40 32 35.5 35.5 32 40 28.5 35.5 24 32 28.5 28.5Z'
-            }
-            fill={pal.accent}
-            fillOpacity={level === 10 ? '0.96' : '0.85'}
-          />
+
+        {/* 顶部星数 */}
+        {Array.from({ length: spec.stars }).map((_, idx) => {
+          const offset = (idx - (spec.stars - 1) / 2) * 6.4
+          return (
+            <circle
+              key={idx}
+              cx={50 + offset}
+              cy={30.5}
+              r={level >= 9 ? 1.85 : 1.5}
+              fill="#FEF08A"
+            />
+          )
+        })}
+
+        {/* 专属纹章 */}
+        {renderRankEmblem(level)}
+
+        {/* Lv.3+ 荣誉绶带底座 */}
+        {level >= 3 ? (
+          <g>
+            <path
+              d="M29 66h42l-3.4 6 3.4 5H29l3.4-5-3.4-6z"
+              fill={spec.ribbon}
+              stroke={`url(#${gRim})`}
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+            <circle cx="50" cy="71.5" r="1.9" fill={spec.rim1} />
+          </g>
         ) : null}
       </g>
+
+      {/* Lv.7–10 跃动星尘光粒 */}
+      {spec.sparks ? (
+        <g>
+          <circle cx="19" cy="24" r="1.8" fill="#FEF08A" className="ab-spark-1" />
+          <circle cx="81" cy="26" r="1.6" fill="#FFFFFF" className="ab-spark-2" />
+          <circle cx="77" cy="71" r="1.7" fill="#FEF08A" className="ab-spark-3" />
+          {level >= 9 ? (
+            <>
+              <circle cx="22" cy="69" r="1.8" fill="#FFFFFF" className="ab-spark-2" />
+              <circle cx="50" cy="5" r="1.9" fill="#FEF08A" className="ab-spark-1" />
+            </>
+          ) : null}
+        </g>
+      ) : null}
     </svg>
   )
 }
