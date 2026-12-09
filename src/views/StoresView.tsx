@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
+import { resetKefuStoreTasks } from '@/components/KefuStoreTaskBoard'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -255,6 +257,7 @@ export default function StoresView() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<StoreFormState>(createEmptyForm)
+  const [pendingDeleteStore, setPendingDeleteStore] = useState<StoreRecord | null>(null)
 
   const filterCityOptions = useMemo(() => {
     if (provinceFilter === 'all') {
@@ -461,6 +464,10 @@ export default function StoresView() {
     }
 
     if (editingId) {
+      const prevStore = stores.find((s) => s.id === editingId)
+      if (prevStore && prevStore.status !== '筹备中' && payload.status === '筹备中') {
+        resetKefuStoreTasks(editingId)
+      }
       updateStoreRecord(editingId, payload)
       toast(`已更新门店「${payload.name}」`, 'success')
     } else {
@@ -471,9 +478,15 @@ export default function StoresView() {
   }
 
   function handleDeleteStore(record: StoreRecord): void {
-    if (!window.confirm(`确定移除门店「${record.name}」吗？此操作不可撤销。`)) return
-    deleteStoreRecord(record.id)
-    toast(`已移除门店「${record.name}」`, 'info')
+    setPendingDeleteStore(record)
+  }
+
+  function confirmDeleteStore(): void {
+    if (!pendingDeleteStore) return
+    const target = pendingDeleteStore
+    setPendingDeleteStore(null)
+    deleteStoreRecord(target.id)
+    toast(`已移除门店「${target.name}」`, 'info')
   }
 
   return (
@@ -1079,11 +1092,13 @@ export default function StoresView() {
 
             <div className="mt-4 space-y-3">
               {/* 折叠分区一：一般信息（所有人可见） */}
-              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, general: !p.general }))}
-                  className="flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90"
+                  className={`flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90 ${
+                    openSections.general ? 'rounded-t-xl' : 'rounded-xl'
+                  }`}
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1094,7 +1109,14 @@ export default function StoresView() {
                     </div>
                     {!openSections.general ? (
                       <p className="mt-0.5 truncate text-[11px] text-[var(--min-ink-3)]">
-                        {[form.name || '未填店名', form.province, form.city, form.regionalManager]
+                        {[
+                          form.name || '未填店名',
+                          form.openedAt,
+                          form.menuPricing,
+                          form.status,
+                          form.province,
+                          form.city
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
@@ -1108,199 +1130,201 @@ export default function StoresView() {
                 {openSections.general ? (
                   <div className="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3">
                     <label className="space-y-1 sm:col-span-2 lg:col-span-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  门店名称 *
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                  placeholder="例如：昆明南屏街旗舰店"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        门店名称 *
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        value={form.name}
+                        onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                        placeholder="例如：昆明南屏街旗舰店"
+                        className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                      />
+                    </label>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  门店状态
-                </span>
-                <HandoverSelect
-                  value={form.status}
-                  options={STORE_STATUSES}
-                  onChange={(val) =>
-                    setForm((p) => ({ ...p, status: val as StoreStatus }))
-                  }
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        开业时间
+                      </span>
+                      <HandoverDatePicker
+                        format="iso"
+                        placeholder="选择开业日期"
+                        value={form.openedAt}
+                        onChange={(val) => setForm((p) => ({ ...p, openedAt: val }))}
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  省份（可选） *
-                </span>
-                <HandoverSelect
-                  value={form.province}
-                  options={PROVINCE_LIST}
-                  placeholder="请选择省份"
-                  onChange={handleFormProvinceChange}
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        菜单定价
+                      </span>
+                      <HandoverSelect
+                        value={form.menuPricing}
+                        options={MENU_PRICING_OPTIONS}
+                        placeholder="请选择菜单定价"
+                        onChange={(val) => setForm((p) => ({ ...p, menuPricing: val }))}
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  城市（可选） *
-                </span>
-                <HandoverSelect
-                  value={form.city}
-                  options={formCityOptions}
-                  placeholder="请选择城市"
-                  onChange={(val) => setForm((p) => ({ ...p, city: val }))}
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        门店状态
+                      </span>
+                      <HandoverSelect
+                        value={form.status}
+                        options={STORE_STATUSES}
+                        onChange={(val) =>
+                          setForm((p) => ({ ...p, status: val as StoreStatus }))
+                        }
+                      />
+                    </div>
 
-              <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  详细地址
-                </span>
-                <input
-                  type="text"
-                  value={form.address}
-                  onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
-                  placeholder="请输入区县、街道及门牌号"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        省份（可选） *
+                      </span>
+                      <HandoverSelect
+                        value={form.province}
+                        options={PROVINCE_LIST}
+                        placeholder="请选择省份"
+                        onChange={handleFormProvinceChange}
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  归属仓库
-                </span>
-                <HandoverSelect
-                  value={form.warehouse}
-                  options={WAREHOUSE_OPTIONS}
-                  placeholder="请选择归属仓库"
-                  onChange={(val) => setForm((p) => ({ ...p, warehouse: val }))}
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        城市（可选） *
+                      </span>
+                      <HandoverSelect
+                        value={form.city}
+                        options={formCityOptions}
+                        placeholder="请选择城市"
+                        onChange={(val) => setForm((p) => ({ ...p, city: val }))}
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  合作模式
-                </span>
-                <HandoverSelect
-                  value={form.cooperationMode}
-                  options={COOPERATION_MODES}
-                  placeholder="请选择合作模式"
-                  onChange={(val) =>
-                    setForm((p) => ({ ...p, cooperationMode: val as CooperationMode | '' }))
-                  }
-                />
-              </div>
+                    <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        详细地址
+                      </span>
+                      <input
+                        type="text"
+                        value={form.address}
+                        onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
+                        placeholder="请输入区县、街道及门牌号"
+                        className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                      />
+                    </label>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  城市等级
-                </span>
-                <HandoverSelect
-                  value={form.cityTier}
-                  options={CITY_TIERS}
-                  placeholder="请选择城市等级"
-                  onChange={(val) =>
-                    setForm((p) => ({ ...p, cityTier: val as CityTier | '' }))
-                  }
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        归属仓库
+                      </span>
+                      <HandoverSelect
+                        value={form.warehouse}
+                        options={WAREHOUSE_OPTIONS}
+                        placeholder="请选择归属仓库"
+                        onChange={(val) => setForm((p) => ({ ...p, warehouse: val }))}
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  菜单定价
-                </span>
-                <HandoverSelect
-                  value={form.menuPricing}
-                  options={MENU_PRICING_OPTIONS}
-                  placeholder="请选择菜单定价"
-                  onChange={(val) => setForm((p) => ({ ...p, menuPricing: val }))}
-                />
-              </div>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        合作模式
+                      </span>
+                      <HandoverSelect
+                        value={form.cooperationMode}
+                        options={COOPERATION_MODES}
+                        placeholder="请选择合作模式"
+                        onChange={(val) =>
+                          setForm((p) => ({ ...p, cooperationMode: val as CooperationMode | '' }))
+                        }
+                      />
+                    </div>
 
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  营销活动
-                </span>
-                <input
-                  type="text"
-                  value={form.marketingActivity}
-                  onChange={(e) => setForm((p) => ({ ...p, marketingActivity: e.target.value }))}
-                  placeholder="例如：新品买一送一"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
+                    <div className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        城市等级
+                      </span>
+                      <HandoverSelect
+                        value={form.cityTier}
+                        options={CITY_TIERS}
+                        placeholder="请选择城市等级"
+                        onChange={(val) =>
+                          setForm((p) => ({ ...p, cityTier: val as CityTier | '' }))
+                        }
+                      />
+                    </div>
 
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  管理费
-                </span>
-                <div className="flex h-9 items-center gap-2 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 focus-within:border-[var(--min-ink-2)]">
-                  <input
-                    type="text"
-                    value={form.managementFee}
-                    onChange={(e) => setForm((p) => ({ ...p, managementFee: e.target.value }))}
-                    placeholder="请输入数字，如：30"
-                    className="w-full min-w-0 bg-transparent text-[12.5px] text-[var(--min-ink)] focus:outline-none"
-                  />
-                  <span className="shrink-0 text-[11.5px] text-[var(--min-ink-3)]">
-                    元/天/店
-                  </span>
-                </div>
-              </label>
+                    <label className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        营销活动
+                      </span>
+                      <input
+                        type="text"
+                        value={form.marketingActivity}
+                        onChange={(e) => setForm((p) => ({ ...p, marketingActivity: e.target.value }))}
+                        placeholder="例如：新品买一送一"
+                        className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                      />
+                    </label>
 
-              <div className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  开业时间
-                </span>
-                <HandoverDatePicker
-                  format="iso"
-                  placeholder="选择开业日期"
-                  value={form.openedAt}
-                  onChange={(val) => setForm((p) => ({ ...p, openedAt: val }))}
-                />
-              </div>
+                    <label className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        管理费
+                      </span>
+                      <div className="flex h-9 items-center gap-2 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 focus-within:border-[var(--min-ink-2)]">
+                        <input
+                          type="text"
+                          value={form.managementFee}
+                          onChange={(e) => setForm((p) => ({ ...p, managementFee: e.target.value }))}
+                          placeholder="请输入数字，如：30"
+                          className="w-full min-w-0 bg-transparent text-[12.5px] text-[var(--min-ink)] focus:outline-none"
+                        />
+                        <span className="shrink-0 text-[11.5px] text-[var(--min-ink-3)]">
+                          元/天/店
+                        </span>
+                      </div>
+                    </label>
 
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  商圈类型
-                </span>
-                <input
-                  type="text"
-                  value={form.bizCircleType}
-                  onChange={(e) => setForm((p) => ({ ...p, bizCircleType: e.target.value }))}
-                  placeholder="例如：商业综合体 / 街铺"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
+                    <label className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        商圈类型
+                      </span>
+                      <input
+                        type="text"
+                        value={form.bizCircleType}
+                        onChange={(e) => setForm((p) => ({ ...p, bizCircleType: e.target.value }))}
+                        placeholder="例如：商业综合体 / 街铺"
+                        className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                      />
+                    </label>
 
-              <label className="space-y-1">
-                <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                  区域经理
-                </span>
-                <input
-                  type="text"
-                  value={form.regionalManager}
-                  onChange={(e) => setForm((p) => ({ ...p, regionalManager: e.target.value }))}
-                  placeholder="请输入区域经理姓名"
-                  className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
-                />
-              </label>
+                    <label className="space-y-1">
+                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                        区域经理
+                      </span>
+                      <input
+                        type="text"
+                        value={form.regionalManager}
+                        onChange={(e) => setForm((p) => ({ ...p, regionalManager: e.target.value }))}
+                        placeholder="请输入区域经理姓名"
+                        className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                      />
+                    </label>
                   </div>
                 ) : null}
               </div>
 
               {/* 折叠分区二：一般信息 · 设计部图纸档案（所有人可见） */}
-              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, drawings: !p.drawings }))}
-                  className="flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90"
+                  className={`flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90 ${
+                    openSections.drawings ? 'rounded-t-xl' : 'rounded-xl'
+                  }`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Ico name="file" size={14} className="text-[var(--min-blue-ink)]" />
@@ -1414,7 +1438,7 @@ export default function StoresView() {
               </div>
 
               {/* 折叠分区三：特殊信息（可设置部分人不可见） */}
-              <div className="overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
                 <button
                   type="button"
                   disabled={!canSeeSpecial}
@@ -1423,8 +1447,8 @@ export default function StoresView() {
                     setOpenSections((p) => ({ ...p, special: !p.special }))
                   }}
                   className={`flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition ${
-                    canSeeSpecial ? 'hover:opacity-90' : 'cursor-not-allowed opacity-70'
-                  }`}
+                    openSections.special ? 'rounded-t-xl' : 'rounded-xl'
+                  } ${canSeeSpecial ? 'hover:opacity-90' : 'cursor-not-allowed opacity-70'}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Ico name="lock" size={13} className="text-[var(--min-amber-ink)]" />
@@ -1730,6 +1754,24 @@ export default function StoresView() {
           </div>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteStore)}
+        title="确认移除门店"
+        description={
+          pendingDeleteStore ? (
+            <>
+              确定移除门店「
+              <span className="font-semibold text-[var(--ink)]">{pendingDeleteStore.name}</span>
+              」吗？此操作不可撤销。
+            </>
+          ) : null
+        }
+        confirmText="确认移除"
+        cancelText="取消"
+        tone="danger"
+        onConfirm={confirmDeleteStore}
+        onCancel={() => setPendingDeleteStore(null)}
+      />
     </div>
   )
 }

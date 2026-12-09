@@ -128,7 +128,6 @@ export const processes: Process[] = [
 
   { id: 'p-s8-1', stage: 's8', name: '经营诊断', owner: 'quyu', co: [] },
   { id: 'p-s8-2', stage: 's8', name: '巡检评分', owner: 'compliance', co: ['quyu'] },
-  { id: 'p-s8-3', stage: 's8', name: '满意度回访', owner: 'kefu', co: [] },
   { id: 'p-s8-4', stage: 's8', name: '设备巡检', owner: 'yunnan-sysops', co: [] },
 
   { id: 'p-s9-1', stage: 's9', name: '活动策划', owner: 'shichang', co: [] },
@@ -209,8 +208,7 @@ const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey,
   },
   kefu: {
     s5: { routeKey: 's1', no: '', name: '任务管理' },
-    s8: { routeKey: 's2', no: '', name: '运营管理诊断' },
-    s10: { routeKey: 's3', no: '', name: '续约/转让/退出' }
+    s10: { routeKey: 's2', no: '', name: '续约/转让/退出' }
   }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
@@ -160,6 +161,7 @@ export default function PermissionsView() {
   const [newRole, setNewRole] = useState<'staff' | 'dept_admin'>('staff')
   const [openTasksAfterCreate, setOpenTasksAfterCreate] = useState(true)
   const [creating, setCreating] = useState(false)
+  const [pendingDeleteAccount, setPendingDeleteAccount] = useState<AccountSummary | null>(null)
 
   const stats = useMemo(() => {
     const total = accounts.length
@@ -236,10 +238,13 @@ export default function PermissionsView() {
   }
 
   function handleDeleteAccount(row: AccountSummary): void {
-    const confirmed = window.confirm(
-      `确定删除人员「${row.displayName}（${row.username}）」吗？删除后不可恢复。`
-    )
-    if (!confirmed) return
+    setPendingDeleteAccount(row)
+  }
+
+  function confirmDeleteAccount(): void {
+    if (!pendingDeleteAccount) return
+    const row = pendingDeleteAccount
+    setPendingDeleteAccount(null)
     try {
       deleteAccount(row.username)
       toast(`已删除人员 ${row.displayName}`, 'success')
@@ -1409,6 +1414,26 @@ export default function PermissionsView() {
             document.body
           )
         : null}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteAccount)}
+        title="确认删除人员"
+        description={
+          pendingDeleteAccount ? (
+            <>
+              确定删除人员「
+              <span className="font-semibold text-[var(--ink)]">
+                {pendingDeleteAccount.displayName}（{pendingDeleteAccount.username}）
+              </span>
+              」吗？删除后不可恢复。
+            </>
+          ) : null
+        }
+        confirmText="确认删除"
+        cancelText="取消"
+        tone="danger"
+        onConfirm={confirmDeleteAccount}
+        onCancel={() => setPendingDeleteAccount(null)}
+      />
     </div>
   )
 }

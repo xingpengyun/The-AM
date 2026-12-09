@@ -8,6 +8,7 @@ import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard } from '@/components/KefuStoreTaskBoard'
+import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
 const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
@@ -1197,6 +1198,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   <Ico name={formExpanded ? 'chevron-right' : 'chevron-left'} size={14} />
                 </button>
                 <section ref={formScrollRef} className="dept-stage-fill" onScroll={syncFormScroll}>
+                  {dept?.key === 'yunnan-online' ? <YunnanOnlineFilingPanel /> : null}
                   {dept?.key === 'kefu' && focusedStageKey === 's5' ? (
                     <KefuStoreTaskBoard
                       activeStageName={selectedTask?.name}
@@ -1385,41 +1387,38 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                 selectTaskRecord(task)
                               }}
                             >
-                              <div className="min-single-head">
-                                {flowSteps.length > 1 ? (
-                                  <span className={`min-node-medallion is-${status}`}>
-                                    {task.code}
-                                  </span>
-                                ) : null}
-                                <div className="min-node-icons">
-                                  {isLocked ? (
-                                    <span
-                                      className="min-locked-pill"
-                                      title={
-                                        isAdminOnlyTask(task.id)
-                                          ? '仅管理员可操作'
-                                          : '无该任务节点权限'
-                                      }
-                                    >
-                                      <Ico name="lock" size={11} />
-                                      <span>{isAdminOnlyTask(task.id) ? '仅管理员' : '无权限'}</span>
-                                    </span>
-                                  ) : (
-                                    <>
-                                      {cardCaseCount > 0 ? (
-                                        <span className="min-card-count-pill">
-                                          {cardCaseCount} 位客户
-                                        </span>
-                                      ) : null}
-                                      {isDone ? (
-                                        <span className="min-node-check" title="已完成">
-                                          <Ico name="check" size={12} />
-                                        </span>
-                                      ) : null}
-                                    </>
-                                  )}
+                              {isLocked || cardCaseCount > 0 || isDone ? (
+                                <div className="min-single-head">
+                                  <div className="min-node-icons">
+                                    {isLocked ? (
+                                      <span
+                                        className="min-locked-pill"
+                                        title={
+                                          isAdminOnlyTask(task.id)
+                                            ? '仅管理员可操作'
+                                            : '无该任务节点权限'
+                                        }
+                                      >
+                                        <Ico name="lock" size={11} />
+                                        <span>{isAdminOnlyTask(task.id) ? '仅管理员' : '无权限'}</span>
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {cardCaseCount > 0 ? (
+                                          <span className="min-card-count-pill">
+                                            {cardCaseCount} 位客户
+                                          </span>
+                                        ) : null}
+                                        {isDone ? (
+                                          <span className="min-node-check" title="已完成">
+                                            <Ico name="check" size={12} />
+                                          </span>
+                                        ) : null}
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
+                              ) : null}
 
                               <div className="min-single-title">{task.name}</div>
                               {task.deliverable ? (

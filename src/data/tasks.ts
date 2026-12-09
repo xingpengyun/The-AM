@@ -194,34 +194,6 @@ export const standardTasks: StandardTask[] = [
     parent: null
   },
   {
-    id: "kefu:s8:L16",
-    code: "L16",
-    stage: "s8",
-    dept: "kefu",
-    name: "售后工单处理",
-    action: "群内提问 → 机器人初答/代录 → 派单 → 回执",
-    iface: "客服 ↔ 门店",
-    trigger: "T1 提交即触发｜状态变更回执门店",
-    deliverable: "售后问题分类、处理进度、结果回执",
-    partner: "—",
-    note: "开业后售后工单",
-    parent: null
-  },
-  {
-    id: "kefu:s8:N-11",
-    code: "N-11",
-    stage: "s8",
-    dept: "kefu",
-    name: "资产与设备维保",
-    action: "保养计划、形象翻新、减值预警（客服对接）",
-    iface: "—",
-    trigger: "T3 定时倒计时",
-    deliverable: "维保记录",
-    partner: "区域运营部",
-    note: "资产与设备维保",
-    parent: null
-  },
-  {
     id: "kefu:s10:N-15",
     code: "N-15",
     stage: "s10",

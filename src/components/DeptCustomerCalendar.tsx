@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import type { CustomerCase } from '@/data/customer-pipeline'
+import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import type { DepartmentKey, StandardTask } from '@/types/domain'
@@ -16,6 +19,13 @@ type CalendarViewMode = 'calendar' | 'line'
 
 const SIGNED_STAGES = new Set(['s4', 's5', 's6', 's7', 's8', 's9', 's10', 's11'])
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
+const KEFU_DOT_COLORS = [
+  'var(--min-blue)',
+  'var(--min-lavender)',
+  'var(--min-mint)',
+  'var(--min-amber)',
+  'var(--min-coral)'
+] as const
 
 function toDateKey(iso?: string): string | null {
   if (!iso) return null
@@ -31,10 +41,20 @@ function monthKeyOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 
+function parseStoreDateKey(ymd?: string): string | null {
+  if (!ymd) return null
+  const m = ymd.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (!m) return null
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+}
+
 function buildLineOption(
   labels: string[],
   values: number[],
-  theme: Theme
+  theme: Theme,
+  seriesName = '每日签约',
+  tooltipAction = '签约',
+  tooltipUnit = '位客户'
 ): EChartsCoreOption {
   const dark = theme === 'dark'
   const lineColor = dark ? '#A78BFA' : '#635BFF'
@@ -61,7 +81,7 @@ function buildLineOption(
         const list = params as { axisValue: string; value: number }[]
         const first = list[0]
         if (!first) return ''
-        return `${first.axisValue} · 签约 <b>${first.value}</b> 位客户`
+        return `${first.axisValue} · ${tooltipAction} <b>${first.value}</b> ${tooltipUnit}`
       }
     },
     xAxis: {
@@ -82,7 +102,7 @@ function buildLineOption(
     },
     series: [
       {
-        name: '每日签约',
+        name: seriesName,
         type: 'line',
         smooth: 0.32,
         symbol: 'circle',
@@ -109,6 +129,8 @@ export default function DeptCustomerCalendar({
   scopeLabel
 }: DeptCustomerCalendarProps) {
   const isYingjian = deptKey === 'yingjian'
+  const isKefu = deptKey === 'kefu'
+  const stores = useStoresStore()
   const theme = useWorkspaceTheme()
   const [viewMode, setViewMode] = useState<CalendarViewMode>('calendar')
   const [cursorMonth, setCursorMonth] = useState(() => {
@@ -118,6 +140,16 @@ export default function DeptCustomerCalendar({
   const [selectedDayKey, setSelectedDayKey] = useState<string>(() => {
     return toDateKey(new Date().toISOString()) ?? ''
   })
+  const [storeModalDayKey, setStoreModalDayKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!storeModalDayKey) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStoreModalDayKey(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [storeModalDayKey])
 
   const chartBoxRef = useRef<HTMLDivElement | null>(null)
 
@@ -163,37 +195,95 @@ export default function DeptCustomerCalendar({
   const year = cursorMonth.getFullYear()
   const month = cursorMonth.getMonth()
   const currentMonthKey = monthKeyOf(cursorMonth)
+  const yearPrefix = `${year}-`
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   /* 周一为每周第一天（0=周一 ... 6=周日） */
   const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7
 
-  const monthDays = useMemo(() => {
-    const list: Array<{ day: number; key: string; total: number; signed: number; pending: number }> = []
-    for (let d = 1; d <= daysInMonth; d += 1) {
-      const key = `${currentMonthKey}-${String(d).padStart(2, '0')}`
-      const bucket = dailyBuckets.get(key) ?? { total: 0, signed: 0, pending: 0 }
-      list.push({ day: d, key, ...bucket })
-    }
-    return list
-  }, [currentMonthKey, dailyBuckets, daysInMonth])
-
-  const monthTotalCount = useMemo(
-    () => monthDays.reduce((sum, item) => sum + item.total, 0),
-    [monthDays]
-  )
-
   const prevMonthDate = new Date(year, month - 1, 1)
   const prevMonthKey = monthKeyOf(prevMonthDate)
+
+  /* 客服部专用：基于全门店管理数据计算（当月计划开业[已开业不计入] / 上月已开业 / 本年累计） */
+  const kefuStoreStats = useMemo(() => {
+    const dailyPlanned = new Map<string, number>()
+    const dailyPlannedStores = new Map<string, StoreRecord[]>()
+    let yearTotal = 0
+    let currentMonthPlanned = 0
+    let prevMonthOpened = 0
+
+    if (!isKefu) {
+      return { dailyPlanned, dailyPlannedStores, yearTotal, currentMonthPlanned, prevMonthOpened }
+    }
+
+    for (const store of stores) {
+      const openKey = parseStoreDateKey(store.openedAt)
+      if (!openKey) continue
+
+      const isPreparing = store.status === '筹备中'
+      const isOpened = store.status === '营业中'
+
+      if ((isPreparing || isOpened) && openKey.startsWith(yearPrefix)) {
+        yearTotal += 1
+      }
+
+      if (isPreparing) {
+        dailyPlanned.set(openKey, (dailyPlanned.get(openKey) ?? 0) + 1)
+        const list = dailyPlannedStores.get(openKey) ?? []
+        list.push(store)
+        dailyPlannedStores.set(openKey, list)
+        if (openKey.startsWith(currentMonthKey)) {
+          currentMonthPlanned += 1
+        }
+      }
+
+      if (isOpened && openKey.startsWith(prevMonthKey)) {
+        prevMonthOpened += 1
+      }
+    }
+
+    return { dailyPlanned, dailyPlannedStores, yearTotal, currentMonthPlanned, prevMonthOpened }
+  }, [isKefu, stores, yearPrefix, currentMonthKey, prevMonthKey])
+
+  const monthDays = useMemo(() => {
+    const list: Array<{
+      day: number
+      key: string
+      total: number
+      signed: number
+      pending: number
+      plannedStores: StoreRecord[]
+    }> = []
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const key = `${currentMonthKey}-${String(d).padStart(2, '0')}`
+      if (isKefu) {
+        const plannedStores = kefuStoreStats.dailyPlannedStores.get(key) ?? []
+        const planned = plannedStores.length
+        list.push({ day: d, key, total: planned, signed: 0, pending: planned, plannedStores })
+      } else {
+        const bucket = dailyBuckets.get(key) ?? { total: 0, signed: 0, pending: 0 }
+        list.push({ day: d, key, ...bucket, plannedStores: [] })
+      }
+    }
+    return list
+  }, [currentMonthKey, dailyBuckets, daysInMonth, isKefu, kefuStoreStats.dailyPlannedStores])
+
+  const monthTotalCount = useMemo(
+    () => (isKefu ? kefuStoreStats.currentMonthPlanned : monthDays.reduce((sum, item) => sum + item.total, 0)),
+    [isKefu, kefuStoreStats.currentMonthPlanned, monthDays]
+  )
+
   const prevMonthTotalCount = useMemo(() => {
+    if (isKefu) return kefuStoreStats.prevMonthOpened
     let sum = 0
     for (const [key, bucket] of dailyBuckets.entries()) {
       if (key.startsWith(prevMonthKey)) sum += bucket.total
     }
     return sum
-  }, [dailyBuckets, prevMonthKey])
+  }, [dailyBuckets, isKefu, kefuStoreStats.prevMonthOpened, prevMonthKey])
 
-  const currentMonthPct = stats.total > 0 ? Math.round((monthTotalCount / stats.total) * 100) : 0
-  const prevMonthPct = stats.total > 0 ? Math.round((prevMonthTotalCount / stats.total) * 100) : 0
+  const totalBaseCount = isKefu ? kefuStoreStats.yearTotal : stats.total
+  const currentMonthPct = totalBaseCount > 0 ? Math.round((monthTotalCount / totalBaseCount) * 100) : 0
+  const prevMonthPct = totalBaseCount > 0 ? Math.round((prevMonthTotalCount / totalBaseCount) * 100) : 0
 
   const selectedDayInfo = useMemo(() => {
     if (!selectedDayKey.startsWith(currentMonthKey)) {
@@ -218,7 +308,16 @@ export default function DeptCustomerCalendar({
     const initOrUpdate = () => {
       if (el.clientWidth === 0 || el.clientHeight === 0) return false
       if (!instance) instance = echarts.init(el)
-      instance.setOption(buildLineOption(labels, values, theme))
+      instance.setOption(
+        buildLineOption(
+          labels,
+          values,
+          theme,
+          isKefu ? '每日计划开业' : isYingjian ? '每日出图' : '每日签约',
+          isKefu ? '计划开业' : isYingjian ? '出图' : '签约',
+          isKefu ? '家门店' : isYingjian ? '份' : '位客户'
+        )
+      )
       return true
     }
 
@@ -236,7 +335,7 @@ export default function DeptCustomerCalendar({
       ro.disconnect()
       instance?.dispose()
     }
-  }, [viewMode, monthDays, month, theme])
+  }, [viewMode, monthDays, month, theme, isKefu, isYingjian])
 
   const shiftMonth = (delta: number) => {
     setCursorMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
@@ -252,16 +351,16 @@ export default function DeptCustomerCalendar({
             <Ico name={isYingjian ? 'file' : 'users'} size={13} />
           </div>
           <div className="dept-cal-kpi-val">
-            <b>{isYingjian ? monthTotalCount : stats.total}</b>
+            <b>{isYingjian ? monthTotalCount : totalBaseCount}</b>
             <span className="dept-cal-pill is-neutral">
-              {isYingjian ? `总 ${stats.total}` : '累计'}
+              {isYingjian ? `总 ${stats.total}` : isKefu ? `${year}年` : '累计'}
             </span>
           </div>
         </div>
 
         <div className="dept-cal-kpi">
           <div className="dept-cal-kpi-top">
-            <span>当月</span>
+            <span>{isKefu ? '当月计划' : '当月'}</span>
             <Ico name="calendar" size={13} />
           </div>
           <div className="dept-cal-kpi-val">
@@ -272,7 +371,7 @@ export default function DeptCustomerCalendar({
 
         <div className="dept-cal-kpi">
           <div className="dept-cal-kpi-top">
-            <span>上月</span>
+            <span>{isKefu ? '上月开业' : '上月'}</span>
             <Ico name="pulse" size={13} />
           </div>
           <div className="dept-cal-kpi-val">
@@ -286,7 +385,9 @@ export default function DeptCustomerCalendar({
       <div className="dept-cal-card">
         <div className="dept-cal-head">
           <div className="min-w-0">
-            <h3 className="dept-cal-title">{isYingjian ? '每日出图看板' : '每日签约看板'}</h3>
+            <h3 className="dept-cal-title">
+              {isKefu ? '每日计划开业看板' : isYingjian ? '每日出图看板' : '每日签约看板'}
+            </h3>
             <p className="dept-cal-sub">{scopeLabel} · {year}年{month + 1}月</p>
           </div>
 
@@ -333,11 +434,13 @@ export default function DeptCustomerCalendar({
 
         {viewMode === 'calendar' ? (
           <>
-            <div className="dept-cal-legend">
-              <span><i className="lvl-0" /> 0</span>
-              <span><i className="lvl-1" /> 1</span>
-              <span><i className="lvl-2" /> 2+</span>
-            </div>
+            {!isKefu ? (
+              <div className="dept-cal-legend">
+                <span><i className="lvl-0" /> 0</span>
+                <span><i className="lvl-1" /> 1</span>
+                <span><i className="lvl-2" /> 2+</span>
+              </div>
+            ) : null}
 
             <div className="dept-cal-weekdays" aria-hidden="true">
               {WEEKDAYS.map((w) => (
@@ -352,16 +455,59 @@ export default function DeptCustomerCalendar({
               {monthDays.map((item) => {
                 const level = item.total === 0 ? 0 : item.total === 1 ? 1 : 2
                 const isSelected = selectedDayInfo?.key === item.key
+                const maxDots = item.plannedStores.length > 5 ? 4 : item.plannedStores.length
+                const overflowCount = item.plannedStores.length - maxDots
                 return (
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => setSelectedDayKey(item.key)}
-                    title={`${item.key}：${isYingjian ? '当日出图' : '当日记录'} ${item.total} ${isYingjian ? '份' : '位'}`}
-                    className={`dept-cal-cell is-lvl-${level}${isSelected ? ' is-selected' : ''}`}
+                    onClick={() => {
+                      setSelectedDayKey(item.key)
+                      if (isKefu && item.plannedStores.length > 0) {
+                        setStoreModalDayKey(item.key)
+                      }
+                    }}
+                    title={`${item.key}：${
+                      isKefu ? '当日计划开业' : isYingjian ? '当日出图' : '当日记录'
+                    } ${item.total} ${isKefu ? '家' : isYingjian ? '份' : '位'}`}
+                    className={`dept-cal-cell ${
+                      isKefu
+                        ? item.total > 0
+                          ? 'bg-[var(--surface)] text-[var(--min-ink)]'
+                          : 'is-lvl-0'
+                        : `is-lvl-${level}`
+                    }${isSelected ? ' is-selected' : ''}`}
+                    style={
+                      isKefu && item.total > 0 && !isSelected
+                        ? { borderColor: 'var(--line)' }
+                        : undefined
+                    }
                   >
                     <span className="dept-cal-day">{item.day}</span>
-                    {item.total > 0 ? (
+                    {isKefu ? (
+                      item.plannedStores.length > 0 ? (
+                        <span
+                          className="mt-3 flex max-w-full flex-wrap items-center justify-center gap-[3px] px-0.5"
+                          aria-hidden="true"
+                        >
+                          {item.plannedStores.slice(0, maxDots).map((st, dotIdx) => (
+                            <span
+                              key={st.id}
+                              className="h-[6px] w-[6px] shrink-0 rounded-full"
+                              style={{
+                                backgroundColor:
+                                  KEFU_DOT_COLORS[dotIdx % KEFU_DOT_COLORS.length]
+                              }}
+                            />
+                          ))}
+                          {overflowCount > 0 ? (
+                            <span className="text-[8px] font-bold leading-none text-[var(--min-ink-2)]">
+                              +{overflowCount}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null
+                    ) : item.total > 0 ? (
                       <span className="dept-cal-count">{item.total}</span>
                     ) : null}
                   </button>
@@ -370,16 +516,29 @@ export default function DeptCustomerCalendar({
             </div>
 
             {selectedDayInfo ? (
-              <div className="dept-cal-day-detail">
+              <div
+                className={`dept-cal-day-detail${
+                  isKefu && selectedDayInfo.plannedStores.length > 0
+                    ? ' cursor-pointer transition-opacity hover:opacity-85'
+                    : ''
+                }`}
+                onClick={() => {
+                  if (isKefu && selectedDayInfo.plannedStores.length > 0) {
+                    setStoreModalDayKey(selectedDayInfo.key)
+                  }
+                }}
+              >
                 <span>
                   <b>{month + 1}月{selectedDayInfo.day}日</b>
                 </span>
                 <span>
                   {selectedDayInfo.total > 0
-                    ? `${isYingjian ? '当日出图' : '当日记录'} ${selectedDayInfo.total} ${isYingjian ? '份' : '位'}`
-                    : isYingjian
-                      ? '当日暂无出图记录'
-                      : '当日暂无客户记录'}
+                    ? `${isKefu ? '计划开业' : isYingjian ? '当日出图' : '当日记录'} ${selectedDayInfo.total} ${isKefu ? '家' : isYingjian ? '份' : '位'}`
+                    : isKefu
+                      ? '暂无'
+                      : isYingjian
+                        ? '当日暂无出图记录'
+                        : '当日暂无客户记录'}
                 </span>
               </div>
             ) : null}
@@ -395,29 +554,125 @@ export default function DeptCustomerCalendar({
           <div className="dept-cal-bar" aria-hidden="true">
             <i
               className="is-pending"
-              style={{ width: `${stats.total > 0 ? currentMonthPct : 0}%` }}
+              style={{ width: `${totalBaseCount > 0 ? currentMonthPct : 0}%` }}
             />
             <i
               className="is-signed"
-              style={{ width: `${stats.total > 0 ? prevMonthPct : 0}%` }}
+              style={{ width: `${totalBaseCount > 0 ? prevMonthPct : 0}%` }}
             />
           </div>
           <div className="dept-cal-foot-stats">
             <div>
-              <span>当月</span>
+              <span>{isKefu ? '当月计划' : '当月'}</span>
               <b>{currentMonthPct}%</b>
             </div>
             <div>
-              <span>上月</span>
+              <span>{isKefu ? '上月开业' : '上月'}</span>
               <b>{prevMonthPct}%</b>
             </div>
             <div>
-              <span>{isYingjian ? '全部出图' : '全部客户'}</span>
-              <b>{stats.total} {isYingjian ? '份' : '位'}</b>
+              <span>{isKefu ? `${year}年累计` : isYingjian ? '全部出图' : '全部客户'}</span>
+              <b>
+                {totalBaseCount} {isKefu ? '家' : isYingjian ? '份' : '位'}
+              </b>
             </div>
           </div>
         </div>
       </div>
+      {isKefu
+        ? createPortal(
+            <AnimatePresence>
+              {storeModalDayKey ? (
+                <motion.div
+                  key="kefu-day-stores-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="当日计划开业门店"
+                  onClick={() => setStoreModalDayKey(null)}
+                  className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[5px]"
+                >
+                  <motion.div
+                    key="kefu-day-stores-card"
+                    initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: 6 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex max-h-[80vh] w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
+                  >
+                    {(() => {
+                      const list = kefuStoreStats.dailyPlannedStores.get(storeModalDayKey) ?? []
+                      const parts = storeModalDayKey.split('-')
+                      const dateLabel =
+                        parts.length === 3
+                          ? `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日`
+                          : storeModalDayKey
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-3 border-b border-[var(--line-soft)] px-5 py-3.5">
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-[14.5px] font-bold text-[var(--ink)]">
+                                {dateLabel}
+                              </h3>
+                              <span className="rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                {list.length} 家
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setStoreModalDayKey(null)}
+                              className="rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--ink)]"
+                            >
+                              关闭 ×
+                            </button>
+                          </div>
+
+                          <div className="space-y-2 overflow-y-auto p-4">
+                            {list.map((store, idx) => (
+                              <div
+                                key={store.id}
+                                className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-2)] px-3.5 py-2.5"
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{
+                                      backgroundColor:
+                                        ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#f43f5e'][
+                                          idx % 5
+                                        ]
+                                    }}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="truncate text-[13px] font-semibold text-[var(--ink)]">
+                                      {store.name}
+                                    </div>
+                                    <div className="mt-0.5 truncate text-[11px] text-[var(--ink-3)]">
+                                      {[store.province, store.city].filter(Boolean).join(' · ') ||
+                                        '-'}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="shrink-0 rounded-md bg-amber-500/12 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+                                  筹备中
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </motion.div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>,
+            document.body
+          )
+        : null}
     </aside>
   )
 }

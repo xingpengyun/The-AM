@@ -1,8 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { HandoverDatePicker } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import { StoreFilingModal } from '@/components/StoreFilingModal'
+import { useStoreFilings } from '@/data/kefu-filing'
 import { updateStoreRecord, useStoresStore, type StoreRecord } from '@/data/stores'
 import { toast } from '@/lib/toast'
+
+interface MilestoneRule {
+  key: string
+  title: string
+  stageName: string
+  nextStage: string
+  daysBeforeOpen: number
+}
 
 interface StoreMilestoneTask {
   id: string
@@ -11,19 +23,194 @@ interface StoreMilestoneTask {
   nextStage: string // 完成后进到的下一阶段（图二绑定关系）
   daysBeforeOpen: number
   dueDate: string // YYYY-MM-DD
-  assignee: string
   done: boolean
 }
 
 const STORAGE_KEY = 'bonbon:kefu-store-tasks:v2'
+const RULES_STORAGE_KEY = 'bonbon:kefu-milestone-rules:v1'
 
-const DEFAULT_MILESTONES: ReadonlyArray<{
-  key: string
-  title: string
-  stageName: string
-  nextStage: string
-  daysBeforeOpen: number
-}> = [
+const NEXT_STAGE_OPTIONS: ReadonlyArray<string> = [
+  '首批阶段',
+  '建档资料',
+  '到货时间',
+  '发货阶段',
+  '广告物料',
+  '开业准备',
+  '已开业'
+]
+
+const STAGE_DOT_HEX: Record<string, string> = {
+  首批阶段: '#8b5cf6',
+  建档资料: '#10b981',
+  到货时间: '#f59e0b',
+  发货阶段: '#f43f5e',
+  广告物料: '#3b82f6',
+  开业准备: '#8b5cf6',
+  已开业: '#10b981'
+}
+
+function RuleStageSelect({
+  value,
+  options,
+  onChange
+}: {
+  value: string
+  options: ReadonlyArray<string>
+  onChange: (next: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; flipUp: boolean }>({
+    top: 0,
+    left: 0,
+    width: 140,
+    flipUp: false
+  })
+  const btnRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const syncPosition = () => {
+    const el = btnRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - rect.bottom
+    const flipUp = spaceBelow < 240 && rect.top > 240
+    setPos({
+      top: flipUp ? rect.top - 6 : rect.bottom + 6,
+      left: rect.left,
+      width: rect.width,
+      flipUp
+    })
+  }
+
+  useEffect(() => {
+    if (!open) return
+    syncPosition()
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    const onScrollOrResize = () => syncPosition()
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
+  }, [open])
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-8.5 w-full items-center justify-between gap-2 rounded-lg border bg-[var(--paper-2)] px-2.5 text-left text-[12px] text-[var(--ink)] outline-none transition-colors ${
+          open
+            ? 'border-[var(--primary)] shadow-[0_0_0_3px_rgba(99,102,241,0.12)]'
+            : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+        }`}
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: STAGE_DOT_HEX[value] ?? '#3b82f6' }}
+          />
+          <span className="truncate font-medium">{value}</span>
+        </span>
+        <Ico
+          name="chevron-down"
+          size={12}
+          className={`shrink-0 text-[var(--ink-3)] transition-transform duration-150 ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {createPortal(
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              ref={menuRef}
+              key="rule-stage-menu"
+              initial={{ opacity: 0, y: pos.flipUp ? 4 : -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: pos.flipUp ? 4 : -4, scale: 0.98 }}
+              transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                minWidth: pos.width,
+                transform: pos.flipUp ? 'translateY(-100%)' : undefined
+              }}
+              className="z-[160] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.65)]"
+            >
+              <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
+                {options.map((opt) => {
+                  const selected = opt === value
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        onChange(opt)
+                        setOpen(false)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                        selected
+                          ? 'bg-blue-500/12 font-semibold text-blue-600 dark:bg-blue-500/20 dark:text-blue-300'
+                          : 'text-[var(--ink)] hover:bg-[var(--paper-2)]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: STAGE_DOT_HEX[opt] ?? '#3b82f6' }}
+                        />
+                        <span>{opt}</span>
+                      </span>
+                      {selected ? <Ico name="check" size={12} /> : null}
+                    </button>
+                  )
+                })}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body
+      )}
+    </>
+  )
+}
+
+export function resetKefuStoreTasks(storeId: string): void {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return
+    const map = parsed as Record<string, StoreMilestoneTask[]>
+    if (!(storeId in map)) return
+    delete map[storeId]
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    /* ignore */
+  }
+}
+
+const DEFAULT_MILESTONES: ReadonlyArray<MilestoneRule> = [
   { key: 'design', title: '图纸已出', stageName: '设计阶段', nextStage: '首批阶段', daysBeforeOpen: 30 },
   { key: 'first-batch', title: '首批已做', stageName: '首批阶段', nextStage: '建档资料', daysBeforeOpen: 20 },
   { key: 'profile', title: '建档资料', stageName: '建档资料', nextStage: '到货时间', daysBeforeOpen: 25 },
@@ -33,15 +220,52 @@ const DEFAULT_MILESTONES: ReadonlyArray<{
   { key: 'opening', title: '是否开业？', stageName: '开业准备', nextStage: '已开业', daysBeforeOpen: 1 }
 ]
 
+function readMilestoneRules(): MilestoneRule[] {
+  try {
+    const raw = window.localStorage.getItem(RULES_STORAGE_KEY)
+    if (!raw) return DEFAULT_MILESTONES.map((item) => ({ ...item }))
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return DEFAULT_MILESTONES.map((item) => ({ ...item }))
+    }
+    const byKey = new Map<string, Partial<MilestoneRule>>()
+    for (const item of parsed) {
+      if (item && typeof item === 'object' && typeof item.key === 'string') {
+        byKey.set(item.key, item as Partial<MilestoneRule>)
+      }
+    }
+    return DEFAULT_MILESTONES.map((def) => {
+      const saved = byKey.get(def.key)
+      if (!saved) return { ...def }
+      const days =
+        typeof saved.daysBeforeOpen === 'number' && Number.isFinite(saved.daysBeforeOpen)
+          ? Math.max(0, Math.min(365, Math.round(saved.daysBeforeOpen)))
+          : def.daysBeforeOpen
+      return {
+        key: def.key,
+        title: typeof saved.title === 'string' && saved.title.trim() ? saved.title.trim() : def.title,
+        stageName: def.stageName,
+        nextStage:
+          typeof saved.nextStage === 'string' && saved.nextStage.trim()
+            ? saved.nextStage.trim()
+            : def.nextStage,
+        daysBeforeOpen: days
+      }
+    })
+  } catch {
+    return DEFAULT_MILESTONES.map((item) => ({ ...item }))
+  }
+}
+
 const STAGE_STYLE: Record<string, { bar: string; pillBg: string; pillInk: string; dot: string }> = {
-  设计阶段: { bar: '#0ea5e9', pillBg: 'rgba(14, 165, 233, 0.14)', pillInk: '#0369a1', dot: '#0ea5e9' },
-  首批阶段: { bar: '#3b82f6', pillBg: 'rgba(59, 130, 246, 0.14)', pillInk: '#1d4ed8', dot: '#3b82f6' },
-  建档资料: { bar: '#8b5cf6', pillBg: 'rgba(139, 92, 246, 0.14)', pillInk: '#6d28d9', dot: '#8b5cf6' },
-  到货时间: { bar: '#14b8a6', pillBg: 'rgba(20, 184, 166, 0.14)', pillInk: '#0f766e', dot: '#14b8a6' },
-  发货阶段: { bar: '#f97316', pillBg: 'rgba(249, 115, 22, 0.14)', pillInk: '#c2410c', dot: '#f97316' },
-  广告物料: { bar: '#ec4899', pillBg: 'rgba(236, 72, 153, 0.14)', pillInk: '#be185d', dot: '#ec4899' },
-  开业准备: { bar: '#a855f7', pillBg: 'rgba(168, 85, 247, 0.14)', pillInk: '#7e22ce', dot: '#a855f7' },
-  已开业: { bar: '#10b981', pillBg: 'rgba(16, 185, 129, 0.14)', pillInk: '#047857', dot: '#10b981' }
+  设计阶段: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)' },
+  首批阶段: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)' },
+  建档资料: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)' },
+  到货时间: { bar: 'var(--min-amber)', pillBg: 'var(--min-amber-soft)', pillInk: 'var(--min-amber-ink)', dot: 'var(--min-amber)' },
+  发货阶段: { bar: 'var(--min-coral)', pillBg: 'var(--min-coral-soft)', pillInk: 'var(--min-coral-ink)', dot: 'var(--min-coral)' },
+  广告物料: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)' },
+  开业准备: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)' },
+  已开业: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)' }
 }
 
 function formatYmd(d: Date): string {
@@ -82,17 +306,18 @@ function resolveTargetOpenDate(store: StoreRecord): string {
   return formatYmd(d)
 }
 
-function buildDefaultTasks(store: StoreRecord): StoreMilestoneTask[] {
+function buildDefaultTasks(
+  store: StoreRecord,
+  rules: ReadonlyArray<MilestoneRule> = DEFAULT_MILESTONES
+): StoreMilestoneTask[] {
   const openDate = resolveTargetOpenDate(store)
-  const assignee = store.regionalManager?.trim() || store.bizManager?.trim() || '客服专员'
-  return DEFAULT_MILESTONES.map((item) => ({
+  return rules.map((item) => ({
     id: `${store.id}:${item.key}`,
     title: item.title,
     stageName: item.stageName,
     nextStage: item.nextStage,
     daysBeforeOpen: item.daysBeforeOpen,
     dueDate: addDays(openDate, -item.daysBeforeOpen),
-    assignee,
     done: false
   }))
 }
@@ -117,17 +342,106 @@ export interface KefuStoreTaskBoardProps {
 
 export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTaskBoardProps) {
   const stores = useStoresStore()
+  const filings = useStoreFilings()
   const preparingStores = useMemo(
     () => stores.filter((s) => s.status === '筹备中'),
     [stores]
   )
 
+  const [filingTarget, setFilingTarget] = useState<{
+    store: StoreRecord
+    task: StoreMilestoneTask
+  } | null>(null)
+
+  const [rules, setRules] = useState<MilestoneRule[]>(readMilestoneRules)
+  const [ruleModalOpen, setRuleModalOpen] = useState(false)
+  const [draftRules, setDraftRules] = useState<MilestoneRule[]>([])
+
   const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({})
+  const [showCompletedMap, setShowCompletedMap] = useState<Record<string, boolean>>({})
   const [editingTaskKey, setEditingTaskKey] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editDate, setEditDate] = useState('')
-  const [editAssignee, setEditAssignee] = useState('')
+  const [completingInfo, setCompletingInfo] = useState<{
+    taskId: string
+    storeId: string
+    targetStage: string
+    advancesStore: boolean
+  } | null>(null)
+  const completeTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (completeTimerRef.current !== null) {
+        window.clearTimeout(completeTimerRef.current)
+      }
+    }
+  }, [])
+
+  const toggleCompletedExpand = (storeId: string) => {
+    setShowCompletedMap((prev) => ({ ...prev, [storeId]: !prev[storeId] }))
+  }
+
+  useEffect(() => {
+    if (!ruleModalOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRuleModalOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ruleModalOpen])
+
+  const openRuleModal = () => {
+    setDraftRules(rules.map((r) => ({ ...r })))
+    setRuleModalOpen(true)
+  }
+
+  const handleSaveRules = () => {
+    const normalized: MilestoneRule[] = draftRules.map((item, idx) => {
+      const def = DEFAULT_MILESTONES[idx] ?? item
+      const days = Number.isFinite(item.daysBeforeOpen)
+        ? Math.max(0, Math.min(365, Math.round(item.daysBeforeOpen)))
+        : def.daysBeforeOpen
+      return {
+        ...item,
+        title: item.title.trim() || def.title,
+        nextStage: item.nextStage || def.nextStage,
+        daysBeforeOpen: days
+      }
+    })
+
+    setRules(normalized)
+    try {
+      window.localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(normalized))
+    } catch {
+      /* ignore */
+    }
+
+    const ruleByKey = new Map(normalized.map((r) => [r.key, r]))
+    const nextTaskMap: Record<string, StoreMilestoneTask[]> = { ...taskMap }
+    for (const store of preparingStores) {
+      const openDate = resolveTargetOpenDate(store)
+      const existing = taskMap[store.id]
+      if (!existing || !existing.some((t) => !t.done)) continue
+      nextTaskMap[store.id] = existing.map((t) => {
+        if (t.done) return t
+        const suffix = t.id.startsWith(`${store.id}:`) ? t.id.slice(store.id.length + 1) : ''
+        const rule = ruleByKey.get(suffix)
+        if (!rule) return t
+        return {
+          ...t,
+          title: rule.title,
+          nextStage: rule.nextStage,
+          daysBeforeOpen: rule.daysBeforeOpen,
+          dueDate: addDays(openDate, -rule.daysBeforeOpen)
+        }
+      })
+    }
+    persistTaskMap(nextTaskMap)
+    setRuleModalOpen(false)
+    toast('已保存逾期提醒规则，筹备中门店的建议完成时间已同步更新', 'success')
+  }
 
   const toggleStoreExpand = (storeId: string) => {
     setExpandedMap((prev) => ({ ...prev, [storeId]: !prev[storeId] }))
@@ -143,7 +457,9 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   }
 
   const getStoreTasks = (store: StoreRecord): StoreMilestoneTask[] => {
-    return taskMap[store.id] ?? buildDefaultTasks(store)
+    const saved = taskMap[store.id]
+    if (saved && saved.some((t) => !t.done)) return saved
+    return buildDefaultTasks(store, rules)
   }
 
   const getStoreCurrentStage = (tasks: StoreMilestoneTask[]): string => {
@@ -153,13 +469,12 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   /* 点击左侧时间线节点：中间仅展示当前处于该阶段（尚未完成）的筹建门店 */
   const matchedStores = useMemo(() => {
     return preparingStores.filter((store) => {
-      const tasks = taskMap[store.id] ?? buildDefaultTasks(store)
-      const pendingTasks = tasks.filter((t) => !t.done)
-      if (pendingTasks.length === 0) return false
+      const saved = taskMap[store.id]
+      const tasks = saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
       if (!activeStageName) return true
       return getStoreCurrentStage(tasks) === activeStageName
     })
-  }, [preparingStores, taskMap, activeStageName])
+  }, [preparingStores, taskMap, activeStageName, rules])
 
   const updateStoreTasks = (
     store: StoreRecord,
@@ -169,25 +484,66 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     persistTaskMap({ ...taskMap, [store.id]: updater(current) })
   }
 
-  const handleCompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
+  const executeCompleteTask = (store: StoreRecord, task: StoreMilestoneTask, customToast?: string) => {
+    if (completingInfo) return
+    const currentTasks = getStoreTasks(store)
+    const nextList = currentTasks.map((t) => (t.id === task.id ? { ...t, done: true } : t))
+    const prevStage = getStoreCurrentStage(currentTasks)
+    const nextStageAfter = getStoreCurrentStage(nextList)
     const isOpeningStep = task.nextStage === '已开业'
-    updateStoreTasks(store, (list) =>
-      list.map((t) => (t.id === task.id ? { ...t, done: true } : t))
-    )
+    const advancesStore = isOpeningStep || nextStageAfter !== prevStage
+    const targetStage = isOpeningStep ? '已开业' : nextStageAfter
 
-    if (isOpeningStep) {
-      const { id: _ignoreId, ...rest } = store
-      void _ignoreId
-      updateStoreRecord(store.id, {
-        ...rest,
-        status: '营业中',
-        openedAt: store.openedAt && store.openedAt !== '-' ? store.openedAt : formatYmd(new Date())
-      })
-      toast(`🎉 「${store.name}」已确认开业，全门店管理状态已同步变更为「营业中」`, 'success')
+    setCompletingInfo({
+      taskId: task.id,
+      storeId: store.id,
+      targetStage,
+      advancesStore
+    })
+
+    completeTimerRef.current = window.setTimeout(() => {
+      completeTimerRef.current = null
+      setCompletingInfo(null)
+      persistTaskMap({ ...taskMap, [store.id]: nextList })
+
+      if (isOpeningStep) {
+        const { id: _ignoreId, ...rest } = store
+        void _ignoreId
+        updateStoreRecord(store.id, {
+          ...rest,
+          status: '营业中',
+          openedAt:
+            store.openedAt && store.openedAt !== '-' ? store.openedAt : formatYmd(new Date())
+        })
+        toast(`🎉 「${store.name}」已确认开业，已切换为「营业中」`, 'success')
+        return
+      }
+
+      if (customToast) {
+        toast(customToast, 'success')
+      } else if (advancesStore) {
+        toast(`「${store.name}」已完成「${task.title}」，进入「${targetStage}」`, 'success')
+      } else {
+        toast(`「${store.name}」已记录完成「${task.title}」`, 'success')
+      }
+    }, 520)
+  }
+
+  const handleCompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
+    if (completingInfo) return
+    const isFilingStep = task.stageName === '建档资料' || task.id.endsWith(':profile')
+    if (isFilingStep) {
+      setFilingTarget({ store, task })
       return
     }
+    executeCompleteTask(store, task)
+  }
 
-    toast(`「${store.name}」已完成「${task.title}」，自动进入「${task.nextStage}」`, 'success')
+  const handleUncompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
+    updateStoreTasks(store, (list) =>
+      list.map((t) => (t.id === task.id ? { ...t, done: false } : t))
+    )
+    toast(`已撤销「${task.title}」的完成状态`, 'info')
   }
 
   const handlePostpone = (store: StoreRecord, taskId: string) => {
@@ -206,7 +562,6 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     setEditingTaskKey(task.id)
     setEditTitle(task.title)
     setEditDate(task.dueDate)
-    setEditAssignee(task.assignee)
   }
 
   const saveEdit = (store: StoreRecord, taskId: string) => {
@@ -217,8 +572,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
           ? {
               ...t,
               title: editTitle.trim(),
-              dueDate: editDate || t.dueDate,
-              assignee: editAssignee.trim() || t.assignee
+              dueDate: editDate || t.dueDate
             }
           : t
       )
@@ -229,39 +583,43 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line-soft)] pb-2">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--line-soft)] pb-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[14px] font-bold text-[var(--min-ink)]">
               {activeStageName ? `${activeStageName} · 未完成门店` : '筹建门店任务进度'}
             </h3>
             <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
               {matchedStores.length} 家
             </span>
+            <button
+              type="button"
+              onClick={openRuleModal}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--line-soft)] bg-[var(--min-pod)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--min-ink-2)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink)]"
+            >
+              <Ico name="sliders" size={11} />
+              <span>逾期规则</span>
+            </button>
           </div>
-          <p className="mt-0.5 text-[11px] text-[var(--min-ink-3)]">
-            完成当前任务自动流转至下一阶段；完成「是否开业？」后自动将全门店管理状态切换为「营业中」
-          </p>
         </div>
-        {headerRight ? <div className="flex items-center">{headerRight}</div> : null}
+        <div className="flex h-6 w-6 shrink-0 items-center justify-center">{headerRight ?? null}</div>
       </div>
 
       {matchedStores.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--min-pod)] p-8 text-center">
           <p className="text-[13px] font-semibold text-[var(--min-ink)]">
-            {activeStageName ? `「${activeStageName}」暂无未完成的筹建门店` : '暂无未完成的筹备中门店'}
-          </p>
-          <p className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
-            请点击左侧其他时间线阶段查看，或在下方「推送展示」一键新增筹备中门店。
+            {activeStageName ? `「${activeStageName}」暂无未完成门店` : '暂无筹备中门店'}
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 px-1.5 py-1">
           {matchedStores.map((store) => {
             const allTasks = getStoreTasks(store)
             const pendingTasks = allTasks.filter((t) => !t.done)
-            const doneCount = allTasks.length - pendingTasks.length
+            const completedTasks = allTasks.filter((t) => t.done)
+            const doneCount = completedTasks.length
             const pendingCount = pendingTasks.length
+            const showCompleted = Boolean(showCompletedMap[store.id])
             const overdueCount = pendingTasks.filter(
               (t) => diffDaysFromToday(t.dueDate) < 0
             ).length
@@ -270,30 +628,40 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
             const daysToOpen = diffDaysFromToday(openDate)
             const currentStage = getStoreCurrentStage(allTasks)
             const isExpanded = Boolean(expandedMap[store.id])
-            const managerName =
-              store.regionalManager?.trim() || store.bizManager?.trim() || '未指派'
+            const isStoreAdvancing =
+              completingInfo?.storeId === store.id && completingInfo.advancesStore
 
             return (
-              <div
+              <motion.div
                 key={store.id}
-                className={`relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,background-color,transform] duration-300 ${
-                  isExpanded
-                    ? 'border-[var(--min-blue)] bg-[var(--surface)] shadow-[0_14px_32px_-16px_rgba(37,99,235,0.28)]'
-                    : 'border-[var(--line-soft)] bg-[var(--min-pod)] hover:-translate-y-0.5 hover:border-[var(--line)] hover:shadow-[0_10px_24px_-14px_rgba(15,23,42,0.18)]'
-                }`}
+                animate={
+                  isStoreAdvancing
+                    ? { x: -16, opacity: 0.35, scale: 0.99 }
+                    : { x: 0, opacity: 1, scale: 1 }
+                }
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className={`relative ${isExpanded ? 'z-10' : 'z-0'}`}
               >
+                <div
+                  className={`relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,background-color] duration-250 ${
+                    isExpanded
+                      ? 'border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_52px_-14px_rgba(15,23,42,0.24),0_8px_22px_-8px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.03)] dark:border-white/12 dark:shadow-[0_26px_58px_-12px_rgba(0,0,0,0.84),0_10px_24px_-8px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'border-[var(--line-soft)] bg-[var(--min-pod)] hover:border-[var(--line)] hover:shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)]'
+                  }`}
+                >
                 <AnimatePresence>
-                  {isExpanded ? (
-                    <motion.span
-                      key="expanded-badge"
-                      initial={{ opacity: 0, y: -8, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -6, scale: 0.9 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-                      className="pointer-events-none absolute right-3 top-0 z-10 rounded-b-lg bg-[var(--min-blue)] px-2 py-0.5 text-[10px] font-bold text-white shadow-xs"
+                  {isStoreAdvancing && completingInfo ? (
+                    <motion.div
+                      key="store-advance-pill"
+                      initial={{ opacity: 0, x: 14, scale: 0.94 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="pointer-events-none absolute right-3 top-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white shadow-md"
                     >
-                      展开中
-                    </motion.span>
+                      <Ico name="check" size={11} />
+                      <span>进入 {completingInfo.targetStage} →</span>
+                    </motion.div>
                   ) : null}
                 </AnimatePresence>
 
@@ -351,25 +719,17 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--min-blue-soft)] text-[10.5px] font-bold text-[var(--min-blue-ink)]">
-                        {managerName.slice(0, 1)}
-                      </span>
-                      <span className="max-w-[56px] truncate text-[11.5px] font-medium text-[var(--min-ink-2)]">
-                        {managerName}
-                      </span>
-                      <motion.span
-                        animate={{ rotate: isExpanded ? 180 : 0 }}
-                        transition={{ type: 'spring', stiffness: 340, damping: 24 }}
-                        className="ml-1 inline-flex text-[var(--min-ink-3)]"
-                      >
-                        <Ico name="chevron-down" size={14} />
-                      </motion.span>
-                    </div>
+                    <motion.span
+                      animate={{ rotate: isExpanded ? 180 : 0 }}
+                      transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+                      className="inline-flex text-[var(--min-ink-3)]"
+                    >
+                      <Ico name="chevron-down" size={14} />
+                    </motion.span>
                   </div>
                 </button>
 
-                {/* 动态展开未完成任务列表（依次陆续弹入 + 平滑收起 + 悬浮弹起） */}
+                {/* 动态展开未完成任务列表（依次弹入 + 同步折叠收起 + 悬浮弹起） */}
                 <AnimatePresence initial={false}>
                   {isExpanded ? (
                     <motion.div
@@ -382,10 +742,9 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                           height: 0,
                           opacity: 0,
                           transition: {
-                            duration: 0.42,
-                            ease: [0.4, 0, 0.2, 1],
-                            when: 'afterChildren',
-                            staggerChildren: 0.045,
+                            height: { duration: 0.34, ease: [0.4, 0, 0.2, 1] },
+                            opacity: { duration: 0.26, ease: [0.4, 0, 1, 1] },
+                            staggerChildren: 0.025,
                             staggerDirection: -1
                           }
                         },
@@ -393,10 +752,10 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                           height: 'auto',
                           opacity: 1,
                           transition: {
-                            duration: 0.56,
-                            ease: [0.16, 1, 0.3, 1],
-                            staggerChildren: 0.095,
-                            delayChildren: 0.06
+                            height: { duration: 0.4, ease: [0.16, 1, 0.3, 1] },
+                            opacity: { duration: 0.24, ease: 'easeOut' },
+                            staggerChildren: 0.055,
+                            delayChildren: 0.04
                           }
                         }
                       }}
@@ -407,9 +766,13 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                           const delta = diffDaysFromToday(task.dueDate)
                           const isOverdue = delta < 0
                           const nextStyle = STAGE_STYLE[task.nextStage] ?? STAGE_STYLE['设计阶段']
-                          const barColor = isOverdue ? '#ef4444' : nextStyle.bar
+                          const barColor = nextStyle.bar
                           const isEditing = editingTaskKey === task.id
                           const isOpeningStep = task.nextStage === '已开业'
+                          const isFilingStep =
+                            task.stageName === '建档资料' || task.id.endsWith(':profile')
+                          const hasFilingDraft = isFilingStep && filings[store.id]?.status === 'draft'
+                          const isCompleting = completingInfo?.taskId === task.id
 
                           return (
                             <motion.div
@@ -417,35 +780,51 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                               variants={{
                                 closed: {
                                   opacity: 0,
-                                  y: 16,
-                                  scale: 0.95,
-                                  transition: { duration: 0.24, ease: 'easeInOut' }
+                                  y: -10,
+                                  scale: 0.96,
+                                  transition: { duration: 0.22, ease: [0.4, 0, 0.2, 1] }
                                 },
                                 open: {
                                   opacity: 1,
                                   y: 0,
                                   scale: 1,
-                                  transition: { type: 'spring', stiffness: 210, damping: 24, mass: 1.05 }
+                                  transition: { type: 'spring', stiffness: 300, damping: 25, mass: 0.9 }
                                 }
                               }}
+                              animate={
+                                isCompleting
+                                  ? { x: -12, opacity: 0.55, scale: 0.985 }
+                                  : undefined
+                              }
                               whileHover={
-                                isEditing
+                                isEditing || isCompleting
                                   ? undefined
                                   : {
-                                      y: -3,
-                                      scale: 1.012,
-                                      transition: { type: 'spring', stiffness: 420, damping: 20 }
+                                      y: -2,
+                                      transition: { duration: 0.16, ease: 'easeOut' }
                                     }
                               }
-                              className={`relative flex flex-wrap items-center justify-between gap-2.5 rounded-xl border bg-[var(--surface)] py-2.5 pl-4 pr-3 transition-[border-color,box-shadow] duration-200 hover:shadow-[0_12px_24px_-12px_rgba(15,23,42,0.2)] dark:hover:shadow-[0_12px_26px_-10px_rgba(0,0,0,0.55)] ${
-                                isOverdue
-                                  ? 'border-rose-300/70 hover:border-rose-400/90 dark:border-rose-500/35'
-                                  : 'border-[var(--line-soft)] hover:border-[var(--min-blue)]/45'
+                              className={`relative flex flex-wrap items-center justify-between gap-2.5 overflow-hidden rounded-xl border bg-[var(--surface)] py-2.5 pl-4 pr-3 transition-[border-color,box-shadow] duration-200 hover:shadow-[0_10px_22px_-14px_rgba(15,23,42,0.16)] dark:hover:shadow-[0_10px_24px_-12px_rgba(0,0,0,0.48)] ${
+                                isCompleting
+                                  ? 'border-emerald-400/70 dark:border-emerald-500/40'
+                                  : isOverdue
+                                    ? 'border-rose-200/70 hover:border-rose-300/80 dark:border-rose-500/20'
+                                    : 'border-[var(--line-soft)] hover:border-[var(--line)]'
                               }`}
                             >
+                              {isCompleting ? (
+                                <motion.span
+                                  aria-hidden="true"
+                                  initial={{ scaleX: 0 }}
+                                  animate={{ scaleX: 1 }}
+                                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                                  style={{ transformOrigin: 'left center' }}
+                                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/12 via-emerald-500/6 to-transparent"
+                                />
+                              ) : null}
                               <span
-                                className="absolute bottom-2 left-1.5 top-2 w-1 rounded-full"
-                                style={{ backgroundColor: barColor }}
+                                className="absolute bottom-2.5 left-1.5 top-2.5 w-[3px] rounded-full opacity-50"
+                                style={{ backgroundColor: isCompleting ? '#10b981' : barColor }}
                               />
 
                               {isEditing ? (
@@ -456,19 +835,15 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                     onChange={(e) => setEditTitle(e.target.value)}
                                     className="w-36 rounded-lg border border-[var(--line)] bg-[var(--min-pod)] px-2 py-1 text-[12px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
                                   />
-                                  <input
-                                    type="date"
-                                    value={editDate}
-                                    onChange={(e) => setEditDate(e.target.value)}
-                                    className="rounded-lg border border-[var(--line)] bg-[var(--min-pod)] px-2 py-1 text-[11.5px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={editAssignee}
-                                    onChange={(e) => setEditAssignee(e.target.value)}
-                                    placeholder="负责人"
-                                    className="w-24 rounded-lg border border-[var(--line)] bg-[var(--min-pod)] px-2 py-1 text-[11.5px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
-                                  />
+                                  <div className="w-36">
+                                    <HandoverDatePicker
+                                      format="iso"
+                                      size="sm"
+                                      placeholder="选择截止日期"
+                                      value={editDate}
+                                      onChange={(val) => setEditDate(val)}
+                                    />
+                                  </div>
                                   <button
                                     type="button"
                                     onClick={() => saveEdit(store, task.id)}
@@ -488,13 +863,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                 <>
                                   <div className="min-w-0 flex-1 space-y-1">
                                     <div className="flex items-center gap-2">
-                                      <span className="text-[12.5px] font-bold text-[var(--min-ink)]">
+                                      <span className="text-[12.5px] font-semibold text-[var(--min-ink)]">
                                         {task.title}
                                       </span>
+                                      {hasFilingDraft ? (
+                                        <span className="rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                          已暂存
+                                        </span>
+                                      ) : null}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                       <span
-                                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold"
+                                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium opacity-90"
                                         style={{
                                           backgroundColor: nextStyle.pillBg,
                                           color: nextStyle.pillInk
@@ -503,31 +883,25 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                       >
                                         {task.nextStage}
                                       </span>
-                                      <span className="inline-flex items-center gap-1 text-[var(--min-ink-2)]">
-                                        <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--min-pod)] text-[9.5px] font-bold text-[var(--min-ink-2)]">
-                                          {task.assignee.slice(0, 1)}
-                                        </span>
-                                        {task.assignee}
-                                      </span>
-                                      <span
-                                        className={`tabular-nums ${
-                                          isOverdue
-                                            ? 'font-semibold text-rose-600 dark:text-rose-400'
-                                            : 'text-[var(--min-ink-3)]'
-                                        }`}
-                                      >
+                                      <span className="tabular-nums text-[var(--min-ink-3)]">
                                         {formatMd(task.dueDate)} · 开业前 {task.daysBeforeOpen} 天 ·{' '}
-                                        {isOverdue ? `逾期 ${Math.abs(delta)} 天` : `${delta} 天后`}
+                                        {isOverdue ? (
+                                          <span className="font-medium text-rose-500/85 dark:text-rose-400/85">
+                                            逾期 {Math.abs(delta)} 天
+                                          </span>
+                                        ) : (
+                                          <span>{delta} 天后</span>
+                                        )}
                                         {' · '}距开业 {daysToOpen >= 0 ? `${daysToOpen} 天` : '0 天'}
                                       </span>
                                       <span
-                                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                                           isOverdue
-                                            ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                                            ? 'bg-rose-500/8 text-rose-500/85 dark:bg-rose-500/12 dark:text-rose-300'
                                             : 'bg-[var(--min-pod)] text-[var(--min-ink-3)]'
                                         }`}
                                       >
-                                        {isOverdue ? '已逾期' : '未完成'}
+                                        {isOverdue ? '已逾期' : '待完成'}
                                       </span>
                                     </div>
                                   </div>
@@ -536,32 +910,61 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                     <button
                                       type="button"
                                       onClick={() => handlePostpone(store, task.id)}
-                                      className="rounded-full bg-amber-500/12 px-2 py-0.5 font-semibold text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
+                                      className="rounded-md border border-[var(--line-soft)] bg-[var(--min-pod)] px-2 py-1 font-medium text-[var(--min-ink-2)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink)]"
                                     >
                                       +3天
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={Boolean(completingInfo)}
                                       onClick={() => handleCompleteTask(store, task)}
-                                      className={`inline-flex items-center gap-1 font-semibold transition-colors ${
-                                        isOpeningStep
-                                          ? 'rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-400'
-                                          : 'text-[var(--min-blue-ink)] hover:opacity-80'
+                                      className={`group inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] disabled:cursor-default ${
+                                        isCompleting
+                                          ? 'border-emerald-500/60 bg-emerald-500/14 text-emerald-700 dark:text-emerald-300'
+                                          : isOpeningStep
+                                            ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-700 hover:border-emerald-500/70 hover:bg-emerald-500/16 dark:text-emerald-300'
+                                            : 'border-[var(--line)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-emerald-400/65 hover:bg-emerald-500/8 hover:text-emerald-700 dark:hover:text-emerald-300'
                                       }`}
                                     >
-                                      <span>{isOpeningStep ? '确认开业' : '○ 完成'}</span>
+                                      {isCompleting ? (
+                                        <motion.span
+                                          initial={{ scale: 0.5, opacity: 0 }}
+                                          animate={{ scale: 1, opacity: 1 }}
+                                          transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                                          className="grid h-3.5 w-3.5 place-items-center rounded-full bg-emerald-500 text-white"
+                                        >
+                                          <Ico name="check" size={9} />
+                                        </motion.span>
+                                      ) : (
+                                        <span
+                                          className={`grid h-3.5 w-3.5 place-items-center rounded-full border transition-colors ${
+                                            isOpeningStep
+                                              ? 'border-emerald-500/60 text-emerald-600 dark:text-emerald-300'
+                                              : 'border-current/35 text-transparent group-hover:border-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'
+                                          }`}
+                                        >
+                                          <Ico name="check" size={9} />
+                                        </span>
+                                      )}
+                                      <span>
+                                        {isCompleting
+                                          ? `→ ${task.nextStage}`
+                                          : isOpeningStep
+                                            ? '确认开业'
+                                            : '完成'}
+                                      </span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => startEdit(task)}
-                                      className="font-medium text-[var(--min-ink-2)] hover:text-[var(--min-ink)]"
+                                      className="font-normal text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
                                     >
                                       编辑
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteTask(store, task.id)}
-                                      className="font-medium text-rose-500 hover:text-rose-600"
+                                      className="font-normal text-[var(--min-ink-3)] transition-colors hover:text-rose-500"
                                     >
                                       删除
                                     </button>
@@ -571,15 +974,230 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                             </motion.div>
                           )
                         })}
+
+                        {completedTasks.length > 0 ? (
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleCompletedExpand(store.id)}
+                              className="flex w-full items-center justify-between rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--surface)]/65 px-3 py-2 text-[11.5px] font-medium text-[var(--min-ink-3)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink-2)]"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="grid h-4 w-4 place-items-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                                  <Ico name="check" size={10} />
+                                </span>
+                                已完成 {completedTasks.length} 项
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px]">
+                                <span>{showCompleted ? '收起' : '展开查看'}</span>
+                                <motion.span
+                                  animate={{ rotate: showCompleted ? 180 : 0 }}
+                                  transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+                                  className="inline-flex"
+                                >
+                                  <Ico name="chevron-down" size={12} />
+                                </motion.span>
+                              </span>
+                            </button>
+
+                            <AnimatePresence initial={false}>
+                              {showCompleted ? (
+                                <motion.div
+                                  key="completed-list"
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: 'auto', opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}
+                                  className="overflow-hidden"
+                                >
+                                  <div className="mt-2 space-y-1.5">
+                                    {completedTasks.map((task) => {
+                                      const nextStyle =
+                                        STAGE_STYLE[task.nextStage] ?? STAGE_STYLE['设计阶段']
+                                      return (
+                                        <div
+                                          key={task.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--surface)]/70 px-3 py-2 opacity-75 transition-opacity hover:opacity-100"
+                                        >
+                                          <div className="flex min-w-0 items-center gap-2">
+                                            <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                              <Ico name="check" size={10} />
+                                            </span>
+                                            <span className="truncate text-[12px] text-[var(--min-ink-2)] line-through">
+                                              {task.title}
+                                            </span>
+                                            <span
+                                              className="rounded-md px-1.5 py-0.5 text-[10px] font-medium opacity-80"
+                                              style={{
+                                                backgroundColor: nextStyle.pillBg,
+                                                color: nextStyle.pillInk
+                                              }}
+                                            >
+                                              {task.nextStage}
+                                            </span>
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleUncompleteTask(store, task)}
+                                            className="text-[11px] font-medium text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-blue-ink)]"
+                                          >
+                                            撤销完成
+                                          </button>
+                                        </div>
+                                      )
+                                    })}
+                                  </div>
+                                </motion.div>
+                              ) : null}
+                            </AnimatePresence>
+                          </div>
+                        ) : null}
                       </div>
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
-              </div>
+                </div>
+              </motion.div>
             )
           })}
         </div>
       )}
+      {createPortal(
+        <AnimatePresence>
+          {ruleModalOpen ? (
+            <motion.div
+              key="kefu-rule-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="逾期提醒规则设置"
+              onClick={() => setRuleModalOpen(false)}
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[5px]"
+            >
+              <motion.div
+                key="kefu-rule-card"
+                initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 6 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="flex max-h-[86vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-[var(--line-soft)] px-5 py-3.5">
+                  <h3 className="text-[15px] font-bold text-[var(--ink)]">逾期规则设置</h3>
+                  <button
+                    type="button"
+                    onClick={() => setRuleModalOpen(false)}
+                    className="rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--ink)]"
+                  >
+                    关闭 ×
+                  </button>
+                </div>
+
+                <div className="overflow-y-auto px-5 py-3.5">
+                  <div className="mb-2 grid grid-cols-[1fr_140px_96px] items-center gap-2.5 px-1 text-[11px] font-medium text-[var(--ink-3)]">
+                    <span>任务名称</span>
+                    <span>完成后进到</span>
+                    <span className="text-right">开业前(天)</span>
+                  </div>
+
+                  <div className="divide-y divide-[var(--line-soft)]">
+                    {draftRules.map((item, idx) => (
+                      <div
+                        key={item.key}
+                        className="grid grid-cols-[1fr_140px_96px] items-center gap-2.5 py-2"
+                      >
+                        <input
+                          type="text"
+                          value={item.title}
+                          onChange={(e) =>
+                            setDraftRules((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r))
+                            )
+                          }
+                          className="h-8.5 w-full rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2.5 text-[12.5px] text-[var(--ink)] outline-none transition-colors focus:border-[var(--primary)]"
+                        />
+
+                        <RuleStageSelect
+                          value={item.nextStage}
+                          options={NEXT_STAGE_OPTIONS}
+                          onChange={(next) =>
+                            setDraftRules((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, nextStage: next } : r))
+                            )
+                          }
+                        />
+
+                        <div className="flex h-8.5 items-center justify-end gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2 focus-within:border-[var(--primary)]">
+                          <input
+                            type="number"
+                            min={0}
+                            max={365}
+                            value={item.daysBeforeOpen}
+                            onChange={(e) => {
+                              const n = Number(e.target.value)
+                              setDraftRules((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx
+                                    ? { ...r, daysBeforeOpen: Number.isNaN(n) ? 0 : n }
+                                    : r
+                                )
+                              )
+                            }}
+                            className="w-full min-w-0 bg-transparent text-right text-[12.5px] tabular-nums text-[var(--ink)] outline-none"
+                          />
+                          <span className="shrink-0 text-[11px] text-[var(--ink-3)]">天</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--line-soft)] px-5 py-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setDraftRules(DEFAULT_MILESTONES.map((m) => ({ ...m })))}
+                    className="text-[12px] font-medium text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                  >
+                    恢复默认
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRuleModalOpen(false)}
+                      className="inline-flex h-8.5 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-3.5 text-[12px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--line-soft)]"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveRules}
+                      className="inline-flex h-8.5 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
+                    >
+                      保存并应用
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body
+      )}
+      <StoreFilingModal
+        open={Boolean(filingTarget)}
+        store={filingTarget?.store ?? null}
+        onClose={() => setFilingTarget(null)}
+        onSubmitted={() => {
+          if (!filingTarget) return
+          const { store, task } = filingTarget
+          setFilingTarget(null)
+          executeCompleteTask(store, task, `「${store.name}」建档资料已提交至云南线上运营部`)
+        }}
+      />
     </div>
   )
 }
