@@ -3,17 +3,26 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import type { IconName } from '@/data/icons'
 import { StoreFilingModal } from '@/components/StoreFilingModal'
 import { useStoreFilings } from '@/data/kefu-filing'
 import { updateStoreRecord, useStoresStore, type StoreRecord } from '@/data/stores'
 import { toast } from '@/lib/toast'
 
+interface MilestoneBranch {
+  key: string
+  title: string
+  icon: IconName
+}
+
 interface MilestoneRule {
   key: string
   title: string
+  icon: IconName
   stageName: string
   nextStage: string
   daysBeforeOpen: number
+  branches?: ReadonlyArray<MilestoneBranch>
 }
 
 interface StoreMilestoneTask {
@@ -24,10 +33,12 @@ interface StoreMilestoneTask {
   daysBeforeOpen: number
   dueDate: string // YYYY-MM-DD
   done: boolean
+  branchDone?: Record<string, boolean> // 任务分支完成状态（key → done）
 }
 
 const STORAGE_KEY = 'bonbon:kefu-store-tasks:v2'
 const RULES_STORAGE_KEY = 'bonbon:kefu-milestone-rules:v1'
+const KEFU_TASKS_EVENT = 'bonbon:kefu-store-tasks-changed'
 
 const NEXT_STAGE_OPTIONS: ReadonlyArray<string> = [
   '首批阶段',
@@ -205,19 +216,31 @@ export function resetKefuStoreTasks(storeId: string): void {
     if (!(storeId in map)) return
     delete map[storeId]
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+    window.dispatchEvent(new Event(KEFU_TASKS_EVENT))
   } catch {
     /* ignore */
   }
 }
 
 const DEFAULT_MILESTONES: ReadonlyArray<MilestoneRule> = [
-  { key: 'design', title: '图纸已出', stageName: '设计阶段', nextStage: '首批阶段', daysBeforeOpen: 30 },
-  { key: 'first-batch', title: '首批已做', stageName: '首批阶段', nextStage: '建档资料', daysBeforeOpen: 20 },
-  { key: 'profile', title: '建档资料', stageName: '建档资料', nextStage: '到货时间', daysBeforeOpen: 25 },
-  { key: 'arrival', title: '到货时间给到', stageName: '到货时间', nextStage: '发货阶段', daysBeforeOpen: 20 },
-  { key: 'shipping', title: '物料均已发出', stageName: '发货阶段', nextStage: '广告物料', daysBeforeOpen: 10 },
-  { key: 'ads', title: '广告物料已发', stageName: '广告物料', nextStage: '开业准备', daysBeforeOpen: 7 },
-  { key: 'opening', title: '是否开业？', stageName: '开业准备', nextStage: '已开业', daysBeforeOpen: 1 }
+  { key: 'design', title: '图纸已出', icon: 'file', stageName: '设计阶段', nextStage: '首批阶段', daysBeforeOpen: 30 },
+  { key: 'first-batch', title: '首批已做', icon: 'box', stageName: '首批阶段', nextStage: '建档资料', daysBeforeOpen: 20 },
+  { key: 'profile', title: '建档资料', icon: 'clipboard', stageName: '建档资料', nextStage: '到货时间', daysBeforeOpen: 25 },
+  { key: 'arrival', title: '到货时间给到', icon: 'truck', stageName: '到货时间', nextStage: '发货阶段', daysBeforeOpen: 20 },
+  {
+    key: 'shipping',
+    title: '物料均已发出',
+    icon: 'send',
+    stageName: '发货阶段',
+    nextStage: '广告物料',
+    daysBeforeOpen: 10,
+    branches: [
+      { key: 'other', title: '其他', icon: 'box' },
+      { key: 'food', title: '食材', icon: 'utensils' }
+    ]
+  },
+  { key: 'ads', title: '广告物料已发', icon: 'megaphone', stageName: '广告物料', nextStage: '开业准备', daysBeforeOpen: 7 },
+  { key: 'opening', title: '是否开业？', icon: 'store', stageName: '开业准备', nextStage: '已开业', daysBeforeOpen: 1 }
 ]
 
 function readMilestoneRules(): MilestoneRule[] {
@@ -244,12 +267,14 @@ function readMilestoneRules(): MilestoneRule[] {
       return {
         key: def.key,
         title: typeof saved.title === 'string' && saved.title.trim() ? saved.title.trim() : def.title,
+        icon: def.icon,
         stageName: def.stageName,
         nextStage:
           typeof saved.nextStage === 'string' && saved.nextStage.trim()
             ? saved.nextStage.trim()
             : def.nextStage,
-        daysBeforeOpen: days
+        daysBeforeOpen: days,
+        branches: def.branches
       }
     })
   } catch {
@@ -257,15 +282,15 @@ function readMilestoneRules(): MilestoneRule[] {
   }
 }
 
-const STAGE_STYLE: Record<string, { bar: string; pillBg: string; pillInk: string; dot: string }> = {
-  设计阶段: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)' },
-  首批阶段: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)' },
-  建档资料: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)' },
-  到货时间: { bar: 'var(--min-amber)', pillBg: 'var(--min-amber-soft)', pillInk: 'var(--min-amber-ink)', dot: 'var(--min-amber)' },
-  发货阶段: { bar: 'var(--min-coral)', pillBg: 'var(--min-coral-soft)', pillInk: 'var(--min-coral-ink)', dot: 'var(--min-coral)' },
-  广告物料: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)' },
-  开业准备: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)' },
-  已开业: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)' }
+const STAGE_STYLE: Record<string, { bar: string; pillBg: string; pillInk: string; dot: string; solid: string }> = {
+  设计阶段: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)', solid: '#5b8def' },
+  首批阶段: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)', solid: '#8b7cf6' },
+  建档资料: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)', solid: '#2fbf9a' },
+  到货时间: { bar: 'var(--min-amber)', pillBg: 'var(--min-amber-soft)', pillInk: 'var(--min-amber-ink)', dot: 'var(--min-amber)', solid: '#f0a03c' },
+  发货阶段: { bar: 'var(--min-coral)', pillBg: 'var(--min-coral-soft)', pillInk: 'var(--min-coral-ink)', dot: 'var(--min-coral)', solid: '#f07562' },
+  广告物料: { bar: 'var(--min-blue)', pillBg: 'var(--min-blue-soft)', pillInk: 'var(--min-blue-ink)', dot: 'var(--min-blue)', solid: '#ec6ba5' },
+  开业准备: { bar: 'var(--min-lavender)', pillBg: 'var(--min-lavender-soft)', pillInk: 'var(--min-lavender-ink)', dot: 'var(--min-lavender)', solid: '#e8b324' },
+  已开业: { bar: 'var(--min-mint)', pillBg: 'var(--min-mint-soft)', pillInk: 'var(--min-mint-ink)', dot: 'var(--min-mint)', solid: '#2fbf71' }
 }
 
 function formatYmd(d: Date): string {
@@ -273,6 +298,128 @@ function formatYmd(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
+}
+
+/* 树形弯线：竖直段 + 四分之一圆弧 + 水平段，接到节点圆圈左缘 */
+function TreeElbow({
+  width,
+  height,
+  radius,
+  color,
+  strokeWidth = 1.5,
+  className
+}: {
+  width: number
+  height: number
+  radius: number
+  color: string
+  strokeWidth?: number
+  className?: string
+}) {
+  const x = strokeWidth / 2
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d={`M${x} 0 V${height - radius} Q${x} ${height} ${x + radius} ${height} H${width}`}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+/* 完成度圆圈：0% 灰环 → 部分完成彩色弧 → 100% 绿环+勾；当前节点为实心蓝点 */
+function ProgressRing({
+  value,
+  size = 18,
+  color = 'var(--min-blue)',
+  strokeWidth = 2.4,
+  active = false
+}: {
+  value: number // 0-100
+  size?: number
+  color?: string
+  strokeWidth?: number
+  active?: boolean // 当前节点：蓝色高亮
+}) {
+  const pct = Math.max(0, Math.min(100, value))
+  const full = pct >= 100
+  const r = (24 - strokeWidth) / 2
+  const c = 2 * Math.PI * r
+  const arcColor = full ? '#10b981' : active ? 'var(--min-blue)' : color
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className="shrink-0"
+      role="img"
+      aria-label={`完成度 ${Math.round(pct)}%`}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r={r}
+        fill="none"
+        stroke={full ? '#10b981' : active ? 'var(--min-blue)' : 'var(--line)'}
+        strokeWidth={strokeWidth}
+        opacity={full ? 0.35 : active ? 0.85 : 1}
+      />
+      {pct > 0 ? (
+        <circle
+          cx="12"
+          cy="12"
+          r={r}
+          fill="none"
+          stroke={arcColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct / 100)}
+          transform="rotate(-90 12 12)"
+          style={{ transition: 'stroke-dashoffset 0.3s ease' }}
+        />
+      ) : null}
+      {active && pct === 0 && !full ? <circle cx="12" cy="12" r="3" fill="var(--min-blue)" /> : null}
+      {full ? (
+        <path
+          d="M20 6 9 17l-5-5"
+          fill="none"
+          stroke="#10b981"
+          strokeWidth={strokeWidth + 0.4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
+    </svg>
+  )
+}
+
+function taskRuleKey(task: StoreMilestoneTask): string {
+  const idx = task.id.indexOf(':')
+  return idx >= 0 ? task.id.slice(idx + 1) : task.id
+}
+
+function ruleOfTask(
+  task: StoreMilestoneTask,
+  rules: ReadonlyArray<MilestoneRule>
+): MilestoneRule | undefined {
+  return rules.find((r) => r.key === taskRuleKey(task))
+}
+
+function branchesOfTask(
+  task: StoreMilestoneTask,
+  rules: ReadonlyArray<MilestoneRule>
+): ReadonlyArray<MilestoneBranch> {
+  return ruleOfTask(task, rules)?.branches ?? []
 }
 
 function formatMd(ymd: string): string {
@@ -340,6 +487,36 @@ export interface KefuStoreTaskBoardProps {
   headerRight?: React.ReactNode
 }
 
+/* 左侧阶段节点计数与看板同源：按筹备中门店的当前阶段统计 */
+export function useKefuStageCounts(): Record<string, number> {
+  const stores = useStoresStore()
+  const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
+
+  useEffect(() => {
+    const refresh = () => setTaskMap(readTaskMap())
+    window.addEventListener(KEFU_TASKS_EVENT, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(KEFU_TASKS_EVENT, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+
+  return useMemo(() => {
+    const counts: Record<string, number> = {}
+    const rules = readMilestoneRules()
+    for (const store of stores) {
+      if (store.status !== '筹备中') continue
+      const saved = taskMap[store.id]
+      const tasks =
+        saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
+      const stage = tasks.find((t) => !t.done)?.stageName ?? '已开业'
+      counts[stage] = (counts[stage] ?? 0) + 1
+    }
+    return counts
+  }, [stores, taskMap])
+}
+
 export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTaskBoardProps) {
   const stores = useStoresStore()
   const filings = useStoreFilings()
@@ -360,6 +537,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({})
   const [showCompletedMap, setShowCompletedMap] = useState<Record<string, boolean>>({})
+  const [branchOpenMap, setBranchOpenMap] = useState<Record<string, boolean>>({})
   const [editingTaskKey, setEditingTaskKey] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editDate, setEditDate] = useState('')
@@ -451,6 +629,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     setTaskMap(next)
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      window.dispatchEvent(new Event(KEFU_TASKS_EVENT))
     } catch {
       /* ignore */
     }
@@ -531,12 +710,32 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
   const handleCompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
     if (completingInfo) return
+    const branches = branchesOfTask(task, rules)
+    if (branches.length > 0) {
+      const doneCount = branches.filter((b) => task.branchDone?.[b.key]).length
+      if (doneCount < branches.length) {
+        setBranchOpenMap((prev) => ({ ...prev, [task.id]: true }))
+        toast(`请先完成「${task.title}」下的全部分支（${doneCount}/${branches.length}）`, 'info')
+        return
+      }
+    }
     const isFilingStep = task.stageName === '建档资料' || task.id.endsWith(':profile')
     if (isFilingStep) {
       setFilingTarget({ store, task })
       return
     }
     executeCompleteTask(store, task)
+  }
+
+  const handleToggleBranch = (store: StoreRecord, task: StoreMilestoneTask, branchKey: string) => {
+    updateStoreTasks(store, (list) =>
+      list.map((t) => {
+        if (t.id !== task.id) return t
+        const branchDone = { ...(t.branchDone ?? {}) }
+        branchDone[branchKey] = !branchDone[branchKey]
+        return { ...t, branchDone }
+      })
+    )
   }
 
   const handleUncompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
@@ -691,12 +890,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--line-soft)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--min-blue)] transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      <ProgressRing value={pct} size={20} />
                       <span className="text-[11.5px] font-semibold tabular-nums text-[var(--min-ink-2)]">
                         {pct}%
                       </span>
@@ -761,8 +955,16 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                       }}
                       className="overflow-hidden border-t border-[var(--line-soft)]"
                     >
-                      <div className="space-y-2.5 bg-[var(--min-pod-soft,var(--min-pod))] p-3.5">
-                        {pendingTasks.map((task) => {
+                      <div className="bg-[var(--surface)] p-3.5">
+                        <div className="relative pl-5">
+                          {pendingTasks.length > 0 ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute -top-3.5 left-[6.5px] h-3.5 w-[1.8px] bg-[var(--min-blue)]"
+                            />
+                          ) : null}
+                          <div className="space-y-1">
+                        {pendingTasks.map((task, taskIdx) => {
                           const delta = diffDaysFromToday(task.dueDate)
                           const isOverdue = delta < 0
                           const nextStyle = STAGE_STYLE[task.nextStage] ?? STAGE_STYLE['设计阶段']
@@ -773,6 +975,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                             task.stageName === '建档资料' || task.id.endsWith(':profile')
                           const hasFilingDraft = isFilingStep && filings[store.id]?.status === 'draft'
                           const isCompleting = completingInfo?.taskId === task.id
+                          const taskIcon = ruleOfTask(task, rules)?.icon ?? 'clipboard'
+                          const branches = branchesOfTask(task, rules)
+                          const branchDoneCount = branches.filter(
+                            (b) => task.branchDone?.[b.key]
+                          ).length
+                          const branchPct =
+                            branches.length > 0
+                              ? Math.round((branchDoneCount / branches.length) * 100)
+                              : 0
+                          const isBranchOpen = branchOpenMap[task.id] ?? true
+                          const isLastTask = taskIdx === pendingTasks.length - 1
+                          const isCurrentTask = taskIdx === 0 // 首个未完成任务 = 当前阶段节点
 
                           return (
                             <motion.div
@@ -796,22 +1010,23 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                   ? { x: -12, opacity: 0.55, scale: 0.985 }
                                   : undefined
                               }
-                              whileHover={
-                                isEditing || isCompleting
-                                  ? undefined
-                                  : {
-                                      y: -2,
-                                      transition: { duration: 0.16, ease: 'easeOut' }
-                                    }
-                              }
-                              className={`relative flex flex-wrap items-center justify-between gap-2.5 overflow-hidden rounded-xl border bg-[var(--surface)] py-2.5 pl-4 pr-3 transition-[border-color,box-shadow] duration-200 hover:shadow-[0_10px_22px_-14px_rgba(15,23,42,0.16)] dark:hover:shadow-[0_10px_24px_-12px_rgba(0,0,0,0.48)] ${
-                                isCompleting
-                                  ? 'border-emerald-400/70 dark:border-emerald-500/40'
-                                  : isOverdue
-                                    ? 'border-rose-200/70 hover:border-rose-300/80 dark:border-rose-500/20'
-                                    : 'border-[var(--line-soft)] hover:border-[var(--line)]'
-                              }`}
+                              className="relative rounded-lg px-2 py-1.5 transition-colors duration-150 hover:bg-[var(--min-pod)]"
                             >
+                              {/* 树形连接线：圆弧弯线接到节点圆圈，当前路径蓝色 */}
+                              <TreeElbow
+                                width={21}
+                                height={19}
+                                radius={9}
+                                color={isCurrentTask ? 'var(--min-blue)' : 'var(--line)'}
+                                strokeWidth={isCurrentTask ? 1.8 : 1.3}
+                                className="absolute -left-[13px] top-0"
+                              />
+                              {!isLastTask ? (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute -left-[13px] bottom-0 top-[19px] w-px bg-[var(--line)]"
+                                />
+                              ) : null}
                               {isCompleting ? (
                                 <motion.span
                                   aria-hidden="true"
@@ -822,11 +1037,8 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                   className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/12 via-emerald-500/6 to-transparent"
                                 />
                               ) : null}
-                              <span
-                                className="absolute bottom-2.5 left-1.5 top-2.5 w-[3px] rounded-full opacity-50"
-                                style={{ backgroundColor: isCompleting ? '#10b981' : barColor }}
-                              />
 
+                              <div className="flex flex-wrap items-center justify-between gap-2.5">
                               {isEditing ? (
                                 <div className="flex flex-1 flex-wrap items-center gap-2">
                                   <input
@@ -861,29 +1073,51 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                 </div>
                               ) : (
                                 <>
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex items-center gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      <ProgressRing
+                                        value={branches.length > 0 ? branchPct : 0}
+                                        size={16}
+                                        color={barColor}
+                                        active={isCurrentTask}
+                                      />
+                                      <span
+                                        className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-lg text-white"
+                                        style={{ backgroundColor: nextStyle.solid }}
+                                      >
+                                        <Ico name={taskIcon} size={13} />
+                                      </span>
                                       <span className="text-[12.5px] font-semibold text-[var(--min-ink)]">
                                         {task.title}
                                       </span>
+                                      {branches.length > 0 ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setBranchOpenMap((prev) => ({
+                                              ...prev,
+                                              [task.id]: !isBranchOpen
+                                            }))
+                                          }
+                                          className="inline-flex items-center gap-0.5 rounded-md bg-[var(--min-pod)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
+                                          title="展开/收起任务分支"
+                                        >
+                                          分支 {branchDoneCount}/{branches.length}
+                                          <motion.span
+                                            animate={{ rotate: isBranchOpen ? 180 : 0 }}
+                                            transition={{ duration: 0.18 }}
+                                            className="inline-flex"
+                                          >
+                                            <Ico name="chevron-down" size={10} />
+                                          </motion.span>
+                                        </button>
+                                      ) : null}
                                       {hasFilingDraft ? (
                                         <span className="rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
                                           已暂存
                                         </span>
                                       ) : null}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                      <span
-                                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium opacity-90"
-                                        style={{
-                                          backgroundColor: nextStyle.pillBg,
-                                          color: nextStyle.pillInk
-                                        }}
-                                        title={`完成后进到：${task.nextStage}`}
-                                      >
-                                        {task.nextStage}
-                                      </span>
-                                      <span className="tabular-nums text-[var(--min-ink-3)]">
+                                      <span className="text-[10.5px] tabular-nums text-[var(--min-ink-3)]">
                                         {formatMd(task.dueDate)} · 开业前 {task.daysBeforeOpen} 天 ·{' '}
                                         {isOverdue ? (
                                           <span className="font-medium text-rose-500/85 dark:text-rose-400/85">
@@ -894,15 +1128,11 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                         )}
                                         {' · '}距开业 {daysToOpen >= 0 ? `${daysToOpen} 天` : '0 天'}
                                       </span>
-                                      <span
-                                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-                                          isOverdue
-                                            ? 'bg-rose-500/8 text-rose-500/85 dark:bg-rose-500/12 dark:text-rose-300'
-                                            : 'bg-[var(--min-pod)] text-[var(--min-ink-3)]'
-                                        }`}
-                                      >
-                                        {isOverdue ? '已逾期' : '待完成'}
-                                      </span>
+                                      {isOverdue ? (
+                                        <span className="rounded-md bg-rose-500/8 px-1.5 py-0.5 text-[10px] font-medium text-rose-500/85 dark:bg-rose-500/12 dark:text-rose-300">
+                                          已逾期
+                                        </span>
+                                      ) : null}
                                     </div>
                                   </div>
 
@@ -918,34 +1148,21 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                       type="button"
                                       disabled={Boolean(completingInfo)}
                                       onClick={() => handleCompleteTask(store, task)}
-                                      className={`group inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11.5px] font-medium transition-all duration-150 active:scale-[0.97] disabled:cursor-default ${
-                                        isCompleting
-                                          ? 'border-emerald-500/60 bg-emerald-500/14 text-emerald-700 dark:text-emerald-300'
-                                          : isOpeningStep
-                                            ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-700 hover:border-emerald-500/70 hover:bg-emerald-500/16 dark:text-emerald-300'
-                                            : 'border-[var(--line)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-emerald-400/65 hover:bg-emerald-500/8 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                      className={`group inline-flex h-6.5 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.95] disabled:cursor-default ${
+                                        isCompleting || isOpeningStep
+                                          ? 'bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-300'
+                                          : 'bg-[var(--min-pod)] text-[var(--min-ink-3)] hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-300'
                                       }`}
                                     >
-                                      {isCompleting ? (
-                                        <motion.span
-                                          initial={{ scale: 0.5, opacity: 0 }}
-                                          animate={{ scale: 1, opacity: 1 }}
-                                          transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-                                          className="grid h-3.5 w-3.5 place-items-center rounded-full bg-emerald-500 text-white"
-                                        >
-                                          <Ico name="check" size={9} />
-                                        </motion.span>
-                                      ) : (
-                                        <span
-                                          className={`grid h-3.5 w-3.5 place-items-center rounded-full border transition-colors ${
-                                            isOpeningStep
-                                              ? 'border-emerald-500/60 text-emerald-600 dark:text-emerald-300'
-                                              : 'border-current/35 text-transparent group-hover:border-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'
-                                          }`}
-                                        >
-                                          <Ico name="check" size={9} />
-                                        </span>
-                                      )}
+                                      <motion.span
+                                        key={isCompleting ? 'done' : 'todo'}
+                                        initial={isCompleting ? { scale: 0.4, opacity: 0 } : false}
+                                        animate={{ scale: 1, opacity: 1 }}
+                                        transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                                        className="inline-flex"
+                                      >
+                                        <Ico name="check" size={11} strokeWidth={2.4} />
+                                      </motion.span>
                                       <span>
                                         {isCompleting
                                           ? `→ ${task.nextStage}`
@@ -971,9 +1188,78 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                   </div>
                                 </>
                               )}
+                              </div>
+
+                              {/* 任务分支（树形子节点，点击圆圈切换完成） */}
+                              {!isEditing && branches.length > 0 && isBranchOpen ? (
+                                <div className="relative ml-2 mt-2 space-y-0.5 pl-4">
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute bottom-[14px] left-0 top-0.5 w-px bg-[var(--line-soft)]"
+                                  />
+                                  {branches.map((b) => {
+                                    const bDone = Boolean(task.branchDone?.[b.key])
+                                    return (
+                                      <button
+                                        key={b.key}
+                                        type="button"
+                                        onClick={() => handleToggleBranch(store, task, b.key)}
+                                        className="group relative flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--min-pod)]"
+                                      >
+                                        <TreeElbow
+                                          width={22}
+                                          height={14}
+                                          radius={7}
+                                          color="var(--line-soft)"
+                                          strokeWidth={1.3}
+                                          className="absolute -left-4 top-0"
+                                        />
+                                        <ProgressRing
+                                          value={bDone ? 100 : 0}
+                                          size={15}
+                                          color={barColor}
+                                        />
+                                        <span
+                                          className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-white"
+                                          style={{
+                                            backgroundColor:
+                                              b.title === '其他'
+                                                ? '#94a3b8'
+                                                : b.title === '食材'
+                                                  ? '#fb923c'
+                                                  : nextStyle.solid
+                                          }}
+                                        >
+                                          <Ico name={b.icon} size={11} />
+                                        </span>
+                                        <span
+                                          className={`text-[11.5px] font-medium ${
+                                            bDone
+                                              ? 'text-[var(--min-ink-3)] line-through'
+                                              : 'text-[var(--min-ink-2)]'
+                                          }`}
+                                        >
+                                          {b.title}
+                                        </span>
+                                        <span
+                                          className={`ml-auto text-[10px] ${
+                                            bDone
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : 'text-[var(--min-ink-3)] opacity-0 transition-opacity group-hover:opacity-100'
+                                          }`}
+                                        >
+                                          {bDone ? '已完成' : '点击完成'}
+                                        </span>
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              ) : null}
                             </motion.div>
                           )
                         })}
+                          </div>
+                        </div>
 
                         {completedTasks.length > 0 ? (
                           <div className="pt-1">
@@ -1017,23 +1303,23 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                       return (
                                         <div
                                           key={task.id}
-                                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--surface)]/70 px-3 py-2 opacity-75 transition-opacity hover:opacity-100"
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 opacity-75 transition-opacity hover:opacity-100"
                                         >
                                           <div className="flex min-w-0 items-center gap-2">
                                             <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                                               <Ico name="check" size={10} />
                                             </span>
+                                            <span
+                                              className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-white"
+                                              style={{ backgroundColor: nextStyle.solid }}
+                                            >
+                                              <Ico
+                                                name={ruleOfTask(task, rules)?.icon ?? 'clipboard'}
+                                                size={11}
+                                              />
+                                            </span>
                                             <span className="truncate text-[12px] text-[var(--min-ink-2)] line-through">
                                               {task.title}
-                                            </span>
-                                            <span
-                                              className="rounded-md px-1.5 py-0.5 text-[10px] font-medium opacity-80"
-                                              style={{
-                                                backgroundColor: nextStyle.pillBg,
-                                                color: nextStyle.pillInk
-                                              }}
-                                            >
-                                              {task.nextStage}
                                             </span>
                                           </div>
                                           <button

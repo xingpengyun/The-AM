@@ -7,7 +7,7 @@ import LocationReviewModal from '@/components/LocationReviewModal'
 import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
-import { KefuStoreTaskBoard } from '@/components/KefuStoreTaskBoard'
+import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
@@ -447,6 +447,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     (c) => deptTaskIds.has(c.currentTaskId) && canViewCustomerCase(c, session)
   )
   const activeCase = visibleCases.find((c) => c.id === activeCaseId) ?? null
+  const kefuStageCounts = useKefuStageCounts()
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
     if (!dept || !selectedTask) return
@@ -1226,7 +1227,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         ) : null
                       }
                     />
-                  ) : selectedTask && dept ? (
+                  ) : selectedTask && dept && selectedTask.id !== 'yunnan-online:s5:D7-N3' ? (
                     <DeptPipelineForm
                       tasks={pipelineTasks}
                       allDeptTasks={deptTasks}
@@ -1361,9 +1362,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       const isDone = !isLocked && status === 'done'
                       const hasBranch = children.length > 0
                       const showNextConnector = stepIdx < flowSteps.length - 1
+                      const isKefuStageCard = dept?.key === 'kefu' && task.stage === 's5'
                       const cardCaseCount = isLocked
                         ? 0
-                        : visibleCases.filter((c) => c.currentTaskId === task.id).length
+                        : isKefuStageCard
+                          ? (kefuStageCounts[task.name] ?? 0)
+                          : visibleCases.filter((c) => c.currentTaskId === task.id).length
                       const cardTone = (['sky', 'violet', 'emerald', 'amber', 'coral'] as const)[
                         stepIdx % 5
                       ]
@@ -1406,7 +1410,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                       <>
                                         {cardCaseCount > 0 ? (
                                           <span className="min-card-count-pill">
-                                            {cardCaseCount} 位客户
+                                            {cardCaseCount} {isKefuStageCard ? '家门店' : '位客户'}
                                           </span>
                                         ) : null}
                                         {isDone ? (

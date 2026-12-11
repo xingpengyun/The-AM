@@ -298,6 +298,27 @@ function ModalDateInput({
   )
 }
 
+function makeDemoFile(name: string, label: string): FilingFileItem {
+  const canvas = document.createElement('canvas')
+  canvas.width = 320
+  canvas.height = 200
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#f1f5f9'
+    ctx.fillRect(0, 0, 320, 200)
+    ctx.strokeStyle = '#cbd5e1'
+    ctx.strokeRect(8, 8, 304, 184)
+    ctx.fillStyle = '#94a3b8'
+    ctx.font = '16px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(label, 160, 96)
+    ctx.font = '12px sans-serif'
+    ctx.fillText('演示占位附件', 160, 122)
+  }
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.7)
+  return { name, size: Math.round(dataUrl.length * 0.75), type: 'image/jpeg', dataUrl }
+}
+
 export function StoreFilingModal({ open, store, onClose, onSubmitted }: StoreFilingModalProps) {
   const [form, setForm] = useState<StoreFilingRecord | null>(null)
   const [previewFile, setPreviewFile] = useState<FilingFileItem | null>(null)
@@ -337,6 +358,30 @@ export function StoreFilingModal({ open, store, onClose, onSubmitted }: StoreFil
       }
     }
     onClose()
+  }
+
+  const handleAutoFill = () => {
+    if (!form) return
+    const d = new Date()
+    d.setDate(d.getDate() + 18)
+    const openDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    setForm({
+      ...form,
+      storeName: form.storeName.trim() || '云阿蛮·昆明青年路店',
+      address: form.address.trim() || '云南省昆明市五华区青年路 398 号',
+      businessPhone: '0871-65328899',
+      businessHours: form.businessHours.trim() || '10:00 - 22:00',
+      openedAt: form.openedAt.trim() || openDate,
+      bankName: '中国建设银行昆明青年路支行',
+      bankReservedPhone: '13888776655',
+      authLoginPhone: form.authLoginPhone.trim() || '13888776655',
+      businessLicenseFile: form.businessLicenseFile ?? makeDemoFile('营业执照-演示.jpg', '营业执照'),
+      legalBankAccountFile:
+        form.legalBankAccountFile ?? makeDemoFile('法人银行账户-演示.jpg', '法人银行账户'),
+      legalIdFrontFile: form.legalIdFrontFile ?? makeDemoFile('身份证正面-演示.jpg', '身份证正面'),
+      legalIdBackFile: form.legalIdBackFile ?? makeDemoFile('身份证反面-演示.jpg', '身份证反面')
+    })
+    toast('已一键填写演示资料（含占位附件）', 'success')
   }
 
   const handleSubmit = () => {
@@ -428,13 +473,23 @@ export function StoreFilingModal({ open, store, onClose, onSubmitted }: StoreFil
                     提交至云南线上运营部
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleSaveDraftAndClose(true)}
-                  className="rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--ink)]"
-                >
-                  关闭 ×
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAutoFill}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2.5 py-1 text-[11.5px] font-medium text-blue-600 transition-colors hover:bg-blue-500/18 dark:text-blue-400"
+                  >
+                    <Ico name="sparkle" size={11} />
+                    一键填写
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveDraftAndClose(true)}
+                    className="rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)] transition-colors hover:text-[var(--ink)]"
+                  >
+                    关闭 ×
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-5 overflow-y-auto px-5 py-4">
