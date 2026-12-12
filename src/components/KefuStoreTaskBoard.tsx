@@ -1,24 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { HandoverDatePicker } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
-import type { IconName } from '@/data/icons'
+import {
+  KefuMilestoneIcon,
+  type MilestoneIconName
+} from '@/components/KefuMilestoneIcon'
+import { KefuOpenDatePopover } from '@/components/KefuOpenDatePopover'
+import { KefuShippingArrivalModal } from '@/components/KefuShippingArrivalModal'
 import { StoreFilingModal } from '@/components/StoreFilingModal'
 import { useStoreFilings } from '@/data/kefu-filing'
+import {
+  shippingItemsOfBranch,
+  type ShippingMaterialItem
+} from '@/data/kefu-shipping'
 import { updateStoreRecord, useStoresStore, type StoreRecord } from '@/data/stores'
 import { toast } from '@/lib/toast'
 
 interface MilestoneBranch {
   key: string
   title: string
-  icon: IconName
+  icon: MilestoneIconName
 }
 
 interface MilestoneRule {
   key: string
   title: string
-  icon: IconName
+  icon: MilestoneIconName
   stageName: string
   nextStage: string
   daysBeforeOpen: number
@@ -34,11 +42,25 @@ interface StoreMilestoneTask {
   dueDate: string // YYYY-MM-DD
   done: boolean
   branchDone?: Record<string, boolean> // 任务分支完成状态（key → done）
+  shippingArrivals?: Record<string, string> // 物料各子项到货日期（itemKey → YYYY-MM-DD）
+  shippingDispatched?: Record<string, boolean> // 物料各子项是否已点击发货（itemKey → true）
 }
 
 const STORAGE_KEY = 'bonbon:kefu-store-tasks:v2'
 const RULES_STORAGE_KEY = 'bonbon:kefu-milestone-rules:v1'
+const NOTES_STORAGE_KEY = 'bonbon:kefu-store-notes:v1'
 const KEFU_TASKS_EVENT = 'bonbon:kefu-store-tasks-changed'
+
+function readStoreNotes(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(NOTES_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
 
 const NEXT_STAGE_OPTIONS: ReadonlyArray<string> = [
   '首批阶段',
@@ -223,24 +245,24 @@ export function resetKefuStoreTasks(storeId: string): void {
 }
 
 const DEFAULT_MILESTONES: ReadonlyArray<MilestoneRule> = [
-  { key: 'design', title: '图纸已出', icon: 'file', stageName: '设计阶段', nextStage: '首批阶段', daysBeforeOpen: 30 },
-  { key: 'first-batch', title: '首批已做', icon: 'box', stageName: '首批阶段', nextStage: '建档资料', daysBeforeOpen: 20 },
-  { key: 'profile', title: '建档资料', icon: 'clipboard', stageName: '建档资料', nextStage: '到货时间', daysBeforeOpen: 25 },
-  { key: 'arrival', title: '到货时间给到', icon: 'truck', stageName: '到货时间', nextStage: '发货阶段', daysBeforeOpen: 20 },
+  { key: 'design', title: '图纸已出', icon: 'blueprint', stageName: '设计阶段', nextStage: '首批阶段', daysBeforeOpen: 30 },
+  { key: 'first-batch', title: '首批已做', icon: 'first-batch', stageName: '首批阶段', nextStage: '建档资料', daysBeforeOpen: 20 },
+  { key: 'profile', title: '建档资料', icon: 'profile', stageName: '建档资料', nextStage: '到货时间', daysBeforeOpen: 25 },
+  { key: 'arrival', title: '到货时间给到', icon: 'arrival', stageName: '到货时间', nextStage: '发货阶段', daysBeforeOpen: 20 },
   {
     key: 'shipping',
     title: '物料均已发出',
-    icon: 'send',
+    icon: 'shipping',
     stageName: '发货阶段',
     nextStage: '广告物料',
     daysBeforeOpen: 10,
     branches: [
-      { key: 'other', title: '其他', icon: 'box' },
-      { key: 'food', title: '食材', icon: 'utensils' }
+      { key: 'other', title: '其他', icon: 'other' },
+      { key: 'food', title: '食材', icon: 'food' }
     ]
   },
-  { key: 'ads', title: '广告物料已发', icon: 'megaphone', stageName: '广告物料', nextStage: '开业准备', daysBeforeOpen: 7 },
-  { key: 'opening', title: '是否开业？', icon: 'store', stageName: '开业准备', nextStage: '已开业', daysBeforeOpen: 1 }
+  { key: 'ads', title: '广告物料已发', icon: 'ads', stageName: '广告物料', nextStage: '开业准备', daysBeforeOpen: 7 },
+  { key: 'opening', title: '是否开业？', icon: 'opening', stageName: '开业准备', nextStage: '已开业', daysBeforeOpen: 1 }
 ]
 
 function readMilestoneRules(): MilestoneRule[] {
@@ -300,35 +322,53 @@ function formatYmd(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-/* 树形弯线：竖直段 + 四分之一圆弧 + 水平段，接到节点圆圈左缘 */
-function TreeElbow({
-  width,
-  height,
-  radius,
-  color,
-  strokeWidth = 1.5,
-  className
+/* 树形几何（父节点主干 → 子节点圆圈），全矢量单 SVG 绘制，避免缩放时像素取整错位 */
+const TREE_TRUNK_X = -16 // 主干相对子行左缘的横坐标
+const TREE_SPAN = 25 // 主干到子节点圆环描边中心的水平距离
+const TREE_RADIUS = 10 // 拐角圆弧半径
+
+/* 树形连接器：同一 SVG 坐标系内绘制贯穿主干 + 圆弧拐角，任意缩放比例不断层 */
+function TreeConnector({
+  elbowY,
+  hasNext,
+  elbowColor = 'var(--line)',
+  trunkColor = 'var(--line)',
+  span = TREE_SPAN,
+  radius = TREE_RADIUS,
+  trunkX = TREE_TRUNK_X,
+  strokeWidth = 1.5
 }: {
-  width: number
-  height: number
-  radius: number
-  color: string
+  elbowY: number // 节点圆心距当前行顶部的固定像素高度
+  hasNext: boolean // 是否继续向下延伸主干到下一个兄弟节点
+  elbowColor?: string
+  trunkColor?: string
+  span?: number
+  radius?: number
+  trunkX?: number
   strokeWidth?: number
-  className?: string
 }) {
-  const x = strokeWidth / 2
+  const r = Math.min(radius, elbowY, span)
+  const trunkStartY = elbowColor !== trunkColor ? elbowY - r : 0
   return (
     <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      className={className}
       aria-hidden="true"
+      className="pointer-events-none absolute bottom-0 top-0 h-full overflow-visible"
+      style={{ left: trunkX, width: span }}
     >
+      {hasNext ? (
+        <line
+          x1={0}
+          y1={trunkStartY}
+          x2={0}
+          y2="100%"
+          stroke={trunkColor}
+          strokeWidth={strokeWidth}
+        />
+      ) : null}
       <path
-        d={`M${x} 0 V${height - radius} Q${x} ${height} ${x + radius} ${height} H${width}`}
+        d={`M0 0 V${elbowY - r} A${r} ${r} 0 0 0 ${r} ${elbowY} H${span}`}
         fill="none"
-        stroke={color}
+        stroke={elbowColor}
         strokeWidth={strokeWidth}
         strokeLinecap="round"
       />
@@ -336,12 +376,12 @@ function TreeElbow({
   )
 }
 
-/* 完成度圆圈：0% 灰环 → 部分完成彩色弧 → 100% 绿环+勾；当前节点为实心蓝点 */
+/* 完成度圆圈：0% 空心蓝环 → 子集部分完成时顺时针描蓝弧 → 100% 实心蓝圆+白勾 */
 function ProgressRing({
   value,
   size = 18,
   color = 'var(--min-blue)',
-  strokeWidth = 2.4,
+  strokeWidth = 2.3,
   active = false
 }: {
   value: number // 0-100
@@ -352,49 +392,46 @@ function ProgressRing({
 }) {
   const pct = Math.max(0, Math.min(100, value))
   const full = pct >= 100
-  const r = (24 - strokeWidth) / 2
-  const c = 2 * Math.PI * r
-  const arcColor = full ? '#10b981' : active ? 'var(--min-blue)' : color
+  const s = strokeWidth / 2
+  const e = 24 - s
+  /* 从顶部起笔、顺时针一周的圆形路径（便于按百分比描边） */
+  const ringPath = `M12 ${s} A${12 - s} ${12 - s} 0 1 1 12 ${e} A${12 - s} ${12 - s} 0 1 1 12 ${s} Z`
+  const arcColor = active ? 'var(--min-blue)' : color
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      className="shrink-0"
+      className="relative shrink-0"
       role="img"
       aria-label={`完成度 ${Math.round(pct)}%`}
     >
-      <circle
-        cx="12"
-        cy="12"
-        r={r}
+      <path d={ringPath} fill={full ? 'var(--min-blue)' : 'var(--surface)'} stroke="none" />
+      <path
+        d={ringPath}
         fill="none"
-        stroke={full ? '#10b981' : active ? 'var(--min-blue)' : 'var(--line)'}
+        stroke="var(--min-blue)"
         strokeWidth={strokeWidth}
-        opacity={full ? 0.35 : active ? 0.85 : 1}
+        opacity={full ? 1 : pct > 0 ? 0.24 : active ? 0.48 : 0.36}
       />
-      {pct > 0 ? (
-        <circle
-          cx="12"
-          cy="12"
-          r={r}
+      {pct > 0 && !full ? (
+        <path
+          d={ringPath}
           fill="none"
+          pathLength={100}
           stroke={arcColor}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct / 100)}
-          transform="rotate(-90 12 12)"
-          style={{ transition: 'stroke-dashoffset 0.3s ease' }}
+          strokeDasharray={`${pct} 100`}
+          style={{ transition: 'stroke-dasharray 0.3s ease' }}
         />
       ) : null}
-      {active && pct === 0 && !full ? <circle cx="12" cy="12" r="3" fill="var(--min-blue)" /> : null}
       {full ? (
         <path
-          d="M20 6 9 17l-5-5"
+          d="M17 8.5 10.5 15 7 11.5"
           fill="none"
-          stroke="#10b981"
-          strokeWidth={strokeWidth + 0.4}
+          stroke="#ffffff"
+          strokeWidth={2.5}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -406,6 +443,41 @@ function ProgressRing({
 function taskRuleKey(task: StoreMilestoneTask): string {
   const idx = task.id.indexOf(':')
   return idx >= 0 ? task.id.slice(idx + 1) : task.id
+}
+
+function branchProgressOf(
+  task: StoreMilestoneTask,
+  branchKey: string
+): {
+  items: ReadonlyArray<ShippingMaterialItem>
+  filledItems: ReadonlyArray<ShippingMaterialItem>
+  shippedItems: ReadonlyArray<ShippingMaterialItem>
+  pendingItems: ReadonlyArray<ShippingMaterialItem>
+  pct: number
+  done: boolean
+} {
+  const items = shippingItemsOfBranch(branchKey)
+  if (items.length === 0) {
+    const done = Boolean(task.branchDone?.[branchKey])
+    return {
+      items,
+      filledItems: [],
+      shippedItems: [],
+      pendingItems: [],
+      pct: done ? 100 : 0,
+      done
+    }
+  }
+  const arrivals = task.shippingArrivals ?? {}
+  const dispatched = task.shippingDispatched ?? {}
+  const filledItems = items.filter((item) => Boolean(arrivals[item.key]?.trim()))
+  const shippedItems = filledItems.filter((item) => Boolean(dispatched[item.key]))
+  const pendingItems = filledItems.filter((item) => !dispatched[item.key])
+  /* 填写到货时间后，全部已填项均点击发货才算该分支完成 */
+  const done = filledItems.length > 0 && shippedItems.length === filledItems.length
+  const pct =
+    filledItems.length > 0 ? Math.round((shippedItems.length / filledItems.length) * 100) : 0
+  return { items, filledItems, shippedItems, pendingItems, pct, done }
 }
 
 function ruleOfTask(
@@ -444,8 +516,9 @@ function diffDaysFromToday(ymd: string): number {
 }
 
 function resolveTargetOpenDate(store: StoreRecord): string {
-  if (store.openedAt && /^\d{4}-\d{2}-\d{2}$/.test(store.openedAt.trim())) {
-    return store.openedAt.trim()
+  const m = store.openedAt?.trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+  if (m) {
+    return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
   }
   const d = new Date()
   d.setHours(0, 0, 0, 0)
@@ -529,18 +602,38 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     store: StoreRecord
     task: StoreMilestoneTask
   } | null>(null)
+  const [shippingTarget, setShippingTarget] = useState<{
+    store: StoreRecord
+    task: StoreMilestoneTask
+    focusItemKey?: string
+  } | null>(null)
 
   const [rules, setRules] = useState<MilestoneRule[]>(readMilestoneRules)
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
   const [draftRules, setDraftRules] = useState<MilestoneRule[]>([])
 
   const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
+  const [storeNotes, setStoreNotes] = useState<Record<string, string>>(readStoreNotes)
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({})
+
+  const handleStoreNoteChange = (storeId: string, val: string) => {
+    setStoreNotes((prev) => {
+      const next = { ...prev }
+      if (val) {
+        next[storeId] = val
+      } else {
+        delete next[storeId]
+      }
+      try {
+        window.localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
   const [showCompletedMap, setShowCompletedMap] = useState<Record<string, boolean>>({})
   const [branchOpenMap, setBranchOpenMap] = useState<Record<string, boolean>>({})
-  const [editingTaskKey, setEditingTaskKey] = useState<string | null>(null)
-  const [editTitle, setEditTitle] = useState('')
-  const [editDate, setEditDate] = useState('')
   const [completingInfo, setCompletingInfo] = useState<{
     taskId: string
     storeId: string
@@ -627,18 +720,43 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
   const persistTaskMap = (next: Record<string, StoreMilestoneTask[]>) => {
     setTaskMap(next)
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      window.dispatchEvent(new Event(KEFU_TASKS_EVENT))
-    } catch {
-      /* ignore */
+    /* 写入 localStorage 与广播计数刷新放到空闲帧，避免阻塞点击后的动画 */
+    const flush = () => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+        window.dispatchEvent(new Event(KEFU_TASKS_EVENT))
+      } catch {
+        /* ignore */
+      }
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(flush, { timeout: 600 })
+    } else {
+      window.setTimeout(flush, 120)
     }
   }
 
+  const ruleByKey = useMemo(() => new Map(rules.map((r) => [r.key, r])), [rules])
+
   const getStoreTasks = (store: StoreRecord): StoreMilestoneTask[] => {
+    const openDate = resolveTargetOpenDate(store)
     const saved = taskMap[store.id]
-    if (saved && saved.some((t) => !t.done)) return saved
-    return buildDefaultTasks(store, rules)
+    if (!saved || !saved.some((t) => !t.done)) {
+      return buildDefaultTasks(store, rules)
+    }
+    /* 未完成任务始终按「门店最新开业日期 - 规则开业前(天)」实时计算截止日与逾期状态 */
+    return saved.map((t) => {
+      if (t.done) return t
+      const rule = ruleByKey.get(taskRuleKey(t))
+      if (!rule) return t
+      return {
+        ...t,
+        title: rule.title,
+        nextStage: rule.nextStage,
+        daysBeforeOpen: rule.daysBeforeOpen,
+        dueDate: addDays(openDate, -rule.daysBeforeOpen)
+      }
+    })
   }
 
   const getStoreCurrentStage = (tasks: StoreMilestoneTask[]): string => {
@@ -705,14 +823,14 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       } else {
         toast(`「${store.name}」已记录完成「${task.title}」`, 'success')
       }
-    }, 520)
+    }, 160)
   }
 
   const handleCompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
     if (completingInfo) return
     const branches = branchesOfTask(task, rules)
     if (branches.length > 0) {
-      const doneCount = branches.filter((b) => task.branchDone?.[b.key]).length
+      const doneCount = branches.filter((b) => branchProgressOf(task, b.key).done).length
       if (doneCount < branches.length) {
         setBranchOpenMap((prev) => ({ ...prev, [task.id]: true }))
         toast(`请先完成「${task.title}」下的全部分支（${doneCount}/${branches.length}）`, 'info')
@@ -745,39 +863,57 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     toast(`已撤销「${task.title}」的完成状态`, 'info')
   }
 
-  const handlePostpone = (store: StoreRecord, taskId: string) => {
-    updateStoreTasks(store, (list) =>
-      list.map((t) => (t.id === taskId ? { ...t, dueDate: addDays(t.dueDate, 3) } : t))
-    )
-    toast('已将截止日期顺延 3 天', 'success')
-  }
-
   const handleDeleteTask = (store: StoreRecord, taskId: string) => {
     updateStoreTasks(store, (list) => list.filter((t) => t.id !== taskId))
     toast('已删除该任务项', 'info')
   }
 
-  const startEdit = (task: StoreMilestoneTask) => {
-    setEditingTaskKey(task.id)
-    setEditTitle(task.title)
-    setEditDate(task.dueDate)
+  const handleSaveShippingArrivals = (
+    store: StoreRecord,
+    taskId: string,
+    nextArrivals: Record<string, string>
+  ) => {
+    updateStoreTasks(store, (list) =>
+      list.map((t) => {
+        if (t.id !== taskId) return t
+        const prevDispatched = t.shippingDispatched ?? {}
+        const nextDispatched: Record<string, boolean> = {}
+        for (const [k, v] of Object.entries(prevDispatched)) {
+          if (v && nextArrivals[k]?.trim()) nextDispatched[k] = true
+        }
+        return {
+          ...t,
+          shippingArrivals: nextArrivals,
+          shippingDispatched: nextDispatched
+        }
+      })
+    )
+    setBranchOpenMap((prev) => ({ ...prev, [taskId]: true }))
+    setShippingTarget(null)
+    toast('已保存物料到货时间', 'success')
   }
 
-  const saveEdit = (store: StoreRecord, taskId: string) => {
-    if (!editTitle.trim()) return
+  const handleToggleShippedItem = (store: StoreRecord, taskId: string, itemKey: string) => {
     updateStoreTasks(store, (list) =>
-      list.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              title: editTitle.trim(),
-              dueDate: editDate || t.dueDate
-            }
-          : t
-      )
+      list.map((t) => {
+        if (t.id !== taskId) return t
+        const nextDispatched = { ...(t.shippingDispatched ?? {}) }
+        if (nextDispatched[itemKey]) {
+          delete nextDispatched[itemKey]
+        } else {
+          nextDispatched[itemKey] = true
+        }
+        return { ...t, shippingDispatched: nextDispatched }
+      })
     )
-    setEditingTaskKey(null)
-    toast('任务已更新', 'success')
+  }
+
+  const handleUpdateStoreOpenDate = (store: StoreRecord, nextIso: string) => {
+    if (!nextIso || nextIso === store.openedAt) return
+    const { id: _ignoreId, ...rest } = store
+    void _ignoreId
+    updateStoreRecord(store.id, { ...rest, openedAt: nextIso })
+    toast(`已将「${store.name}」开业时间更新为 ${formatMd(nextIso)}，已同步至全门店管理`, 'success')
   }
 
   return (
@@ -811,7 +947,8 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
           </p>
         </div>
       ) : (
-        <div className="space-y-3 px-1.5 py-1">
+        <div className="px-1.5 py-1">
+          <AnimatePresence initial={false}>
           {matchedStores.map((store) => {
             const allTasks = getStoreTasks(store)
             const pendingTasks = allTasks.filter((t) => !t.done)
@@ -833,19 +970,21 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
             return (
               <motion.div
                 key={store.id}
-                animate={
-                  isStoreAdvancing
-                    ? { x: -16, opacity: 0.35, scale: 0.99 }
-                    : { x: 0, opacity: 1, scale: 1 }
-                }
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                className={`relative ${isExpanded ? 'z-10' : 'z-0'}`}
+                initial={false}
+                exit={{
+                  opacity: 0,
+                  height: 0,
+                  paddingBottom: 0,
+                  overflow: 'hidden',
+                  transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] }
+                }}
+                className="relative pb-3"
               >
                 <div
-                  className={`relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,background-color] duration-250 ${
+                  className={`relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,background-color] duration-200 ${
                     isExpanded
-                      ? 'border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_52px_-14px_rgba(15,23,42,0.24),0_8px_22px_-8px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.03)] dark:border-white/12 dark:shadow-[0_26px_58px_-12px_rgba(0,0,0,0.84),0_10px_24px_-8px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)]'
-                      : 'border-[var(--line-soft)] bg-[var(--min-pod)] hover:border-[var(--line)] hover:shadow-[0_8px_20px_-14px_rgba(15,23,42,0.14)]'
+                      ? 'border-[var(--line)] bg-[var(--surface)] shadow-[0_10px_28px_-12px_rgba(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.62)]'
+                      : 'border-[var(--line-soft)] bg-[var(--min-pod)] hover:border-[var(--line)] hover:shadow-[0_6px_16px_-12px_rgba(15,23,42,0.12)]'
                   }`}
                 >
                 <AnimatePresence>
@@ -864,11 +1003,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                   ) : null}
                 </AnimatePresence>
 
-                {/* 门店汇总头部（点击平滑展开/收起） */}
-                <button
-                  type="button"
+                {/* 门店汇总头部（点击平滑展开/收起；点击右侧开业日期可直接修改） */}
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => toggleStoreExpand(store.id)}
-                  className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      toggleStoreExpand(store.id)
+                    }
+                  }}
+                  className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left outline-none"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
@@ -879,8 +1025,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                       }}
                     />
                     <div className="min-w-0">
-                      <div className="truncate text-[13.5px] font-bold text-[var(--min-ink)]">
-                        {store.name}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-[13.5px] font-bold text-[var(--min-ink)]">
+                          {store.name}
+                        </span>
+                        {storeNotes[store.id]?.trim() ? (
+                          <span
+                            title={storeNotes[store.id]}
+                            className="max-w-[200px] truncate rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
+                          >
+                            {storeNotes[store.id]}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="mt-0.5 text-[11px] text-[var(--min-ink-3)]">
                         {[store.province || store.city, currentStage].filter(Boolean).join(' · ')}
@@ -904,14 +1060,14 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                       ) : null}
                     </div>
 
-                    <div className="text-right">
-                      <div className="text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)]">
-                        {formatMd(openDate)}
-                      </div>
-                      <div className="text-[10px] text-[var(--min-ink-3)]">
-                        {daysToOpen >= 0 ? `${daysToOpen} 天后` : `已超 ${Math.abs(daysToOpen)} 天`}
-                      </div>
-                    </div>
+                    <KefuOpenDatePopover
+                      value={openDate}
+                      label={formatMd(openDate)}
+                      subLabel={
+                        daysToOpen >= 0 ? `${daysToOpen} 天后` : `已超 ${Math.abs(daysToOpen)} 天`
+                      }
+                      onChange={(nextIso) => handleUpdateStoreOpenDate(store, nextIso)}
+                    />
 
                     <motion.span
                       animate={{ rotate: isExpanded ? 180 : 0 }}
@@ -921,175 +1077,168 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                       <Ico name="chevron-down" size={14} />
                     </motion.span>
                   </div>
-                </button>
+                </div>
 
-                {/* 动态展开未完成任务列表（依次弹入 + 同步折叠收起 + 悬浮弹起） */}
+                {/* 展开未完成任务列表（整体平滑展开，避免逐行位移造成树线断层） */}
                 <AnimatePresence initial={false}>
                   {isExpanded ? (
                     <motion.div
                       key="body"
-                      initial="closed"
-                      animate="open"
-                      exit="closed"
-                      variants={{
-                        closed: {
-                          height: 0,
-                          opacity: 0,
-                          transition: {
-                            height: { duration: 0.34, ease: [0.4, 0, 0.2, 1] },
-                            opacity: { duration: 0.26, ease: [0.4, 0, 1, 1] },
-                            staggerChildren: 0.025,
-                            staggerDirection: -1
-                          }
-                        },
-                        open: {
-                          height: 'auto',
-                          opacity: 1,
-                          transition: {
-                            height: { duration: 0.4, ease: [0.16, 1, 0.3, 1] },
-                            opacity: { duration: 0.24, ease: 'easeOut' },
-                            staggerChildren: 0.055,
-                            delayChildren: 0.04
-                          }
-                        }
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{
+                        height: { duration: 0.22, ease: [0.32, 0.72, 0, 1] },
+                        opacity: { duration: 0.16, ease: 'easeOut' }
                       }}
                       className="overflow-hidden border-t border-[var(--line-soft)]"
                     >
                       <div className="bg-[var(--surface)] p-3.5">
-                        <div className="relative pl-5">
+                        {/* 门店小备注输入框：实时同步显示到门店名称右侧 */}
+                        <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod)]/70 px-2.5 py-1.5 transition-colors focus-within:border-[var(--min-blue)]/50 focus-within:bg-[var(--surface)]">
+                          <Ico name="message" size={12} className="shrink-0 text-[var(--min-ink-3)]" />
+                          <input
+                            type="text"
+                            value={storeNotes[store.id] ?? ''}
+                            onChange={(e) => handleStoreNoteChange(store.id, e.target.value)}
+                            maxLength={60}
+                            placeholder="添加门店小备注（将显示在门店名称旁）..."
+                            className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] outline-none"
+                          />
+                          {storeNotes[store.id] ? (
+                            <button
+                              type="button"
+                              onClick={() => handleStoreNoteChange(store.id, '')}
+                              className="shrink-0 text-[10.5px] text-[var(--min-ink-3)] transition-colors hover:text-rose-500"
+                            >
+                              清空
+                            </button>
+                          ) : null}
+                        </div>
+
+                        <div className="relative pl-[26px]">
                           {pendingTasks.length > 0 ? (
                             <span
                               aria-hidden="true"
-                              className="absolute -top-3.5 left-[6.5px] h-3.5 w-[1.8px] bg-[var(--min-blue)]"
-                            />
+                              className="pointer-events-none absolute -top-2.5 left-[10px] h-2.5 w-0"
+                            >
+                              <svg className="block h-full w-px overflow-visible">
+                                <line
+                                  x1={0}
+                                  y1={0}
+                                  x2={0}
+                                  y2="100%"
+                                  stroke="var(--line)"
+                                  strokeWidth={1.5}
+                                />
+                              </svg>
+                            </span>
                           ) : null}
-                          <div className="space-y-1">
+                          <div>
                         {pendingTasks.map((task, taskIdx) => {
                           const delta = diffDaysFromToday(task.dueDate)
                           const isOverdue = delta < 0
                           const nextStyle = STAGE_STYLE[task.nextStage] ?? STAGE_STYLE['设计阶段']
-                          const barColor = nextStyle.bar
-                          const isEditing = editingTaskKey === task.id
                           const isOpeningStep = task.nextStage === '已开业'
                           const isFilingStep =
                             task.stageName === '建档资料' || task.id.endsWith(':profile')
+                          const isShippingStep =
+                            task.stageName === '发货阶段' || taskRuleKey(task) === 'shipping'
                           const hasFilingDraft = isFilingStep && filings[store.id]?.status === 'draft'
                           const isCompleting = completingInfo?.taskId === task.id
-                          const taskIcon = ruleOfTask(task, rules)?.icon ?? 'clipboard'
+                          const taskIcon = ruleOfTask(task, rules)?.icon ?? 'profile'
                           const branches = branchesOfTask(task, rules)
-                          const branchDoneCount = branches.filter(
-                            (b) => task.branchDone?.[b.key]
-                          ).length
+                          const branchStates = branches.map((b) => ({
+                            branch: b,
+                            ...branchProgressOf(task, b.key)
+                          }))
+                          const branchDoneCount = branchStates.filter((s) => s.done).length
+                          const totalBranchUnits = branchStates.reduce(
+                            (acc, s) =>
+                              acc + (s.items.length > 0 ? s.filledItems.length : 1),
+                            0
+                          )
+                          const doneBranchUnits = branchStates.reduce(
+                            (acc, s) =>
+                              acc +
+                              (s.items.length > 0
+                                ? s.shippedItems.length
+                                : s.done
+                                  ? 1
+                                  : 0),
+                            0
+                          )
                           const branchPct =
-                            branches.length > 0
-                              ? Math.round((branchDoneCount / branches.length) * 100)
+                            totalBranchUnits > 0
+                              ? Math.round((doneBranchUnits / totalBranchUnits) * 100)
                               : 0
                           const isBranchOpen = branchOpenMap[task.id] ?? true
                           const isLastTask = taskIdx === pendingTasks.length - 1
                           const isCurrentTask = taskIdx === 0 // 首个未完成任务 = 当前阶段节点
 
                           return (
-                            <motion.div
+                            <div
                               key={task.id}
-                              variants={{
-                                closed: {
-                                  opacity: 0,
-                                  y: -10,
-                                  scale: 0.96,
-                                  transition: { duration: 0.22, ease: [0.4, 0, 0.2, 1] }
-                                },
-                                open: {
-                                  opacity: 1,
-                                  y: 0,
-                                  scale: 1,
-                                  transition: { type: 'spring', stiffness: 300, damping: 25, mass: 0.9 }
-                                }
-                              }}
-                              animate={
-                                isCompleting
-                                  ? { x: -12, opacity: 0.55, scale: 0.985 }
-                                  : undefined
-                              }
-                              className="relative rounded-lg px-2 py-1.5 transition-colors duration-150 hover:bg-[var(--min-pod)]"
+                              className={`relative rounded-lg px-2 py-1.5 transition-colors duration-150 ${
+                                isCompleting ? 'bg-emerald-500/8' : 'hover:bg-[var(--min-pod)]'
+                              }`}
                             >
-                              {/* 树形连接线：圆弧弯线接到节点圆圈，当前路径蓝色 */}
-                              <TreeElbow
-                                width={21}
-                                height={19}
-                                radius={9}
-                                color={isCurrentTask ? 'var(--min-blue)' : 'var(--line)'}
-                                strokeWidth={isCurrentTask ? 1.8 : 1.3}
-                                className="absolute -left-[13px] top-0"
-                              />
-                              {!isLastTask ? (
+                              {/* 树形连接线：整棵任务树统一蓝色，代表同一门店的整体推进任务 */}
+                              <TreeConnector elbowY={20} hasNext={!isLastTask} />
+
+                              <div className="relative flex items-start gap-3">
+                              {branches.length > 0 && isBranchOpen ? (
+                                /* 父圆环底部 → 子分支主干的自适应桥接线，在最后一个子分支处自然终止 */
                                 <span
                                   aria-hidden="true"
-                                  className="absolute -left-[13px] bottom-0 top-[19px] w-px bg-[var(--line)]"
-                                />
-                              ) : null}
-                              {isCompleting ? (
-                                <motion.span
-                                  aria-hidden="true"
-                                  initial={{ scaleX: 0 }}
-                                  animate={{ scaleX: 1 }}
-                                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                                  style={{ transformOrigin: 'left center' }}
-                                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/12 via-emerald-500/6 to-transparent"
-                                />
-                              ) : null}
-
-                              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                              {isEditing ? (
-                                <div className="flex flex-1 flex-wrap items-center gap-2">
-                                  <input
-                                    type="text"
-                                    value={editTitle}
-                                    onChange={(e) => setEditTitle(e.target.value)}
-                                    className="w-36 rounded-lg border border-[var(--line)] bg-[var(--min-pod)] px-2 py-1 text-[12px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
-                                  />
-                                  <div className="w-36">
-                                    <HandoverDatePicker
-                                      format="iso"
-                                      size="sm"
-                                      placeholder="选择截止日期"
-                                      value={editDate}
-                                      onChange={(val) => setEditDate(val)}
+                                  className="pointer-events-none absolute -bottom-1 left-[9px] top-[22px] w-0"
+                                >
+                                  <svg className="block h-full w-px overflow-visible">
+                                    <line
+                                      x1={0}
+                                      y1={0}
+                                      x2={0}
+                                      y2="100%"
+                                      stroke="var(--line)"
+                                      strokeWidth={1.5}
                                     />
+                                  </svg>
+                                </span>
+                              ) : null}
+                                  <div className="flex h-7 shrink-0 items-center gap-3">
+                                    <ProgressRing
+                                      value={
+                                        isCompleting
+                                          ? 100
+                                          : branches.length > 0
+                                            ? branchPct
+                                            : 0
+                                      }
+                                      size={18}
+                                      active={isCurrentTask}
+                                    />
+                                    <span
+                                      className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-[6px] text-white"
+                                      style={{ backgroundColor: nextStyle.solid }}
+                                    >
+                                      <KefuMilestoneIcon name={taskIcon} size={15} />
+                                    </span>
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => saveEdit(store, task.id)}
-                                    className="rounded-lg bg-[var(--min-blue)] px-2.5 py-1 text-[11px] font-semibold text-white"
-                                  >
-                                    保存
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingTaskKey(null)}
-                                    className="rounded-lg border border-[var(--line-soft)] px-2 py-1 text-[11px] text-[var(--min-ink-2)]"
-                                  >
-                                    取消
-                                  </button>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                      <ProgressRing
-                                        value={branches.length > 0 ? branchPct : 0}
-                                        size={16}
-                                        color={barColor}
-                                        active={isCurrentTask}
-                                      />
-                                      <span
-                                        className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-lg text-white"
-                                        style={{ backgroundColor: nextStyle.solid }}
-                                      >
-                                        <Ico name={taskIcon} size={13} />
-                                      </span>
+
+                                  <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2.5 gap-y-1">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
                                       <span className="text-[12.5px] font-semibold text-[var(--min-ink)]">
                                         {task.title}
                                       </span>
+                                      {isShippingStep ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => setShippingTarget({ store, task })}
+                                          className="inline-flex items-center gap-1 rounded-md border border-[var(--min-blue)]/25 bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)] transition-colors hover:border-[var(--min-blue)]/55"
+                                        >
+                                          编辑
+                                        </button>
+                                      ) : null}
                                       {branches.length > 0 ? (
                                         <button
                                           type="button"
@@ -1126,7 +1275,6 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                         ) : (
                                           <span>{delta} 天后</span>
                                         )}
-                                        {' · '}距开业 {daysToOpen >= 0 ? `${daysToOpen} 天` : '0 天'}
                                       </span>
                                       {isOverdue ? (
                                         <span className="rounded-md bg-rose-500/8 px-1.5 py-0.5 text-[10px] font-medium text-rose-500/85 dark:bg-rose-500/12 dark:text-rose-300">
@@ -1134,22 +1282,14 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                         </span>
                                       ) : null}
                                     </div>
-                                  </div>
 
-                                  <div className="flex shrink-0 items-center gap-2 text-[11px]">
-                                    <button
-                                      type="button"
-                                      onClick={() => handlePostpone(store, task.id)}
-                                      className="rounded-md border border-[var(--line-soft)] bg-[var(--min-pod)] px-2 py-1 font-medium text-[var(--min-ink-2)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink)]"
-                                    >
-                                      +3天
-                                    </button>
+                                    <div className="flex shrink-0 items-center gap-2 text-[11px]">
                                     <button
                                       type="button"
                                       disabled={Boolean(completingInfo)}
                                       onClick={() => handleCompleteTask(store, task)}
                                       className={`group inline-flex h-6.5 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-all duration-150 active:scale-[0.95] disabled:cursor-default ${
-                                        isCompleting || isOpeningStep
+                                        isCompleting || (isOpeningStep && isCurrentTask)
                                           ? 'bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-300'
                                           : 'bg-[var(--min-pod)] text-[var(--min-ink-3)] hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-300'
                                       }`}
@@ -1173,89 +1313,157 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => startEdit(task)}
-                                      className="font-normal text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
-                                    >
-                                      编辑
-                                    </button>
-                                    <button
-                                      type="button"
                                       onClick={() => handleDeleteTask(store, task.id)}
                                       className="font-normal text-[var(--min-ink-3)] transition-colors hover:text-rose-500"
                                     >
                                       删除
                                     </button>
                                   </div>
-                                </>
-                              )}
+                                  </div>
                               </div>
 
-                              {/* 任务分支（树形子节点，点击圆圈切换完成） */}
-                              {!isEditing && branches.length > 0 && isBranchOpen ? (
-                                <div className="relative ml-2 mt-2 space-y-0.5 pl-4">
-                                  <span
-                                    aria-hidden="true"
-                                    className="absolute bottom-[14px] left-0 top-0.5 w-px bg-[var(--line-soft)]"
-                                  />
-                                  {branches.map((b) => {
-                                    const bDone = Boolean(task.branchDone?.[b.key])
+                              {/* 任务分支（树形子节点：已填时间显示可点击发货按钮，发货后单字圆形堆积在后） */}
+                              {branches.length > 0 && isBranchOpen ? (
+                                <div className="relative mt-1 pl-[25px]">
+                                  {branchStates.map((state, bIdx) => {
+                                    const {
+                                      branch: b,
+                                      items: subItems,
+                                      filledItems,
+                                      shippedItems,
+                                      pendingItems,
+                                      pct: bPct,
+                                      done: bDone
+                                    } = state
+                                    const isLastBranch = bIdx === branchStates.length - 1
+                                    const arrivals = task.shippingArrivals ?? {}
+                                    const hasMaterialModel = subItems.length > 0
                                     return (
-                                      <button
+                                      <div
                                         key={b.key}
-                                        type="button"
-                                        onClick={() => handleToggleBranch(store, task, b.key)}
-                                        className="group relative flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[var(--min-pod)]"
+                                        className="relative rounded-lg px-2 py-1 transition-colors hover:bg-[var(--min-pod)]/60"
                                       >
-                                        <TreeElbow
-                                          width={22}
-                                          height={14}
-                                          radius={7}
-                                          color="var(--line-soft)"
-                                          strokeWidth={1.3}
-                                          className="absolute -left-4 top-0"
+                                        <TreeConnector
+                                          elbowY={14}
+                                          radius={8}
+                                          hasNext={!isLastBranch}
                                         />
-                                        <ProgressRing
-                                          value={bDone ? 100 : 0}
-                                          size={15}
-                                          color={barColor}
-                                        />
-                                        <span
-                                          className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-white"
-                                          style={{
-                                            backgroundColor:
-                                              b.title === '其他'
-                                                ? '#94a3b8'
-                                                : b.title === '食材'
-                                                  ? '#fb923c'
-                                                  : nextStyle.solid
-                                          }}
-                                        >
-                                          <Ico name={b.icon} size={11} />
-                                        </span>
-                                        <span
-                                          className={`text-[11.5px] font-medium ${
-                                            bDone
-                                              ? 'text-[var(--min-ink-3)] line-through'
-                                              : 'text-[var(--min-ink-2)]'
-                                          }`}
-                                        >
-                                          {b.title}
-                                        </span>
-                                        <span
-                                          className={`ml-auto text-[10px] ${
-                                            bDone
-                                              ? 'text-emerald-600 dark:text-emerald-400'
-                                              : 'text-[var(--min-ink-3)] opacity-0 transition-opacity group-hover:opacity-100'
-                                          }`}
-                                        >
-                                          {bDone ? '已完成' : '点击完成'}
-                                        </span>
-                                      </button>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (!hasMaterialModel) {
+                                                handleToggleBranch(store, task, b.key)
+                                                return
+                                              }
+                                              if (filledItems.length === 0) {
+                                                setShippingTarget({ store, task })
+                                                return
+                                              }
+                                              if (!bDone) {
+                                                toast(`请点击下方「${b.title}」物料逐项确认发货`, 'info')
+                                              }
+                                            }}
+                                            className="flex min-w-0 items-center gap-2.5 text-left"
+                                          >
+                                            <span className="flex h-5 shrink-0 items-center gap-2.5">
+                                              <ProgressRing value={bPct} size={16} />
+                                              <span
+                                                className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] text-white"
+                                                style={{
+                                                  backgroundColor:
+                                                    b.title === '其他'
+                                                      ? '#94a3b8'
+                                                      : b.title === '食材'
+                                                        ? '#fb923c'
+                                                        : nextStyle.solid
+                                                }}
+                                              >
+                                                <KefuMilestoneIcon name={b.icon} size={12} />
+                                              </span>
+                                            </span>
+                                            <span
+                                              className={`text-[11.5px] font-medium ${
+                                                bDone
+                                                  ? 'text-[var(--min-ink-3)] line-through'
+                                                  : 'text-[var(--min-ink-2)]'
+                                              }`}
+                                            >
+                                              {b.title}
+                                            </span>
+                                            {hasMaterialModel && filledItems.length > 0 ? (
+                                              <span className="text-[10px] tabular-nums text-[var(--min-ink-3)]">
+                                                已发 {shippedItems.length}/{filledItems.length}
+                                              </span>
+                                            ) : null}
+                                          </button>
+
+                                          {/* 已点击发货的物料：单字圆形徽章重叠堆积在后，点击可撤销 */}
+                                          {shippedItems.length > 0 ? (
+                                            <div className="flex items-center -space-x-1.5">
+                                              {shippedItems.map((sub) => {
+                                                const dateVal = arrivals[sub.key]?.trim() ?? ''
+                                                return (
+                                                  <motion.button
+                                                    key={sub.key}
+                                                    type="button"
+                                                    initial={{ scale: 0.4, opacity: 0 }}
+                                                    animate={{ scale: 1, opacity: 1 }}
+                                                    transition={{
+                                                      type: 'spring',
+                                                      stiffness: 460,
+                                                      damping: 26
+                                                    }}
+                                                    onClick={() =>
+                                                      handleToggleShippedItem(store, task.id, sub.key)
+                                                    }
+                                                    title={`${sub.label} · ${formatMd(dateVal)}（已发货，点击撤销）`}
+                                                    style={{ backgroundColor: sub.color }}
+                                                    className="relative grid h-5.5 w-5.5 place-items-center rounded-full text-[10px] font-bold text-white ring-2 ring-[var(--surface)] transition-transform hover:z-10 hover:scale-110"
+                                                  >
+                                                    {sub.short}
+                                                  </motion.button>
+                                                )
+                                              })}
+                                            </div>
+                                          ) : null}
+
+                                          {bDone ? (
+                                            <span className="ml-auto text-[10px] font-medium text-[var(--min-blue-ink)]">
+                                              已完成
+                                            </span>
+                                          ) : null}
+                                        </div>
+
+                                        {/* 仅展示已填到货时间且尚未点击发货的物料按钮，点击确认发货 */}
+                                        {pendingItems.length > 0 ? (
+                                          <div className="mt-1.5 flex flex-wrap gap-1.5 pl-6">
+                                            {pendingItems.map((sub) => {
+                                              const dateVal = arrivals[sub.key]?.trim() ?? ''
+                                              return (
+                                                <button
+                                                  key={sub.key}
+                                                  type="button"
+                                                  onClick={() =>
+                                                    handleToggleShippedItem(store, task.id, sub.key)
+                                                  }
+                                                  title={`点击确认「${sub.label}」已发货`}
+                                                  className="inline-flex items-center gap-1 rounded-md border border-[var(--min-blue)]/25 bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-[var(--min-blue-ink)] transition-all hover:border-[var(--min-blue)] hover:bg-[var(--min-blue)] hover:text-white active:scale-[0.96]"
+                                                >
+                                                  <span>{sub.label}</span>
+                                                  <span className="opacity-55">·</span>
+                                                  <span>{formatMd(dateVal)}</span>
+                                                </button>
+                                              )
+                                            })}
+                                          </div>
+                                        ) : null}
+                                      </div>
                                     )
                                   })}
                                 </div>
                               ) : null}
-                            </motion.div>
+                            </div>
                           )
                         })}
                           </div>
@@ -1269,8 +1477,8 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                               className="flex w-full items-center justify-between rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--surface)]/65 px-3 py-2 text-[11.5px] font-medium text-[var(--min-ink-3)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink-2)]"
                             >
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="grid h-4 w-4 place-items-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-                                  <Ico name="check" size={10} />
+                                <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--min-blue)] text-white">
+                                  <Ico name="check" size={10} strokeWidth={2.5} />
                                 </span>
                                 已完成 {completedTasks.length} 项
                               </span>
@@ -1305,17 +1513,17 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                           key={task.id}
                                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 opacity-75 transition-opacity hover:opacity-100"
                                         >
-                                          <div className="flex min-w-0 items-center gap-2">
-                                            <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                                              <Ico name="check" size={10} />
+                                          <div className="flex min-w-0 items-center gap-2.5">
+                                            <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[var(--min-blue)] text-white">
+                                              <Ico name="check" size={10} strokeWidth={2.5} />
                                             </span>
                                             <span
-                                              className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-white"
+                                              className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] text-white"
                                               style={{ backgroundColor: nextStyle.solid }}
                                             >
-                                              <Ico
-                                                name={ruleOfTask(task, rules)?.icon ?? 'clipboard'}
-                                                size={11}
+                                              <KefuMilestoneIcon
+                                                name={ruleOfTask(task, rules)?.icon ?? 'profile'}
+                                                size={12}
                                               />
                                             </span>
                                             <span className="truncate text-[12px] text-[var(--min-ink-2)] line-through">
@@ -1346,6 +1554,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
               </motion.div>
             )
           })}
+          </AnimatePresence>
         </div>
       )}
       {createPortal(
@@ -1482,6 +1691,17 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
           const { store, task } = filingTarget
           setFilingTarget(null)
           executeCompleteTask(store, task, `「${store.name}」建档资料已提交至云南线上运营部`)
+        }}
+      />
+      <KefuShippingArrivalModal
+        open={Boolean(shippingTarget)}
+        storeName={shippingTarget?.store.name ?? ''}
+        initialArrivals={shippingTarget?.task.shippingArrivals}
+        focusItemKey={shippingTarget?.focusItemKey}
+        onClose={() => setShippingTarget(null)}
+        onSave={(nextArrivals) => {
+          if (!shippingTarget) return
+          handleSaveShippingArrivals(shippingTarget.store, shippingTarget.task.id, nextArrivals)
         }}
       />
     </div>

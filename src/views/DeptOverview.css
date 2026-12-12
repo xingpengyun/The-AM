@@ -1326,7 +1326,7 @@ button.min-task-cell.is-selected .min-task-code {
 /* ============== 阶段内容区：上左时间线 + 上中表单 + 上右日历看板 + 下方全宽客户登记 ============== */
 .min-flow-body.has-store-side {
   display: grid;
-  grid-template-columns: minmax(176px, 0.52fr) minmax(400px, 1.52fr) minmax(255px, 0.78fr);
+  grid-template-columns: minmax(168px, 0.52fr) minmax(300px, 1.52fr) minmax(232px, 0.78fr);
   grid-template-rows: clamp(460px, 58vh, 590px) auto;
   gap: 0;
   row-gap: 20px;
@@ -1354,6 +1354,7 @@ button.min-task-cell.is-selected .min-task-code {
   z-index: 15;
   grid-column: 2;
   grid-row: 1;
+  min-width: 0;
   min-height: 0;
   height: 100%;
   padding: 0 20px;
@@ -1365,7 +1366,10 @@ button.min-task-cell.is-selected .min-task-code {
   position: relative;
   width: 100%;
   height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding-right: 6px;
   scrollbar-width: none;
   background: var(--min-flow-surface);
@@ -2845,7 +2849,7 @@ button.min-task-cell.is-selected .min-task-code {
   }
   .min-flow-body.has-store-side > .dept-stage-side > .dept-stage-fill {
     height: auto;
-    overflow-y: visible;
+    overflow: visible;
     padding-right: 0;
   }
   .min-flow-body.has-store-side > .min-flow-canvas-wrap {

@@ -43,9 +43,16 @@ function monthKeyOf(date: Date): string {
 
 function parseStoreDateKey(ymd?: string): string | null {
   if (!ymd) return null
-  const m = ymd.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  const m = ymd.trim().match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
   if (!m) return null
   return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+}
+
+function defaultPlannedOpenDateKey(): string {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + 18)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function buildLineOption(
@@ -216,11 +223,12 @@ export default function DeptCustomerCalendar({
     }
 
     for (const store of stores) {
-      const openKey = parseStoreDateKey(store.openedAt)
-      if (!openKey) continue
-
       const isPreparing = store.status === '筹备中'
       const isOpened = store.status === '营业中'
+      /* 筹备中门店若未填具体开业日期，与任务看板保持一致默认按今日 +18 天计入计划开业 */
+      const openKey =
+        parseStoreDateKey(store.openedAt) ?? (isPreparing ? defaultPlannedOpenDateKey() : null)
+      if (!openKey) continue
 
       if ((isPreparing || isOpened) && openKey.startsWith(yearPrefix)) {
         yearTotal += 1

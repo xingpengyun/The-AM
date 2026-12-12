@@ -167,6 +167,62 @@ function createEmptyForm(): StoreFormState {
   }
 }
 
+function buildDemoStoreForm(): StoreFormState {
+  const samples: ReadonlyArray<{
+    province: string
+    city: string
+    mall: string
+    addr: string
+    tier: CityTier
+    owner: string
+  }> = [
+    { province: '四川省', city: '成都市', mall: '太古里店', addr: '锦江区中纱帽街 8 号 B1-106', tier: '新一线', owner: '陈思远' },
+    { province: '浙江省', city: '杭州市', mall: '湖滨银泰店', addr: '上城区延安路 258 号 C 区 2F', tier: '新一线', owner: '林若曦' },
+    { province: '江苏省', city: '南京市', mall: '新街口德基店', addr: '玄武区中山路 18 号负一层', tier: '新一线', owner: '周明轩' },
+    { province: '云南省', city: '昆明市', mall: '顺城购物中心店', addr: '五华区东风西路 11 号 1F-18', tier: '二线', owner: '杨清欢' },
+    { province: '广东省', city: '深圳市', mall: '万象天地店', addr: '南山区深南大道 9668 号 NL112', tier: '一线', owner: '许嘉豪' },
+    { province: '湖北省', city: '武汉市', mall: '楚河汉街店', addr: '武昌区松竹路 28 号 1 层', tier: '新一线', owner: '赵知遥' }
+  ]
+  const pick = samples[Math.floor(Math.random() * samples.length)] ?? samples[0]
+  const province = PROVINCE_LIST.includes(pick.province) ? pick.province : (PROVINCE_LIST[0] ?? '云南省')
+  const cities = PROVINCE_CITIES[province] ?? []
+  const city = cities.includes(pick.city) ? pick.city : (cities[0] ?? pick.city)
+  const today = new Date()
+  const openDay = new Date(today)
+  openDay.setDate(today.getDate() + 14 + Math.floor(Math.random() * 25))
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const tail4 = String(1000 + Math.floor(Math.random() * 9000))
+  return {
+    ...createEmptyForm(),
+    name: `${city.replace(/市$/, '')}${pick.mall}`,
+    status: '筹备中',
+    province,
+    city,
+    address: pick.addr,
+    warehouse: WAREHOUSE_OPTIONS[Math.floor(Math.random() * WAREHOUSE_OPTIONS.length)] ?? '昆明总仓',
+    cooperationMode: '单店',
+    cityTier: pick.tier,
+    menuPricing: MENU_PRICING_OPTIONS[0] ?? 'A类一线标准价',
+    marketingActivity: '开业满 38 减 8 + 收藏打卡赠饮',
+    managementFee: '3%',
+    openedAt: fmt(openDay),
+    franchiseeName: pick.owner,
+    phone: `138${String(1000 + Math.floor(Math.random() * 9000))}${tail4}`,
+    email: `store${tail4}@bonbon.cn`,
+    signDate: fmt(today),
+    coopTerm: '3年',
+    contractAmount: '12.8万',
+    deposit: '3万',
+    storeArea: '68㎡',
+    rent: '1.8万/月',
+    bizCircleType: '核心商业综合体',
+    bizManager: '王晨',
+    regionalManager: '李明',
+    remark: '测试一键生成门店'
+  }
+}
+
 function formFromRecord(record: StoreRecord): StoreFormState {
   return {
     name: record.name,
@@ -1054,6 +1110,18 @@ export default function StoresView() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {!editingId ? (
+                  <button
+                    type="button"
+                    className="min-pill-btn border-blue-500/30 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+                    onClick={() => {
+                      setForm(buildDemoStoreForm())
+                      toast('已一键填写测试门店信息，可直接保存', 'success')
+                    }}
+                  >
+                    ✨ 一键填写
+                  </button>
+                ) : null}
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${statusPillActiveClass(form.status)}`}
                 >
