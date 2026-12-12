@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion, useMotionValue, useScroll } from 'motion/react'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
@@ -8,6 +8,7 @@ import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
+import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
@@ -39,7 +40,8 @@ import {
   pushLeadAssignNotification
 } from '@/data/notifications'
 import { useLocationReviews } from '@/data/location-reviews'
-import { attachDrawingsToStore } from '@/data/stores'
+import { attachDrawingsToStore, useStoresStore } from '@/data/stores'
+import { ensurePeixunGanttSeed, usePeixunGanttStore } from '@/data/peixun-gantt'
 import { getTaskRecord } from '@/data/task-records'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
@@ -316,6 +318,27 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   )
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
   const [highlightedCaseId, setHighlightedCaseId] = useState<string | null>(null)
+
+  /* 培训认证（S6）：左侧展示筹备中门店，中右合并为甘特图排期看板 */
+  const isPeixunCertView = dept?.key === 'peixun' && focusedStageKey === 's6'
+  const allStores = useStoresStore()
+  const preparingStores = useMemo(
+    () => allStores.filter((s) => s.status === '筹备中'),
+    [allStores]
+  )
+  const peixunGanttItems = usePeixunGanttStore()
+  const [selectedPeixunStoreId, setSelectedPeixunStoreId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isPeixunCertView) return
+    ensurePeixunGanttSeed(preparingStores)
+  }, [isPeixunCertView, preparingStores])
+
+  useEffect(() => {
+    if (selectedPeixunStoreId && !preparingStores.some((s) => s.id === selectedPeixunStoreId)) {
+      setSelectedPeixunStoreId(null)
+    }
+  }, [preparingStores, selectedPeixunStoreId])
 
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
@@ -1185,8 +1208,104 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               <div className="min-flow-wing is-right" />
             </div>
 
-            {/* 下方大卡片主体：左时间线 | 中表单 | 右日历看板 | 下方全宽客户列表 */}
-            <div key={focusedStageKey ?? 'all'} className="min-flow-body has-store-side">
+            {/* 下方大卡片主体：培训认证为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
+            <div
+              key={focusedStageKey ?? 'all'}
+              className={`min-flow-body has-store-side${isPeixunCertView ? ' is-peixun-gantt' : ''}`}
+            >
+              {isPeixunCertView ? (
+                <>
+                  <div className="min-flow-canvas-wrap">
+                    <div className="min-timeline-head">
+                      <h2>{focusedStageDisplay?.name ?? focusedStage?.name ?? '培训认证'}</h2>
+                      <div className="min-timeline-head-right">
+                        <span>筹备中门店 · 共 {preparingStores.length} 家</span>
+                      </div>
+                    </div>
+                    <div
+                      ref={flowCanvasRef}
+                      className="min-flow-canvas"
+                      onScroll={syncFlowScroll}
+                    >
+                      <div className="px-store-list">
+                        <button
+                          type="button"
+                          className={`px-store-all-btn${selectedPeixunStoreId === null ? ' is-selected' : ''}`}
+                          onClick={() => setSelectedPeixunStoreId(null)}
+                        >
+                          <span>全部筹备门店</span>
+                          <span className="px-store-count">{peixunGanttItems.length} 项</span>
+                        </button>
+
+                        {preparingStores.length === 0 ? (
+                          <div className="px-store-empty">
+                            <Ico name="store" size={20} />
+                            <span>暂无「筹备中」门店</span>
+                            <span style={{ fontSize: 11, opacity: 0.8 }}>
+                              可在「全门店管理」新增或调整门店状态
+                            </span>
+                          </div>
+                        ) : (
+                          preparingStores.map((store) => {
+                            const isSelected = selectedPeixunStoreId === store.id
+                            const taskCount = peixunGanttItems.filter(
+                              (it) => it.storeId === store.id
+                            ).length
+                            const areaText = [store.province, store.city]
+                              .filter(Boolean)
+                              .join(' · ')
+                            return (
+                              <button
+                                key={store.id}
+                                type="button"
+                                className={`px-store-card${isSelected ? ' is-selected' : ''}`}
+                                onClick={() =>
+                                  setSelectedPeixunStoreId((prev) =>
+                                    prev === store.id ? null : store.id
+                                  )
+                                }
+                              >
+                                <div className="px-store-card-top">
+                                  <span className="px-store-name" title={store.name}>
+                                    {store.name}
+                                  </span>
+                                  <span className="px-store-count">{taskCount} 项</span>
+                                </div>
+                                {areaText || store.franchiseeName ? (
+                                  <div className="px-store-meta">
+                                    {[areaText, store.franchiseeName && `加盟商 ${store.franchiseeName}`]
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </div>
+                                ) : null}
+                                {store.openedAt || store.regionalManager ? (
+                                  <div className="px-store-open">
+                                    <Ico name="calendar" size={11} />
+                                    <span>
+                                      {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
+                                      {store.openedAt && store.regionalManager ? ' · ' : ''}
+                                      {store.regionalManager ? `督导 ${store.regionalManager}` : ''}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="peixun-gantt-stage-wrap">
+                    <PeixunGanttBoard
+                      preparingStores={preparingStores}
+                      selectedStoreId={selectedPeixunStoreId}
+                      items={peixunGanttItems}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
               {/* 中栏：竖线分隔 + 当前节点表单（支持向左折叠展开覆盖部分时间线） */}
               <aside className={`dept-stage-side${formExpanded ? ' is-expanded' : ''}`}>
                 <button
@@ -1558,6 +1677,8 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   />
                 </Suspense>
               ) : null}
+                </>
+              )}
             </div>
           </section>
 

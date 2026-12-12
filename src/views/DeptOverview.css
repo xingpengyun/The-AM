@@ -1461,13 +1461,21 @@ button.min-task-cell.is-selected .min-task-code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
   padding: 2px 4px 12px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--line-soft);
   flex-shrink: 0;
 }
 .min-timeline-head h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin: 0;
   font-size: 16px;
   font-weight: 700;
@@ -1478,9 +1486,14 @@ button.min-task-cell.is-selected .min-task-code {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .min-timeline-head span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   font-weight: 500;
   color: var(--min-ink-3);
@@ -1520,6 +1533,20 @@ button.min-task-cell.is-selected .min-task-code {
   margin-left: 0;
   padding-top: 20px;
   border-top: 1px solid var(--min-frosted-border);
+}
+
+/* 培训认证（S6）：左栏保留放筹备中门店，中右合并放时间轴甘特图 */
+.min-flow-body.has-store-side.is-peixun-gantt {
+  grid-template-rows: clamp(500px, 64vh, 660px);
+  row-gap: 0;
+}
+.min-flow-body.has-store-side.is-peixun-gantt > .peixun-gantt-stage-wrap {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding-left: 20px;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-search {
   max-width: 360px;
@@ -2876,6 +2903,15 @@ button.min-task-cell.is-selected .min-task-code {
     grid-row: auto;
     margin-left: 0;
     margin-right: 0;
+  }
+  .min-flow-body.has-store-side.is-peixun-gantt {
+    grid-template-rows: auto;
+  }
+  .min-flow-body.has-store-side.is-peixun-gantt > .peixun-gantt-stage-wrap {
+    grid-column: 1;
+    grid-row: auto;
+    height: 520px;
+    padding-left: 0;
   }
   .min-flow-body.has-store-side > .dept-node-info .dept-rec-search {
     max-width: none;

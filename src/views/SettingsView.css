@@ -1,5 +1,6 @@
 .settings-page {
-  max-width: 980px;
+  width: 100%;
+  max-width: none;
   display: flex;
   flex-direction: column;
   gap: 20px;
