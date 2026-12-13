@@ -1,7 +1,9 @@
 /*
- * 培训认证（S6）甘特图排期数据与本地持久化 Store
+ * 培训认证（S6）甘特图排期与培训门店容量数据层
  * ---------------------------------------------
- * 按「筹备中」门店维护培训排期条目，支持增删改、日期平移与按门店筛选。
+ * 1. 管理可配置的「培训门店」（默认 4 家，单店日接待上限默认 4 家，支持增删改）
+ * 2. 管理「筹备中门店」培训排期条目（关联到具体培训门店与起止日期）
+ * 3. 提供纯函数容量冲突检测、日占用统计与泳道多行排布算法
  */
 
 import { useSyncExternalStore } from 'react'
@@ -9,17 +11,47 @@ import type { StoreRecord } from '@/data/stores'
 
 export type PeixunGanttTone = 'coral' | 'amber' | 'emerald' | 'violet' | 'sky'
 
+export interface PeixunTrainingStore {
+  id: string
+  name: string
+  capacity: number
+  tone: PeixunGanttTone
+}
+
 export interface PeixunGanttItem {
   id: string
   storeId: string
   storeName: string
+  trainingStoreId: string
   title: string
   description: string
   startDate: string // YYYY-MM-DD
   endDate: string // YYYY-MM-DD
   tone: PeixunGanttTone
+  tags?: string[]
+  row?: number
   assignees: string[]
   completed?: boolean
+}
+
+function normalizeRow(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return undefined
+  return Math.floor(raw)
+}
+
+function normalizeTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue
+    const t = entry.trim()
+    if (!t || seen.has(t)) continue
+    seen.add(t)
+    out.push(t)
+    if (out.length >= 8) break
+  }
+  return out
 }
 
 export const PEIXUN_TONE_META: Record<
@@ -33,8 +65,93 @@ export const PEIXUN_TONE_META: Record<
   sky: { label: '补训与复训', short: '跟进' }
 }
 
-const STORAGE_KEY = 'bonbon:peixun-gantt:v1'
-const SEEDED_STORES_KEY = 'bonbon:peixun-gantt-seeded:v1'
+export const DEFAULT_TRAINING_STORES: PeixunTrainingStore[] = [
+  { id: 'ts-1', name: '昆明总店', capacity: 4, tone: 'violet' },
+  { id: 'ts-2', name: '成都春熙路店', capacity: 4, tone: 'sky' },
+  { id: 'ts-3', name: '广州天河店', capacity: 4, tone: 'emerald' },
+  { id: 'ts-4', name: '杭州湖滨店', capacity: 4, tone: 'amber' }
+]
+
+export const DEFAULT_OPENING_SUPERVISORS: PeixunTrainingStore[] = [
+  { id: 'sup-1', name: '李明', capacity: 1, tone: 'violet' },
+  { id: 'sup-2', name: '罗晴', capacity: 1, tone: 'sky' },
+  { id: 'sup-3', name: '周凯', capacity: 1, tone: 'emerald' },
+  { id: 'sup-4', name: '林悦', capacity: 1, tone: 'amber' }
+]
+
+export interface GanttBoardLabels {
+  laneNoun: string
+  laneShort: string
+  capacityUnit: string
+  capacityPerDayUnit: string
+  laneCornerTitle: string
+  scheduleNoun: string
+  assignBtnLabel: string
+  editBtnLabel: string
+  unassignedBadge: string
+  newScheduleTitle: string
+  editScheduleTitle: string
+  manageLanesTitle: string
+  manageLanesSubtitle: string
+  addLaneHeading: string
+  addLanePlaceholder: string
+  addLaneBtn: string
+  laneLimitPrefix: string
+  laneFieldLabel: string
+  dateRangeFieldLabel: string
+  notesPlaceholder: string
+  defaultCapacity: number
+}
+
+export const PEIXUN_GANTT_LABELS: GanttBoardLabels = {
+  laneNoun: '培训门店',
+  laneShort: '门店',
+  capacityUnit: '家',
+  capacityPerDayUnit: '家/天',
+  laneCornerTitle: '培训门店 / 容量',
+  scheduleNoun: '培训排期',
+  assignBtnLabel: '填写培训时间',
+  editBtnLabel: '修改培训时间',
+  unassignedBadge: '未排期',
+  newScheduleTitle: '新增培训排期',
+  editScheduleTitle: '编辑培训排期',
+  manageLanesTitle: '培训门店管理',
+  manageLanesSubtitle:
+    '可随时增减培训门店，门店名称将直接作为甘特图与看板标题，并可设置每日接待上限',
+  addLaneHeading: '新增培训门店',
+  addLanePlaceholder: '例如：上海静安店',
+  addLaneBtn: '添加门店',
+  laneLimitPrefix: '上限',
+  laneFieldLabel: '所属培训门店',
+  dateRangeFieldLabel: '培训起止日期',
+  notesPlaceholder: '例如：需重点跟进饮品制作、收银系统实操…',
+  defaultCapacity: 4
+}
+
+export const QUYU_SUPERVISOR_LABELS: GanttBoardLabels = {
+  laneNoun: '开业督导',
+  laneShort: '督导',
+  capacityUnit: '店',
+  capacityPerDayUnit: '店/天',
+  laneCornerTitle: '开业督导 / 上限',
+  scheduleNoun: '督导排期',
+  assignBtnLabel: '分配开业督导',
+  editBtnLabel: '修改督导排期',
+  unassignedBadge: '未分配',
+  newScheduleTitle: '新增督导排期',
+  editScheduleTitle: '编辑督导排期',
+  manageLanesTitle: '开业督导管理',
+  manageLanesSubtitle:
+    '可随时增减开业督导，督导姓名将直接作为甘特图与看板标题，并可设置每日同时带店上限',
+  addLaneHeading: '新增开业督导',
+  addLanePlaceholder: '例如：陈宇（华南区）',
+  addLaneBtn: '添加督导',
+  laneLimitPrefix: '上限',
+  laneFieldLabel: '指派开业督导',
+  dateRangeFieldLabel: '驻店带教起止日期',
+  notesPlaceholder: '例如：开业前3天进场筹备、首日动线与出杯盯控…',
+  defaultCapacity: 1
+}
 
 export function formatDateISO(d: Date): string {
   const y = d.getFullYear()
@@ -60,262 +177,606 @@ export function diffDaysISO(startIso: string, endIso: string): number {
   return Math.round((b.getTime() - a.getTime()) / 86_400_000)
 }
 
-function todayISO(): string {
-  return formatDateISO(new Date())
-}
-
-function buildDefaultDemoItems(): PeixunGanttItem[] {
-  const today = todayISO()
-  return [
-    {
-      id: 'px-demo-1',
-      storeId: '',
-      storeName: '通用模板',
-      title: '加盟商建档与培训易开通',
-      description: '接收客服移交档案，发放工服并开通线上培训易账号',
-      startDate: addDaysISO(today, -4),
-      endDate: addDaysISO(today, 0),
-      tone: 'coral',
-      assignees: ['林教', '陈导', '周助']
-    },
-    {
-      id: 'px-demo-2',
-      storeId: '',
-      storeName: '通用模板',
-      title: '门店带训与实操演练',
-      description: '安排带训督导进店，完成出品标准、动线与收银实操训练',
-      startDate: addDaysISO(today, -1),
-      endDate: addDaysISO(today, 5),
-      tone: 'coral',
-      assignees: ['陈导', '王督', '林教']
-    },
-    {
-      id: 'px-demo-3',
-      storeId: '',
-      storeName: '通用模板',
-      title: '饮品与烘焙SOP理论课',
-      description: '食安规范、原料效期管理与门店核心出品标准集中授课',
-      startDate: addDaysISO(today, -2),
-      endDate: addDaysISO(today, 1),
-      tone: 'amber',
-      assignees: ['林教', '赵师']
-    },
-    {
-      id: 'px-demo-4',
-      storeId: '',
-      storeName: '通用模板',
-      title: '店长认证理论与实操初考',
-      description: '完成店长岗位笔试与高峰期模拟出杯考核，上传成绩截图',
-      startDate: addDaysISO(today, 0),
-      endDate: addDaysISO(today, 3),
-      tone: 'amber',
-      assignees: ['王督', '林教', '李助']
-    },
-    {
-      id: 'px-demo-5',
-      storeId: '',
-      storeName: '通用模板',
-      title: '开业前综合验收与复训闭环',
-      description: '核验全员 80 分达标情况，针对薄弱岗位安排补训与区督确认',
-      startDate: addDaysISO(today, 4),
-      endDate: addDaysISO(today, 8),
-      tone: 'violet',
-      assignees: ['陈导', '王督']
-    },
-    {
-      id: 'px-demo-6',
-      storeId: '',
-      storeName: '通用模板',
-      title: '首批学员入训报到与物料核对',
-      description: '核对学员名单、培训门店排班与教材工服签收记录',
-      startDate: addDaysISO(today, -3),
-      endDate: addDaysISO(today, 0),
-      tone: 'emerald',
-      assignees: ['周助', '赵师', '李助']
-    }
-  ]
-}
-
-function buildSeedItemsForStore(store: StoreRecord, indexOffset: number): PeixunGanttItem[] {
-  const today = todayISO()
-  const shift = (indexOffset % 3) * 2 - 2
-  const manager = store.regionalManager?.trim() || '王督'
-  const franchisee = store.franchiseeName?.trim() || '店长'
-  const shortFranchisee = franchisee.slice(0, 2)
-  const shortManager = manager.slice(0, 2)
-
-  return [
-    {
-      id: `px-${store.id}-1`,
-      storeId: store.id,
-      storeName: store.name,
-      title: `${store.name} · 档案接收与工服开通`,
-      description: '确认加盟商资料，发放工服并完成培训易账号初始化',
-      startDate: addDaysISO(today, -4 + shift),
-      endDate: addDaysISO(today, -1 + shift),
-      tone: 'coral',
-      assignees: ['林教', shortFranchisee, '周助']
-    },
-    {
-      id: `px-${store.id}-2`,
-      storeId: store.id,
-      storeName: store.name,
-      title: `${store.name} · 门店带训与实操排期`,
-      description: '带训督导跟岗教学，覆盖出品 SOP、设备维护与收银动线',
-      startDate: addDaysISO(today, -1 + shift),
-      endDate: addDaysISO(today, 4 + shift),
-      tone: 'amber',
-      assignees: ['陈导', shortManager, shortFranchisee]
-    },
-    {
-      id: `px-${store.id}-3`,
-      storeId: store.id,
-      storeName: store.name,
-      title: `${store.name} · 店长与全员考核认证`,
-      description: '两次实操与理论考核评分，提交区域督导确认达标',
-      startDate: addDaysISO(today, 3 + shift),
-      endDate: addDaysISO(today, 6 + shift),
-      tone: 'emerald',
-      assignees: [shortManager, '林教']
-    },
-    {
-      id: `px-${store.id}-4`,
-      storeId: store.id,
-      storeName: store.name,
-      title: `${store.name} · 开业前复训与闭环验收`,
-      description: '针对未达 80 分学员安排补训，输出最终认证结论',
-      startDate: addDaysISO(today, 6 + shift),
-      endDate: addDaysISO(today, 9 + shift),
-      tone: 'violet',
-      assignees: ['陈导', '周助', shortManager]
-    }
-  ]
-}
-
-function readItems(): PeixunGanttItem[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as PeixunGanttItem[]) : []
-  } catch {
-    return []
+export function enumerateDatesISO(startIso: string, endIso: string): string[] {
+  if (!startIso) return []
+  const effectiveEnd = endIso && endIso >= startIso ? endIso : startIso
+  const span = Math.min(365, Math.max(0, diffDaysISO(startIso, effectiveEnd)))
+  const out: string[] = []
+  for (let i = 0; i <= span; i++) {
+    out.push(addDaysISO(startIso, i))
   }
+  return out
 }
 
-function readSeededIds(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(SEEDED_STORES_KEY)
-    if (!raw) return new Set()
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set()
-  } catch {
-    return new Set()
-  }
+function clampCapacity(cap: number | undefined, fallback = 4): number {
+  const n = Number.isFinite(cap) ? Math.round(cap as number) : fallback
+  return Math.max(1, Math.min(99, n))
 }
 
-function saveSeededIds(ids: Set<string>): void {
-  try {
-    window.localStorage.setItem(SEEDED_STORES_KEY, JSON.stringify([...ids]))
-  } catch {
-    /* ignore */
-  }
+export interface GanttScheduleStore {
+  defaultCapacity: number
+  useLanes: () => PeixunTrainingStore[]
+  useItems: () => PeixunGanttItem[]
+  ensureSeed: (preparingStores: StoreRecord[]) => void
+  addLane: (input: {
+    name: string
+    capacity?: number
+    tone?: PeixunGanttTone
+  }) => PeixunTrainingStore
+  updateLane: (
+    id: string,
+    patch: Partial<Omit<PeixunTrainingStore, 'id'>>
+  ) => void
+  deleteLane: (id: string) => boolean
+  addItem: (input: Omit<PeixunGanttItem, 'id'>) => PeixunGanttItem
+  updateItem: (id: string, patch: Partial<Omit<PeixunGanttItem, 'id'>>) => void
+  deleteItem: (id: string) => void
+  upsertStoreSchedule: (input: {
+    itemId?: string
+    storeId: string
+    storeName: string
+    trainingStoreId: string
+    startDate: string
+    endDate: string
+    title?: string
+    description?: string
+    tone?: PeixunGanttTone
+    row?: number
+    assignees?: string[]
+  }) => PeixunGanttItem
 }
 
-let cachedItems: PeixunGanttItem[] = readItems()
-const listeners = new Set<() => void>()
-
-function emit() {
-  for (const fn of listeners) fn()
+export interface GanttScheduleStoreConfig {
+  itemsKey: string
+  lanesKey: string
+  legacyLanesKey?: string
+  legacyDefaultNames?: ReadonlySet<string>
+  defaultLanes: PeixunTrainingStore[]
+  defaultCapacity: number
+  fallbackLaneName: string
+  defaultItemTitle: string
+  laneIdPrefix: string
+  itemIdPrefix: string
 }
 
-function persist(next: PeixunGanttItem[]) {
-  cachedItems = next
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    /* ignore */
-  }
-  emit()
+function resolveValidLaneId(
+  candidate: string | undefined,
+  lanes: PeixunTrainingStore[]
+): string {
+  const fallback = lanes[0]?.id ?? DEFAULT_TRAINING_STORES[0].id
+  if (!candidate) return fallback
+  return lanes.some((s) => s.id === candidate) ? candidate : fallback
 }
 
-function subscribe(fn: () => void) {
-  listeners.add(fn)
-  return () => {
-    listeners.delete(fn)
-  }
-}
-
-function getSnapshot(): PeixunGanttItem[] {
-  return cachedItems
-}
-
-export function usePeixunGanttStore(): PeixunGanttItem[] {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
-
-/**
- * 为尚未初始化排期的「筹备中」门店自动播种默认培训排期；
- * 若当前尚无任何筹备中门店且本地也无任何排期，则播种演示排期，避免甘特图空白。
- */
-export function ensurePeixunGanttSeed(preparingStores: StoreRecord[]): void {
-  const seededIds = readSeededIds()
-  let changed = false
-  let next = [...cachedItems]
-
-  if (preparingStores.length > 0) {
-    // 如果之前仅有演示占位条目，有真实筹备门店后自动替换为门店真实排期
-    const onlyDemo = next.length > 0 && next.every((it) => it.id.startsWith('px-demo-'))
-    if (onlyDemo) {
-      next = []
-      changed = true
-    }
-
-    preparingStores.forEach((store, idx) => {
-      if (!seededIds.has(store.id)) {
-        const hasAny = next.some((it) => it.storeId === store.id)
-        if (!hasAny) {
-          next.push(...buildSeedItemsForStore(store, idx))
-          changed = true
+export function createGanttScheduleStore(
+  config: GanttScheduleStoreConfig
+): GanttScheduleStore {
+  const readLanes = (): PeixunTrainingStore[] => {
+    try {
+      const raw = window.localStorage.getItem(config.lanesKey)
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return (parsed as Partial<PeixunTrainingStore>[]).map((s, idx) => ({
+            id:
+              typeof s.id === 'string' && s.id.trim()
+                ? s.id.trim()
+                : `${config.laneIdPrefix}-${idx + 1}`,
+            name:
+              typeof s.name === 'string' && s.name.trim()
+                ? s.name.trim()
+                : config.fallbackLaneName,
+            capacity: clampCapacity(s.capacity, config.defaultCapacity),
+            tone: s.tone ?? 'violet'
+          }))
         }
-        seededIds.add(store.id)
       }
+
+      if (config.legacyLanesKey) {
+        const legacyRaw = window.localStorage.getItem(config.legacyLanesKey)
+        if (legacyRaw) {
+          const legacyParsed: unknown = JSON.parse(legacyRaw)
+          if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
+            const defaultById = new Map(
+              config.defaultLanes.map((d) => [d.id, d.name])
+            )
+            const migrated: PeixunTrainingStore[] = (
+              legacyParsed as Partial<PeixunTrainingStore>[]
+            ).map((s, idx) => {
+              const id =
+                typeof s.id === 'string' && s.id.trim()
+                  ? s.id.trim()
+                  : `${config.laneIdPrefix}-${idx + 1}`
+              const rawName = typeof s.name === 'string' ? s.name.trim() : ''
+              const isLegacyDefault =
+                !rawName ||
+                Boolean(config.legacyDefaultNames?.has(rawName)) ||
+                (id === `${config.laneIdPrefix}-1` && rawName === '一')
+              const name = isLegacyDefault
+                ? defaultById.get(id) ?? (rawName || config.fallbackLaneName)
+                : rawName
+              return {
+                id,
+                name,
+                capacity: clampCapacity(s.capacity, config.defaultCapacity),
+                tone: s.tone ?? 'violet'
+              }
+            })
+            try {
+              window.localStorage.setItem(
+                config.lanesKey,
+                JSON.stringify(migrated)
+              )
+            } catch {
+              /* ignore */
+            }
+            return migrated
+          }
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return config.defaultLanes.map((s) => ({ ...s }))
+  }
+
+  let cachedLanes: PeixunTrainingStore[] = readLanes()
+  const laneListeners = new Set<() => void>()
+
+  const emitLanes = () => {
+    for (const fn of laneListeners) fn()
+  }
+
+  const persistLanes = (next: PeixunTrainingStore[]) => {
+    cachedLanes = next
+    try {
+      window.localStorage.setItem(config.lanesKey, JSON.stringify(next))
+    } catch {
+      /* ignore */
+    }
+    emitLanes()
+  }
+
+  const subscribeLanes = (fn: () => void) => {
+    laneListeners.add(fn)
+    return () => {
+      laneListeners.delete(fn)
+    }
+  }
+
+  const getLanesSnapshot = (): PeixunTrainingStore[] => cachedLanes
+
+  const useLanes = (): PeixunTrainingStore[] =>
+    useSyncExternalStore(subscribeLanes, getLanesSnapshot, getLanesSnapshot)
+
+  const readItems = (): PeixunGanttItem[] => {
+    try {
+      const raw = window.localStorage.getItem(config.itemsKey)
+      if (!raw) return []
+      const parsed: unknown = JSON.parse(raw)
+      if (!Array.isArray(parsed)) return []
+      return (parsed as Partial<PeixunGanttItem>[]).map((it, idx) => {
+        const start = it.startDate || formatDateISO(new Date())
+        const end = it.endDate && it.endDate >= start ? it.endDate : start
+        return {
+          id: it.id || `${config.itemIdPrefix}-migrated-${idx}`,
+          storeId: it.storeId ?? '',
+          storeName: it.storeName ?? '未命名门店',
+          trainingStoreId: resolveValidLaneId(it.trainingStoreId, cachedLanes),
+          title: it.title ?? config.defaultItemTitle,
+          description: it.description ?? '',
+          startDate: start,
+          endDate: end,
+          tone: it.tone ?? 'amber',
+          tags: normalizeTags(it.tags),
+          row: normalizeRow(it.row),
+          assignees: Array.isArray(it.assignees) ? it.assignees : [],
+          completed: Boolean(it.completed)
+        }
+      })
+    } catch {
+      return []
+    }
+  }
+
+  let cachedItems: PeixunGanttItem[] = readItems()
+  const itemListeners = new Set<() => void>()
+
+  const emitItems = () => {
+    for (const fn of itemListeners) fn()
+  }
+
+  const persistItems = (next: PeixunGanttItem[]) => {
+    cachedItems = next
+    try {
+      window.localStorage.setItem(config.itemsKey, JSON.stringify(next))
+    } catch {
+      /* ignore */
+    }
+    emitItems()
+  }
+
+  const subscribeItems = (fn: () => void) => {
+    itemListeners.add(fn)
+    return () => {
+      itemListeners.delete(fn)
+    }
+  }
+
+  const getItemsSnapshot = (): PeixunGanttItem[] => cachedItems
+
+  const useItems = (): PeixunGanttItem[] =>
+    useSyncExternalStore(subscribeItems, getItemsSnapshot, getItemsSnapshot)
+
+  const addLane: GanttScheduleStore['addLane'] = (input) => {
+    const lane: PeixunTrainingStore = {
+      id: `${config.laneIdPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      name: input.name.trim() || config.fallbackLaneName,
+      capacity: clampCapacity(input.capacity, config.defaultCapacity),
+      tone: input.tone || 'violet'
+    }
+    persistLanes([...cachedLanes, lane])
+    return lane
+  }
+
+  const updateLane: GanttScheduleStore['updateLane'] = (id, patch) => {
+    persistLanes(
+      cachedLanes.map((s) => {
+        if (s.id !== id) return s
+        return {
+          ...s,
+          ...patch,
+          name: patch.name !== undefined ? patch.name.trim() || s.name : s.name,
+          capacity:
+            patch.capacity !== undefined
+              ? clampCapacity(patch.capacity, config.defaultCapacity)
+              : s.capacity
+        }
+      })
+    )
+  }
+
+  const deleteLane: GanttScheduleStore['deleteLane'] = (id) => {
+    if (cachedLanes.length <= 1) return false
+    const nextLanes = cachedLanes.filter((s) => s.id !== id)
+    if (nextLanes.length === cachedLanes.length) return false
+    const fallbackId = nextLanes[0].id
+    persistLanes(nextLanes)
+
+    // 自动将原本指向已删除泳道的排期迁移到首个保留泳道，避免孤儿数据
+    const hasOrphan = cachedItems.some((it) => it.trainingStoreId === id)
+    if (hasOrphan) {
+      persistItems(
+        cachedItems.map((it) =>
+          it.trainingStoreId === id ? { ...it, trainingStoreId: fallbackId } : it
+        )
+      )
+    }
+    return true
+  }
+
+  const ensureSeed: GanttScheduleStore['ensureSeed'] = (_preparingStores) => {
+    if (cachedItems.length === 0) return
+    const validSet = new Set(cachedLanes.map((s) => s.id))
+    const fallbackId =
+      cachedLanes[0]?.id ??
+      config.defaultLanes[0]?.id ??
+      DEFAULT_TRAINING_STORES[0].id
+    let changed = false
+    const next = cachedItems.map((it) => {
+      if (!validSet.has(it.trainingStoreId)) {
+        changed = true
+        return { ...it, trainingStoreId: fallbackId }
+      }
+      return it
+    })
+    if (changed) {
+      persistItems(next)
+    }
+  }
+
+  const addItem: GanttScheduleStore['addItem'] = (input) => {
+    const startDate = input.startDate || formatDateISO(new Date())
+    const endDate =
+      input.endDate && input.endDate >= startDate ? input.endDate : startDate
+    const item: PeixunGanttItem = {
+      ...input,
+      trainingStoreId: resolveValidLaneId(input.trainingStoreId, cachedLanes),
+      startDate,
+      endDate,
+      tags: normalizeTags(input.tags),
+      row: normalizeRow(input.row),
+      id: `${config.itemIdPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    }
+    persistItems([...cachedItems, item])
+    return item
+  }
+
+  const updateItem: GanttScheduleStore['updateItem'] = (id, patch) => {
+    persistItems(
+      cachedItems.map((it) => {
+        if (it.id !== id) return it
+        const nextStart = patch.startDate ?? it.startDate
+        const rawEnd = patch.endDate ?? it.endDate
+        const nextEnd = rawEnd >= nextStart ? rawEnd : nextStart
+        return {
+          ...it,
+          ...patch,
+          trainingStoreId:
+            patch.trainingStoreId !== undefined
+              ? resolveValidLaneId(patch.trainingStoreId, cachedLanes)
+              : it.trainingStoreId,
+          tags: patch.tags !== undefined ? normalizeTags(patch.tags) : it.tags,
+          row: patch.row !== undefined ? normalizeRow(patch.row) : it.row,
+          startDate: nextStart,
+          endDate: nextEnd
+        }
+      })
+    )
+  }
+
+  const deleteItem: GanttScheduleStore['deleteItem'] = (id) => {
+    persistItems(cachedItems.filter((it) => it.id !== id))
+  }
+
+  const upsertStoreSchedule: GanttScheduleStore['upsertStoreSchedule'] = (
+    input
+  ) => {
+    const startDate = input.startDate || formatDateISO(new Date())
+    const endDate =
+      input.endDate && input.endDate >= startDate ? input.endDate : startDate
+    const trainingStoreId = resolveValidLaneId(
+      input.trainingStoreId,
+      cachedLanes
+    )
+    const resolvedTitle = input.title?.trim() || input.storeName
+
+    if (input.itemId) {
+      const existing = cachedItems.find((it) => it.id === input.itemId)
+      if (existing) {
+        const updated: PeixunGanttItem = {
+          ...existing,
+          storeId: input.storeId,
+          storeName: input.storeName,
+          trainingStoreId,
+          startDate,
+          endDate,
+          title: input.title?.trim() ? input.title.trim() : existing.title,
+          description:
+            input.description !== undefined
+              ? input.description.trim()
+              : existing.description,
+          tone: input.tone ?? existing.tone,
+          tags: existing.tags ?? [],
+          row: input.row !== undefined ? normalizeRow(input.row) : existing.row,
+          assignees: input.assignees ?? existing.assignees
+        }
+        persistItems(
+          cachedItems.map((it) => (it.id === existing.id ? updated : it))
+        )
+        return updated
+      }
+    }
+
+    return addItem({
+      storeId: input.storeId,
+      storeName: input.storeName,
+      trainingStoreId,
+      title: resolvedTitle,
+      description: input.description?.trim() ?? '',
+      startDate,
+      endDate,
+      tone: input.tone ?? 'amber',
+      tags: [],
+      row: normalizeRow(input.row),
+      assignees: input.assignees ?? []
+    })
+  }
+
+  return {
+    defaultCapacity: config.defaultCapacity,
+    useLanes,
+    useItems,
+    ensureSeed,
+    addLane,
+    updateLane,
+    deleteLane,
+    addItem,
+    updateItem,
+    deleteItem,
+    upsertStoreSchedule
+  }
+}
+
+const LEGACY_DEFAULT_NAMES = new Set([
+  '一号培训门店',
+  '二号培训门店',
+  '三号培训门店',
+  '四号培训门店'
+])
+
+export const peixunScheduleStore = createGanttScheduleStore({
+  itemsKey: 'bonbon:peixun-gantt:v2',
+  lanesKey: 'bonbon:peixun-training-stores:v2',
+  legacyLanesKey: 'bonbon:peixun-training-stores:v1',
+  legacyDefaultNames: LEGACY_DEFAULT_NAMES,
+  defaultLanes: DEFAULT_TRAINING_STORES,
+  defaultCapacity: 4,
+  fallbackLaneName: '未命名门店',
+  defaultItemTitle: '门店培训排期',
+  laneIdPrefix: 'ts',
+  itemIdPrefix: 'px'
+})
+
+export const quyuSupervisorStore = createGanttScheduleStore({
+  itemsKey: 'bonbon:quyu-supervisor-gantt:v1',
+  lanesKey: 'bonbon:quyu-supervisors:v1',
+  defaultLanes: DEFAULT_OPENING_SUPERVISORS,
+  defaultCapacity: 1,
+  fallbackLaneName: '未命名督导',
+  defaultItemTitle: '开业督导排期',
+  laneIdPrefix: 'sup',
+  itemIdPrefix: 'qy'
+})
+
+/* ------------------------------ 向后兼容的培训门店 & 排期导出 ------------------------------ */
+
+export const usePeixunTrainingStores = peixunScheduleStore.useLanes
+export const addPeixunTrainingStore = peixunScheduleStore.addLane
+export const updatePeixunTrainingStore = peixunScheduleStore.updateLane
+export const deletePeixunTrainingStore = peixunScheduleStore.deleteLane
+
+export const usePeixunGanttStore = peixunScheduleStore.useItems
+export const ensurePeixunGanttSeed = peixunScheduleStore.ensureSeed
+export const addPeixunGanttItem = peixunScheduleStore.addItem
+export const updatePeixunGanttItem = peixunScheduleStore.updateItem
+export const deletePeixunGanttItem = peixunScheduleStore.deleteItem
+export const upsertStoreTrainingSchedule = peixunScheduleStore.upsertStoreSchedule
+
+/* ------------------------------ 容量计算与泳道排布 ------------------------------ */
+
+export function computeDailyLoadMap(
+  items: PeixunGanttItem[],
+  trainingStores: PeixunTrainingStore[]
+): Map<string, Map<string, number>> {
+  const map = new Map<string, Map<string, number>>()
+  for (const ts of trainingStores) {
+    map.set(ts.id, new Map<string, number>())
+  }
+  const fallbackId = trainingStores[0]?.id ?? DEFAULT_TRAINING_STORES[0].id
+  for (const item of items) {
+    const tsId = resolveValidLaneId(item.trainingStoreId, trainingStores) || fallbackId
+    let dayMap = map.get(tsId)
+    if (!dayMap) {
+      dayMap = new Map<string, number>()
+      map.set(tsId, dayMap)
+    }
+    for (const day of enumerateDatesISO(item.startDate, item.endDate)) {
+      dayMap.set(day, (dayMap.get(day) ?? 0) + 1)
+    }
+  }
+  return map
+}
+
+export function getItemOverloadInfo(
+  item: { trainingStoreId: string; startDate: string; endDate: string },
+  loadMap: Map<string, Map<string, number>>,
+  trainingStores: PeixunTrainingStore[]
+): {
+  isOverloaded: boolean
+  peakCount: number
+  capacity: number
+  overloadedDates: string[]
+} {
+  const ts =
+    trainingStores.find((s) => s.id === item.trainingStoreId) ?? trainingStores[0]
+  const capacity = ts?.capacity ?? 4
+  const dayMap = ts ? loadMap.get(ts.id) : undefined
+  if (!dayMap) {
+    return { isOverloaded: false, peakCount: 0, capacity, overloadedDates: [] }
+  }
+  let peakCount = 0
+  const overloadedDates: string[] = []
+  for (const day of enumerateDatesISO(item.startDate, item.endDate)) {
+    const count = dayMap.get(day) ?? 0
+    if (count > peakCount) peakCount = count
+    if (count > capacity) overloadedDates.push(day)
+  }
+  return {
+    isOverloaded: overloadedDates.length > 0,
+    peakCount,
+    capacity,
+    overloadedDates
+  }
+}
+
+export function checkScheduleCapacityConflict(params: {
+  trainingStoreId: string
+  startDate: string
+  endDate: string
+  excludeItemId?: string
+  items: PeixunGanttItem[]
+  trainingStores: PeixunTrainingStore[]
+}): {
+  capacity: number
+  maxCount: number
+  overloadedDays: Array<{ date: string; count: number }>
+} {
+  const { trainingStoreId, startDate, endDate, excludeItemId, items, trainingStores } = params
+  const ts =
+    trainingStores.find((s) => s.id === trainingStoreId) ?? trainingStores[0]
+  const capacity = ts?.capacity ?? 4
+  const resolvedId = ts?.id ?? trainingStoreId
+
+  const otherItems = excludeItemId
+    ? items.filter((it) => it.id !== excludeItemId)
+    : items
+  const loadMap = computeDailyLoadMap(otherItems, trainingStores)
+  const dayMap = loadMap.get(resolvedId) ?? new Map<string, number>()
+
+  let maxCount = 0
+  const overloadedDays: Array<{ date: string; count: number }> = []
+  for (const date of enumerateDatesISO(startDate, endDate)) {
+    const projected = (dayMap.get(date) ?? 0) + 1
+    if (projected > maxCount) maxCount = projected
+    if (projected > capacity) {
+      overloadedDays.push({ date, count: projected })
+    }
+  }
+  return { capacity, maxCount, overloadedDays }
+}
+
+export function packItemsIntoTracks<
+  T extends { startDate: string; endDate: string; row?: number }
+>(items: T[]): { placements: Array<{ item: T; track: number }>; trackCount: number } {
+  const trackIntervals: Array<Array<{ start: string; end: string }>> = []
+  const placements: Array<{ item: T; track: number }> = []
+  let maxPlacedTrack = 0
+
+  const hasConflict = (trackIdx: number, start: string, end: string): boolean => {
+    const segs = trackIntervals[trackIdx]
+    if (!segs) return false
+    return segs.some((seg) => seg.start <= end && start <= seg.end)
+  }
+
+  const placeAt = (item: T, startTrack: number) => {
+    let t = Math.max(0, startTrack)
+    while (hasConflict(t, item.startDate, item.endDate)) {
+      t += 1
+    }
+    if (!trackIntervals[t]) trackIntervals[t] = []
+    trackIntervals[t].push({ start: item.startDate, end: item.endDate })
+    if (t > maxPlacedTrack) maxPlacedTrack = t
+    placements.push({ item, track: t })
+  }
+
+  const pinned = items
+    .filter((it) => typeof it.row === 'number' && it.row >= 0)
+    .sort((a, b) => {
+      const rc = (a.row ?? 0) - (b.row ?? 0)
+      if (rc !== 0) return rc
+      const sc = a.startDate.localeCompare(b.startDate)
+      if (sc !== 0) return sc
+      return a.endDate.localeCompare(b.endDate)
     })
 
-    if (changed) {
-      saveSeededIds(seededIds)
-      persist(next)
-    } else {
-      saveSeededIds(seededIds)
-    }
-    return
+  const unpinned = items
+    .filter((it) => typeof it.row !== 'number' || it.row < 0)
+    .sort((a, b) => {
+      const sc = a.startDate.localeCompare(b.startDate)
+      if (sc !== 0) return sc
+      return a.endDate.localeCompare(b.endDate)
+    })
+
+  for (const item of pinned) {
+    placeAt(item, item.row ?? 0)
+  }
+  for (const item of unpinned) {
+    placeAt(item, 0)
   }
 
-  if (next.length === 0 && !seededIds.has('__demo__')) {
-    seededIds.add('__demo__')
-    saveSeededIds(seededIds)
-    persist(buildDefaultDemoItems())
+  return {
+    placements,
+    trackCount: Math.max(1, maxPlacedTrack + 1)
   }
-}
-
-export function addPeixunGanttItem(input: Omit<PeixunGanttItem, 'id'>): PeixunGanttItem {
-  const item: PeixunGanttItem = {
-    ...input,
-    id: `px-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-  }
-  persist([...cachedItems, item])
-  return item
-}
-
-export function updatePeixunGanttItem(
-  id: string,
-  patch: Partial<Omit<PeixunGanttItem, 'id'>>
-): void {
-  persist(
-    cachedItems.map((it) => (it.id === id ? { ...it, ...patch } : it))
-  )
-}
-
-export function deletePeixunGanttItem(id: string): void {
-  persist(cachedItems.filter((it) => it.id !== id))
 }

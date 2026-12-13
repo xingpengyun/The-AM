@@ -74,6 +74,7 @@ export interface DeptPipelineFormProps {
   activeCase: CustomerCase | null
   headerRight?: ReactNode
   onSelectTask: (taskId: string) => void
+  onClearActiveCase?: () => void
   onSaveStep: (data: CustomerStepData, advanceToNext: boolean) => void
 }
 
@@ -84,6 +85,7 @@ export function DeptPipelineForm({
   activeCase,
   headerRight,
   onSelectTask,
+  onClearActiveCase,
   onSaveStep
 }: DeptPipelineFormProps) {
   const [fieldA, setFieldA] = useState('')
@@ -337,9 +339,7 @@ export function DeptPipelineForm({
         },
         advanceToNext
       )
-      if (!activeCase) {
-        setHandoverValues(createEmptyHandoverValues(currentFillerName))
-      }
+      setHandoverValues(createEmptyHandoverValues(currentFillerName))
       return
     }
     if (isDrawingHandoff) {
@@ -381,16 +381,14 @@ export function DeptPipelineForm({
         },
         advanceToNext
       )
-      if (!activeCase) {
-        setDrawingValues({
-          storeName: '',
-          constructionFile: '',
-          floorplanFile: '',
-          renderingFile: '',
-          renderingLink: '',
-          drawingDate: ''
-        })
-      }
+      setDrawingValues({
+        storeName: '',
+        constructionFile: '',
+        floorplanFile: '',
+        renderingFile: '',
+        renderingLink: '',
+        drawingDate: ''
+      })
       return
     }
     const a = fieldA.trim()
@@ -427,6 +425,7 @@ export function DeptPipelineForm({
     setPickedLocation(null)
     setLocationSupervisor('')
     setLocationRemark('')
+    onClearActiveCase?.()
     toast('已清空当前编辑内容', 'info')
   }
 
@@ -513,7 +512,21 @@ export function DeptPipelineForm({
                 <h2>{activeTask.name}</h2>
                 {!isLeadRegistration && activeCase ? (
                   <span className="min-bento-case">
-                    当前客户：{activeCase.title}
+                    <span>当前客户：{activeCase.title}</span>
+                    {onClearActiveCase ? (
+                      <button
+                        type="button"
+                        className="ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full opacity-70 transition hover:bg-black/10 hover:opacity-100"
+                        title="退出编辑，切换为新增记录"
+                        aria-label="退出编辑，切换为新增记录"
+                        onClick={() => {
+                          onClearActiveCase()
+                          handleClearForm()
+                        }}
+                      >
+                        ×
+                      </button>
+                    ) : null}
                   </span>
                 ) : null}
               </div>

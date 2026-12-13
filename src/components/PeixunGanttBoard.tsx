@@ -1,191 +1,616 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import {
+  BACKDROP_TRANSITION,
+  BACKDROP_VARIANTS,
+  MODAL_VARIANTS,
+  SPRING_PANEL,
+  SPRING_PILL
+} from '@/lib/motion'
+import { PeixunTrainingStoreModal } from '@/components/PeixunTrainingStoreModal'
 import type { StoreRecord } from '@/data/stores'
 import {
-  PEIXUN_TONE_META,
+  PEIXUN_GANTT_LABELS,
   addDaysISO,
-  addPeixunGanttItem,
-  deletePeixunGanttItem,
+  checkScheduleCapacityConflict,
+  computeDailyLoadMap,
   diffDaysISO,
   formatDateISO,
+  getItemOverloadInfo,
+  packItemsIntoTracks,
   parseDateISO,
-  updatePeixunGanttItem,
+  peixunScheduleStore,
+  type GanttBoardLabels,
+  type GanttScheduleStore,
   type PeixunGanttItem,
-  type PeixunGanttTone
+  type PeixunGanttTone,
+  type PeixunTrainingStore
 } from '@/data/peixun-gantt'
+import { toast } from '@/lib/toast'
 import './PeixunGanttBoard.css'
 
 export interface PeixunGanttBoardProps {
   preparingStores: StoreRecord[]
   selectedStoreId: string | null
   items: PeixunGanttItem[]
+  trainingStores: PeixunTrainingStore[]
+  focusDateRequest?: { date: string; seq: number } | null
+  scheduleStore?: GanttScheduleStore
+  labels?: GanttBoardLabels
 }
 
-type ViewMode = 'board' | 'timeline' | 'list'
-type SortMode = 'date' | 'tone'
+type ViewMode = 'timeline' | 'board' | 'list'
+type ZoomMode = 'month' | 'week'
 
-const DAY_WIDTH = 92
-const ROW_HEIGHT = 76
-const TOP_PAD = 18
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const DAY_WIDTH_MONTH = 42
+const DAY_WIDTH_WEEK = 78
+const LANE_COL_WIDTH = 156
+const TRACK_HEIGHT = 58
+const LANE_PAD = 10
+const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六']
 const TONE_ORDER: PeixunGanttTone[] = ['coral', 'amber', 'emerald', 'violet', 'sky']
 
 interface DragState {
   id: string
-  mode: 'move' | 'resize'
+  mode: 'move' | 'resize-start' | 'resize-end'
   startX: number
+  startY: number
+  startScrollLeft: number
+  startScrollTop: number
+  pointerX: number
+  pointerY: number
   origStart: string
   origEnd: string
+  origTrainingStoreId: string
+  origRow: number
   deltaDays: number
+  targetTrainingStoreId: string
+  targetRow: number
   moved: boolean
 }
 
+interface ExternalDropPreview {
+  trainingStoreId: string
+  dateIso: string
+  dayIdx: number
+  spanDays: number
+  storeName: string
+}
+
+interface PanState {
+  startX: number
+  startY: number
+  startScrollLeft: number
+  startScrollTop: number
+}
+
 interface ModalDraft {
-  id: string | null
+  id?: string
   storeId: string
-  title: string
+  trainingStoreId: string
   description: string
   startDate: string
   endDate: string
   tone: PeixunGanttTone
-  assigneesText: string
-  completed: boolean
+  tags: string[]
+  tagInput: string
+}
+
+const TONE_LABELS: Record<PeixunGanttTone, string> = {
+  coral: '珊瑚红',
+  amber: '琥珀黄',
+  emerald: '翡翠绿',
+  violet: '紫罗兰',
+  sky: '晴空蓝'
 }
 
 function formatShortRange(startIso: string, endIso: string): string {
   const s = startIso.slice(5).replace('-', '/')
   const e = endIso.slice(5).replace('-', '/')
-  return s === e ? s : `${s} – ${e}`
+  return s === e ? s : `${s} ~ ${e}`
+}
+
+function formatMMDD(iso: string): string {
+  return iso.slice(5).replace('-', '/')
 }
 
 export function PeixunGanttBoard({
   preparingStores: stores,
   selectedStoreId,
-  items
+  items,
+  trainingStores,
+  focusDateRequest,
+  scheduleStore = peixunScheduleStore,
+  labels = PEIXUN_GANTT_LABELS
 }: PeixunGanttBoardProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('timeline')
-  const [sortMode, setSortMode] = useState<SortMode>('date')
+  const [zoomMode, setZoomMode] = useState<ZoomMode>('month')
+  const [anchorOffsetDays, setAnchorOffsetDays] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
+  const [isPanning, setIsPanning] = useState(false)
+  const [externalDrop, setExternalDrop] = useState<ExternalDropPreview | null>(null)
   const [modal, setModal] = useState<ModalDraft | null>(null)
+  const [tsModalOpen, setTsModalOpen] = useState(false)
+  const [pendingScrollDate, setPendingScrollDate] = useState<{
+    date: string
+    smooth: boolean
+    seq: number
+  } | null>(null)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const dragRef = useRef<DragState | null>(null)
+  const suppressClickRef = useRef(false)
+  const dragLaneMinHeightsRef = useRef<Record<string, number>>({})
+  const dragLaneTrackCountsRef = useRef<Record<string, number>>({})
+  const panRef = useRef<PanState | null>(null)
   const hasAutoScrolled = useRef(false)
+  const scrollSeqRef = useRef(0)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
+  const dayWidth = zoomMode === 'month' ? DAY_WIDTH_MONTH : DAY_WIDTH_WEEK
 
   const selectedStore = useMemo(
     () => (selectedStoreId ? stores.find((s) => s.id === selectedStoreId) ?? null : null),
     [stores, selectedStoreId]
   )
 
-  const visibleItems = useMemo(() => {
+  const trainingStoreMap = useMemo(
+    () => new Map(trainingStores.map((ts) => [ts.id, ts])),
+    [trainingStores]
+  )
+
+  // 将当前拖拽偏移实时叠加到全量排期上，确保跨门店容量超限检测实时准确
+  const liveAllItems = useMemo(() => {
+    if (!drag) return items
+    return items.map((it) => {
+      if (it.id !== drag.id) return it
+      if (drag.mode === 'move') {
+        return {
+          ...it,
+          trainingStoreId: drag.targetTrainingStoreId,
+          row: drag.targetRow,
+          startDate: addDaysISO(drag.origStart, drag.deltaDays),
+          endDate: addDaysISO(drag.origEnd, drag.deltaDays)
+        }
+      }
+      if (drag.mode === 'resize-start') {
+        const maxShift = Math.max(0, diffDaysISO(drag.origStart, drag.origEnd))
+        const clamped = Math.min(maxShift, drag.deltaDays)
+        return {
+          ...it,
+          startDate: addDaysISO(drag.origStart, clamped)
+        }
+      }
+      const span = Math.max(0, diffDaysISO(drag.origStart, drag.origEnd) + drag.deltaDays)
+      return {
+        ...it,
+        endDate: addDaysISO(drag.origStart, span)
+      }
+    })
+  }, [items, drag])
+
+  const liveVisibleItems = useMemo(() => {
     const filtered = selectedStoreId
+      ? liveAllItems.filter((it) => it.storeId === selectedStoreId)
+      : liveAllItems
+    return [...filtered].sort((a, b) => a.startDate.localeCompare(b.startDate))
+  }, [liveAllItems, selectedStoreId])
+
+  const liveLoadMap = useMemo(
+    () => computeDailyLoadMap(liveAllItems, trainingStores),
+    [liveAllItems, trainingStores]
+  )
+
+  const overloadSummary = useMemo(() => {
+    const dateSet = new Set<string>()
+    const lanePeakMap = new Map<string, number>()
+    let firstOverDate: string | null = null
+
+    for (const ts of trainingStores) {
+      const dayMap = liveLoadMap.get(ts.id)
+      let peak = 0
+      if (dayMap) {
+        for (const [date, count] of dayMap.entries()) {
+          if (count > peak) peak = count
+          if (count > ts.capacity) {
+            dateSet.add(date)
+            if (!firstOverDate || date < firstOverDate) {
+              firstOverDate = date
+            }
+          }
+        }
+      }
+      lanePeakMap.set(ts.id, peak)
+    }
+
+    return {
+      overloadedDateSet: dateSet,
+      overloadedDateCount: dateSet.size,
+      firstOverloadedDate: firstOverDate,
+      lanePeakMap
+    }
+  }, [liveLoadMap, trainingStores])
+
+  // 默认展示 75 天，基于已提交排期稳定范围，避免拖拽过程中坐标原点抖动
+  const timelineRange = useMemo(() => {
+    let minIso = addDaysISO(todayIso, -14 + anchorOffsetDays)
+    let maxIso = addDaysISO(minIso, 74)
+
+    const baseItems = selectedStoreId
       ? items.filter((it) => it.storeId === selectedStoreId)
       : items
-    const sorted = [...filtered]
-    if (sortMode === 'tone') {
-      sorted.sort((a, b) => {
-        const ta = TONE_ORDER.indexOf(a.tone)
-        const tb = TONE_ORDER.indexOf(b.tone)
-        if (ta !== tb) return ta - tb
-        return a.startDate.localeCompare(b.startDate)
-      })
-    } else {
-      sorted.sort((a, b) => a.startDate.localeCompare(b.startDate))
-    }
-    return sorted
-  }, [items, selectedStoreId, sortMode])
 
-  const timelineRange = useMemo(() => {
-    let minIso = addDaysISO(todayIso, -6)
-    let maxIso = addDaysISO(todayIso, 17)
-    for (const it of visibleItems) {
-      const sPad = addDaysISO(it.startDate, -2)
-      const ePad = addDaysISO(it.endDate, 4)
+    for (const it of baseItems) {
+      const sPad = addDaysISO(it.startDate, -5)
+      const ePad = addDaysISO(it.endDate, 7)
       if (sPad < minIso) minIso = sPad
       if (ePad > maxIso) maxIso = ePad
     }
-    const totalDays = Math.max(24, diffDaysISO(minIso, maxIso) + 1)
-    const days = Array.from({ length: totalDays }, (_, i) => {
+
+    const activeFocusDate = pendingScrollDate?.date ?? focusDateRequest?.date
+    if (activeFocusDate) {
+      const fStart = addDaysISO(activeFocusDate, -5)
+      const fEnd = addDaysISO(activeFocusDate, 14)
+      if (fStart < minIso) minIso = fStart
+      if (fEnd > maxIso) maxIso = fEnd
+    }
+
+    const totalDays = Math.max(45, diffDaysISO(minIso, maxIso) + 1)
+    const days: Array<{
+      iso: string
+      weekdayShort: string
+      dayNum: string
+      monthKey: string
+      monthLabel: string
+      isFirstOfMonth: boolean
+      isWeekend: boolean
+      isToday: boolean
+    }> = []
+
+    const monthGroups: Array<{ key: string; label: string; spanDays: number }> = []
+
+    for (let i = 0; i < totalDays; i++) {
       const iso = addDaysISO(minIso, i)
       const d = parseDateISO(iso)
       const dow = d.getDay()
-      const dayNum = String(d.getDate()).padStart(2, '0')
-      const monthPrefix = d.getDate() === 1 ? `${d.getMonth() + 1}月` : ''
-      return {
+      const year = d.getFullYear()
+      const month = d.getMonth() + 1
+      const dayOfMonth = d.getDate()
+      const monthKey = `${year}-${String(month).padStart(2, '0')}`
+      const monthLabel = `${year}年${month}月`
+
+      days.push({
         iso,
-        weekday: WEEKDAYS[dow] ?? '',
-        dayLabel: monthPrefix ? `${monthPrefix}${d.getDate()}` : dayNum,
+        weekdayShort: WEEKDAYS_SHORT[dow] ?? '',
+        dayNum: String(dayOfMonth).padStart(2, '0'),
+        monthKey,
+        monthLabel,
+        isFirstOfMonth: dayOfMonth === 1,
         isWeekend: dow === 0 || dow === 6,
         isToday: iso === todayIso
-      }
-    })
-    const todayIndex = diffDaysISO(minIso, todayIso)
-    return { startIso: minIso, totalDays, days, todayIndex }
-  }, [visibleItems, todayIso])
+      })
 
-  const scrollToToday = (smooth: boolean) => {
-    const el = scrollRef.current
-    if (!el) return
-    const targetX = Math.max(0, (timelineRange.todayIndex + 0.5) * DAY_WIDTH - el.clientWidth * 0.36)
-    el.scrollTo({ left: targetX, behavior: smooth ? 'smooth' : 'auto' })
+      const lastGroup = monthGroups[monthGroups.length - 1]
+      if (lastGroup && lastGroup.key === monthKey) {
+        lastGroup.spanDays += 1
+      } else {
+        monthGroups.push({ key: monthKey, label: monthLabel, spanDays: 1 })
+      }
+    }
+
+    const todayIndex = diffDaysISO(minIso, todayIso)
+    return { startIso: minIso, totalDays, days, monthGroups, todayIndex }
+  }, [todayIso, anchorOffsetDays, items, selectedStoreId, pendingScrollDate, focusDateRequest])
+
+  const requestScrollToDate = (date: string, smooth = true) => {
+    setViewMode('timeline')
+    scrollSeqRef.current += 1
+    setPendingScrollDate({ date, smooth, seq: scrollSeqRef.current })
   }
 
+  // 响应左侧门店窗口传入的日期聚焦请求
+  useEffect(() => {
+    if (!focusDateRequest) return
+    requestScrollToDate(focusDateRequest.date, true)
+  }, [focusDateRequest])
+
+  // 初次进入时间轴时定位到今日附近（兼顾后续一整月排期视野）
   useEffect(() => {
     if (viewMode !== 'timeline') return
     if (!hasAutoScrolled.current) {
       hasAutoScrolled.current = true
-      requestAnimationFrame(() => scrollToToday(false))
-    }
-  }, [viewMode, timelineRange.todayIndex])
-
-  useEffect(() => {
-    if (!drag) return
-    const handleMove = (e: PointerEvent) => {
-      const dx = e.clientX - drag.startX
-      const deltaDays = Math.round(dx / DAY_WIDTH)
-      const moved = drag.moved || Math.abs(dx) > 4
-      setDrag((prev) => (prev ? { ...prev, deltaDays, moved } : null))
-    }
-    const handleUp = () => {
-      setDrag((current) => {
-        if (!current) return null
-        if (current.moved && current.deltaDays !== 0) {
-          if (current.mode === 'move') {
-            updatePeixunGanttItem(current.id, {
-              startDate: addDaysISO(current.origStart, current.deltaDays),
-              endDate: addDaysISO(current.origEnd, current.deltaDays)
-            })
-          } else {
-            const origSpan = Math.max(0, diffDaysISO(current.origStart, current.origEnd))
-            const nextSpan = Math.max(0, origSpan + current.deltaDays)
-            updatePeixunGanttItem(current.id, {
-              endDate: addDaysISO(current.origStart, nextSpan)
-            })
-          }
-        }
-        return null
+      const el = scrollRef.current
+      if (!el) return
+      requestAnimationFrame(() => {
+        const targetX = Math.max(
+          0,
+          timelineRange.todayIndex * dayWidth - dayWidth * 2
+        )
+        el.scrollTo({ left: targetX, behavior: 'auto' })
       })
     }
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', handleUp)
-    return () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', handleUp)
+  }, [viewMode, timelineRange.todayIndex, dayWidth])
+
+  // 执行精确日期滚动
+  useEffect(() => {
+    if (!pendingScrollDate || viewMode !== 'timeline') return
+    const el = scrollRef.current
+    if (!el) return
+    const idx = diffDaysISO(timelineRange.startIso, pendingScrollDate.date)
+    if (idx < 0 || idx >= timelineRange.totalDays) return
+
+    const raf = requestAnimationFrame(() => {
+      const availWidth = Math.max(200, el.clientWidth - LANE_COL_WIDTH)
+      const targetX = Math.max(0, (idx + 0.5) * dayWidth - availWidth * 0.34)
+      el.scrollTo({
+        left: targetX,
+        behavior: pendingScrollDate.smooth ? 'smooth' : 'auto'
+      })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [pendingScrollDate, viewMode, timelineRange.startIso, timelineRange.totalDays, dayWidth])
+
+  const isDragActive = drag !== null
+
+  // 拖拽平移、跨泳道调整或左右缩放排期条（含边缘自动滚动）
+  useEffect(() => {
+    if (!isDragActive) return
+
+    const resolveLaneIdAtY = (clientY: number, fallbackId: string): string => {
+      const lanes = scrollRef.current?.querySelectorAll<HTMLElement>('[data-training-store-id]')
+      if (!lanes || lanes.length === 0) return fallbackId
+      const firstRect = lanes[0].getBoundingClientRect()
+      if (clientY < firstRect.top) {
+        return lanes[0].dataset.trainingStoreId || fallbackId
+      }
+      for (let i = 0; i < lanes.length; i++) {
+        const rect = lanes[i].getBoundingClientRect()
+        if (clientY >= rect.top && clientY <= rect.bottom) {
+          return lanes[i].dataset.trainingStoreId || fallbackId
+        }
+      }
+      const last = lanes[lanes.length - 1]
+      return last.dataset.trainingStoreId || fallbackId
     }
-  }, [drag !== null])
+
+    const resolveTargetRow = (laneId: string, clientY: number): number => {
+      const lanes = scrollRef.current?.querySelectorAll<HTMLElement>('[data-training-store-id]')
+      let canvas: HTMLElement | null = null
+      if (lanes) {
+        for (let i = 0; i < lanes.length; i++) {
+          if (lanes[i].dataset.trainingStoreId === laneId) {
+            canvas = lanes[i].querySelector<HTMLElement>('.pxg-lane-canvas')
+            break
+          }
+        }
+      }
+      if (!canvas) return 0
+      const canvasRect = canvas.getBoundingClientRect()
+      const relY = clientY - canvasRect.top - LANE_PAD
+      const snapTracks = dragLaneTrackCountsRef.current[laneId] ?? 1
+      const maxRow = Math.max(0, snapTracks - 1)
+      return Math.max(0, Math.min(maxRow, Math.floor(relY / TRACK_HEIGHT)))
+    }
+
+    const applyDragPointer = (pointerX: number, pointerY: number) => {
+      const cur = dragRef.current
+      if (!cur) return
+      const scrollEl = scrollRef.current
+      const scrollDx = (scrollEl?.scrollLeft ?? 0) - cur.startScrollLeft
+      const rawDx = pointerX - cur.startX
+      const deltaDays = Math.round((rawDx + scrollDx) / dayWidth)
+      const moved =
+        cur.moved ||
+        Math.abs(rawDx) > 4 ||
+        Math.abs(pointerY - cur.startY) > 4
+      const targetTrainingStoreId =
+        cur.mode === 'move'
+          ? resolveLaneIdAtY(pointerY, cur.targetTrainingStoreId)
+          : cur.origTrainingStoreId
+      const targetRow =
+        cur.mode === 'move'
+          ? resolveTargetRow(targetTrainingStoreId, pointerY)
+          : cur.origRow
+      const next: DragState = {
+        ...cur,
+        pointerX,
+        pointerY,
+        deltaDays,
+        targetTrainingStoreId,
+        targetRow,
+        moved
+      }
+      dragRef.current = next
+      setDrag(next)
+    }
+
+    const handleMove = (e: PointerEvent) => {
+      applyDragPointer(e.clientX, e.clientY)
+    }
+
+    const finishDrag = () => {
+      const finalDrag = dragRef.current
+      dragRef.current = null
+      dragLaneMinHeightsRef.current = {}
+      dragLaneTrackCountsRef.current = {}
+      setDrag(null)
+      if (!finalDrag || !finalDrag.moved) return
+
+      suppressClickRef.current = true
+      window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 50)
+
+      let nextStart = finalDrag.origStart
+      let nextEnd = finalDrag.origEnd
+      const nextTrainingStoreId =
+        finalDrag.mode === 'move'
+          ? finalDrag.targetTrainingStoreId
+          : finalDrag.origTrainingStoreId
+
+      if (finalDrag.mode === 'move') {
+        nextStart = addDaysISO(finalDrag.origStart, finalDrag.deltaDays)
+        nextEnd = addDaysISO(finalDrag.origEnd, finalDrag.deltaDays)
+      } else if (finalDrag.mode === 'resize-start') {
+        const maxShift = Math.max(0, diffDaysISO(finalDrag.origStart, finalDrag.origEnd))
+        const clamped = Math.min(maxShift, finalDrag.deltaDays)
+        nextStart = addDaysISO(finalDrag.origStart, clamped)
+      } else {
+        const origSpan = Math.max(0, diffDaysISO(finalDrag.origStart, finalDrag.origEnd))
+        const nextSpan = Math.max(0, origSpan + finalDrag.deltaDays)
+        nextEnd = addDaysISO(finalDrag.origStart, nextSpan)
+      }
+
+      const dateOrStoreChanged =
+        nextStart !== finalDrag.origStart ||
+        nextEnd !== finalDrag.origEnd ||
+        nextTrainingStoreId !== finalDrag.origTrainingStoreId
+      const rowChanged =
+        finalDrag.mode === 'move' && finalDrag.targetRow !== finalDrag.origRow
+
+      if (!dateOrStoreChanged && !rowChanged) return
+
+      scheduleStore.updateItem(finalDrag.id, {
+        startDate: nextStart,
+        endDate: nextEnd,
+        trainingStoreId: nextTrainingStoreId,
+        ...(finalDrag.mode === 'move' ? { row: finalDrag.targetRow } : {})
+      })
+
+      if (!dateOrStoreChanged) return
+
+      const conflict = checkScheduleCapacityConflict({
+        trainingStoreId: nextTrainingStoreId,
+        startDate: nextStart,
+        endDate: nextEnd,
+        excludeItemId: finalDrag.id,
+        items,
+        trainingStores
+      })
+      const tsName =
+        trainingStores.find((s) => s.id === nextTrainingStoreId)?.name ??
+        labels.laneNoun
+      const rangeStr = formatShortRange(nextStart, nextEnd)
+
+      if (conflict.overloadedDays.length > 0) {
+        toast(
+          `已移至「${tsName}」（${rangeStr}），有 ${conflict.overloadedDays.length} 天超出${labels.laneLimitPrefix}（${conflict.maxCount}/${conflict.capacity} ${labels.capacityUnit}）`,
+          'warning'
+        )
+      } else if (nextTrainingStoreId !== finalDrag.origTrainingStoreId) {
+        toast(`已移至「${tsName}」（${rangeStr}）`, 'success')
+      } else {
+        toast(`已调整排期：${rangeStr}`, 'success')
+      }
+    }
+
+    let rafId = 0
+    const tickAutoScroll = () => {
+      const cur = dragRef.current
+      const scrollEl = scrollRef.current
+      if (cur && cur.moved && scrollEl) {
+        const rect = scrollEl.getBoundingClientRect()
+        let vx = 0
+        let vy = 0
+        const leftEdge = rect.left + LANE_COL_WIDTH + 48
+        const rightEdge = rect.right - 48
+        const topEdge = rect.top + 56
+        const bottomEdge = rect.bottom - 44
+
+        if (cur.pointerX < leftEdge) {
+          vx = -Math.min(16, Math.ceil(((leftEdge - cur.pointerX) / 48) * 14))
+        } else if (cur.pointerX > rightEdge) {
+          vx = Math.min(16, Math.ceil(((cur.pointerX - rightEdge) / 48) * 14))
+        }
+        if (cur.pointerY < topEdge) {
+          vy = -Math.min(16, Math.ceil(((topEdge - cur.pointerY) / 56) * 14))
+        } else if (cur.pointerY > bottomEdge) {
+          vy = Math.min(16, Math.ceil(((cur.pointerY - bottomEdge) / 44) * 14))
+        }
+
+        if (vx !== 0 || vy !== 0) {
+          const prevLeft = scrollEl.scrollLeft
+          const prevTop = scrollEl.scrollTop
+          scrollEl.scrollLeft += vx
+          scrollEl.scrollTop += vy
+          if (scrollEl.scrollLeft !== prevLeft || scrollEl.scrollTop !== prevTop) {
+            applyDragPointer(cur.pointerX, cur.pointerY)
+          }
+        }
+      }
+      rafId = requestAnimationFrame(tickAutoScroll)
+    }
+    rafId = requestAnimationFrame(tickAutoScroll)
+
+    const prevUserSelect = document.body.style.userSelect
+    const prevCursor = document.body.style.cursor
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor =
+      dragRef.current?.mode === 'move' ? 'grabbing' : 'ew-resize'
+
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', finishDrag, { once: true })
+    window.addEventListener('pointercancel', finishDrag, { once: true })
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      document.body.style.userSelect = prevUserSelect
+      document.body.style.cursor = prevCursor
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', finishDrag)
+      window.removeEventListener('pointercancel', finishDrag)
+    }
+  }, [isDragActive, dayWidth, items, trainingStores, scheduleStore, labels])
+
+  // 空白画布拖拽平移（左右/上下自由浏览时间轴）
+  useEffect(() => {
+    if (!isPanning) return
+    const handlePanMove = (e: PointerEvent) => {
+      const pan = panRef.current
+      const scrollEl = scrollRef.current
+      if (!pan || !scrollEl) return
+      scrollEl.scrollLeft = pan.startScrollLeft - (e.clientX - pan.startX)
+      scrollEl.scrollTop = pan.startScrollTop - (e.clientY - pan.startY)
+    }
+    const handlePanEnd = () => {
+      panRef.current = null
+      setIsPanning(false)
+    }
+    window.addEventListener('pointermove', handlePanMove)
+    window.addEventListener('pointerup', handlePanEnd, { once: true })
+    window.addEventListener('pointercancel', handlePanEnd, { once: true })
+    return () => {
+      window.removeEventListener('pointermove', handlePanMove)
+      window.removeEventListener('pointerup', handlePanEnd)
+      window.removeEventListener('pointercancel', handlePanEnd)
+    }
+  }, [isPanning])
+
+  // 外部拖放结束时兜底清理预览
+  useEffect(() => {
+    const clearDrop = () => {
+      setExternalDrop(null)
+    }
+    window.addEventListener('dragend', clearDrop)
+    return () => window.removeEventListener('dragend', clearDrop)
+  }, [])
 
   const openCreateModal = () => {
-    const defaultStoreId = selectedStoreId ?? stores[0]?.id ?? ''
+    const defaultStoreId =
+      selectedStoreId ??
+      stores.find((s) => !items.some((it) => it.storeId === s.id))?.id ??
+      stores[0]?.id ??
+      ''
+    const defaultTsId = trainingStores[0]?.id ?? 'ts-1'
     setModal({
-      id: null,
       storeId: defaultStoreId,
-      title: '',
+      trainingStoreId: defaultTsId,
       description: '',
       startDate: todayIso,
-      endDate: addDaysISO(todayIso, 3),
+      endDate: addDaysISO(todayIso, 6),
       tone: 'amber',
-      assigneesText: '林教, 陈导',
-      completed: false
+      tags: [],
+      tagInput: ''
     })
   }
 
@@ -193,82 +618,232 @@ export function PeixunGanttBoard({
     setModal({
       id: item.id,
       storeId: item.storeId,
-      title: item.title,
+      trainingStoreId: item.trainingStoreId || trainingStores[0]?.id || 'ts-1',
       description: item.description,
       startDate: item.startDate,
       endDate: item.endDate,
       tone: item.tone,
-      assigneesText: item.assignees.join(', '),
-      completed: Boolean(item.completed)
+      tags: item.tags ? [...item.tags] : [],
+      tagInput: ''
     })
   }
 
+  const addModalTags = (rawText: string) => {
+    setModal((prev) => {
+      if (!prev) return prev
+      const parts = rawText
+        .split(/[,，、\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (parts.length === 0) {
+        return { ...prev, tagInput: '' }
+      }
+      const merged = [...prev.tags]
+      for (const p of parts) {
+        if (!merged.includes(p) && merged.length < 8) {
+          merged.push(p)
+        }
+      }
+      return { ...prev, tags: merged, tagInput: '' }
+    })
+  }
+
+  const removeModalTag = (tag: string) => {
+    setModal((prev) =>
+      prev ? { ...prev, tags: prev.tags.filter((t) => t !== tag) } : prev
+    )
+  }
+
+  const modalConflict = useMemo(() => {
+    if (!modal) return null
+    const start = modal.startDate || todayIso
+    const end = modal.endDate && modal.endDate >= start ? modal.endDate : start
+    return checkScheduleCapacityConflict({
+      trainingStoreId: modal.trainingStoreId,
+      startDate: start,
+      endDate: end,
+      excludeItemId: modal.id,
+      items,
+      trainingStores
+    })
+  }, [modal, todayIso, items, trainingStores])
+
   const handleSaveModal = () => {
     if (!modal) return
-    const title = modal.title.trim()
-    if (!title) return
-    const startDate = modal.startDate || todayIso
-    const endDate = modal.endDate && modal.endDate >= startDate ? modal.endDate : startDate
     const store = stores.find((s) => s.id === modal.storeId)
-    const storeName = store?.name ?? '通用模板'
-    const assignees = modal.assigneesText
-      .split(/[,，、\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, 4)
+    const storeName = store?.name ?? '通用排期'
+    const startDate = modal.startDate || todayIso
+    const endDate =
+      modal.endDate && modal.endDate >= startDate ? modal.endDate : startDate
 
-    if (modal.id) {
-      updatePeixunGanttItem(modal.id, {
-        storeId: modal.storeId,
-        storeName,
-        title,
-        description: modal.description.trim(),
-        startDate,
-        endDate,
-        tone: modal.tone,
-        assignees: assignees.length > 0 ? assignees : ['林教'],
-        completed: modal.completed
-      })
-    } else {
-      addPeixunGanttItem({
-        storeId: modal.storeId,
-        storeName,
-        title,
-        description: modal.description.trim(),
-        startDate,
-        endDate,
-        tone: modal.tone,
-        assignees: assignees.length > 0 ? assignees : ['林教'],
-        completed: modal.completed
-      })
+    const mergedTags = [...modal.tags]
+    if (modal.tagInput.trim()) {
+      for (const p of modal.tagInput
+        .split(/[,，、\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)) {
+        if (!mergedTags.includes(p) && mergedTags.length < 8) {
+          mergedTags.push(p)
+        }
+      }
     }
+
+    const existingForStore =
+      !modal.id && modal.storeId
+        ? items.find((it) => it.storeId === modal.storeId)
+        : undefined
+    const targetId = modal.id ?? existingForStore?.id
+    const existingItem = targetId
+      ? items.find((it) => it.id === targetId)
+      : undefined
+
+    const payload = {
+      storeId: modal.storeId,
+      storeName,
+      trainingStoreId: modal.trainingStoreId,
+      title: storeName,
+      description: modal.description.trim(),
+      startDate,
+      endDate,
+      tone: modal.tone,
+      tags: mergedTags,
+      assignees: existingItem?.assignees ?? []
+    }
+
+    if (targetId) {
+      scheduleStore.updateItem(targetId, payload)
+    } else {
+      scheduleStore.addItem(payload)
+    }
+
+    const conflict = checkScheduleCapacityConflict({
+      trainingStoreId: payload.trainingStoreId,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      excludeItemId: targetId,
+      items,
+      trainingStores
+    })
+
     setModal(null)
+    requestScrollToDate(payload.startDate, true)
+
+    if (conflict.overloadedDays.length > 0) {
+      toast(
+        `排期已保存，但有 ${conflict.overloadedDays.length} 天超出${labels.laneNoun}${labels.laneLimitPrefix}（${conflict.capacity} ${labels.capacityUnit}），已在看板标红`,
+        'warning',
+        3200
+      )
+    } else {
+      toast(`已保存「${storeName}」${labels.scheduleNoun}`, 'success')
+    }
   }
 
   const handleDeleteModal = () => {
     if (!modal?.id) return
-    deletePeixunGanttItem(modal.id)
+    scheduleStore.deleteItem(modal.id)
     setModal(null)
+    toast(`已删除该条${labels.scheduleNoun}`, 'info')
   }
 
-  const totalWidth = timelineRange.totalDays * DAY_WIDTH
-  const canvasHeight = Math.max(360, TOP_PAD * 2 + visibleItems.length * ROW_HEIGHT + 24)
+  const startBarDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    item: PeixunGanttItem,
+    mode: DragState['mode'],
+    currentTrack: number
+  ) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+
+    const scrollEl = scrollRef.current
+    if (mode === 'move') {
+      const nextHeights: Record<string, number> = {}
+      const nextTracks: Record<string, number> = {}
+      scrollEl
+        ?.querySelectorAll<HTMLElement>('[data-training-store-id]')
+        .forEach((laneEl) => {
+          const id = laneEl.dataset.trainingStoreId
+          const canvas = laneEl.querySelector<HTMLElement>('.pxg-lane-canvas')
+          if (id && canvas) {
+            const h = canvas.getBoundingClientRect().height
+            nextHeights[id] = h
+            nextTracks[id] = Math.max(
+              1,
+              Math.round((h - LANE_PAD * 2) / TRACK_HEIGHT)
+            )
+          }
+        })
+      dragLaneMinHeightsRef.current = nextHeights
+      dragLaneTrackCountsRef.current = nextTracks
+    } else {
+      dragLaneMinHeightsRef.current = {}
+      dragLaneTrackCountsRef.current = {}
+    }
+
+    const nextDrag: DragState = {
+      id: item.id,
+      mode,
+      startX: e.clientX,
+      startY: e.clientY,
+      startScrollLeft: scrollEl?.scrollLeft ?? 0,
+      startScrollTop: scrollEl?.scrollTop ?? 0,
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      origStart: item.startDate,
+      origEnd: item.endDate,
+      origTrainingStoreId: item.trainingStoreId,
+      origRow: currentTrack,
+      deltaDays: 0,
+      targetTrainingStoreId: item.trainingStoreId,
+      targetRow: currentTrack,
+      moved: false
+    }
+    dragRef.current = nextDrag
+    setDrag(nextDrag)
+  }
+
+  const handleTimelinePanStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    const target = e.target as HTMLElement
+    if (
+      target.closest(
+        '.pxg-bar, button, input, select, textarea, a, .pxg-lane-label, .pxg-lane-gutter, .pxg-corner-cell'
+      )
+    ) {
+      return
+    }
+    const scrollEl = scrollRef.current
+    if (!scrollEl) return
+    panRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startScrollLeft: scrollEl.scrollLeft,
+      startScrollTop: scrollEl.scrollTop
+    }
+    setIsPanning(true)
+  }
+
+  const draggedLiveItem =
+    drag && drag.moved ? liveAllItems.find((it) => it.id === drag.id) ?? null : null
+  const draggedTargetTs = draggedLiveItem
+    ? trainingStoreMap.get(draggedLiveItem.trainingStoreId)
+    : undefined
+  const draggedOverload = draggedLiveItem
+    ? getItemOverloadInfo(draggedLiveItem, liveLoadMap, trainingStores)
+    : null
+  const draggedSpanDays = draggedLiveItem
+    ? Math.max(1, diffDaysISO(draggedLiveItem.startDate, draggedLiveItem.endDate) + 1)
+    : 1
+
+  const timelineDaysWidth = timelineRange.totalDays * dayWidth
+  const totalCanvasWidth = LANE_COL_WIDTH + timelineDaysWidth
 
   return (
     <div className="pxg-root">
       {/* 顶部工具栏 */}
       <div className="pxg-topbar">
-        <div className="pxg-tabs" role="tablist" aria-label="培训排期视图">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'board'}
-            className={`pxg-tab ${viewMode === 'board' ? 'is-active' : ''}`}
-            onClick={() => setViewMode('board')}
-          >
-            <Ico name="grid" size={14} />
-            <span>看板</span>
-          </button>
+        <div className="pxg-tabs" role="tablist" aria-label={`${labels.scheduleNoun}视图`}>
           <button
             type="button"
             role="tab"
@@ -278,6 +853,32 @@ export function PeixunGanttBoard({
           >
             <Ico name="calendar" size={14} />
             <span>时间轴</span>
+            {viewMode === 'timeline' ? (
+              <motion.span
+                layoutId={`pxg-tab-bar-${labels.laneNoun}`}
+                className="pxg-tab-indicator"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'board'}
+            className={`pxg-tab ${viewMode === 'board' ? 'is-active' : ''}`}
+            onClick={() => setViewMode('board')}
+          >
+            <Ico name="grid" size={14} />
+            <span>看板</span>
+            {viewMode === 'board' ? (
+              <motion.span
+                layoutId={`pxg-tab-bar-${labels.laneNoun}`}
+                className="pxg-tab-indicator"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
           </button>
           <button
             type="button"
@@ -288,34 +889,116 @@ export function PeixunGanttBoard({
           >
             <Ico name="clipboard" size={14} />
             <span>列表</span>
+            {viewMode === 'list' ? (
+              <motion.span
+                layoutId={`pxg-tab-bar-${labels.laneNoun}`}
+                className="pxg-tab-indicator"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
           </button>
         </div>
 
         <div className="pxg-topbar-right">
-          <span className="pxg-scope-badge" title={selectedStore ? selectedStore.name : '全部筹备门店'}>
-            {selectedStore ? selectedStore.name : '全部筹备门店'} · {visibleItems.length}
+          {overloadSummary.overloadedDateCount > 0 && overloadSummary.firstOverloadedDate && (
+            <button
+              type="button"
+              className="pxg-alert-pill"
+              onClick={() =>
+                requestScrollToDate(overloadSummary.firstOverloadedDate as string, true)
+              }
+              title="点击定位到首个超上限日期"
+            >
+              <span className="pxg-alert-dot" />
+              <span>超上限 {overloadSummary.overloadedDateCount} 天</span>
+            </button>
+          )}
+
+          <span
+            className="pxg-scope-badge"
+            title={selectedStore ? selectedStore.name : '全部筹备门店'}
+          >
+            {selectedStore ? selectedStore.name : '全部筹备门店'} · {liveVisibleItems.length}
           </span>
 
           {viewMode === 'timeline' && (
-            <button
-              type="button"
-              className="pxg-tool-btn"
-              onClick={() => scrollToToday(true)}
-              title="定位到今日"
-            >
-              <Ico name="target" size={13} />
-              <span>今日</span>
-            </button>
+            <>
+              <div className="pxg-stepper" role="group" aria-label="月份范围切换">
+                <button
+                  type="button"
+                  className="pxg-step-btn"
+                  onClick={() => setAnchorOffsetDays((d) => d - 30)}
+                  title="向前查看 30 天"
+                >
+                  <Ico name="chevron-left" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="pxg-step-btn is-today-btn"
+                  onClick={() => {
+                    setAnchorOffsetDays(0)
+                    requestScrollToDate(todayIso, true)
+                  }}
+                  title="回到今天"
+                >
+                  今日
+                </button>
+                <button
+                  type="button"
+                  className="pxg-step-btn"
+                  onClick={() => setAnchorOffsetDays((d) => d + 30)}
+                  title="向后查看 30 天"
+                >
+                  <Ico name="chevron-right" size={13} />
+                </button>
+              </div>
+
+              <div className="pxg-zoom-switch" role="group" aria-label="时间粒度">
+                <button
+                  type="button"
+                  className={`pxg-zoom-btn ${zoomMode === 'month' ? 'is-active' : ''}`}
+                  onClick={() => setZoomMode('month')}
+                >
+                  {zoomMode === 'month' ? (
+                    <motion.span
+                      layoutId={`pxg-zoom-pill-${labels.laneNoun}`}
+                      className="pxg-zoom-pill"
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="pxg-zoom-label">月览</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pxg-zoom-btn ${zoomMode === 'week' ? 'is-active' : ''}`}
+                  onClick={() => setZoomMode('week')}
+                >
+                  {zoomMode === 'week' ? (
+                    <motion.span
+                      layoutId={`pxg-zoom-pill-${labels.laneNoun}`}
+                      className="pxg-zoom-pill"
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="pxg-zoom-label">周览</span>
+                </button>
+              </div>
+            </>
           )}
 
           <button
             type="button"
             className="pxg-tool-btn"
-            onClick={() => setSortMode((m) => (m === 'date' ? 'tone' : 'date'))}
-            title="切换排序方式"
+            onClick={() => setTsModalOpen(true)}
+            title={`调整${labels.laneNoun}数量、名称及每日带店上限`}
           >
             <Ico name="sliders" size={13} />
-            <span>{sortMode === 'date' ? '按时间' : '按阶段'}</span>
+            <span>
+              {labels.laneNoun} ({trainingStores.length})
+            </span>
           </button>
 
           <button
@@ -329,208 +1012,544 @@ export function PeixunGanttBoard({
         </div>
       </div>
 
-      {/* 时间轴视图 */}
+      {/* 泳道时间轴视图（默认至少 75 天视野） */}
       {viewMode === 'timeline' && (
-        <div className="pxg-timeline-scroll" ref={scrollRef}>
-          <div className="pxg-timeline-inner" style={{ width: `${totalWidth}px` }}>
-            {/* 日期刻度头 */}
-            <div className="pxg-days-header">
-              {timelineRange.days.map((day) => (
-                <div
-                  key={day.iso}
-                  className={`pxg-day-cell ${day.isToday ? 'is-today' : ''}`}
-                  style={{ width: `${DAY_WIDTH}px` }}
-                >
-                  <span className="pxg-day-pill">
-                    <span className="pxg-day-weekday">{day.weekday}</span>
-                    <span className="pxg-day-num">{day.dayLabel}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* 甘特轨道画布 */}
-            <div className="pxg-canvas" style={{ height: `${canvasHeight}px` }}>
-              <div className="pxg-grid-cols" aria-hidden="true">
-                {timelineRange.days.map((day) => (
-                  <div
-                    key={day.iso}
-                    className={`pxg-grid-col ${day.isWeekend ? 'is-weekend' : ''}`}
-                    style={{ width: `${DAY_WIDTH}px` }}
-                  />
-                ))}
+        <div
+          className={`pxg-timeline-scroll${isPanning ? ' is-panning' : ''}`}
+          ref={scrollRef}
+          onPointerDown={handleTimelinePanStart}
+        >
+          <div
+            className="pxg-timeline-inner"
+            style={{ width: `${totalCanvasWidth}px` }}
+          >
+            {/* 吸顶双层日期表头：月份行 + 日期行 */}
+            <div className="pxg-sticky-head">
+              <div
+                className="pxg-corner-cell"
+                style={{ width: `${LANE_COL_WIDTH}px` }}
+              >
+                <span>{labels.laneCornerTitle}</span>
+                <span className="pxg-corner-sub">共 {timelineRange.totalDays} 天</span>
               </div>
 
-              {timelineRange.todayIndex >= 0 && timelineRange.todayIndex < timelineRange.totalDays && (
-                <div
-                  className="pxg-today-line"
-                  style={{ left: `${(timelineRange.todayIndex + 0.5) * DAY_WIDTH}px` }}
-                  aria-hidden="true"
-                />
-              )}
-
-              {visibleItems.length === 0 ? (
-                <div className="pxg-empty" style={{ width: '100%' }}>
-                  <Ico name="calendar" size={26} />
-                  <span>当前门店暂无培训排期，点击右上角「新增排期」添加</span>
-                </div>
-              ) : (
-                visibleItems.map((item, rowIdx) => {
-                  const isDragging = drag?.id === item.id
-                  const effStart =
-                    isDragging && drag.mode === 'move'
-                      ? addDaysISO(drag.origStart, drag.deltaDays)
-                      : item.startDate
-                  const effEnd =
-                    isDragging && drag.mode === 'move'
-                      ? addDaysISO(drag.origEnd, drag.deltaDays)
-                      : isDragging && drag.mode === 'resize'
-                        ? addDaysISO(
-                            drag.origStart,
-                            Math.max(0, diffDaysISO(drag.origStart, drag.origEnd) + drag.deltaDays)
-                          )
-                        : item.endDate
-
-                  const startIdx = diffDaysISO(timelineRange.startIso, effStart)
-                  const spanDays = Math.max(1, diffDaysISO(effStart, effEnd) + 1)
-                  const leftPx = startIdx * DAY_WIDTH + 6
-                  const widthPx = Math.max(DAY_WIDTH * 1.6, spanDays * DAY_WIDTH - 12)
-                  const topPx = TOP_PAD + rowIdx * ROW_HEIGHT
-
-                  return (
+              <div
+                className="pxg-calendar-head"
+                style={{ width: `${timelineDaysWidth}px` }}
+              >
+                <div className="pxg-months-row">
+                  {timelineRange.monthGroups.map((mg) => (
                     <div
-                      key={item.id}
-                      className={`pxg-bar is-tone-${item.tone} ${isDragging ? 'is-dragging' : ''} ${item.completed ? 'is-completed' : ''}`}
-                      style={{
-                        left: `${leftPx}px`,
-                        top: `${topPx}px`,
-                        width: `${widthPx}px`
-                      }}
-                      onPointerDown={(e) => {
-                        if ((e.target as HTMLElement).closest('button, .pxg-bar-resize')) return
-                        e.currentTarget.setPointerCapture(e.pointerId)
-                        setDrag({
-                          id: item.id,
-                          mode: 'move',
-                          startX: e.clientX,
-                          origStart: item.startDate,
-                          origEnd: item.endDate,
-                          deltaDays: 0,
-                          moved: false
-                        })
-                      }}
-                      onClick={() => {
-                        if (drag?.moved) return
-                        openEditModal(item)
-                      }}
-                      title={`${item.title}（${formatShortRange(item.startDate, item.endDate)}）`}
+                      key={mg.key}
+                      className="pxg-month-cell"
+                      style={{ width: `${mg.spanDays * dayWidth}px` }}
                     >
-                      <span className="pxg-bar-accent" aria-hidden="true" />
+                      <span>{mg.label}</span>
+                    </div>
+                  ))}
+                </div>
 
-                      <div className="pxg-avatars" aria-hidden="true">
-                        {item.assignees.slice(0, 3).map((person, i) => (
-                          <span key={`${person}-${i}`} className={`pxg-avatar is-c${i % 5}`}>
-                            {person.slice(0, 2)}
-                          </span>
-                        ))}
+                <div className="pxg-days-header">
+                  {timelineRange.days.map((day) => {
+                    const isOverDay = overloadSummary.overloadedDateSet.has(day.iso)
+                    return (
+                      <div
+                        key={day.iso}
+                        className={`pxg-day-cell${day.isToday ? ' is-today' : ''}${
+                          day.isWeekend ? ' is-weekend' : ''
+                        }${day.isFirstOfMonth ? ' is-month-start' : ''}${
+                          isOverDay ? ' is-overload-day' : ''
+                        }`}
+                        style={{ width: `${dayWidth}px` }}
+                        title={
+                          isOverDay
+                            ? `${day.iso} 存在超过${labels.laneNoun}${labels.laneLimitPrefix}的排期`
+                            : day.iso
+                        }
+                      >
+                        <span className="pxg-day-pill">
+                          <span className="pxg-day-weekday">{day.weekdayShort}</span>
+                          <span className="pxg-day-num">{day.dayNum}</span>
+                        </span>
                       </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
 
-                      <div className="pxg-bar-body">
-                        <div className="pxg-bar-title">{item.title}</div>
-                        <div className="pxg-bar-desc">
-                          {item.description || formatShortRange(effStart, effEnd)}
+            {/* 按培训门店分组的泳道 */}
+            <div className="pxg-lanes-wrap">
+              {trainingStores.map((ts) => {
+                const fallbackId = trainingStores[0]?.id
+                const laneItems = liveVisibleItems.filter(
+                  (it) =>
+                    it.trainingStoreId === ts.id ||
+                    (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
+                )
+                const laneDayMap = liveLoadMap.get(ts.id) ?? new Map<string, number>()
+                const lanePeak = overloadSummary.lanePeakMap.get(ts.id) ?? 0
+                const laneIsOverloaded = lanePeak > ts.capacity
+                const { placements, trackCount } = packItemsIntoTracks(laneItems)
+                const canvasHeight = Math.max(
+                  TRACK_HEIGHT + LANE_PAD * 2,
+                  trackCount * TRACK_HEIGHT + LANE_PAD * 2,
+                  dragLaneMinHeightsRef.current[ts.id] ?? 0
+                )
+                const isDropTarget =
+                  (drag?.mode === 'move' &&
+                    drag.moved &&
+                    drag.targetTrainingStoreId === ts.id) ||
+                  externalDrop?.trainingStoreId === ts.id
+
+                const resolveDropDayIdx = (clientX: number, laneEl: HTMLElement): number => {
+                  const canvasEl = laneEl.querySelector<HTMLElement>('.pxg-lane-canvas')
+                  const left = canvasEl
+                    ? canvasEl.getBoundingClientRect().left
+                    : laneEl.getBoundingClientRect().left + LANE_COL_WIDTH
+                  const raw = Math.floor((clientX - left) / dayWidth)
+                  return Math.max(0, Math.min(timelineRange.totalDays - 1, raw))
+                }
+
+                return (
+                  <section
+                    key={ts.id}
+                    data-training-store-id={ts.id}
+                    className={`pxg-lane${laneIsOverloaded ? ' is-lane-overload' : ''}${
+                      isDropTarget ? ' is-drop-target' : ''
+                    }`}
+                    onDragOver={(e) => {
+                      if (!Array.from(e.dataTransfer.types).includes('application/x-peixun-store')) {
+                        return
+                      }
+                      e.preventDefault()
+                      e.dataTransfer.dropEffect = 'move'
+                      const dayIdx = resolveDropDayIdx(e.clientX, e.currentTarget)
+                      const dateIso =
+                        timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
+                      setExternalDrop((prev) => {
+                        if (
+                          prev &&
+                          prev.trainingStoreId === ts.id &&
+                          prev.dayIdx === dayIdx
+                        ) {
+                          return prev
+                        }
+                        return {
+                          trainingStoreId: ts.id,
+                          dateIso,
+                          dayIdx,
+                          spanDays: 7,
+                          storeName: '松手排入此日期'
+                        }
+                      })
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setExternalDrop((prev) =>
+                          prev?.trainingStoreId === ts.id ? null : prev
+                        )
+                      }
+                    }}
+                    onDrop={(e) => {
+                      const raw = e.dataTransfer.getData('application/x-peixun-store')
+                      if (!raw) return
+                      e.preventDefault()
+                      setExternalDrop(null)
+                      try {
+                        const payload = JSON.parse(raw) as {
+                          storeId?: string
+                          storeName?: string
+                          primaryItemId?: string | null
+                          spanDays?: number
+                        }
+                        if (!payload.storeId || !payload.storeName) return
+                        const dayIdx = resolveDropDayIdx(e.clientX, e.currentTarget)
+                        const startDate =
+                          timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
+                        const span = Math.max(1, payload.spanDays ?? 7)
+                        const endDate = addDaysISO(startDate, span - 1)
+                        const saved = scheduleStore.upsertStoreSchedule({
+                          itemId: payload.primaryItemId || undefined,
+                          storeId: payload.storeId,
+                          storeName: payload.storeName,
+                          trainingStoreId: ts.id,
+                          startDate,
+                          endDate
+                        })
+                        const conflict = checkScheduleCapacityConflict({
+                          trainingStoreId: ts.id,
+                          startDate: saved.startDate,
+                          endDate: saved.endDate,
+                          excludeItemId: saved.id,
+                          items,
+                          trainingStores
+                        })
+                        const rangeStr = formatShortRange(saved.startDate, saved.endDate)
+                        if (conflict.overloadedDays.length > 0) {
+                          toast(
+                            `已将「${payload.storeName}」排入「${ts.name}」（${rangeStr}），有 ${conflict.overloadedDays.length} 天超出${labels.laneLimitPrefix}（${conflict.maxCount}/${conflict.capacity} ${labels.capacityUnit}）`,
+                            'warning'
+                          )
+                        } else {
+                          toast(
+                            `已将「${payload.storeName}」排入「${ts.name}」（${rangeStr}）`,
+                            'success'
+                          )
+                        }
+                      } catch {
+                        /* ignore malformed drop payload */
+                      }
+                    }}
+                  >
+                    {/* 泳道占用率指标行 */}
+                    <div className="pxg-lane-head-row">
+                      <div
+                        className="pxg-lane-label"
+                        style={{ width: `${LANE_COL_WIDTH}px` }}
+                      >
+                        <div className="pxg-lane-title-row">
+                          <span className={`pxg-tone-swatch is-${ts.tone}`} />
+                          <span className="pxg-lane-name" title={ts.name}>
+                            {ts.name}
+                          </span>
+                        </div>
+                        <div className="pxg-lane-badges">
+                          <span className="pxg-lane-cap">
+                            {labels.laneLimitPrefix} {ts.capacity} {labels.capacityUnit}
+                          </span>
+                          {laneIsOverloaded && (
+                            <span className="pxg-lane-over-badge">
+                              超限 {lanePeak}/{ts.capacity}
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        className="pxg-bar-more"
-                        aria-label="编辑排期"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openEditModal(item)
-                        }}
+                      <div
+                        className="pxg-lane-load-cells"
+                        style={{ width: `${timelineDaysWidth}px` }}
                       >
-                        <Ico name="more" size={14} />
-                      </button>
+                        {timelineRange.days.map((day) => {
+                          const count = laneDayMap.get(day.iso) ?? 0
+                          const isOver = count > ts.capacity
+                          const isFull = count > 0 && count === ts.capacity
+                          return (
+                            <div
+                              key={day.iso}
+                              className={`pxg-lane-load-cell${
+                                isOver ? ' is-overload' : isFull ? ' is-full' : ''
+                              }${day.isWeekend ? ' is-weekend' : ''}${
+                                day.isFirstOfMonth ? ' is-month-start' : ''
+                              }`}
+                              style={{ width: `${dayWidth}px` }}
+                              title={
+                                isOver
+                                  ? `${ts.name} · ${day.iso}：已排 ${count} ${labels.capacityUnit}，超出${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}！`
+                                  : `${ts.name} · ${day.iso}：已排 ${count}/${ts.capacity} ${labels.capacityUnit}`
+                              }
+                            >
+                              {count > 0 ? `${count}/${ts.capacity}` : ''}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 泳道甘特轨道区 */}
+                    <div className="pxg-lane-body">
+                      <div
+                        className="pxg-lane-gutter"
+                        style={{ width: `${LANE_COL_WIDTH}px` }}
+                      >
+                        <span className="pxg-lane-item-count">
+                          {laneItems.length > 0
+                            ? `${laneItems.length} 条排期`
+                            : '暂无排期'}
+                        </span>
+                      </div>
 
                       <div
-                        className="pxg-bar-resize"
-                        title="拖拽调整结束日期"
-                        onPointerDown={(e) => {
-                          e.stopPropagation()
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                          setDrag({
-                            id: item.id,
-                            mode: 'resize',
-                            startX: e.clientX,
-                            origStart: item.startDate,
-                            origEnd: item.endDate,
-                            deltaDays: 0,
-                            moved: false
-                          })
+                        className="pxg-lane-canvas"
+                        style={{
+                          width: `${timelineDaysWidth}px`,
+                          height: `${canvasHeight}px`,
+                          minHeight: dragLaneMinHeightsRef.current[ts.id]
+                            ? `${dragLaneMinHeightsRef.current[ts.id]}px`
+                            : undefined
                         }}
-                      />
+                      >
+                        {/* 网格列：含周末浅底与超上限日期列标红 */}
+                        <div className="pxg-grid-cols" aria-hidden="true">
+                          {timelineRange.days.map((day) => {
+                            const count = laneDayMap.get(day.iso) ?? 0
+                            const isOver = count > ts.capacity
+                            return (
+                              <div
+                                key={day.iso}
+                                className={`pxg-grid-col${
+                                  day.isWeekend ? ' is-weekend' : ''
+                                }${day.isFirstOfMonth ? ' is-month-start' : ''}${
+                                  isOver ? ' is-overload-col' : ''
+                                }`}
+                                style={{ width: `${dayWidth}px` }}
+                              />
+                            )
+                          })}
+                        </div>
+
+                        {/* 今日竖线 */}
+                        {timelineRange.todayIndex >= 0 &&
+                          timelineRange.todayIndex < timelineRange.totalDays && (
+                            <div
+                              className="pxg-today-line"
+                              style={{
+                                left: `${(timelineRange.todayIndex + 0.5) * dayWidth}px`
+                              }}
+                              aria-hidden="true"
+                            />
+                          )}
+
+                        {/* 外部拖入门店的落点预览条 */}
+                        {externalDrop?.trainingStoreId === ts.id && (
+                          <div
+                            className="pxg-drop-ghost"
+                            style={{
+                              left: `${externalDrop.dayIdx * dayWidth + 4}px`,
+                              width: `${Math.max(
+                                dayWidth * 1.4,
+                                externalDrop.spanDays * dayWidth - 8
+                              )}px`,
+                              top: `${LANE_PAD}px`,
+                              height: `${TRACK_HEIGHT - 8}px`
+                            }}
+                            aria-hidden="true"
+                          >
+                            <span>{externalDrop.storeName}</span>
+                            <span className="pxg-drop-ghost-date">
+                              {formatShortRange(
+                                externalDrop.dateIso,
+                                addDaysISO(externalDrop.dateIso, externalDrop.spanDays - 1)
+                              )}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* 排期条 */}
+                        {placements.map(({ item, track }) => {
+                          const isDragging = drag?.id === item.id
+                          const startIdx = diffDaysISO(
+                            timelineRange.startIso,
+                            item.startDate
+                          )
+                          const spanDays = Math.max(
+                            1,
+                            diffDaysISO(item.startDate, item.endDate) + 1
+                          )
+                          const leftPx = startIdx * dayWidth + 4
+                          const widthPx = Math.max(
+                            dayWidth * 1.4,
+                            spanDays * dayWidth - 8
+                          )
+                          const topPx = LANE_PAD + track * TRACK_HEIGHT
+                          const overload = getItemOverloadInfo(
+                            item,
+                            liveLoadMap,
+                            trainingStores
+                          )
+
+                          const labelText =
+                            item.storeName && item.storeName !== '通用排期'
+                              ? item.storeName
+                              : item.title
+                          const rangeText = `${formatShortRange(
+                            item.startDate,
+                            item.endDate
+                          )} (${spanDays}天)`
+
+                          return (
+                            <div
+                              key={item.id}
+                              className={`pxg-bar is-tone-${item.tone}${
+                                isDragging ? ' is-dragging' : ''
+                              }${item.completed ? ' is-completed' : ''}${
+                                overload.isOverloaded ? ' is-over-capacity' : ''
+                              }`}
+                              style={{
+                                left: `${leftPx}px`,
+                                width: `${widthPx}px`,
+                                top: `${topPx}px`,
+                                height: `${TRACK_HEIGHT - 8}px`
+                              }}
+                              title={`${labelText} · ${rangeText}${
+                                overload.isOverloaded
+                                  ? ` · 超出${labels.laneLimitPrefix}（峰值 ${overload.peakCount}/${overload.capacity} ${labels.capacityUnit}）`
+                                  : ''
+                              }${item.description ? ` · ${item.description}` : ''}`}
+                              onPointerDown={(e) => {
+                                if ((e.target as HTMLElement).closest('button')) return
+                                startBarDrag(e, item, 'move', track)
+                              }}
+                              onClick={() => {
+                                if (suppressClickRef.current) {
+                                  suppressClickRef.current = false
+                                  return
+                                }
+                                openEditModal(item)
+                              }}
+                            >
+                              <div
+                                className="pxg-bar-resize is-start"
+                                title="左右拖拽调整开始日期"
+                                onPointerDown={(e) =>
+                                  startBarDrag(e, item, 'resize-start', track)
+                                }
+                              />
+
+                              <span className="pxg-bar-accent" aria-hidden="true" />
+
+                              <div className="pxg-bar-body">
+                                <div className="pxg-bar-title-row">
+                                  <span className="pxg-bar-title">{labelText}</span>
+                                  {item.tags &&
+                                    item.tags.slice(0, 2).map((tag) => (
+                                      <span key={tag} className="pxg-bar-tag">
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  {item.tags && item.tags.length > 2 && (
+                                    <span className="pxg-bar-tag">
+                                      +{item.tags.length - 2}
+                                    </span>
+                                  )}
+                                  {overload.isOverloaded && (
+                                    <span className="pxg-overload-badge">
+                                      超限 {overload.peakCount}/{overload.capacity}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="pxg-bar-desc">
+                                  {rangeText}
+                                  {zoomMode === 'week' && item.description
+                                    ? ` · ${item.description}`
+                                    : ''}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="pxg-bar-more"
+                                title="编辑排期"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openEditModal(item)
+                                }}
+                              >
+                                <Ico name="more" size={13} />
+                              </button>
+
+                              <div
+                                className="pxg-bar-resize is-end"
+                                title="左右拖拽调整结束日期"
+                                onPointerDown={(e) =>
+                                  startBarDrag(e, item, 'resize-end', track)
+                                }
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
-                  )
-                })
-              )}
+                  </section>
+                )
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {/* 看板视图 */}
+      {/* 看板视图（按培训门店分列） */}
       {viewMode === 'board' && (
         <div className="pxg-board-wrap">
-          {TONE_ORDER.map((tone) => {
-            const group = visibleItems.filter((it) => it.tone === tone)
-            const meta = PEIXUN_TONE_META[tone]
+          {trainingStores.map((ts) => {
+            const fallbackId = trainingStores[0]?.id
+            const group = liveVisibleItems.filter(
+              (it) =>
+                it.trainingStoreId === ts.id ||
+                (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
+            )
+            const lanePeak = overloadSummary.lanePeakMap.get(ts.id) ?? 0
+            const laneOver = lanePeak > ts.capacity
+
             return (
-              <div key={tone} className="pxg-board-col">
+              <div
+                key={ts.id}
+                className={`pxg-board-col${laneOver ? ' is-lane-overload' : ''}`}
+              >
                 <div className="pxg-board-col-head">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <span className={`pxg-tone-swatch is-${tone}`} />
-                    {meta.label}
+                    <span className={`pxg-tone-swatch is-${ts.tone}`} />
+                    <span>{ts.name}</span>
                   </span>
-                  <span style={{ fontSize: 11, color: 'var(--pxg-ink-3)' }}>{group.length}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {laneOver && (
+                      <span className="pxg-overload-badge">
+                        超限 {lanePeak}/{ts.capacity}
+                      </span>
+                    )}
+                    <span className="pxg-board-count">
+                      上限 {ts.capacity} · {group.length}
+                    </span>
+                  </span>
                 </div>
+
                 {group.length === 0 ? (
-                  <div style={{ fontSize: 11.5, color: 'var(--pxg-ink-3)', padding: '12px 4px' }}>
-                    暂无排期
-                  </div>
+                  <div className="pxg-board-empty">暂无排期</div>
                 ) : (
-                  group.map((item) => (
-                    <div
-                      key={item.id}
-                      className="pxg-board-card"
-                      onClick={() => openEditModal(item)}
-                    >
-                      <span
-                        className="pxg-bar-accent"
-                        style={{ background: `var(--pxg-tone-${item.tone})` }}
-                        aria-hidden="true"
-                      />
-                      <div className="pxg-bar-title" style={{ fontSize: 12.5 }}>
-                        {item.title}
-                      </div>
-                      {item.description && (
-                        <div className="pxg-bar-desc">{item.description}</div>
-                      )}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-                        <div className="pxg-avatars">
-                          {item.assignees.slice(0, 3).map((person, i) => (
-                            <span key={`${person}-${i}`} className={`pxg-avatar is-c${i % 5}`}>
-                              {person.slice(0, 2)}
-                            </span>
-                          ))}
+                  group.map((item) => {
+                    const overload = getItemOverloadInfo(
+                      item,
+                      liveLoadMap,
+                      trainingStores
+                    )
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`pxg-board-card is-tone-${item.tone}${
+                          overload.isOverloaded ? ' is-over-capacity' : ''
+                        }`}
+                        onClick={() => openEditModal(item)}
+                      >
+                        <div className="pxg-board-card-top">
+                          <span className="pxg-bar-accent" aria-hidden="true" />
+                          <span className="pxg-bar-title" style={{ fontSize: 12.5 }}>
+                            {item.storeName || item.title}
+                          </span>
+                          {overload.isOverloaded && (
+                            <span className="pxg-overload-badge">超上限</span>
+                          )}
                         </div>
-                        <span className="pxg-list-date">
-                          {formatShortRange(item.startDate, item.endDate)}
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                        {item.tags && item.tags.length > 0 && (
+                          <div className="pxg-board-tags">
+                            {item.tags.map((tag) => (
+                              <span key={tag} className="pxg-bar-tag">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {item.description && (
+                          <div className="pxg-bar-desc">{item.description}</div>
+                        )}
+                        <div className="pxg-board-card-foot">
+                          <span className="pxg-list-date">
+                            {formatShortRange(item.startDate, item.endDate)}
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  })
                 )}
               </div>
             )
@@ -541,55 +1560,81 @@ export function PeixunGanttBoard({
       {/* 列表视图 */}
       {viewMode === 'list' && (
         <div className="pxg-list-wrap">
-          {visibleItems.length === 0 ? (
+          {liveVisibleItems.length === 0 ? (
             <div className="pxg-empty">
-              <Ico name="clipboard" size={26} />
-              <span>当前暂无培训排期</span>
+              <Ico name="calendar" size={24} />
+              <span>
+                暂无排期，可在左侧门店窗口点击「{labels.assignBtnLabel}」或右上角「新增排期」
+              </span>
             </div>
           ) : (
-            visibleItems.map((item) => (
-              <div
-                key={item.id}
-                className={`pxg-list-row is-tone-${item.tone}`}
-                onClick={() => openEditModal(item)}
-              >
-                <span className="pxg-list-dot" aria-hidden="true" />
-                <div className="pxg-avatars">
-                  {item.assignees.slice(0, 3).map((person, i) => (
-                    <span key={`${person}-${i}`} className={`pxg-avatar is-c${i % 5}`}>
-                      {person.slice(0, 2)}
-                    </span>
-                  ))}
-                </div>
-                <div className="pxg-bar-body">
-                  <div className="pxg-bar-title">
-                    {item.title}
+            liveVisibleItems.map((item) => {
+              const ts = trainingStoreMap.get(item.trainingStoreId) ?? trainingStores[0]
+              const overload = getItemOverloadInfo(item, liveLoadMap, trainingStores)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`pxg-list-row is-tone-${item.tone}${
+                    overload.isOverloaded ? ' is-over-capacity' : ''
+                  }`}
+                  onClick={() => openEditModal(item)}
+                >
+                  <span className="pxg-list-dot" aria-hidden="true" />
+                  <span className="pxg-list-ts-tag">{ts?.name ?? labels.laneNoun}</span>
+                  <div className="pxg-bar-body">
+                    <div className="pxg-bar-title-row">
+                      <span className="pxg-bar-title">
+                        {item.storeName || item.title}
+                      </span>
+                      {item.tags &&
+                        item.tags.map((tag) => (
+                          <span key={tag} className="pxg-bar-tag">
+                            {tag}
+                          </span>
+                        ))}
+                      {overload.isOverloaded && (
+                        <span className="pxg-overload-badge">
+                          超上限 {overload.peakCount}/{overload.capacity}
+                        </span>
+                      )}
+                    </div>
+                    {item.description && (
+                      <div className="pxg-bar-desc">{item.description}</div>
+                    )}
                   </div>
-                  {item.description && (
-                    <div className="pxg-bar-desc">{item.description}</div>
-                  )}
-                </div>
-                <span className="pxg-list-date">
-                  {formatShortRange(item.startDate, item.endDate)}
-                </span>
-              </div>
-            ))
+                  <span className="pxg-list-date">
+                    {formatShortRange(item.startDate, item.endDate)}
+                  </span>
+                </button>
+              )
+            })
           )}
         </div>
       )}
 
-      {/* 新增 / 编辑弹窗 */}
-      {modal && (
-        <div
-          className="pxg-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={modal.id ? '编辑培训排期' : '新增培训排期'}
-          onClick={() => setModal(null)}
-        >
-          <div className="pxg-modal" onClick={(e) => e.stopPropagation()}>
+      {/* 新增 / 编辑排期弹窗 */}
+      <AnimatePresence>
+        {modal ? (
+          <motion.div
+            key="pxg-edit-backdrop"
+            {...BACKDROP_VARIANTS}
+            transition={BACKDROP_TRANSITION}
+            className="pxg-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={modal.id ? labels.editScheduleTitle : labels.newScheduleTitle}
+            onClick={() => setModal(null)}
+          >
+            <motion.div
+              key="pxg-edit-card"
+              {...MODAL_VARIANTS}
+              transition={SPRING_PANEL}
+              className="pxg-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="pxg-modal-head">
-              <span>{modal.id ? '编辑培训排期' : '新增培训排期'}</span>
+              <span>{modal.id ? labels.editScheduleTitle : labels.newScheduleTitle}</span>
               <button
                 type="button"
                 className="pxg-bar-more"
@@ -601,42 +1646,45 @@ export function PeixunGanttBoard({
             </div>
 
             <div className="pxg-modal-body">
-              <div className="pxg-field">
-                <label htmlFor="pxg-store">关联筹备门店</label>
-                <select
-                  id="pxg-store"
-                  value={modal.storeId}
-                  onChange={(e) => setModal({ ...modal, storeId: e.target.value })}
-                >
-                  <option value="">通用模板（不绑定单店）</option>
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <div className="pxg-field-row">
+                <div className="pxg-field">
+                  <label htmlFor="pxg-training-store">{labels.laneFieldLabel}</label>
+                  <select
+                    id="pxg-training-store"
+                    value={modal.trainingStoreId}
+                    onChange={(e) =>
+                      setModal({ ...modal, trainingStoreId: e.target.value })
+                    }
+                  >
+                    {trainingStores.map((ts) => (
+                      <option key={ts.id} value={ts.id}>
+                        {ts.name}（{labels.laneLimitPrefix} {ts.capacity}{' '}
+                        {labels.capacityPerDayUnit}）
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="pxg-field">
-                <label htmlFor="pxg-title">任务标题</label>
-                <input
-                  id="pxg-title"
-                  type="text"
-                  placeholder="例如：门店带训与实操演练"
-                  value={modal.title}
-                  onChange={(e) => setModal({ ...modal, title: e.target.value })}
-                />
-              </div>
-
-              <div className="pxg-field">
-                <label htmlFor="pxg-desc">任务说明</label>
-                <textarea
-                  id="pxg-desc"
-                  rows={2}
-                  placeholder="补充培训内容、考核标准或协同要求"
-                  value={modal.description}
-                  onChange={(e) => setModal({ ...modal, description: e.target.value })}
-                />
+                <div className="pxg-field">
+                  <label htmlFor="pxg-store">筹备中门店</label>
+                  <select
+                    id="pxg-store"
+                    value={modal.storeId}
+                    onChange={(e) => {
+                      setModal({
+                        ...modal,
+                        storeId: e.target.value
+                      })
+                    }}
+                  >
+                    <option value="">通用排期（不绑定单店）</option>
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="pxg-field-row">
@@ -646,7 +1694,15 @@ export function PeixunGanttBoard({
                     id="pxg-start"
                     type="date"
                     value={modal.startDate}
-                    onChange={(e) => setModal({ ...modal, startDate: e.target.value })}
+                    onChange={(e) => {
+                      const nextStart = e.target.value
+                      setModal({
+                        ...modal,
+                        startDate: nextStart,
+                        endDate:
+                          modal.endDate < nextStart ? nextStart : modal.endDate
+                      })
+                    }}
                   />
                 </div>
                 <div className="pxg-field">
@@ -661,31 +1717,116 @@ export function PeixunGanttBoard({
                 </div>
               </div>
 
+              {modalConflict && (
+                <div
+                  className={`pxg-conflict-banner${
+                    modalConflict.overloadedDays.length > 0 ? ' is-danger' : ''
+                  }`}
+                >
+                  {modalConflict.overloadedDays.length > 0 ? (
+                    <>
+                      容量超限预警：
+                      {modalConflict.overloadedDays
+                        .slice(0, 4)
+                        .map((d) => formatMMDD(d.date))
+                        .join('、')}
+                      {modalConflict.overloadedDays.length > 4
+                        ? ` 等共 ${modalConflict.overloadedDays.length} 天`
+                        : ` 共 ${modalConflict.overloadedDays.length} 天`}
+                      将达到 {modalConflict.maxCount}/{modalConflict.capacity}{' '}
+                      {labels.capacityUnit}（保存后对应日期与任务条将标红显示）
+                    </>
+                  ) : (
+                    <>
+                      容量校验通过：所选时段最高占用 {modalConflict.maxCount}/
+                      {modalConflict.capacity} {labels.capacityUnit}
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="pxg-field">
-                <label>阶段标签</label>
+                <label>颜色标记</label>
                 <div className="pxg-tone-picker">
                   {TONE_ORDER.map((tone) => (
                     <button
                       key={tone}
                       type="button"
-                      className={`pxg-tone-chip ${modal.tone === tone ? 'is-active' : ''}`}
+                      className={`pxg-tone-dot-btn is-${tone}${
+                        modal.tone === tone ? ' is-active' : ''
+                      }`}
+                      aria-label={`选择${TONE_LABELS[tone]}`}
+                      aria-pressed={modal.tone === tone}
                       onClick={() => setModal({ ...modal, tone })}
-                    >
-                      <span className={`pxg-tone-swatch is-${tone}`} />
-                      <span>{PEIXUN_TONE_META[tone].label}</span>
-                    </button>
+                    />
                   ))}
                 </div>
               </div>
 
               <div className="pxg-field">
-                <label htmlFor="pxg-assignees">参与人员（逗号分隔）</label>
-                <input
-                  id="pxg-assignees"
-                  type="text"
-                  placeholder="林教, 陈导, 王督"
-                  value={modal.assigneesText}
-                  onChange={(e) => setModal({ ...modal, assigneesText: e.target.value })}
+                <label htmlFor="pxg-tag-input">自定义标签</label>
+                <div className="pxg-tags-editor">
+                  {modal.tags.length > 0 && (
+                    <div className="pxg-tag-chips">
+                      {modal.tags.map((tag) => (
+                        <span key={tag} className="pxg-tag-chip">
+                          <span>{tag}</span>
+                          <button
+                            type="button"
+                            className="pxg-tag-chip-del"
+                            aria-label={`移除标签 ${tag}`}
+                            onClick={() => removeModalTag(tag)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="pxg-tag-input-row">
+                    <input
+                      id="pxg-tag-input"
+                      type="text"
+                      placeholder="输入标签后回车添加（如：重点店、复训）"
+                      value={modal.tagInput}
+                      onChange={(e) =>
+                        setModal({ ...modal, tagInput: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
+                          e.preventDefault()
+                          addModalTags(modal.tagInput)
+                        } else if (
+                          e.key === 'Backspace' &&
+                          modal.tagInput === '' &&
+                          modal.tags.length > 0
+                        ) {
+                          removeModalTag(modal.tags[modal.tags.length - 1])
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="pxg-tag-add-btn"
+                      onClick={() => addModalTags(modal.tagInput)}
+                      disabled={!modal.tagInput.trim()}
+                    >
+                      + 添加
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pxg-field">
+                <label htmlFor="pxg-desc">排期备注</label>
+                <textarea
+                  id="pxg-desc"
+                  rows={2}
+                  placeholder={labels.notesPlaceholder}
+                  value={modal.description}
+                  onChange={(e) =>
+                    setModal({ ...modal, description: e.target.value })
+                  }
                 />
               </div>
             </div>
@@ -714,15 +1855,49 @@ export function PeixunGanttBoard({
                   type="button"
                   className="pxg-tool-btn is-primary"
                   onClick={handleSaveModal}
-                  disabled={!modal.title.trim()}
                 >
                   保存
                 </button>
               </div>
             </div>
-          </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* 拖拽实时日期与目标泳道提示 */}
+      {drag && drag.moved && draggedLiveItem && (
+        <div
+          className={`pxg-drag-hud${draggedOverload?.isOverloaded ? ' is-overload' : ''}`}
+          style={{
+            left: `${Math.min(window.innerWidth - 260, drag.pointerX + 16)}px`,
+            top: `${Math.max(12, drag.pointerY - 14)}px`
+          }}
+        >
+          <span className="pxg-drag-hud-store">
+            {draggedTargetTs?.name ?? labels.laneNoun}
+          </span>
+          <span className="pxg-drag-hud-range">
+            {formatShortRange(draggedLiveItem.startDate, draggedLiveItem.endDate)}（
+            {draggedSpanDays}天）
+          </span>
+          {draggedOverload?.isOverloaded && (
+            <span className="pxg-overload-badge">
+              超限 {draggedOverload.peakCount}/{draggedOverload.capacity}
+            </span>
+          )}
         </div>
       )}
+
+      {/* 泳道管理配置弹窗 */}
+      <PeixunTrainingStoreModal
+        open={tsModalOpen}
+        onClose={() => setTsModalOpen(false)}
+        trainingStores={trainingStores}
+        items={items}
+        scheduleStore={scheduleStore}
+        labels={labels}
+      />
     </div>
   )
 }

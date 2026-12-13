@@ -1,5 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { motion, useMotionValue, useScroll } from 'motion/react'
+import { SPRING_PILL } from '@/lib/motion'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
@@ -9,6 +10,7 @@ import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
+import { PeixunStoreSidebar } from '@/components/PeixunStoreSidebar'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
@@ -41,7 +43,12 @@ import {
 } from '@/data/notifications'
 import { useLocationReviews } from '@/data/location-reviews'
 import { attachDrawingsToStore, useStoresStore } from '@/data/stores'
-import { ensurePeixunGanttSeed, usePeixunGanttStore } from '@/data/peixun-gantt'
+import {
+  PEIXUN_GANTT_LABELS,
+  QUYU_SUPERVISOR_LABELS,
+  peixunScheduleStore,
+  quyuSupervisorStore
+} from '@/data/peixun-gantt'
 import { getTaskRecord } from '@/data/task-records'
 import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
@@ -319,20 +326,46 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
   const [highlightedCaseId, setHighlightedCaseId] = useState<string | null>(null)
 
-  /* 培训认证（S6）：左侧展示筹备中门店，中右合并为甘特图排期看板 */
+  /* 加盟商赋能培训规划（peixun S6）& 区域培训交付 / 开业督导排期（quyu S5）：左筹备中门店 + 中右甘特图排期看板 */
   const isPeixunCertView = dept?.key === 'peixun' && focusedStageKey === 's6'
+  const isQuyuSupervisorView = dept?.key === 'quyu' && focusedStageKey === 's5'
+  const isGanttWorkbenchView = isPeixunCertView || isQuyuSupervisorView
   const allStores = useStoresStore()
   const preparingStores = useMemo(
     () => allStores.filter((s) => s.status === '筹备中'),
     [allStores]
   )
-  const peixunGanttItems = usePeixunGanttStore()
+  const peixunGanttItems = peixunScheduleStore.useItems()
+  const peixunTrainingStores = peixunScheduleStore.useLanes()
+  const quyuSupervisorItems = quyuSupervisorStore.useItems()
+  const quyuSupervisors = quyuSupervisorStore.useLanes()
+
+  const activeGanttStore = isQuyuSupervisorView
+    ? quyuSupervisorStore
+    : peixunScheduleStore
+  const activeGanttLabels = isQuyuSupervisorView
+    ? QUYU_SUPERVISOR_LABELS
+    : PEIXUN_GANTT_LABELS
+  const activeGanttItems = isQuyuSupervisorView
+    ? quyuSupervisorItems
+    : peixunGanttItems
+  const activeGanttLanes = isQuyuSupervisorView
+    ? quyuSupervisors
+    : peixunTrainingStores
+
   const [selectedPeixunStoreId, setSelectedPeixunStoreId] = useState<string | null>(null)
+  const [peixunFocusReq, setPeixunFocusReq] = useState<{ date: string; seq: number } | null>(
+    null
+  )
 
   useEffect(() => {
-    if (!isPeixunCertView) return
-    ensurePeixunGanttSeed(preparingStores)
-  }, [isPeixunCertView, preparingStores])
+    setSelectedPeixunStoreId(null)
+  }, [dept?.key, focusedStageKey])
+
+  useEffect(() => {
+    if (!isGanttWorkbenchView) return
+    activeGanttStore.ensureSeed(preparingStores)
+  }, [isGanttWorkbenchView, activeGanttStore, preparingStores])
 
   useEffect(() => {
     if (selectedPeixunStoreId && !preparingStores.some((s) => s.id === selectedPeixunStoreId)) {
@@ -358,13 +391,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   }
 
   /*
-   * 阶段选择写入 URL（?stage=s1），刷新后停在同一阶段。
-   * 旧的 stage=all 或非法值不再恢复，统一回落到该部门的第一个阶段（S1）。
+   * 阶段选择写入 URL（单标签页为 ?stage=index，多标签页为 ?stage=tab1/tab2...），刷新后停在同一阶段。
+   * 旧的 ?stage=s1..s11 也可兼容解析，并自动规范化到 index / tab*。
    */
   useEffect(() => {
     if (isGlobal) return
     const next = resolveDeptStageKey(dept?.key, stageQuery, deptStages) ?? defaultStageKey
-    const nextRoute = next ? routeStageKeyOf(dept?.key, next) : null
+    const nextRoute = next ? routeStageKeyOf(dept?.key, next, deptStages) : null
     setFocusedStageKey(next)
     if (stageQuery !== nextRoute) {
       const nextParams: Record<string, string> = {}
@@ -405,7 +438,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     setSelectedTaskId(matched.currentTaskId)
     setHighlightedCaseId(matched.id)
     const nextRoute = matchedTask
-      ? routeStageKeyOf(dept.key, matchedTask.stage)
+      ? routeStageKeyOf(dept.key, matchedTask.stage, deptStages)
       : stageQuery
     setSearchParams(nextRoute ? { stage: nextRoute } : {}, { replace: true })
   }, [isGlobal, dept?.key, caseQuery, customerCases])
@@ -422,7 +455,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     const matched = locationReviews.find((l) => l.id === locationQuery)
     if (!matched) return
     setActiveLocationModalId(matched.id)
-    const nextRoute = stageQuery || (defaultStageKey ? routeStageKeyOf(dept.key, defaultStageKey) : null)
+    const resolved =
+      resolveDeptStageKey(dept.key, stageQuery, deptStages) ?? defaultStageKey
+    const nextRoute = resolved ? routeStageKeyOf(dept.key, resolved, deptStages) : null
     setSearchParams(nextRoute ? { stage: nextRoute } : {}, { replace: true })
   }, [isGlobal, dept?.key, locationQuery, locationReviews])
 
@@ -480,6 +515,8 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     }
     const now = new Date().toISOString()
     const isLeadL1 = selectedTask.dept === 'zhaoshang' && selectedTask.code === 'L1'
+    const isRepeatableForm =
+      selectedTask.id === 'zhaoshang:s4:L9a' || selectedTask.id === 'yingjian:s5:4'
     const idx = pipelineTasks.findIndex((t) => t.id === selectedTask.id)
     const nextTask =
       advanceToNext && idx >= 0 && idx < pipelineTasks.length - 1 ? pipelineTasks[idx + 1] : null
@@ -512,6 +549,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
           toast(`${assignPrefix}移交至 ${nextTask.code}（下一节点需由对应权限成员跟进）`, 'success')
         }
       } else {
+        if (isRepeatableForm) {
+          setActiveCaseId(null)
+        }
         toast(`已保存 ${selectedTask.code} 记录`, 'success')
       }
       return
@@ -552,6 +592,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       } else {
         toast(`已登记并分配给 ${data.assignee ?? '招商人员'}`, 'success')
       }
+      return
+    }
+
+    if (isRepeatableForm) {
+      setActiveCaseId(null)
+      toast(`已保存新记录「${created.title}」`, 'success')
       return
     }
 
@@ -635,7 +681,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       recipientName: '招商领导',
       kind: 'handover_review',
       targetRole: 'zhaoshang_leader',
-      targetPath: '/dept/zhaoshang?stage=s2',
+      targetPath: '/dept/zhaoshang?stage=tab2',
       caseId: updated.id,
       customerTitle: updated.title,
       note: `${updated.submittedBy} 提交了签约移交表，请审核并移交客服`,
@@ -678,7 +724,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       recipientName: '客服部',
       kind: 'kefu_handoff',
       targetRole: 'kefu_team',
-      targetPath: '/dept/kefu?stage=s1',
+      targetPath: '/dept/kefu?stage=tab1',
       caseId: kefuCase.id,
       customerTitle: updated.title,
       note: `招商中心已审核移交${regionText}，请建服务群对接`,
@@ -722,7 +768,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       pushLeadAssignNotification({
         recipientName: recipient,
         kind: 'handover_rejected',
-        targetPath: '/dept/zhaoshang?stage=s2',
+        targetPath: '/dept/zhaoshang?stage=tab2',
         caseId: updated.id,
         customerTitle: updated.title,
         note: `驳回原因：${reason}`,
@@ -1175,15 +1221,24 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           aria-selected={active}
                           className={`min-dock-node${active ? ' is-on' : ''}`}
                           onClick={() => {
+                            setActiveCaseId(null)
                             setFocusedStageKey(st.key)
                             setSearchParams(
-                              { stage: routeStageKeyOf(dept?.key, st.key) },
+                              { stage: routeStageKeyOf(dept?.key, st.key, deptStages) },
                               { replace: true }
                             )
                           }}
                           title={`${titleText} · ${count} 项任务`}
                         >
                           <span className={`min-dock-circle${customDisplay ? ' is-named' : ''}`}>
+                            {active ? (
+                              <motion.span
+                                layoutId={`dept-stage-pill-${dept?.key ?? 'global'}`}
+                                className="min-dock-active-pill"
+                                transition={SPRING_PILL}
+                                aria-hidden="true"
+                              />
+                            ) : null}
                             <span className="min-dock-code">{labelText}</span>
                           </span>
                         </button>
@@ -1208,16 +1263,20 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               <div className="min-flow-wing is-right" />
             </div>
 
-            {/* 下方大卡片主体：培训认证为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
+            {/* 下方大卡片主体：加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
             <div
               key={focusedStageKey ?? 'all'}
-              className={`min-flow-body has-store-side${isPeixunCertView ? ' is-peixun-gantt' : ''}`}
+              className={`min-flow-body has-store-side${isGanttWorkbenchView ? ' is-peixun-gantt' : ''}`}
             >
-              {isPeixunCertView ? (
+              {isGanttWorkbenchView ? (
                 <>
                   <div className="min-flow-canvas-wrap">
                     <div className="min-timeline-head">
-                      <h2>{focusedStageDisplay?.name ?? focusedStage?.name ?? '培训认证'}</h2>
+                      <h2>
+                        {focusedStageDisplay?.name ??
+                          focusedStage?.name ??
+                          (isQuyuSupervisorView ? '培训交付' : '加盟商赋能培训规划')}
+                      </h2>
                       <div className="min-timeline-head-right">
                         <span>筹备中门店 · 共 {preparingStores.length} 家</span>
                       </div>
@@ -1227,72 +1286,21 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       className="min-flow-canvas"
                       onScroll={syncFlowScroll}
                     >
-                      <div className="px-store-list">
-                        <button
-                          type="button"
-                          className={`px-store-all-btn${selectedPeixunStoreId === null ? ' is-selected' : ''}`}
-                          onClick={() => setSelectedPeixunStoreId(null)}
-                        >
-                          <span>全部筹备门店</span>
-                          <span className="px-store-count">{peixunGanttItems.length} 项</span>
-                        </button>
-
-                        {preparingStores.length === 0 ? (
-                          <div className="px-store-empty">
-                            <Ico name="store" size={20} />
-                            <span>暂无「筹备中」门店</span>
-                            <span style={{ fontSize: 11, opacity: 0.8 }}>
-                              可在「全门店管理」新增或调整门店状态
-                            </span>
-                          </div>
-                        ) : (
-                          preparingStores.map((store) => {
-                            const isSelected = selectedPeixunStoreId === store.id
-                            const taskCount = peixunGanttItems.filter(
-                              (it) => it.storeId === store.id
-                            ).length
-                            const areaText = [store.province, store.city]
-                              .filter(Boolean)
-                              .join(' · ')
-                            return (
-                              <button
-                                key={store.id}
-                                type="button"
-                                className={`px-store-card${isSelected ? ' is-selected' : ''}`}
-                                onClick={() =>
-                                  setSelectedPeixunStoreId((prev) =>
-                                    prev === store.id ? null : store.id
-                                  )
-                                }
-                              >
-                                <div className="px-store-card-top">
-                                  <span className="px-store-name" title={store.name}>
-                                    {store.name}
-                                  </span>
-                                  <span className="px-store-count">{taskCount} 项</span>
-                                </div>
-                                {areaText || store.franchiseeName ? (
-                                  <div className="px-store-meta">
-                                    {[areaText, store.franchiseeName && `加盟商 ${store.franchiseeName}`]
-                                      .filter(Boolean)
-                                      .join(' · ')}
-                                  </div>
-                                ) : null}
-                                {store.openedAt || store.regionalManager ? (
-                                  <div className="px-store-open">
-                                    <Ico name="calendar" size={11} />
-                                    <span>
-                                      {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
-                                      {store.openedAt && store.regionalManager ? ' · ' : ''}
-                                      {store.regionalManager ? `督导 ${store.regionalManager}` : ''}
-                                    </span>
-                                  </div>
-                                ) : null}
-                              </button>
-                            )
-                          })
-                        )}
-                      </div>
+                      <PeixunStoreSidebar
+                        preparingStores={preparingStores}
+                        selectedStoreId={selectedPeixunStoreId}
+                        onSelectStore={setSelectedPeixunStoreId}
+                        items={activeGanttItems}
+                        trainingStores={activeGanttLanes}
+                        scheduleStore={activeGanttStore}
+                        labels={activeGanttLabels}
+                        onFocusDate={(date) =>
+                          setPeixunFocusReq((prev) => ({
+                            date,
+                            seq: (prev?.seq ?? 0) + 1
+                          }))
+                        }
+                      />
                     </div>
                   </div>
 
@@ -1300,7 +1308,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     <PeixunGanttBoard
                       preparingStores={preparingStores}
                       selectedStoreId={selectedPeixunStoreId}
-                      items={peixunGanttItems}
+                      items={activeGanttItems}
+                      trainingStores={activeGanttLanes}
+                      scheduleStore={activeGanttStore}
+                      labels={activeGanttLabels}
+                      focusDateRequest={peixunFocusReq}
                     />
                   </div>
                 </>
@@ -1385,11 +1397,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         if (target && target.stage !== focusedStageKey) {
                           setFocusedStageKey(target.stage)
                           setSearchParams(
-                            { stage: routeStageKeyOf(dept.key, target.stage) },
+                            { stage: routeStageKeyOf(dept.key, target.stage, deptStages) },
                             { replace: true }
                           )
                         }
                       }}
+                      onClearActiveCase={() => setActiveCaseId(null)}
                       onSaveStep={handleSaveStep}
                     />
                   ) : (

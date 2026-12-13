@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import { departmentOfParam, stageOfParam, stages } from '@/data/org'
+import { departmentOfParam, routeStageKeyOf, stageOfParam, stages } from '@/data/org'
 import { getAllTaskRecords, type TaskRecord } from '@/data/task-records'
 import { childTasksOf, taskTriggerLabels, tasksOf, triggerTypeOf } from '@/data/tasks'
 import { canAccessTask, isAdminOnlyTask } from '@/utils/auth'
@@ -274,7 +274,7 @@ export default function StageBoard() {
             <button
               type="button"
               className="min-pill-btn"
-              onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${stage.key}` : `/dept/${dept.key}`)}
+              onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${routeStageKeyOf(dept.key, stage.key)}` : `/dept/${dept.key}`)}
             >
               返回部门
             </button>
@@ -311,7 +311,7 @@ export default function StageBoard() {
             <button
               type="button"
               className="min-pill-btn is-primary"
-              onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${stage.key}` : `/dept/${dept.key}`)}
+              onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${routeStageKeyOf(dept.key, stage.key)}` : `/dept/${dept.key}`)}
             >
               返回部门工作台
             </button>

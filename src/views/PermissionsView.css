@@ -116,6 +116,7 @@
   height: 0;
 }
 .perm-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -130,7 +131,19 @@
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: all 0.16s var(--ease);
+  transition: color 0.16s var(--ease);
+}
+.perm-tab-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: var(--brand);
+  z-index: 0;
+}
+.perm-tab > span,
+.perm-tab > em {
+  position: relative;
+  z-index: 1;
 }
 .perm-tab em {
   font-style: normal;
@@ -141,7 +154,6 @@
 }
 .perm-tab:hover { color: var(--min-ink); }
 .perm-tab.on {
-  background: var(--brand);
   color: var(--primary-foreground);
 }
 

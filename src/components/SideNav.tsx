@@ -149,7 +149,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             }
           />
           {!isExternal ? (
-            <div className="side-group">
+            <div className="side-group side-group--global">
               <button
                 type="button"
                 disabled={!canSeeGlobal}
@@ -170,7 +170,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isOverview ? 'page' : undefined}
                 onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
               >
-                <Ico name="pulse" size={18} />
+                <Ico name="layers" size={18} />
                 <span className="side-item-label">全周期总览</span>
                 {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -190,7 +190,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
           ) : null}
 
           {!isExternal ? (
-            <div className="side-group">
+            <div className="side-group side-group--depts">
               <div className="side-group-title">业务部门</div>
               {departments.map((d) => {
                 const allowed = allowedKeys === null || allowedKeys.has(d.key)

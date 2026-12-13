@@ -2,6 +2,12 @@ import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import {
+  BACKDROP_TRANSITION,
+  BACKDROP_VARIANTS,
+  MODAL_VARIANTS,
+  SPRING_PANEL
+} from '@/lib/motion'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -40,10 +46,8 @@ export function ConfirmDialog({
       {open ? (
         <motion.div
           key="confirm-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
+          {...BACKDROP_VARIANTS}
+          transition={BACKDROP_TRANSITION}
           role="alertdialog"
           aria-modal="true"
           aria-label={title}
@@ -52,10 +56,8 @@ export function ConfirmDialog({
         >
           <motion.div
             key="confirm-card"
-            initial={{ opacity: 0, scale: 0.95, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            {...MODAL_VARIANTS}
+            transition={SPRING_PANEL}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[400px] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
           >
@@ -84,17 +86,17 @@ export function ConfirmDialog({
               <button
                 type="button"
                 onClick={onCancel}
-                className="inline-flex h-8.5 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-4 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--line-soft)]"
+                className="inline-flex h-8.5 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--paper-2)] px-4 text-[12.5px] font-medium text-[var(--ink)] transition-all duration-150 hover:bg-[var(--line-soft)] active:scale-[0.985]"
               >
                 {cancelText}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className={`inline-flex h-8.5 items-center justify-center rounded-lg px-4 text-[12.5px] font-semibold text-white transition-colors ${
+                className={`inline-flex h-8.5 items-center justify-center rounded-lg px-4 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.985] ${
                   isDanger
-                    ? 'bg-rose-600 shadow-[0_8px_18px_-8px_rgba(225,29,72,0.6)] hover:bg-rose-700'
-                    : 'bg-[var(--primary)] hover:opacity-90'
+                    ? 'bg-rose-600 text-white shadow-[0_8px_18px_-8px_rgba(225,29,72,0.6)] hover:bg-rose-700'
+                    : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'
                 }`}
               >
                 {confirmText}

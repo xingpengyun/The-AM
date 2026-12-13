@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
+import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import { SPRING_PILL } from '@/lib/motion'
 import {
   departmentByKey,
   departments,
@@ -148,7 +150,17 @@ export default function OverviewView() {
                     onClick={() => setSelectedStage(active ? null : stage.key)}
                     title={`${stage.no} ${stage.name} · ${tasks.length} 项任务`}
                   >
-                    <span className="min-dock-circle">{stage.no}</span>
+                    <span className="min-dock-circle">
+                      {active ? (
+                        <motion.span
+                          layoutId="overview-stage-pill"
+                          className="min-dock-active-pill"
+                          transition={SPRING_PILL}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="min-dock-code">{stage.no}</span>
+                    </span>
                   </button>
                 )
               })}

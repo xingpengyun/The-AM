@@ -8,7 +8,7 @@ export interface IcoProps {
   className?: string
 }
 
-export default function Ico({ name, size = 18, strokeWidth = 1.9, className }: IcoProps) {
+export default function Ico({ name, size = 18, strokeWidth = 1.75, className }: IcoProps) {
   return (
     <svg
       className={cn('ico', className)}

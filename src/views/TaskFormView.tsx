@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import TaskFormContent from '@/components/TaskFormContent'
 import TaskLockedNotice from '@/components/TaskLockedNotice'
-import { departmentOfParam, stageOfParam } from '@/data/org'
+import { departmentOfParam, routeStageKeyOf, stageOfParam } from '@/data/org'
 import { taskOf, taskTriggerLabels, tasksOf, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
 import { canAccessTask } from '@/utils/auth'
 
@@ -28,7 +28,7 @@ export default function TaskFormView() {
         <button
           type="button"
           className="min-pill-btn is-primary mt-4"
-          onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${stage.key}` : `/dept/${dept.key}`)}
+          onClick={() => navigate(stage ? `/dept/${dept.key}?stage=${routeStageKeyOf(dept.key, stage.key)}` : `/dept/${dept.key}`)}
         >
           返回部门工作台
         </button>
@@ -124,7 +124,7 @@ export default function TaskFormView() {
               `/dept/${dept.key}/stage/${target.stage}/task/${encodeURIComponent(target.code)}`
             )
           }
-          onBack={() => navigate(`/dept/${dept.key}?stage=${stage.key}`)}
+          onBack={() => navigate(`/dept/${dept.key}?stage=${routeStageKeyOf(dept.key, stage.key)}`)}
           backLabel="返回部门工作台"
         />
       ) : (

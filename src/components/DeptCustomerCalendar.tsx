@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import {
+  BACKDROP_TRANSITION,
+  BACKDROP_VARIANTS,
+  MODAL_VARIANTS,
+  SPRING_PANEL,
+  SPRING_PILL
+} from '@/lib/motion'
 import type { CustomerCase } from '@/data/customer-pipeline'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
@@ -425,7 +432,15 @@ export default function DeptCustomerCalendar({
                 className={viewMode === 'calendar' ? 'is-on' : ''}
                 onClick={() => setViewMode('calendar')}
               >
-                日历
+                {viewMode === 'calendar' ? (
+                  <motion.span
+                    layoutId="dept-cal-mode-pill"
+                    className="dept-cal-mode-pill"
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="dept-cal-mode-label">日历</span>
               </button>
               <button
                 type="button"
@@ -434,7 +449,15 @@ export default function DeptCustomerCalendar({
                 className={viewMode === 'line' ? 'is-on' : ''}
                 onClick={() => setViewMode('line')}
               >
-                线型图
+                {viewMode === 'line' ? (
+                  <motion.span
+                    layoutId="dept-cal-mode-pill"
+                    className="dept-cal-mode-pill"
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="dept-cal-mode-label">线型图</span>
               </button>
             </div>
           </div>
@@ -481,7 +504,7 @@ export default function DeptCustomerCalendar({
                     className={`dept-cal-cell ${
                       isKefu
                         ? item.total > 0
-                          ? 'bg-[var(--surface)] text-[var(--min-ink)]'
+                          ? 'is-has-plan bg-[var(--surface)] text-[var(--min-ink)]'
                           : 'is-lvl-0'
                         : `is-lvl-${level}`
                     }${isSelected ? ' is-selected' : ''}`}
@@ -593,10 +616,8 @@ export default function DeptCustomerCalendar({
               {storeModalDayKey ? (
                 <motion.div
                   key="kefu-day-stores-backdrop"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  {...BACKDROP_VARIANTS}
+                  transition={BACKDROP_TRANSITION}
                   role="dialog"
                   aria-modal="true"
                   aria-label="当日计划开业门店"
@@ -605,10 +626,8 @@ export default function DeptCustomerCalendar({
                 >
                   <motion.div
                     key="kefu-day-stores-card"
-                    initial={{ opacity: 0, scale: 0.96, y: 8 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.96, y: 6 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    {...MODAL_VARIANTS}
+                    transition={SPRING_PANEL}
                     onClick={(e) => e.stopPropagation()}
                     className="flex max-h-[80vh] w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
                   >

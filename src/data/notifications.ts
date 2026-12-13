@@ -184,7 +184,7 @@ export function useNotificationsFor(
 /* 拼接通知跳转地址，附带 caseId 以便目标页面自动定位对应客户与任务节点 */
 export function notificationTargetUrl(
   item: Pick<AppNotification, 'targetPath' | 'caseId' | 'dept'> | undefined,
-  fallback = '/dept/zhaoshang?stage=s2'
+  fallback = '/dept/zhaoshang?stage=tab2'
 ): string {
   const base = item?.targetPath || (item?.dept ? `/dept/${item.dept}` : fallback)
   if (!item?.caseId) return base

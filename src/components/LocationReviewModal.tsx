@@ -73,7 +73,7 @@ export default function LocationReviewModal({ item, onClose }: LocationReviewMod
       pushLeadAssignNotification({
         recipientName: item.submitter,
         kind: 'lead_assign',
-        targetPath: `/dept/zhaoshang?stage=s1&locationId=${encodeURIComponent(item.id)}`,
+        targetPath: `/dept/zhaoshang?stage=tab1&locationId=${encodeURIComponent(item.id)}`,
         caseId: item.id,
         customerTitle: item.mallName,
         note: `${author}（${roleText}）对点位留言：${content}`,

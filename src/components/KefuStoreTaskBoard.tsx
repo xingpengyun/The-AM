@@ -918,7 +918,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-3 border-b border-[var(--line-soft)] pb-2">
+      <div className="kefu-board-head sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] pt-2 pb-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[14px] font-bold text-[var(--min-ink)]">

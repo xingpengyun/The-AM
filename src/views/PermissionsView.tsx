@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 import { departmentByKey, departmentName, departmentShort, departments, stages } from '@/data/org'
 import { childTasksOf, standardTasks, tasksOf, tasksOfDepartment } from '@/data/tasks'
@@ -629,6 +631,14 @@ export default function PermissionsView() {
                 className={`perm-tab${statusFilter === item.key ? ' on' : ''}`}
                 onClick={() => setStatusFilter(item.key)}
               >
+                {statusFilter === item.key ? (
+                  <motion.span
+                    layoutId="perm-status-tab-pill"
+                    className="perm-tab-pill"
+                    transition={SPRING_PILL}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 <span>{item.label}</span>
                 <em>{item.count}</em>
               </button>

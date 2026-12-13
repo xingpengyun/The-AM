@@ -8,13 +8,14 @@
  *       S10 承接续约、转让与退出，S11 复盘沉淀暂无工序，待业务补齐。
  */
 import type { Department, DepartmentKey, Process, Stage, StageKey } from '@/types/domain'
+import { tasksOfDepartment } from '@/data/tasks'
 
 export const departments: Department[] = [
   {
     key: 'zhaoshang',
     name: '招商中心',
     short: '招商',
-    icon: 'megaphone',
+    icon: 'briefcase',
     duty: '线索招募 / 意向评级 / 资质准入 + 选址落位 → 签约授权移交、闭店解约、保证金退还与归档结项',
     handoff: '意向加盟商 → 招商中心 →（签约生效）→ 客服部建群对接'
   },
@@ -22,7 +23,7 @@ export const departments: Department[] = [
     key: 'yingjian',
     name: '营建空间设计部',
     short: '营建',
-    icon: 'box',
+    icon: 'ruler',
     duty: '围挡设计（与总部市场部共办）、平面 / 效果 / 施工图',
     handoff: '客服群登记 → 营建设计出图 → 区督平面图动线评估模拟 → 加盟商开始施工'
   },
@@ -30,7 +31,7 @@ export const departments: Department[] = [
     key: 'shichang',
     name: '总部市场部',
     short: '市场',
-    icon: 'sparkle',
+    icon: 'megaphone',
     duty: '围挡设计共办、开业广告物料设计制作、品牌物料包、达人 / 自采画面、公司 / 区域活动下发执行、全国活动效果复盘',
     handoff: '品牌活动确认 / 督导物料申请 → 平面设计出稿 → 客服部上传微盘'
   },
@@ -38,7 +39,7 @@ export const departments: Department[] = [
     key: 'kefu',
     name: '运营中心客服部',
     short: '客服',
-    icon: 'users',
+    icon: 'headset',
     duty: '建群统筹、招聘 / 办证 / 证照、首批物料、收发、售后处理工单',
     handoff: '招商移交 → 客服建群（全周期衔接点）→ 筹建各节点 → 开业后售后工单'
   },
@@ -46,15 +47,15 @@ export const departments: Department[] = [
     key: 'peixun',
     name: '运营中心培训部',
     short: '培训',
-    icon: 'trophy',
+    icon: 'graduation',
     duty: '训前工服与培训易开通；学员接收、培训安排与结果、补训复训、培训任务下发追踪、经营中培训学习任务下发',
-    handoff: '客服移交学员信息 → 培训部培训认证 → 区督考核结果确认 → 经营中培训问题机会点抓取 → 补训闭环'
+    handoff: '客服移交学员信息 → 培训部加盟商赋能培训规划 → 区督考核结果确认 → 经营中培训问题机会点抓取 → 补训闭环'
   },
   {
     key: 'quyu',
     name: '运营中心区域运营部',
     short: '区域',
-    icon: 'map',
+    icon: 'compass',
     duty: '开店督导指派、平面图审图、开业前审与开业报告、QSC 稽核、单店活动提报 / 执行复盘、经营诊断与续约',
     handoff: '建店后指派督导 → 区域运营 / 督导全程跟进 → 开业交接 → 经营期诊断 → 续约 / 闭店'
   },
@@ -62,7 +63,7 @@ export const departments: Department[] = [
     key: 'yunnan-online',
     name: '云南线上运营部',
     short: '云线',
-    icon: 'pulse',
+    icon: 'globe',
     duty: '平台建档与上线、投流预算接收与投放、品牌 / 单店活动线上执行、效果追踪',
     handoff: '门店建档 + 证照齐全 → 线上平台上线 → 投放执行 → 效果追踪'
   },
@@ -70,7 +71,7 @@ export const departments: Department[] = [
     key: 'yunnan-sysops',
     name: '云南系统运维部',
     short: '运维',
-    icon: 'sliders',
+    icon: 'cpu',
     duty: '收银 / 订货账号开通、闭店全平台下线解绑',
     handoff: '客服三项核对 → 系统建档 → 账号开通 → 闭店账号清除'
   },
@@ -92,7 +93,7 @@ export const stages: Stage[] = [
   { key: 's3', no: 'S3', name: '地址落位', hint: '商圈调研与点位落位' },
   { key: 's4', no: 'S4', name: '授权签约', hint: '合同签署与授权建档' },
   { key: 's5', no: 'S5', name: '筹建交付', hint: '设计施工与物料交付' },
-  { key: 's6', no: 'S6', name: '培训认证', hint: '课程培训与开业认证' },
+  { key: 's6', no: 'S6', name: '加盟商赋能培训规划', hint: '课程培训与开业认证' },
   { key: 's7', no: 'S7', name: '开业首营', hint: '开业筹备与首日保障' },
   { key: 's8', no: 'S8', name: '运营管理诊断', hint: '经营诊断与巡检督导' },
   { key: 's9', no: 'S9', name: '经营赋能', hint: '经营诊断、策略下发与效果追踪' },
@@ -188,27 +189,39 @@ export function stagesOfDepartment(deptKey: DepartmentKey): Stage[] {
   return stages.filter((s) => used.has(s.key))
 }
 
+export function taskStagesOfDepartment(deptKey: DepartmentKey): Stage[] {
+  const used = new Set(tasksOfDepartment(deptKey).map((t) => t.stage))
+  return stages.filter((s) => used.has(s.key))
+}
+
 export interface DeptStageDisplay {
-  routeKey: StageKey
+  routeKey: string
+  legacyRouteKey?: StageKey
   no: string
   name: string
 }
 
-/* 招商中心与营建空间设计部取消界面上的 S 编号，仅保留路由参数从 s1 顺延 */
+/* 各部门自定义阶段显示名与路由映射（单阶段用 index，多阶段用 tab1/tab2...，同时保留旧 s* 兼容） */
 export const ZHAOSHANG_STAGE_DISPLAY: Partial<Record<StageKey, DeptStageDisplay>> = {
-  s3: { routeKey: 's1', no: '', name: '点位审核&推荐' },
-  s4: { routeKey: 's2', no: '', name: '签约移交' },
-  s10: { routeKey: 's3', no: '', name: '解约&闭店' }
+  s3: { routeKey: 'tab1', legacyRouteKey: 's1', no: '', name: '点位审核&推荐' },
+  s4: { routeKey: 'tab2', legacyRouteKey: 's2', no: '', name: '签约移交' },
+  s10: { routeKey: 'tab3', legacyRouteKey: 's3', no: '', name: '解约&闭店' }
 }
 
 const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey, DeptStageDisplay>>>> = {
   zhaoshang: ZHAOSHANG_STAGE_DISPLAY,
   yingjian: {
-    s5: { routeKey: 's1', no: '', name: '图纸抄送' }
+    s5: { routeKey: 'index', legacyRouteKey: 's1', no: '', name: '图纸抄送' }
   },
   kefu: {
-    s5: { routeKey: 's1', no: '', name: '任务管理' },
-    s10: { routeKey: 's2', no: '', name: '续约/转让/退出' }
+    s5: { routeKey: 'tab1', legacyRouteKey: 's1', no: '', name: '任务管理' },
+    s10: { routeKey: 'tab2', legacyRouteKey: 's2', no: '', name: '续约/转让/退出' }
+  },
+  peixun: {
+    s6: { routeKey: 'tab1', legacyRouteKey: 's6', no: '', name: '加盟商赋能培训规划' }
+  },
+  quyu: {
+    s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '培训交付' }
   }
 }
 
@@ -224,15 +237,30 @@ export function formatStageLabel(stage: { no: string; name: string }): string {
   return [stage.no, stage.name].filter(Boolean).join(' ')
 }
 
-export function displayStageOf(deptKey: string | undefined, stageKey: StageKey): DeptStageDisplay {
-  const custom = customStageDisplayOf(deptKey, stageKey)
-  if (custom) return custom
-  const st = stageByKey[stageKey]
-  return { routeKey: stageKey, no: st.no, name: st.name }
+export function routeStageKeyOf(
+  deptKey: string | undefined,
+  stageKey: StageKey,
+  deptStages?: { key: StageKey }[]
+): string {
+  const list =
+    deptStages ??
+    (deptKey && isDepartmentKey(deptKey) ? taskStagesOfDepartment(deptKey) : [])
+  if (list.length === 1 && list[0].key === stageKey) {
+    return 'index'
+  }
+  const idx = list.findIndex((s) => s.key === stageKey)
+  if (idx >= 0) {
+    return `tab${idx + 1}`
+  }
+  return customStageDisplayOf(deptKey, stageKey)?.routeKey ?? stageKey
 }
 
-export function routeStageKeyOf(deptKey: string | undefined, stageKey: StageKey): StageKey {
-  return customStageDisplayOf(deptKey, stageKey)?.routeKey ?? stageKey
+export function displayStageOf(deptKey: string | undefined, stageKey: StageKey): DeptStageDisplay {
+  const custom = customStageDisplayOf(deptKey, stageKey)
+  const routeKey = routeStageKeyOf(deptKey, stageKey)
+  if (custom) return { ...custom, routeKey }
+  const st = stageByKey[stageKey]
+  return { routeKey, no: st.no, name: st.name }
 }
 
 export function resolveDeptStageKey(
@@ -240,11 +268,25 @@ export function resolveDeptStageKey(
   queryStage: string | null,
   deptStages: { key: StageKey }[]
 ): StageKey | null {
-  if (!queryStage || !isStageKey(queryStage)) return deptStages[0]?.key ?? null
-  const byRoute = deptStages.find(
-    (s) => customStageDisplayOf(deptKey, s.key)?.routeKey === queryStage
-  )
-  if (byRoute) return byRoute.key
-  const direct = deptStages.find((s) => s.key === queryStage)
-  return direct ? direct.key : (deptStages[0]?.key ?? null)
+  if (deptStages.length === 0) return null
+  if (!queryStage) return deptStages[0].key
+  const q = queryStage.trim().toLowerCase()
+  if (q === 'index') return deptStages[0].key
+  const tabMatch = /^tab(\d+)$/.exec(q)
+  if (tabMatch) {
+    const idx = Number.parseInt(tabMatch[1], 10) - 1
+    if (idx >= 0 && idx < deptStages.length) {
+      return deptStages[idx].key
+    }
+    return deptStages[0].key
+  }
+  if (isStageKey(q)) {
+    const byLegacy = deptStages.find(
+      (s) => customStageDisplayOf(deptKey, s.key)?.legacyRouteKey === q
+    )
+    if (byLegacy) return byLegacy.key
+    const direct = deptStages.find((s) => s.key === q)
+    if (direct) return direct.key
+  }
+  return deptStages[0].key
 }

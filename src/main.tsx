@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { MotionConfig } from 'motion/react'
 import { initTheme } from './lib/theme'
 import { initTaskRecords } from './services'
 import { ensureSeeded } from './utils/auth'
@@ -21,8 +22,10 @@ initTheme()
  */
 void Promise.all([initTaskRecords(), ensureSeeded()]).finally(() => {
   createRoot(document.getElementById('root') as HTMLElement).render(
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </MotionConfig>
   )
 })

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import Ico from '@/components/Ico'
+import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 import { fmtMoneyShort, fmtNum, provinceByShort, provinceStoreByShort } from '@/data/business'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
@@ -466,7 +468,15 @@ export default function ProvinceMap() {
               className={metric === m.key ? 'on' : ''}
               onClick={() => changeMetric(m.key)}
             >
-              {m.label}
+              {metric === m.key ? (
+                <motion.span
+                  layoutId="province-map-tab-pill"
+                  className="map-tab-pill"
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="map-tab-label">{m.label}</span>
             </button>
           ))}
         </div>
