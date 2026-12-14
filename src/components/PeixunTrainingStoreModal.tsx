@@ -194,14 +194,14 @@ export function PeixunTrainingStoreModal({
 
                   {!lockedManagerName && managerOptions.length > 0 ? (
                     <select
-                      aria-label={`${ts.name}归属区域管理员`}
+                      aria-label={`${ts.name}归属区域管理`}
                       className="pxg-ts-manager-select"
                       value={ts.managerName ?? ''}
                       onChange={(e) =>
                         scheduleStore.updateLane(ts.id, { managerName: e.target.value })
                       }
                     >
-                      <option value="">未分区域管理员</option>
+                      <option value="">未分区域管理</option>
                       {managerOptions.map((m) => (
                         <option key={m} value={m}>
                           {m}
@@ -301,12 +301,12 @@ export function PeixunTrainingStoreModal({
               />
               {!lockedManagerName && managerOptions.length > 0 ? (
                 <select
-                  aria-label="新督导归属区域管理员"
+                  aria-label="新督导归属区域管理"
                   className="pxg-ts-manager-select"
                   value={newManagerName}
                   onChange={(e) => setNewManagerName(e.target.value)}
                 >
-                  <option value="">未分区域管理员</option>
+                  <option value="">未分区域管理</option>
                   {managerOptions.map((m) => (
                     <option key={m} value={m}>
                       {m}

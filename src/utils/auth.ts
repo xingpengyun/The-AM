@@ -21,10 +21,24 @@ import { backendRequest, loginBackend, setStoredBackendToken } from '@/services/
 import type { AppModuleKey, DepartmentKey, StoreStaffAccount } from '@/types/domain'
 
 const ACCOUNT_KEY = 'bonbon.accounts.v1'
+const ACCOUNTS_CHANGED_EVENT = 'bonbon:accounts-changed'
 const SESSION_KEY = 'bonbon.session.v1'
 const GUARD_KEY = 'bonbon.login-guard.v1'
-const DEMO_STAFF_SEED_KEY = 'bonbon.demo-staff-seeded.v1'
-const QUYU_DEMO_SEED_KEY = 'bonbon.quyu-demo-seeded.v1'
+
+/* 历史自动播种的演示账号用户名，启动时自动清理（不影响真实创建的账号） */
+const SEEDED_DEMO_USERNAMES = new Set([
+  '13800138001',
+  '13800138002',
+  '13800138003',
+  '13800138004',
+  '13800138010',
+  '13800138011',
+  '13800138012',
+  '13800138013',
+  '13800138014',
+  '13800138015',
+  '13800138016'
+])
 
 /* PBKDF2 参数：迭代次数随记录存储，便于以后无痛升级 */
 const DEFAULT_ITERATIONS = 150_000
@@ -52,9 +66,9 @@ export type Gender = 'male' | 'female'
 export type QuyuRole = 'gm' | 'regional_manager' | 'supervisor'
 
 export const QUYU_ROLE_LABELS: Record<QuyuRole, string> = {
-  gm: '部门管理员',
-  regional_manager: '区域管理员',
-  supervisor: '部门成员'
+  gm: '部门管理',
+  regional_manager: '区域管理',
+  supervisor: '区域督导'
 }
 
 /*
@@ -213,6 +227,9 @@ function readAccounts(): StoredAccount[] {
 
 function writeAccounts(accounts: StoredAccount[]): void {
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(accounts))
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT))
+  }
 }
 
 function findAccount(username: string): StoredAccount | undefined {
@@ -337,13 +354,13 @@ export function isAnyAdmin(
 
 export function roleLabel(role?: AccountRole): string {
   if (role === 'admin') return '原始管理员'
-  if (role === 'dept_admin') return '部门管理员'
-  if (role === 'region_admin') return '区域管理员'
+  if (role === 'dept_admin') return '部门管理'
+  if (role === 'region_admin') return '区域管理'
   return '部门成员'
 }
 
 export function quyuRoleLabel(role?: QuyuRole): string {
-  if (!role) return '部门成员'
+  if (!role) return '区域督导'
   return QUYU_ROLE_LABELS[role]
 }
 
@@ -480,16 +497,16 @@ function assertOperatorForTarget(target: StoredAccount): {
   }
   if (operator.role === 'dept_admin') {
     if (target.role !== 'region_admin' && target.role !== 'staff') {
-      throw new AuthError('部门管理员不能修改同级或上级管理员账号')
+      throw new AuthError('部门管理不能修改同级或上级管理员账号')
     }
     return { operator, opDepts }
   }
   if (operator.role === 'region_admin') {
     if (target.role !== 'staff') {
-      throw new AuthError('区域管理员仅可管理下属部门成员')
+      throw new AuthError('区域管理仅可管理下属区域督导')
     }
     if (target.managerUsername && target.managerUsername !== operator.username) {
-      throw new AuthError('区域管理员仅可管理直属本人或未分配归属的部门成员')
+      throw new AuthError('区域管理仅可管理直属本人或未分配归属的区域督导')
     }
     return { operator, opDepts }
   }
@@ -615,15 +632,15 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
   let targetRole: 'dept_admin' | 'region_admin' | 'staff' = 'staff'
   if (input.role === 'dept_admin') {
     if (operator.role !== 'admin') {
-      throw new AuthError('仅原始管理员可任命部门管理员')
+      throw new AuthError('仅原始管理员可任命部门管理')
     }
     targetRole = 'dept_admin'
   } else if (input.role === 'region_admin') {
     if (input.department !== 'quyu') {
-      throw new AuthError('仅运营中心区域运营部支持区域管理员身份')
+      throw new AuthError('仅运营中心区域运营部支持区域管理身份')
     }
     if (operator.role !== 'admin' && operator.role !== 'dept_admin') {
-      throw new AuthError('仅原始管理员或部门管理员可任命区域管理员')
+      throw new AuthError('仅原始管理员或部门管理可任命区域管理')
     }
     targetRole = 'region_admin'
   }
@@ -695,10 +712,10 @@ export function setAccountRole(
 ): AccountSummary {
   const operator = getSession()
   if (!operator || (operator.role !== 'admin' && operator.role !== 'dept_admin')) {
-    throw new AuthError('仅原始管理员或部门管理员可调整角色身份')
+    throw new AuthError('仅原始管理员或部门管理可调整角色身份')
   }
   if (operator.role === 'dept_admin' && nextRole === 'dept_admin') {
-    throw new AuthError('仅原始管理员可任命部门管理员')
+    throw new AuthError('仅原始管理员可任命部门管理')
   }
 
   const accounts = readAccounts()
@@ -927,10 +944,10 @@ export function updateAccountQuyuProfile(
           : current.role)
 
   if (operator.role === 'dept_admin' && targetAccountRole === 'dept_admin') {
-    throw new AuthError('仅原始管理员可设为部门管理员')
+    throw new AuthError('仅原始管理员可设为部门管理')
   }
   if (operator.role === 'region_admin' && targetAccountRole !== 'staff') {
-    throw new AuthError('区域管理员仅可管理下属部门成员')
+    throw new AuthError('区域管理仅可管理下属区域督导')
   }
 
   const nextQuyuRole: QuyuRole =
@@ -983,173 +1000,31 @@ export function listQuyuAccounts(): AccountSummary[] {
     .map(toSummary)
 }
 
-async function buildDemoAccounts(now: string): Promise<StoredAccount[]> {
-  const presets: Array<{
-    phone: string
-    name: string
-    dept: DepartmentKey
-    gender: Gender
-    role: 'dept_admin' | 'staff'
-    taskIds?: string[]
-  }> = [
-    {
-      phone: '13800138001',
-      name: '李澈',
-      dept: 'zhaoshang',
-      gender: 'male',
-      role: 'dept_admin'
-    },
-    {
-      phone: '13800138002',
-      name: '张岚',
-      dept: 'zhaoshang',
-      gender: 'female',
-      role: 'staff',
-      taskIds: ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a']
-    },
-    {
-      phone: '13800138003',
-      name: '陈亦',
-      dept: 'zhaoshang',
-      gender: 'male',
-      role: 'staff',
-      taskIds: [
-        'zhaoshang:s3:L10',
-        'zhaoshang:s4:L9a',
-        'zhaoshang:s7:18'
-      ]
-    },
-    {
-      phone: '13800138004',
-      name: '何谦',
-      dept: 'kefu',
-      gender: 'male',
-      role: 'staff',
-      taskIds: ['kefu:s5:2', 'kefu:s5:shoupi']
-    }
-  ]
-
-  const result: StoredAccount[] = []
-  for (const item of presets) {
-    const saltBytes = new Uint8Array(SALT_BYTES)
-    crypto.getRandomValues(saltBytes)
-    const salt = toBase64(saltBytes)
-    result.push({
-      username: item.phone,
-      displayName: item.name,
-      role: item.role,
-      salt,
-      hash: await deriveHash(DEMO_MEMBER_PASSWORD, salt, DEFAULT_ITERATIONS),
-      iterations: DEFAULT_ITERATIONS,
-      phone: item.phone,
-      department: item.dept,
-      gender: item.gender,
-      permission: 'active',
-      departments: [item.dept],
-      taskIds: item.role === 'staff' ? item.taskIds ?? [] : undefined,
-      createdAt: now,
-      updatedAt: now
+/* 返回所有已开通的「区域管理员」账号（供门店台账与区域运营部联动选择） */
+export function listRegionAdminAccounts(): AccountSummary[] {
+  return readAccounts()
+    .filter((a) => {
+      if (a.role === 'admin') return false
+      if (permissionOf(a) !== 'active') return false
+      return a.role === 'region_admin' || a.quyuRole === 'regional_manager'
     })
-  }
-  return result
+    .map(toSummary)
 }
 
-async function buildQuyuDemoAccounts(now: string): Promise<StoredAccount[]> {
-  const quyuTaskIds = standardTasks
-    .filter((t) => t.dept === 'quyu' && !isAdminOnlyTask(t.id))
-    .map((t) => t.id)
-
-  const presets: Array<{
-    phone: string
-    name: string
-    gender: Gender
-    role: 'dept_admin' | 'region_admin' | 'staff'
-    quyuRole: QuyuRole
-    managerUsername?: string
-  }> = [
-    {
-      phone: '13800138010',
-      name: '周远',
-      gender: 'male',
-      role: 'dept_admin',
-      quyuRole: 'gm'
-    },
-    {
-      phone: '13800138011',
-      name: '李明',
-      gender: 'male',
-      role: 'region_admin',
-      quyuRole: 'regional_manager'
-    },
-    {
-      phone: '13800138012',
-      name: '陈宇',
-      gender: 'male',
-      role: 'region_admin',
-      quyuRole: 'regional_manager'
-    },
-    {
-      phone: '13800138013',
-      name: '罗晴',
-      gender: 'female',
-      role: 'staff',
-      quyuRole: 'supervisor',
-      managerUsername: '13800138011'
-    },
-    {
-      phone: '13800138014',
-      name: '周凯',
-      gender: 'male',
-      role: 'staff',
-      quyuRole: 'supervisor',
-      managerUsername: '13800138011'
-    },
-    {
-      phone: '13800138015',
-      name: '林悦',
-      gender: 'female',
-      role: 'staff',
-      quyuRole: 'supervisor',
-      managerUsername: '13800138012'
-    },
-    {
-      phone: '13800138016',
-      name: '苏禾',
-      gender: 'female',
-      role: 'staff',
-      quyuRole: 'supervisor',
-      managerUsername: '13800138012'
-    }
-  ]
-
-  const result: StoredAccount[] = []
-  for (const item of presets) {
-    const saltBytes = new Uint8Array(SALT_BYTES)
-    crypto.getRandomValues(saltBytes)
-    const salt = toBase64(saltBytes)
-    result.push({
-      username: item.phone,
-      displayName: item.name,
-      role: item.role,
-      salt,
-      hash: await deriveHash(DEMO_MEMBER_PASSWORD, salt, DEFAULT_ITERATIONS),
-      iterations: DEFAULT_ITERATIONS,
-      phone: item.phone,
-      department: 'quyu',
-      gender: item.gender,
-      permission: 'active',
-      departments: ['quyu'],
-      taskIds: item.role === 'staff' ? quyuTaskIds : undefined,
-      quyuRole: item.quyuRole,
-      managerUsername: item.managerUsername,
-      createdAt: now,
-      updatedAt: now
-    })
+export function subscribeAccountsChanged(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === ACCOUNT_KEY) listener()
   }
-  return result
+  window.addEventListener(ACCOUNTS_CHANGED_EVENT, listener)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener(ACCOUNTS_CHANGED_EVENT, listener)
+    window.removeEventListener('storage', onStorage)
+  }
 }
 
-/* 首次使用时初始化默认原始管理员与部门角色演示账号 */
+/* 首次使用时初始化默认原始管理员，并清理历史自动播种的虚假演示账号 */
 export async function ensureSeeded(): Promise<void> {
   let accounts = readAccounts()
   const now = new Date().toISOString()
@@ -1169,18 +1044,26 @@ export async function ensureSeeded(): Promise<void> {
       createdAt: now,
       updatedAt: now
     }
-    const demoStaff = await buildDemoAccounts(now)
-    const quyuDemo = await buildQuyuDemoAccounts(now)
-    writeAccounts([adminAccount, ...demoStaff, ...quyuDemo])
-    localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
-    localStorage.setItem(QUYU_DEMO_SEED_KEY, '1')
+    writeAccounts([adminAccount])
     return
   }
 
   let dirty = false
   let displayNameChanged = false
+
+  // 自动移除历史默认播种的虚假演示账号，保留原始管理员与所有真实创建账号
+  const withoutDemos = accounts.filter((a) => !SEEDED_DEMO_USERNAMES.has(a.username))
+  if (withoutDemos.length !== accounts.length) {
+    accounts = withoutDemos
+    dirty = true
+  }
+
   accounts = accounts.map((a) => {
     let next = a
+    if (next.managerUsername && SEEDED_DEMO_USERNAMES.has(next.managerUsername)) {
+      next = { ...next, managerUsername: undefined }
+      dirty = true
+    }
     if (!next.permission) {
       next = { ...next, permission: 'active' }
       dirty = true
@@ -1221,42 +1104,14 @@ export async function ensureSeeded(): Promise<void> {
       const cleaned = next.taskIds.filter(
         (id) => !id.startsWith('zhaoshang:s1:') && !id.startsWith('zhaoshang:s2:')
       )
-      const fallback =
-        next.username === '13800138002'
-          ? ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a']
-          : next.username === '13800138003'
-            ? ['zhaoshang:s3:L10', 'zhaoshang:s4:L9a']
-            : cleaned
       next = {
         ...next,
-        taskIds: cleaned.length > 0 ? cleaned : fallback
+        taskIds: cleaned
       }
       dirty = true
     }
     return next
   })
-
-  if (!localStorage.getItem(DEMO_STAFF_SEED_KEY)) {
-    const existingNames = new Set(accounts.map((a) => a.username.toLowerCase()))
-    const demoStaff = await buildDemoAccounts(now)
-    const additions = demoStaff.filter((d) => !existingNames.has(d.username.toLowerCase()))
-    if (additions.length > 0) {
-      accounts = [...accounts, ...additions]
-      dirty = true
-    }
-    localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
-  }
-
-  if (!localStorage.getItem(QUYU_DEMO_SEED_KEY)) {
-    const existingNames = new Set(accounts.map((a) => a.username.toLowerCase()))
-    const quyuDemo = await buildQuyuDemoAccounts(now)
-    const additions = quyuDemo.filter((d) => !existingNames.has(d.username.toLowerCase()))
-    if (additions.length > 0) {
-      accounts = [...accounts, ...additions]
-      dirty = true
-    }
-    localStorage.setItem(QUYU_DEMO_SEED_KEY, '1')
-  }
 
   if (dirty) {
     writeAccounts(accounts)

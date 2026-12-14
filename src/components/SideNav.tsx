@@ -338,12 +338,14 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   {session?.role === 'admin'
                     ? '总管理员'
                     : session?.role === 'dept_admin'
-                      ? '部门管理员'
+                      ? '部门管理'
                       : session?.role === 'region_admin'
-                        ? '区域管理员'
+                        ? '区域管理'
                         : isExternal
                           ? '门店学习端'
-                          : '部门成员'}
+                          : session?.department === 'quyu'
+                            ? '区域督导'
+                            : '部门成员'}
                 </div>
               </div>
             </div>

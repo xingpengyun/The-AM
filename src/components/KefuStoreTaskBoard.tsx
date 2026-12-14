@@ -12,14 +12,13 @@ import { StoreFilingModal } from '@/components/StoreFilingModal'
 import { useStoreFilings } from '@/data/kefu-filing'
 import {
   KefuBoardFilterBar,
+  type KefuBranchOption,
   type KefuPendingFilter,
-  type KefuPendingOption,
-  type KefuStageOption
+  type KefuStageOption,
+  type KefuSubItemOption
 } from '@/components/KefuBoardFilterBar'
 import {
-  ALL_SHIPPING_ITEMS,
   shippingItemsOfBranch,
-  type ShippingGroupKey,
   type ShippingMaterialItem
 } from '@/data/kefu-shipping'
 import { updateStoreRecord, useStoresStore, type StoreRecord } from '@/data/stores'
@@ -646,6 +645,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
 
   useEffect(() => {
     setStageOverride(null)
+    setPendingFilter(null)
   }, [activeStageName])
 
   const handleStoreNoteChange = (storeId: string, val: string) => {
@@ -799,9 +799,6 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     tasks: ReadonlyArray<StoreMilestoneTask>,
     filter: KefuPendingFilter
   ): boolean => {
-    if (filter.kind === 'task') {
-      return tasks.some((t) => taskRuleKey(t) === filter.ruleKey && !t.done)
-    }
     if (filter.kind === 'branch') {
       return tasks.some(
         (t) =>
@@ -812,7 +809,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     }
     return tasks.some(
       (t) =>
-        taskRuleKey(t) === 'shipping' &&
+        taskRuleKey(t) === filter.ruleKey &&
         !t.done &&
         !branchProgressOf(t, filter.branchKey).done &&
         !t.shippingDispatched?.[filter.itemKey]
@@ -835,6 +832,11 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   const effectiveStageName =
     stageOverride === '__ALL__' ? null : (stageOverride ?? activeStageName ?? null)
 
+  const selectedStageRule = useMemo(
+    () => (effectiveStageName ? rules.find((r) => r.stageName === effectiveStageName) ?? null : null),
+    [rules, effectiveStageName]
+  )
+
   const stageScopedEntries = useMemo(() => {
     if (!effectiveStageName) return storeTaskEntries
     return storeTaskEntries.filter((entry) => entry.currentStage === effectiveStageName)
@@ -846,78 +848,56 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       countsByStage[entry.currentStage] = (countsByStage[entry.currentStage] ?? 0) + 1
     }
     return [
-      { value: '__ALL__', label: '全部阶段', count: storeTaskEntries.length },
+      { value: '__ALL__', label: '全部阶段', count: storeTaskEntries.length, hasChildren: false },
       ...rules.map((rule) => ({
         value: rule.stageName,
         label: rule.stageName,
-        count: countsByStage[rule.stageName] ?? 0
+        count: countsByStage[rule.stageName] ?? 0,
+        hasChildren: (rule.branches?.length ?? 0) > 0
       }))
     ]
   }, [storeTaskEntries, rules])
 
-  const taskOptions = useMemo<KefuPendingOption[]>(
-    () =>
-      rules.map((rule) => {
-        const filter: KefuPendingFilter = {
-          kind: 'task',
-          ruleKey: rule.key,
-          label: rule.title
-        }
-        return {
-          filter,
-          id: `task:${rule.key}`,
-          label: rule.title,
-          count: stageScopedEntries.filter((entry) =>
-            isStorePendingFilterMatched(entry.tasks, filter)
-          ).length
-        }
-      }),
-    [rules, stageScopedEntries]
-  )
-
-  const branchOptions = useMemo<KefuPendingOption[]>(() => {
-    const list: KefuPendingOption[] = []
-    for (const rule of rules) {
-      for (const branch of rule.branches ?? []) {
-        const filter: KefuPendingFilter = {
-          kind: 'branch',
-          ruleKey: rule.key,
-          branchKey: branch.key,
-          label: branch.title
-        }
-        list.push({
-          filter,
-          id: `branch:${rule.key}:${branch.key}`,
-          label: branch.title,
-          count: stageScopedEntries.filter((entry) =>
-            isStorePendingFilterMatched(entry.tasks, filter)
-          ).length
-        })
+  const branchOptions = useMemo<KefuBranchOption[]>(() => {
+    if (!selectedStageRule || !selectedStageRule.branches?.length) return []
+    return selectedStageRule.branches.map((branch) => {
+      const branchFilter: Extract<KefuPendingFilter, { kind: 'branch' }> = {
+        kind: 'branch',
+        ruleKey: selectedStageRule.key,
+        branchKey: branch.key,
+        label: branch.title
       }
-    }
-    return list
-  }, [rules, stageScopedEntries])
-
-  const shippingItemOptions = useMemo<KefuPendingOption[]>(
-    () =>
-      ALL_SHIPPING_ITEMS.map((item) => {
-        const filter: KefuPendingFilter = {
+      const rawSubItems =
+        selectedStageRule.key === 'shipping' ? shippingItemsOfBranch(branch.key) : []
+      const subItems: KefuSubItemOption[] = rawSubItems.map((item) => {
+        const subFilter: Extract<KefuPendingFilter, { kind: 'shippingItem' }> = {
           kind: 'shippingItem',
+          ruleKey: selectedStageRule.key,
           itemKey: item.key,
-          branchKey: item.group as ShippingGroupKey,
+          branchKey: item.group,
           label: item.label
         }
         return {
-          filter,
+          filter: subFilter,
           id: `shippingItem:${item.key}`,
           label: item.label,
           count: stageScopedEntries.filter((entry) =>
-            isStorePendingFilterMatched(entry.tasks, filter)
+            isStorePendingFilterMatched(entry.tasks, subFilter)
           ).length
         }
-      }),
-    [stageScopedEntries]
-  )
+      })
+      return {
+        filter: branchFilter,
+        id: `branch:${selectedStageRule.key}:${branch.key}`,
+        branchKey: branch.key,
+        label: branch.title,
+        count: stageScopedEntries.filter((entry) =>
+          isStorePendingFilterMatched(entry.tasks, branchFilter)
+        ).length,
+        subItems
+      }
+    })
+  }, [selectedStageRule, stageScopedEntries])
 
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const hasFilterOrSearch =
@@ -961,6 +941,16 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       })
       .map((entry) => entry.store)
   }, [stageScopedEntries, pendingFilter, normalizedSearch, storeNotes, rules])
+
+  const handleStageChange = (val: string | null) => {
+    const nextOverride = val && activeStageName && val === activeStageName ? null : val
+    const nextEffective =
+      nextOverride === '__ALL__' ? null : (nextOverride ?? activeStageName ?? null)
+    if (nextEffective !== effectiveStageName) {
+      setPendingFilter(null)
+    }
+    setStageOverride(nextOverride)
+  }
 
   const handleResetFilters = () => {
     setSearchQuery('')
@@ -1138,13 +1128,12 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
             onSearchChange={setSearchQuery}
             stageOverride={stageOverride}
             effectiveStageName={effectiveStageName}
-            onStageChange={(val) => setStageOverride(val)}
+            onStageChange={handleStageChange}
             pendingFilter={pendingFilter}
             onPendingFilterChange={setPendingFilter}
             stageOptions={stageOptions}
-            taskOptions={taskOptions}
             branchOptions={branchOptions}
-            shippingItemOptions={shippingItemOptions}
+            stageStoreCount={stageScopedEntries.length}
             matchedCount={matchedStores.length}
             onResetAll={handleResetFilters}
           />

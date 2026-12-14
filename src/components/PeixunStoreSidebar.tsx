@@ -33,9 +33,7 @@ export interface PeixunStoreSidebarProps {
   readOnly?: boolean
   emptyTitle?: string
   emptyHint?: string
-  showManagerBadge?: boolean
-  managerOptions?: string[]
-  onAssignStoreManager?: (storeId: string, managerName: string) => void
+  restrictLanesByStoreManager?: boolean
 }
 
 interface InlineDraft {
@@ -76,9 +74,7 @@ export function PeixunStoreSidebar({
   readOnly = false,
   emptyTitle = '暂无「筹备中」门店',
   emptyHint = '可在「全门店管理」新增或调整门店状态',
-  showManagerBadge = false,
-  managerOptions = [],
-  onAssignStoreManager
+  restrictLanesByStoreManager = false
 }: PeixunStoreSidebarProps) {
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
@@ -150,9 +146,22 @@ export function PeixunStoreSidebar({
     [trainingStores]
   )
 
+  const eligibleLanesForStore = (store: StoreRecord): PeixunTrainingStore[] => {
+    if (!restrictLanesByStoreManager) return trainingStores
+    const mgr = (store.regionalManager ?? '').trim()
+    if (!mgr || mgr === '-') return trainingStores
+    return trainingStores.filter(
+      (lane) => lane.name.trim() === mgr || (lane.managerName ?? '').trim() === mgr
+    )
+  }
+
   const openEditor = (store: StoreRecord, existing?: PeixunGanttItem) => {
-    const defaultTsId =
-      existing?.trainingStoreId ?? trainingStores[0]?.id ?? 'ts-1'
+    const eligible = eligibleLanesForStore(store)
+    const hasExistingInEligible =
+      existing && eligible.some((lane) => lane.id === existing.trainingStoreId)
+    const defaultTsId = hasExistingInEligible
+      ? existing.trainingStoreId
+      : (eligible[0]?.id ?? '')
     if (
       draft &&
       draft.storeId === store.id &&
@@ -185,6 +194,20 @@ export function PeixunStoreSidebar({
 
   const handleSave = (store: StoreRecord) => {
     if (!draft || draft.storeId !== store.id) return
+    const eligible = eligibleLanesForStore(store)
+    if (restrictLanesByStoreManager) {
+      if (eligible.length === 0) {
+        toast(
+          `当前区域管理「${store.regionalManager || '未指定'}」暂无可安排的本人或下属督导，请先在人员权限中配置`,
+          'warning'
+        )
+        return
+      }
+      if (!eligible.some((lane) => lane.id === draft.trainingStoreId)) {
+        toast('仅可安排该门店所属区域管理本人或其名下区域督导', 'warning')
+        return
+      }
+    }
     const startDate = draft.startDate || todayIso
     const endDate =
       draft.endDate && draft.endDate >= startDate ? draft.endDate : startDate
@@ -499,34 +522,6 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {!compactMode &&
-              showManagerBadge &&
-              onAssignStoreManager &&
-              (!store.regionalManager || store.regionalManager === '-') ? (
-                <div
-                  className="px-store-manager-assign"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span>指派区域管理员</span>
-                  <select
-                    aria-label={`为${store.name}指派区域管理员`}
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        onAssignStoreManager(store.id, e.target.value)
-                      }
-                    }}
-                  >
-                    <option value="">待指派</option>
-                    {managerOptions.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
               {!compactMode && (
                 <div
                   className={`px-store-trainees${trainees.length === 0 ? ' is-empty' : ''}`}
@@ -604,12 +599,29 @@ export function PeixunStoreSidebar({
                         setDraft({ ...draft, trainingStoreId: e.target.value })
                       }
                     >
-                      {trainingStores.map((ts) => (
-                        <option key={ts.id} value={ts.id}>
-                          {ts.name}（{labels.laneLimitPrefix} {ts.capacity}{' '}
-                          {labels.capacityUnit}）
-                        </option>
-                      ))}
+                      {(() => {
+                        const eligible = eligibleLanesForStore(store)
+                        const mgr = (store.regionalManager ?? '').trim()
+                        if (eligible.length === 0) {
+                          return (
+                            <option value="">
+                              暂无可安排人员（请先在人员权限添加）
+                            </option>
+                          )
+                        }
+                        return eligible.map((ts) => {
+                          const isMgrSelf = Boolean(
+                            restrictLanesByStoreManager && mgr && ts.name.trim() === mgr
+                          )
+                          return (
+                            <option key={ts.id} value={ts.id}>
+                              {ts.name}
+                              {isMgrSelf ? '（本人）' : ''}（{labels.laneLimitPrefix}{' '}
+                              {ts.capacity} {labels.capacityUnit}）
+                            </option>
+                          )
+                        })
+                      })()}
                     </select>
                   </div>
 

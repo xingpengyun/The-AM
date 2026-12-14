@@ -1418,7 +1418,7 @@ export function PeixunGanttBoard({
                           {showLaneManager && ts.managerName ? (
                             <span
                               className="pxg-lane-mgr-badge"
-                              title={`归属区域管理员：${ts.managerName}`}
+                              title={`归属区域管理：${ts.managerName}`}
                             >
                               {ts.managerName}组
                             </span>
@@ -1784,7 +1784,7 @@ export function PeixunGanttBoard({
               <Ico name="calendar" size={24} />
               <span>
                 {readOnly
-                  ? '暂未收到区域管理员指派的督导排期'
+                  ? '暂未收到区域管理指派的督导排期'
                   : `暂无排期，可在左侧门店窗口点击「${labels.assignBtnLabel}」或右上角「新增排期」`}
               </span>
             </div>

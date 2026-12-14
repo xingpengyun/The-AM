@@ -172,6 +172,17 @@ function loadStores(): StoreRecord[] {
 let memoryStores: StoreRecord[] = loadStores()
 const listeners = new Set<() => void>()
 let backendHydrated = false
+let storageBound = false
+
+function ensureStorageSync(): void {
+  if (storageBound || typeof window === 'undefined') return
+  storageBound = true
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return
+    memoryStores = loadStores()
+    listeners.forEach((fn) => fn())
+  })
+}
 
 function commit(next: StoreRecord[]): void {
   memoryStores = next
@@ -191,6 +202,7 @@ export async function hydrateStoresFromBackend(): Promise<void> {
 }
 
 function subscribe(listener: () => void): () => void {
+  ensureStorageSync()
   listeners.add(listener)
   if (!backendHydrated && typeof window !== 'undefined') {
     backendHydrated = true
@@ -288,6 +300,7 @@ const DEFAULT_IMPORT_KEYS = new Set([
   'signMall',
   'email',
   'coopTerm',
+  'managementFee',
   'contractAmount',
   'deposit',
   'storeAddress',

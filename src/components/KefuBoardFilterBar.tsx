@@ -6,21 +6,30 @@ import type { ShippingGroupKey } from '@/data/kefu-shipping'
 import { SPRING_PANEL } from '@/lib/motion'
 
 export type KefuPendingFilter =
-  | { kind: 'task'; ruleKey: string; label: string }
   | { kind: 'branch'; ruleKey: string; branchKey: string; label: string }
-  | { kind: 'shippingItem'; itemKey: string; branchKey: ShippingGroupKey; label: string }
+  | { kind: 'shippingItem'; ruleKey: string; itemKey: string; branchKey: ShippingGroupKey; label: string }
 
 export interface KefuStageOption {
   value: string // '__ALL__' 或具体阶段名
   label: string
   count: number
+  hasChildren: boolean
 }
 
-export interface KefuPendingOption {
-  filter: KefuPendingFilter
+export interface KefuSubItemOption {
+  filter: Extract<KefuPendingFilter, { kind: 'shippingItem' }>
   id: string
   label: string
   count: number
+}
+
+export interface KefuBranchOption {
+  filter: Extract<KefuPendingFilter, { kind: 'branch' }>
+  id: string
+  branchKey: string
+  label: string
+  count: number
+  subItems: ReadonlyArray<KefuSubItemOption>
 }
 
 export interface KefuBoardFilterBarProps {
@@ -32,23 +41,10 @@ export interface KefuBoardFilterBarProps {
   pendingFilter: KefuPendingFilter | null
   onPendingFilterChange: (next: KefuPendingFilter | null) => void
   stageOptions: ReadonlyArray<KefuStageOption>
-  taskOptions: ReadonlyArray<KefuPendingOption>
-  branchOptions: ReadonlyArray<KefuPendingOption>
-  shippingItemOptions: ReadonlyArray<KefuPendingOption>
+  branchOptions: ReadonlyArray<KefuBranchOption>
+  stageStoreCount: number
   matchedCount: number
   onResetAll: () => void
-}
-
-function isSamePendingFilter(a: KefuPendingFilter | null, b: KefuPendingFilter): boolean {
-  if (!a || a.kind !== b.kind) return false
-  if (a.kind === 'task' && b.kind === 'task') return a.ruleKey === b.ruleKey
-  if (a.kind === 'branch' && b.kind === 'branch') {
-    return a.ruleKey === b.ruleKey && a.branchKey === b.branchKey
-  }
-  if (a.kind === 'shippingItem' && b.kind === 'shippingItem') {
-    return a.itemKey === b.itemKey && a.branchKey === b.branchKey
-  }
-  return false
 }
 
 export function KefuBoardFilterBar({
@@ -60,9 +56,8 @@ export function KefuBoardFilterBar({
   pendingFilter,
   onPendingFilterChange,
   stageOptions,
-  taskOptions,
   branchOptions,
-  shippingItemOptions,
+  stageStoreCount,
   matchedCount,
   onResetAll
 }: KefuBoardFilterBarProps) {
@@ -123,15 +118,16 @@ export function KefuBoardFilterBar({
   const hasAnyActive = hasFilterActive || searchQuery.trim().length > 0
 
   const filterSummary = (() => {
-    if (stageOverride !== null && pendingFilter) {
-      const stageText = stageOverride === '__ALL__' ? '全部阶段' : stageOverride
-      return `${stageText} · ${pendingFilter.label}未完成`
+    if (pendingFilter) {
+      return `${effectiveStageName ? `${effectiveStageName} · ` : ''}${pendingFilter.label}`
     }
-    if (pendingFilter) return `${pendingFilter.label}未完成`
     if (stageOverride !== null) {
       return stageOverride === '__ALL__' ? '全部阶段' : stageOverride
     }
-    return '筛选阶段/分支'
+    if (branchOptions.length > 0) {
+      return '筛选子节点'
+    }
+    return '阶段 / 子节点'
   })()
 
   const currentStageValue =
@@ -139,38 +135,9 @@ export function KefuBoardFilterBar({
       ? '__ALL__'
       : effectiveStageName ?? '__ALL__'
 
-  const renderPendingChips = (options: ReadonlyArray<KefuPendingOption>) => (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((opt) => {
-        const active = isSamePendingFilter(pendingFilter, opt.filter)
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => onPendingFilterChange(active ? null : opt.filter)}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-              active
-                ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
-                : opt.count === 0
-                  ? 'bg-[var(--min-pod)] text-[var(--min-ink-3)] opacity-55 hover:opacity-90'
-                  : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-            }`}
-          >
-            <span>{opt.label}</span>
-            <span
-              className={`rounded-full px-1 text-[10px] tabular-nums ${
-                active
-                  ? 'bg-white/20 text-[var(--primary-foreground)]'
-                  : 'text-[var(--min-ink-3)]'
-              }`}
-            >
-              {opt.count}
-            </span>
-          </button>
-        )
-      })}
-    </div>
-  )
+  const activeBranch = pendingFilter
+    ? branchOptions.find((branch) => branch.branchKey === pendingFilter.branchKey) ?? null
+    : null
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -254,7 +221,7 @@ export function KefuBoardFilterBar({
                   <div className="space-y-3">
                     <div>
                       <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                        所处阶段
+                        第一步 · 任务管理阶段
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {stageOptions.map((opt) => {
@@ -267,10 +234,24 @@ export function KefuBoardFilterBar({
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                                 active
                                   ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
-                                  : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                                  : opt.count === 0 && opt.value !== '__ALL__'
+                                    ? 'bg-[var(--min-pod)] text-[var(--min-ink-3)] opacity-65 hover:opacity-95'
+                                    : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                               }`}
                             >
                               <span>{opt.label}</span>
+                              {opt.hasChildren ? (
+                                <span
+                                  className={`text-[11px] leading-none ${
+                                    active
+                                      ? 'text-[var(--primary-foreground)]/80'
+                                      : 'text-[var(--min-ink-3)]'
+                                  }`}
+                                  aria-hidden="true"
+                                >
+                                  ›
+                                </span>
+                              ) : null}
                               <span
                                 className={`rounded-full px-1 text-[10px] tabular-nums ${
                                   active
@@ -286,26 +267,152 @@ export function KefuBoardFilterBar({
                       </div>
                     </div>
 
-                    <div>
-                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                        主任务未完成
-                      </div>
-                      {renderPendingChips(taskOptions)}
-                    </div>
+                    {branchOptions.length > 0 ? (
+                      <>
+                        <div className="border-t border-[var(--line-soft)] pt-2.5">
+                          <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                            第二步 · {effectiveStageName}子节点
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onPendingFilterChange(null)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                pendingFilter === null
+                                  ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                                  : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                              }`}
+                            >
+                              <span>全部</span>
+                              <span
+                                className={`rounded-full px-1 text-[10px] tabular-nums ${
+                                  pendingFilter === null
+                                    ? 'bg-white/20 text-[var(--primary-foreground)]'
+                                    : 'text-[var(--min-ink-3)]'
+                                }`}
+                              >
+                                {stageStoreCount}
+                              </span>
+                            </button>
+                            {branchOptions.map((branch) => {
+                              const isBranchActive = pendingFilter?.branchKey === branch.branchKey
+                              const isBranchExact =
+                                pendingFilter?.kind === 'branch' &&
+                                pendingFilter.branchKey === branch.branchKey
+                              return (
+                                <button
+                                  key={branch.id}
+                                  type="button"
+                                  onClick={() =>
+                                    onPendingFilterChange(isBranchExact ? null : branch.filter)
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                    isBranchActive
+                                      ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                                      : branch.count === 0
+                                        ? 'bg-[var(--min-pod)] text-[var(--min-ink-3)] opacity-55 hover:opacity-90'
+                                        : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                                  }`}
+                                >
+                                  <span>{branch.label}</span>
+                                  {branch.subItems.length > 0 ? (
+                                    <span
+                                      className={`text-[11px] leading-none ${
+                                        isBranchActive
+                                          ? 'text-[var(--primary-foreground)]/80'
+                                          : 'text-[var(--min-ink-3)]'
+                                      }`}
+                                      aria-hidden="true"
+                                    >
+                                      ›
+                                    </span>
+                                  ) : null}
+                                  <span
+                                    className={`rounded-full px-1 text-[10px] tabular-nums ${
+                                      isBranchActive
+                                        ? 'bg-white/20 text-[var(--primary-foreground)]'
+                                        : 'text-[var(--min-ink-3)]'
+                                    }`}
+                                  >
+                                    {branch.count}
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
 
-                    <div>
-                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                        发货分支未完成
+                        {activeBranch && activeBranch.subItems.length > 0 ? (
+                          <div className="border-t border-[var(--line-soft)] pt-2.5">
+                            <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                              第三步 · 「{activeBranch.label}」未完成细项
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onPendingFilterChange(activeBranch.filter)}
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                  pendingFilter?.kind === 'branch'
+                                    ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                                    : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                                }`}
+                              >
+                                <span>全部{activeBranch.label}</span>
+                                <span
+                                  className={`rounded-full px-1 text-[10px] tabular-nums ${
+                                    pendingFilter?.kind === 'branch'
+                                      ? 'bg-white/20 text-[var(--primary-foreground)]'
+                                      : 'text-[var(--min-ink-3)]'
+                                  }`}
+                                >
+                                  {activeBranch.count}
+                                </span>
+                              </button>
+                              {activeBranch.subItems.map((sub) => {
+                                const subActive =
+                                  pendingFilter?.kind === 'shippingItem' &&
+                                  pendingFilter.itemKey === sub.filter.itemKey
+                                return (
+                                  <button
+                                    key={sub.id}
+                                    type="button"
+                                    onClick={() =>
+                                      onPendingFilterChange(
+                                        subActive ? activeBranch.filter : sub.filter
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                      subActive
+                                        ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                                        : sub.count === 0
+                                          ? 'bg-[var(--min-pod)] text-[var(--min-ink-3)] opacity-55 hover:opacity-90'
+                                          : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                                    }`}
+                                  >
+                                    <span>{sub.label}</span>
+                                    <span
+                                      className={`rounded-full px-1 text-[10px] tabular-nums ${
+                                        subActive
+                                          ? 'bg-white/20 text-[var(--primary-foreground)]'
+                                          : 'text-[var(--min-ink-3)]'
+                                      }`}
+                                    >
+                                      {sub.count}
+                                    </span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <div className="rounded-xl bg-[var(--min-pod)] px-3 py-2 text-[11px] text-[var(--min-ink-3)]">
+                        {currentStageValue === '__ALL__'
+                          ? '选择带 › 的阶段（如「发货阶段」）后，可按子节点进一步筛选'
+                          : `「${effectiveStageName}」无子节点，直接点击左侧任务管理即可查看`}
                       </div>
-                      {renderPendingChips(branchOptions)}
-                    </div>
-
-                    <div>
-                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                        发货物料子项未完成
-                      </div>
-                      {renderPendingChips(shippingItemOptions)}
-                    </div>
+                    )}
 
                     <div className="flex items-center justify-between border-t border-[var(--line-soft)] pt-2.5 text-[11.5px]">
                       <span className="text-[var(--min-ink-2)]">

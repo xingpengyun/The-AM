@@ -7,7 +7,7 @@
  * - 区域督导：仅可见安排给自己的筹备门店与自己的排期（严格只读，不可改排他人或自行排期）。
  */
 
-import type { PeixunGanttItem, PeixunTrainingStore } from '@/data/peixun-gantt'
+import type { PeixunGanttItem, PeixunGanttTone, PeixunTrainingStore } from '@/data/peixun-gantt'
 import type { StoreRecord } from '@/data/stores'
 import {
   listQuyuAccounts,
@@ -17,6 +17,76 @@ import {
   type Session
 } from '@/utils/auth'
 
+const SYNC_LANE_TONES: ReadonlyArray<PeixunGanttTone> = [
+  'violet',
+  'sky',
+  'emerald',
+  'amber',
+  'coral'
+]
+
+/**
+ * 将「人员权限」中已开通的运营中心区域运营部账号（区域管理本人 + 区域督导）
+ * 同步为右侧甘特图泳道列表，确保与人员权限实时一致，不显示已删除的演示成员。
+ */
+export function buildSyncedQuyuLanes(
+  existingLanes: PeixunTrainingStore[]
+): PeixunTrainingStore[] {
+  const quyuAccounts = listQuyuAccounts()
+  const accountByUsername = new Map(quyuAccounts.map((a) => [a.username, a]))
+  const activeMembers = quyuAccounts.filter(
+    (a) => a.role === 'region_admin' || a.role === 'staff'
+  )
+  if (activeMembers.length === 0) return []
+
+  const existingByUsername = new Map<string, PeixunTrainingStore>()
+  const existingByName = new Map<string, PeixunTrainingStore>()
+  for (const lane of existingLanes) {
+    if (lane.supervisorUsername) existingByUsername.set(lane.supervisorUsername, lane)
+    const cleanName = lane.name.trim()
+    if (cleanName && !existingByName.has(cleanName)) existingByName.set(cleanName, lane)
+  }
+
+  // 区域管理本人优先，再按归属区域管理分组排列下属区域督导
+  const sorted = [...activeMembers].sort((a, b) => {
+    const aMgr =
+      a.role === 'region_admin'
+        ? a.displayName.trim()
+        : (a.managerUsername ? accountByUsername.get(a.managerUsername)?.displayName.trim() : '') ||
+          'zzz'
+    const bMgr =
+      b.role === 'region_admin'
+        ? b.displayName.trim()
+        : (b.managerUsername ? accountByUsername.get(b.managerUsername)?.displayName.trim() : '') ||
+          'zzz'
+    const mgrCmp = aMgr.localeCompare(bMgr, 'zh-CN')
+    if (mgrCmp !== 0) return mgrCmp
+    const roleRankA = a.role === 'region_admin' ? 0 : 1
+    const roleRankB = b.role === 'region_admin' ? 0 : 1
+    if (roleRankA !== roleRankB) return roleRankA - roleRankB
+    return a.displayName.localeCompare(b.displayName, 'zh-CN')
+  })
+
+  return sorted.map((acc, idx) => {
+    const existing =
+      existingByUsername.get(acc.username) ?? existingByName.get(acc.displayName.trim())
+    const isManager = acc.role === 'region_admin'
+    const managerName = isManager
+      ? acc.displayName.trim()
+      : (acc.managerUsername
+          ? accountByUsername.get(acc.managerUsername)?.displayName.trim()
+          : undefined) ?? existing?.managerName
+    return {
+      id: existing?.id ?? (isManager ? `sup-mgr-${acc.username}` : `sup-${acc.username}`),
+      name: acc.displayName.trim(),
+      capacity: existing?.capacity ?? (isManager ? 3 : 1),
+      tone: existing?.tone ?? SYNC_LANE_TONES[idx % SYNC_LANE_TONES.length],
+      managerName: managerName || undefined,
+      supervisorUsername: acc.username
+    }
+  })
+}
+
 export type QuyuPerspective = 'gm_all' | 'manager' | 'supervisor'
 
 export interface QuyuAccessOptions {
@@ -24,6 +94,7 @@ export interface QuyuAccessOptions {
   selectedManagerName?: string
   selectedSupervisorLaneId?: string
   managerFilterLaneId?: string
+  selectedStoreManagerName?: string
 }
 
 export interface QuyuAccessContext {
@@ -129,8 +200,8 @@ export function resolveQuyuAccessContext(params: {
       effectiveRole: 'supervisor',
       canSwitchPerspective: false,
       isPreviewingSubordinate: false,
-      activeLabel: `部门成员 · ${session?.displayName ?? '未命名'}`,
-      scopeDescription: '仅展示区域管理员安排给本人的门店与排期（只读）',
+      activeLabel: `区域督导 · ${session?.displayName ?? '未命名'}`,
+      scopeDescription: '仅展示区域管理安排给本人的门店与排期（只读）',
       readOnly: true,
       canManageLanes: false,
       showLaneManager: false,
@@ -143,10 +214,12 @@ export function resolveQuyuAccessContext(params: {
     }
   }
 
-  // 2. 区域经理登录：仅看本人名下门店与名下督导，并可给下属督导安排门店与排期
+  // 2. 区域管理登录：仅看本人名下门店、本人及名下区域督导
   if (actualRole === 'regional_manager') {
     const managerName = normalizeName(session?.displayName)
     const ownedLanes = orderedLanes.filter((lane) => {
+      if (session?.username && lane.supervisorUsername === session.username) return true
+      if (managerName && lane.name.trim() === managerName) return true
       const resolved = resolveLaneManagerName(lane, accountByUsername, accountByName)
       if (resolved && managerName) return resolved === managerName
       const supAcc = lane.supervisorUsername
@@ -178,8 +251,8 @@ export function resolveQuyuAccessContext(params: {
       effectiveRole: 'regional_manager',
       canSwitchPerspective: false,
       isPreviewingSubordinate: false,
-      activeLabel: `区域管理员 · ${managerName || '本人'}`,
-      scopeDescription: '仅查看本人门店，并为下属部门成员分配筹备门店与排期',
+      activeLabel: `区域管理 · ${managerName || '本人'}`,
+      scopeDescription: '仅查看本人门店，并为下属区域督导分配筹备门店与排期',
       readOnly: false,
       canManageLanes: true,
       showLaneManager: false,
@@ -202,6 +275,7 @@ export function resolveQuyuAccessContext(params: {
     const ownedLanes = targetManager
       ? orderedLanes.filter(
           (lane) =>
+            lane.name.trim() === targetManager ||
             resolveLaneManagerName(lane, accountByUsername, accountByName) === targetManager
         )
       : orderedLanes
@@ -221,8 +295,8 @@ export function resolveQuyuAccessContext(params: {
       effectiveRole: 'regional_manager',
       canSwitchPerspective: true,
       isPreviewingSubordinate: true,
-      activeLabel: `区域管理员视角 · ${targetManager || '未指定'}`,
-      scopeDescription: `模拟「${targetManager || '区域管理员'}」可见范围：仅显示其门店与下属成员`,
+      activeLabel: `区域管理视角 · ${targetManager || '未指定'}`,
+      scopeDescription: `模拟「${targetManager || '区域管理'}」可见范围：仅显示其门店与下属督导`,
       readOnly: false,
       canManageLanes: true,
       showLaneManager: false,
@@ -254,8 +328,8 @@ export function resolveQuyuAccessContext(params: {
       effectiveRole: 'supervisor',
       canSwitchPerspective: true,
       isPreviewingSubordinate: true,
-      activeLabel: `部门成员视角 · ${targetLane?.name ?? '暂无成员'}`,
-      scopeDescription: `模拟「${targetLane?.name ?? '部门成员'}」只读排期视图${supManager ? `（直属区域管理员：${supManager}）` : ''}`,
+      activeLabel: `区域督导视角 · ${targetLane?.name ?? '暂无督导'}`,
+      scopeDescription: `模拟「${targetLane?.name ?? '区域督导'}」只读排期视图${supManager ? `（直属区域管理：${supManager}）` : ''}`,
       readOnly: true,
       canManageLanes: false,
       showLaneManager: false,
@@ -268,14 +342,30 @@ export function resolveQuyuAccessContext(params: {
     }
   }
 
-  // 默认：总经理全部权限视图
+  // 默认：部门管理全部权限视图（若左侧选中了某家门店且该门店归属某位区域管理，右侧聚焦展示该区域管理本人及名下成员）
+  const focusMgr = normalizeName(options?.selectedStoreManagerName)
+  const scopedLanes =
+    focusMgr && focusMgr !== '-'
+      ? orderedLanes.filter(
+          (lane) =>
+            lane.name.trim() === focusMgr ||
+            resolveLaneManagerName(lane, accountByUsername, accountByName) === focusMgr
+        )
+      : orderedLanes
+  const effectiveVisibleLanes = scopedLanes.length > 0 ? scopedLanes : orderedLanes
+  const effectiveLaneIds = new Set(effectiveVisibleLanes.map((l) => l.id))
+  const effectiveVisibleItems =
+    focusMgr && focusMgr !== '-' && scopedLanes.length > 0
+      ? allItems.filter((it) => effectiveLaneIds.has(it.trainingStoreId))
+      : allItems
+
   return {
     actualRole,
     effectiveRole: 'gm',
     canSwitchPerspective: true,
     isPreviewingSubordinate: false,
-    activeLabel: `部门管理员 · ${session?.displayName ?? '全局'}`,
-    scopeDescription: '拥有全部门、全部区域管理员门店与全体部门成员排期管理权限',
+    activeLabel: `部门管理 · ${session?.displayName ?? '全局'}`,
+    scopeDescription: '',
     readOnly: false,
     canManageLanes: true,
     showLaneManager: true,
@@ -283,7 +373,7 @@ export function resolveQuyuAccessContext(params: {
     managerOptions,
     supervisorLanes: orderedLanes,
     visiblePreparingStores: preparingStores,
-    visibleLanes: orderedLanes,
-    visibleItems: allItems
+    visibleLanes: effectiveVisibleLanes,
+    visibleItems: effectiveVisibleItems
   }
 }

@@ -74,40 +74,7 @@ export const DEFAULT_TRAINING_STORES: PeixunTrainingStore[] = [
   { id: 'ts-4', name: '杭州湖滨店', capacity: 4, tone: 'amber' }
 ]
 
-export const DEFAULT_OPENING_SUPERVISORS: PeixunTrainingStore[] = [
-  {
-    id: 'sup-1',
-    name: '罗晴',
-    capacity: 1,
-    tone: 'violet',
-    managerName: '李明',
-    supervisorUsername: '13800138013'
-  },
-  {
-    id: 'sup-2',
-    name: '周凯',
-    capacity: 1,
-    tone: 'sky',
-    managerName: '李明',
-    supervisorUsername: '13800138014'
-  },
-  {
-    id: 'sup-3',
-    name: '林悦',
-    capacity: 1,
-    tone: 'emerald',
-    managerName: '陈宇',
-    supervisorUsername: '13800138015'
-  },
-  {
-    id: 'sup-4',
-    name: '苏禾',
-    capacity: 1,
-    tone: 'amber',
-    managerName: '陈宇',
-    supervisorUsername: '13800138016'
-  }
-]
+export const DEFAULT_OPENING_SUPERVISORS: PeixunTrainingStore[] = []
 
 export interface GanttBoardLabels {
   laneNoun: string
@@ -240,6 +207,7 @@ export interface GanttScheduleStore {
     patch: Partial<Omit<PeixunTrainingStore, 'id'>>
   ) => void
   deleteLane: (id: string) => boolean
+  syncLanes: (nextLanes: PeixunTrainingStore[]) => void
   addItem: (input: Omit<PeixunGanttItem, 'id'>) => PeixunGanttItem
   updateItem: (id: string, patch: Partial<Omit<PeixunGanttItem, 'id'>>) => void
   deleteItem: (id: string) => void
@@ -288,27 +256,32 @@ export function createGanttScheduleStore(
       const raw = window.localStorage.getItem(config.lanesKey)
       if (raw) {
         const parsed: unknown = JSON.parse(raw)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return (parsed as Partial<PeixunTrainingStore>[]).map((s, idx) => ({
-            id:
-              typeof s.id === 'string' && s.id.trim()
-                ? s.id.trim()
-                : `${config.laneIdPrefix}-${idx + 1}`,
-            name:
-              typeof s.name === 'string' && s.name.trim()
-                ? s.name.trim()
-                : config.fallbackLaneName,
-            capacity: clampCapacity(s.capacity, config.defaultCapacity),
-            tone: s.tone ?? 'violet',
-            managerName:
-              typeof s.managerName === 'string' && s.managerName.trim()
-                ? s.managerName.trim()
-                : undefined,
-            supervisorUsername:
-              typeof s.supervisorUsername === 'string' && s.supervisorUsername.trim()
-                ? s.supervisorUsername.trim()
-                : undefined
-          }))
+        if (Array.isArray(parsed)) {
+          if (parsed.length === 0 && config.defaultLanes.length === 0) {
+            return []
+          }
+          if (parsed.length > 0) {
+            return (parsed as Partial<PeixunTrainingStore>[]).map((s, idx) => ({
+              id:
+                typeof s.id === 'string' && s.id.trim()
+                  ? s.id.trim()
+                  : `${config.laneIdPrefix}-${idx + 1}`,
+              name:
+                typeof s.name === 'string' && s.name.trim()
+                  ? s.name.trim()
+                  : config.fallbackLaneName,
+              capacity: clampCapacity(s.capacity, config.defaultCapacity),
+              tone: s.tone ?? 'violet',
+              managerName:
+                typeof s.managerName === 'string' && s.managerName.trim()
+                  ? s.managerName.trim()
+                  : undefined,
+              supervisorUsername:
+                typeof s.supervisorUsername === 'string' && s.supervisorUsername.trim()
+                  ? s.supervisorUsername.trim()
+                  : undefined
+            }))
+          }
         }
       }
 
@@ -514,6 +487,25 @@ export function createGanttScheduleStore(
     return true
   }
 
+  const syncLanes: GanttScheduleStore['syncLanes'] = (nextLanes) => {
+    const isSame =
+      nextLanes.length === cachedLanes.length &&
+      nextLanes.every((lane, idx) => {
+        const cur = cachedLanes[idx]
+        return (
+          cur &&
+          cur.id === lane.id &&
+          cur.name === lane.name &&
+          cur.capacity === lane.capacity &&
+          cur.tone === lane.tone &&
+          (cur.managerName ?? '') === (lane.managerName ?? '') &&
+          (cur.supervisorUsername ?? '') === (lane.supervisorUsername ?? '')
+        )
+      })
+    if (isSame) return
+    persistLanes(nextLanes)
+  }
+
   const ensureSeed: GanttScheduleStore['ensureSeed'] = (_preparingStores) => {
     if (cachedItems.length === 0) return
     const validSet = new Set(cachedLanes.map((s) => s.id))
@@ -641,6 +633,7 @@ export function createGanttScheduleStore(
     addLane,
     updateLane,
     deleteLane,
+    syncLanes,
     addItem,
     updateItem,
     deleteItem,

@@ -114,85 +114,65 @@ export default function OverviewView() {
         </div>
       </header>
 
-      {/* 核心悬浮磨砂总览卡：顶部居中凹形梯形阶段坞 + 4 枚纯白指标仓 */}
+      {/* 核心总览卡：平直顶栏阶段切换 + 4 枚指标仓 */}
       <section className="min-flow-shell">
         <div className="min-flow-top-band">
-          <div className="min-flow-wing is-left">
-            <div className="min-flow-title">
-              <h2>S1 – S11 全周期脉络</h2>
-              <span>点击阶段圆环可即时联动筛选下方部门与任务</span>
-            </div>
+          <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
+            {stageStats.map(({ stage, tasks }) => {
+              const active = selectedStage === stage.key
+              return (
+                <button
+                  key={stage.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`min-dock-node${active ? ' is-on' : ''}${tasks.length === 0 ? ' opacity-45' : ''}`}
+                  onClick={() => setSelectedStage(active ? null : stage.key)}
+                  title={`${stage.no} ${stage.name} · ${tasks.length} 项任务`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="overview-stage-spotlight"
+                      className="min-dock-spotlight"
+                      transition={SPRING_PILL}
+                      aria-hidden="true"
+                    >
+                      <span className="min-dock-beam-wrap">
+                        <span className="min-dock-beam" />
+                      </span>
+                    </motion.span>
+                  ) : null}
+                  <span className="min-dock-code">{stage.no}</span>
+                </button>
+              )
+            })}
           </div>
 
-          <svg
-            className="min-notch-shoulder is-left"
-            viewBox="0 0 42 50"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0,0 C12,0 21,9 21,21 L21,29 C21,41 30,50 42,50 L0,50 Z"
-              fill="var(--min-flow-surface)"
-            />
-          </svg>
-
-          <div className="min-notch-bay">
-            <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
-              {stageStats.map(({ stage, tasks }) => {
-                const active = selectedStage === stage.key
-                return (
-                  <button
-                    key={stage.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    className={`min-dock-node${active ? ' is-on' : ''}${tasks.length === 0 ? ' opacity-45' : ''}`}
-                    onClick={() => setSelectedStage(active ? null : stage.key)}
-                    title={`${stage.no} ${stage.name} · ${tasks.length} 项任务`}
-                  >
-                    <span className="min-dock-circle">
-                      {active ? (
-                        <motion.span
-                          layoutId="overview-stage-pill"
-                          className="min-dock-active-pill"
-                          transition={SPRING_PILL}
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                      <span className="min-dock-code">{stage.no}</span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <svg
-            className="min-notch-shoulder is-right"
-            viewBox="0 0 42 50"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M42,0 C30,0 21,9 21,21 L21,29 C21,41 12,50 0,50 L42,50 Z"
-              fill="var(--min-flow-surface)"
-            />
-          </svg>
-
-          <div className="min-flow-wing is-right">
-            {selectedStage ? (
-              <button
-                type="button"
-                className="min-pill-btn"
-                onClick={() => setSelectedStage(null)}
-              >
-                查看全部 ×
-              </button>
-            ) : null}
-          </div>
+          {selectedStage ? (
+            <button
+              type="button"
+              className="min-pill-btn shrink-0"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => setSelectedStage(null)}
+            >
+              查看全部 ×
+            </button>
+          ) : null}
         </div>
 
-        <div className="min-flow-body">
+        <div className="min-flow-body" style={{ minHeight: 0 }}>
+          <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+            <div className="min-flow-title">
+              <h2>S1 – S11 全周期脉络</h2>
+              <span>点击上方阶段标签可即时联动筛选下方部门与任务</span>
+            </div>
+            {selectedStageObj ? (
+              <span className="text-[12px] font-medium text-[var(--min-ink-2)]">
+                当前筛选：{selectedStageObj.no} {selectedStageObj.name}
+              </span>
+            ) : null}
+          </div>
+
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="min-pod p-4">
             <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准任务总量</span>

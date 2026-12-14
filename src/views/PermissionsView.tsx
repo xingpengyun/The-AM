@@ -102,7 +102,7 @@ function taskSummaryInfo(row: AccountSummary): {
     const total = totalDeptTasksCount(row)
     return {
       label: `本部门全部（${total} 项）`,
-      title: `${row.role === 'dept_admin' ? '部门管理员' : '区域管理员'}默认拥有所属部门全部任务节点权限`,
+      title: `${row.role === 'dept_admin' ? '部门管理' : '区域管理'}默认拥有所属部门全部任务节点权限`,
       empty: false
     }
   }
@@ -326,8 +326,8 @@ export default function PermissionsView() {
       setAccountRole(row.username, nextRole)
       toast(
         nextRole === 'dept_admin'
-          ? `已将 ${row.displayName} 设为部门管理员（分管 ${scopeTitle(row)}）`
-          : `已取消 ${row.displayName} 的管理员身份，恢复为部门成员`,
+          ? `已将 ${row.displayName} 设为部门管理（分管 ${scopeTitle(row)}）`
+          : `已取消 ${row.displayName} 的管理身份，恢复为${isQuyuAccount(row) ? '区域督导' : '部门成员'}`,
         'success'
       )
       refresh()
@@ -583,10 +583,10 @@ export default function PermissionsView() {
       })
       toast(
         created.role === 'dept_admin'
-          ? `已创建部门管理员「${created.displayName}」（分管 ${departmentName(newDept)}）`
+          ? `已创建部门管理「${created.displayName}」（分管 ${departmentName(newDept)}）`
           : created.role === 'region_admin'
-            ? `已创建区域管理员「${created.displayName}」`
-            : `已创建部门成员「${created.displayName}」（登录账号：${created.username}）`,
+            ? `已创建区域管理「${created.displayName}」`
+            : `已创建${newDept === 'quyu' ? '区域督导' : '部门成员'}「${created.displayName}」（登录账号：${created.username}）`,
         'success'
       )
       refresh()
@@ -624,7 +624,7 @@ export default function PermissionsView() {
           </div>
           <p className="page-sub">
             {isRootAdmin
-              ? '您是原始管理员：可设置或撤销各部门管理员与区域管理员，并按部门及具体任务为每位成员分配操作权限（无权限任务自动呈现灰色锁定界面）。'
+              ? '您是原始管理员：可设置或撤销各部门管理与区域管理，并按部门及具体任务为每位成员分配操作权限（无权限任务自动呈现灰色锁定界面）。'
               : `您是${roleLabel(session?.role)}（管辖：${operatorScopeLabel}）：可管理权限范围内的成员与具体任务权限。`}
           </p>
         </div>
@@ -781,11 +781,13 @@ export default function PermissionsView() {
                       {row.role === 'admin' ? (
                         <Badge variant="lavender">原始管理员</Badge>
                       ) : row.role === 'dept_admin' ? (
-                        <Badge variant="sky">部门管理员</Badge>
+                        <Badge variant="sky">部门管理</Badge>
                       ) : row.role === 'region_admin' ? (
-                        <Badge variant="mint">区域管理员</Badge>
+                        <Badge variant="mint">区域管理</Badge>
                       ) : (
-                        <Badge variant="default">部门成员</Badge>
+                        <Badge variant="default">
+                          {isQuyuAccount(row) ? '区域督导' : '部门成员'}
+                        </Badge>
                       )}
                       {isQuyuAccount(row) && quyuSupervisorGroupLabel(row) ? (
                         <span className="text-[11px] text-[var(--min-ink-3)]">
@@ -908,17 +910,19 @@ export default function PermissionsView() {
                         {row.role === 'admin' ? (
                           <Badge variant="lavender">原始管理员</Badge>
                         ) : row.role === 'dept_admin' ? (
-                          <Badge variant="sky">部门管理员</Badge>
+                          <Badge variant="sky">部门管理</Badge>
                         ) : row.role === 'region_admin' ? (
-                          <Badge variant="mint">区域管理员</Badge>
+                          <Badge variant="mint">区域管理</Badge>
                         ) : (
-                          <Badge variant="default">部门成员</Badge>
+                          <Badge variant="default">
+                            {isQuyuAccount(row) ? '区域督导' : '部门成员'}
+                          </Badge>
                         )}
                         {row.role !== 'admin' && isQuyuAccount(row) && quyuSupervisorGroupLabel(row) ? (
                           <button
                             type="button"
                             className="scope-pill-btn"
-                            title="点击调整运营部角色身份与直属区域管理员"
+                            title="点击调整运营部角色身份与直属区域管理"
                             onClick={() => openQuyuProfileModal(row)}
                           >
                             <span className="scope-text">{quyuSupervisorGroupLabel(row)}</span>
@@ -1023,7 +1027,7 @@ export default function PermissionsView() {
                         <span className="muted">原始管理员（最高权限）</span>
                       ) : !manageable ? (
                         <span className="muted">
-                          {row.username === session?.username ? '当前登录管理员' : '同级部门管理员'}
+                          {row.username === session?.username ? '当前登录管理员' : '同级部门管理'}
                         </span>
                       ) : (
                         <div className="perm-actions">
@@ -1504,16 +1508,13 @@ export default function PermissionsView() {
                         options={[
                           {
                             value: 'staff',
-                            label:
-                              newDept === 'quyu'
-                                ? '部门成员（仅查看本人排期 · 按具体任务分配权限）'
-                                : '部门成员（按具体任务分配权限）'
+                            label: newDept === 'quyu' ? '区域督导' : '部门成员'
                           },
                           ...(newDept === 'quyu'
                             ? [
                                 {
                                   value: 'region_admin',
-                                  label: '区域管理员（仅管辖本人门店 · 给成员排期）'
+                                  label: '区域管理'
                                 }
                               ]
                             : []),
@@ -1521,7 +1522,7 @@ export default function PermissionsView() {
                             ? [
                                 {
                                   value: 'dept_admin',
-                                  label: '部门管理员（分管所选部门）'
+                                  label: '部门管理'
                                 }
                               ]
                             : [])
@@ -1535,7 +1536,7 @@ export default function PermissionsView() {
 
                   {newDept === 'quyu' && newRole === 'staff' && quyuManagers.length > 0 ? (
                     <div className="perm-field">
-                      <span>直属区域管理员</span>
+                      <span>直属区域管理</span>
                       <HandoverSelect
                         value={newManagerUsername}
                         options={quyuManagers.map((m) => ({
@@ -1611,17 +1612,17 @@ export default function PermissionsView() {
 
                 <div className="space-y-3 py-3">
                   <div className="perm-field">
-                    <span>角色身份（部门管理员 &gt; 区域管理员 &gt; 部门成员）</span>
+                    <span>角色身份</span>
                     <HandoverSelect
                       value={quyuRoleDraft}
                       options={[
                         ...(isRootAdmin
-                          ? [{ value: 'dept_admin', label: '部门管理员（全部权限）' }]
+                          ? [{ value: 'dept_admin', label: '部门管理' }]
                           : []),
                         ...(isRootAdmin || session?.role === 'dept_admin'
-                          ? [{ value: 'region_admin', label: '区域管理员（本人门店与下属成员）' }]
+                          ? [{ value: 'region_admin', label: '区域管理' }]
                           : []),
-                        { value: 'staff', label: '部门成员（仅看本人排期 · 只读）' }
+                        { value: 'staff', label: '区域督导' }
                       ]}
                       onChange={(val) =>
                         setQuyuRoleDraft(val as 'dept_admin' | 'region_admin' | 'staff')
@@ -1631,14 +1632,14 @@ export default function PermissionsView() {
 
                   {quyuRoleDraft === 'staff' ? (
                     <div className="perm-field">
-                      <span>直属区域管理员</span>
+                      <span>直属区域管理</span>
                       <HandoverSelect
                         value={quyuManagerDraft}
                         options={quyuManagers.map((m) => ({
                           value: m.username,
                           label: m.displayName
                         }))}
-                        placeholder="请选择直属区域管理员"
+                        placeholder="请选择直属区域管理"
                         onChange={(val) => setQuyuManagerDraft(val)}
                       />
                     </div>
