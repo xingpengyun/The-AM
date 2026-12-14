@@ -24,6 +24,7 @@ const ACCOUNT_KEY = 'bonbon.accounts.v1'
 const SESSION_KEY = 'bonbon.session.v1'
 const GUARD_KEY = 'bonbon.login-guard.v1'
 const DEMO_STAFF_SEED_KEY = 'bonbon.demo-staff-seeded.v1'
+const QUYU_DEMO_SEED_KEY = 'bonbon.quyu-demo-seeded.v1'
 
 /* PBKDF2 参数：迭代次数随记录存储，便于以后无痛升级 */
 const DEFAULT_ITERATIONS = 150_000
@@ -45,9 +46,16 @@ export const DEFAULT_DISPLAY_NAME = '邢鹏昀'
 export const PHONE_RE = /^1[3-9]\d{9}$/
 export const MIN_PASSWORD_LENGTH = 6
 
-export type AccountRole = 'admin' | 'dept_admin' | 'staff'
+export type AccountRole = 'admin' | 'dept_admin' | 'region_admin' | 'staff'
 export type AccountPermission = 'pending' | 'active' | 'disabled'
 export type Gender = 'male' | 'female'
+export type QuyuRole = 'gm' | 'regional_manager' | 'supervisor'
+
+export const QUYU_ROLE_LABELS: Record<QuyuRole, string> = {
+  gm: '部门管理员',
+  regional_manager: '区域管理员',
+  supervisor: '部门成员'
+}
 
 /*
  * 初始密码刻意设为极短的 123，仅用于演示与内部试用：泄露风险极高，
@@ -76,6 +84,10 @@ export interface StoredAccount {
   taskIds?: string[]
   /* 独立开通的业务模块权限（督导巡店 / 加盟商培训，内外通用） */
   modules?: AppModuleKey[]
+  /* 运营中心区域运营部三级职级（总经理 > 区域经理 > 区域督导） */
+  quyuRole?: QuyuRole
+  /* 区域督导直属的区域经理 username */
+  managerUsername?: string
 }
 
 /* 对外安全视图：不暴露 salt / hash */
@@ -90,6 +102,8 @@ export interface AccountSummary {
   departments?: DepartmentKey[]
   taskIds?: string[]
   modules: AppModuleKey[]
+  quyuRole?: QuyuRole
+  managerUsername?: string
   createdAt: string
   updatedAt: string
 }
@@ -108,8 +122,10 @@ export interface CreateMemberInput {
   password: string
   department: DepartmentKey
   gender: Gender
-  role?: 'dept_admin' | 'staff'
+  role?: 'dept_admin' | 'region_admin' | 'staff'
   taskIds?: string[]
+  quyuRole?: QuyuRole
+  managerUsername?: string
 }
 
 export interface Session {
@@ -127,6 +143,10 @@ export interface Session {
   taskIds?: string[]
   /* 登录时同步的独立模块权限 */
   modules?: AppModuleKey[]
+  /* 运营中心区域运营部三级职级 */
+  quyuRole?: QuyuRole
+  /* 区域督导直属区域经理 username */
+  managerUsername?: string
   /* 是否为非本公司员工（加盟商/门店外部账号，权限在「加盟商管理」中开通） */
   isExternal?: boolean
   storeName?: string
@@ -289,6 +309,8 @@ function toSummary(account: StoredAccount): AccountSummary {
             ? []
             : undefined,
     modules: resolveAccountModules(account),
+    quyuRole: account.quyuRole,
+    managerUsername: account.managerUsername,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt
   }
@@ -305,13 +327,34 @@ export function isSuperAdmin(
 export function isAnyAdmin(
   target?: Pick<Session, 'role'> | AccountSummary | null
 ): boolean {
-  return Boolean(target && (target.role === 'admin' || target.role === 'dept_admin'))
+  return Boolean(
+    target &&
+      (target.role === 'admin' ||
+        target.role === 'dept_admin' ||
+        target.role === 'region_admin')
+  )
 }
 
 export function roleLabel(role?: AccountRole): string {
   if (role === 'admin') return '原始管理员'
   if (role === 'dept_admin') return '部门管理员'
+  if (role === 'region_admin') return '区域管理员'
   return '部门成员'
+}
+
+export function quyuRoleLabel(role?: QuyuRole): string {
+  if (!role) return '部门成员'
+  return QUYU_ROLE_LABELS[role]
+}
+
+export function resolveQuyuRole(
+  session?: Pick<Session, 'role' | 'quyuRole'> | null
+): QuyuRole {
+  if (!session) return 'supervisor'
+  if (session.role === 'admin' || session.role === 'dept_admin') return 'gm'
+  if (session.role === 'region_admin') return 'regional_manager'
+  if (session.quyuRole) return session.quyuRole
+  return 'supervisor'
 }
 
 /**
@@ -349,7 +392,7 @@ export function canAccessTask(
   const scope = allowedDepartmentsOf(s)
   if (targetDept && scope && !scope.includes(targetDept)) return false
 
-  if (s.role === 'dept_admin') {
+  if (s.role === 'dept_admin' || s.role === 'region_admin') {
     return s.taskIds ? s.taskIds.includes(taskId) : true
   }
 
@@ -390,13 +433,12 @@ export function canAccessStores(session?: Session | null): boolean {
  */
 export function canManageAccount(
   operator: Session | null,
-  target: Pick<AccountSummary, 'role' | 'departments' | 'department'>
+  target: Pick<AccountSummary, 'role' | 'departments' | 'department' | 'managerUsername'>
 ): boolean {
   if (!operator) return false
   if (target.role === 'admin') return false
   if (operator.role === 'admin') return true
-  if (operator.role !== 'dept_admin') return false
-  if (target.role !== 'staff') return false
+  if (operator.role !== 'dept_admin' && operator.role !== 'region_admin') return false
 
   const opDepts = new Set(allowedDepartmentsOf(operator) ?? [])
   const targetDepts =
@@ -405,7 +447,15 @@ export function canManageAccount(
       : target.department
         ? [target.department]
         : []
-  return targetDepts.some((d) => opDepts.has(d))
+  if (!targetDepts.some((d) => opDepts.has(d))) return false
+
+  if (operator.role === 'dept_admin') {
+    return target.role === 'region_admin' || target.role === 'staff'
+  }
+  return (
+    target.role === 'staff' &&
+    (!target.managerUsername || target.managerUsername === operator.username)
+  )
 }
 
 function assertOperatorForTarget(target: StoredAccount): {
@@ -422,27 +472,44 @@ function assertOperatorForTarget(target: StoredAccount): {
   if (operator.role === 'admin') {
     return { operator, opDepts: null }
   }
-  if (target.role !== 'staff') {
-    throw new AuthError('部门管理员不能修改其他管理员账号')
-  }
   const opScope = allowedDepartmentsOf(operator) ?? []
   const opDepts = new Set(opScope)
   const targetDepts = resolveAccountDepartments(target) ?? []
   if (!targetDepts.some((d) => opDepts.has(d))) {
     throw new AuthError('仅可管理本部门成员')
   }
-  return { operator, opDepts }
+  if (operator.role === 'dept_admin') {
+    if (target.role !== 'region_admin' && target.role !== 'staff') {
+      throw new AuthError('部门管理员不能修改同级或上级管理员账号')
+    }
+    return { operator, opDepts }
+  }
+  if (operator.role === 'region_admin') {
+    if (target.role !== 'staff') {
+      throw new AuthError('区域管理员仅可管理下属部门成员')
+    }
+    if (target.managerUsername && target.managerUsername !== operator.username) {
+      throw new AuthError('区域管理员仅可管理直属本人或未分配归属的部门成员')
+    }
+    return { operator, opDepts }
+  }
+  throw new AuthError('仅管理员可执行此操作')
 }
 
-/* 人员权限列表：原始管理员 → 部门管理员 → 普通成员；部门管理员仅返回本部门相关账号 */
+/* 人员权限列表：原始管理员 → 部门管理员 → 区域管理员 → 部门成员；下级管理员仅返回管辖范围账号 */
 export function listAccounts(): AccountSummary[] {
   const operator = getSession()
-  const roleOrder: Record<AccountRole, number> = { admin: 0, dept_admin: 1, staff: 2 }
+  const roleOrder: Record<AccountRole, number> = {
+    admin: 0,
+    dept_admin: 1,
+    region_admin: 2,
+    staff: 3
+  }
   const permOrder: Record<AccountPermission, number> = { pending: 0, active: 1, disabled: 2 }
 
   let list = readAccounts().map(toSummary)
 
-  if (operator && operator.role === 'dept_admin') {
+  if (operator && (operator.role === 'dept_admin' || operator.role === 'region_admin')) {
     const opDepts = new Set(allowedDepartmentsOf(operator) ?? [])
     list = list.filter((item) => {
       if (item.role === 'admin') return false
@@ -451,7 +518,15 @@ export function listAccounts(): AccountSummary[] {
         : item.department
           ? [item.department]
           : []
-      return itemDepts.some((d) => opDepts.has(d))
+      if (!itemDepts.some((d) => opDepts.has(d))) return false
+      if (operator.role === 'region_admin') {
+        if (item.username === operator.username) return true
+        return (
+          item.role === 'staff' &&
+          (!item.managerUsername || item.managerUsername === operator.username)
+        )
+      }
+      return true
     })
   }
 
@@ -537,16 +612,26 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
   }
   if (findAccount(phone)) throw new AuthError('该手机号已存在')
 
-  const targetRole: 'dept_admin' | 'staff' =
-    operator.role === 'admin' && input.role === 'dept_admin' ? 'dept_admin' : 'staff'
-  if (input.role === 'dept_admin' && operator.role !== 'admin') {
-    throw new AuthError('仅原始管理员可任命部门管理员')
+  let targetRole: 'dept_admin' | 'region_admin' | 'staff' = 'staff'
+  if (input.role === 'dept_admin') {
+    if (operator.role !== 'admin') {
+      throw new AuthError('仅原始管理员可任命部门管理员')
+    }
+    targetRole = 'dept_admin'
+  } else if (input.role === 'region_admin') {
+    if (input.department !== 'quyu') {
+      throw new AuthError('仅运营中心区域运营部支持区域管理员身份')
+    }
+    if (operator.role !== 'admin' && operator.role !== 'dept_admin') {
+      throw new AuthError('仅原始管理员或部门管理员可任命区域管理员')
+    }
+    targetRole = 'region_admin'
   }
 
-  if (operator.role === 'dept_admin') {
+  if (operator.role === 'dept_admin' || operator.role === 'region_admin') {
     const opScope = allowedDepartmentsOf(operator) ?? []
     if (!opScope.includes(input.department)) {
-      throw new AuthError('部门管理员仅可新增本部门成员')
+      throw new AuthError('仅可新增本部门成员')
     }
   }
 
@@ -555,6 +640,19 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
   const salt = toBase64(saltBytes)
   const now = new Date().toISOString()
   const departments: DepartmentKey[] = [input.department]
+  const resolvedQuyuRole: QuyuRole | undefined =
+    input.department === 'quyu'
+      ? targetRole === 'dept_admin'
+        ? 'gm'
+        : targetRole === 'region_admin'
+          ? 'regional_manager'
+          : 'supervisor'
+      : undefined
+  const resolvedManagerUsername =
+    input.department === 'quyu' && targetRole === 'staff'
+      ? input.managerUsername?.trim() ||
+        (operator.role === 'region_admin' ? operator.username : undefined)
+      : undefined
   const account: StoredAccount = {
     username: phone,
     displayName: name,
@@ -568,6 +666,8 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
     permission: 'active',
     departments,
     taskIds: targetRole === 'staff' ? sanitizeTaskIds(input.taskIds, departments) : undefined,
+    quyuRole: resolvedQuyuRole,
+    managerUsername: resolvedManagerUsername,
     createdAt: now,
     updatedAt: now
   }
@@ -588,14 +688,17 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
   return toSummary(account)
 }
 
-/* 原始管理员任命 / 撤销部门管理员 */
+/* 原始管理员任命 / 撤销部门管理员 / 区域管理员 */
 export function setAccountRole(
   username: string,
-  nextRole: 'dept_admin' | 'staff'
+  nextRole: 'dept_admin' | 'region_admin' | 'staff'
 ): AccountSummary {
   const operator = getSession()
-  if (!operator || operator.role !== 'admin') {
-    throw new AuthError('仅原始管理员可设置或撤销其他管理员')
+  if (!operator || (operator.role !== 'admin' && operator.role !== 'dept_admin')) {
+    throw new AuthError('仅原始管理员或部门管理员可调整角色身份')
+  }
+  if (operator.role === 'dept_admin' && nextRole === 'dept_admin') {
+    throw new AuthError('仅原始管理员可任命部门管理员')
   }
 
   const accounts = readAccounts()
@@ -605,18 +708,32 @@ export function setAccountRole(
   if (index < 0) throw new AuthError('账号不存在')
   const current = accounts[index]
   if (current.role === 'admin') throw new AuthError('原始管理员身份不可修改')
+  if (operator.role === 'dept_admin') {
+    assertOperatorForTarget(current)
+  }
 
   const depts = resolveAccountDepartments(current) ?? [defaultDepartmentKey]
+  const isQuyu = depts.includes('quyu') || current.department === 'quyu'
+  const nextQuyuRole: QuyuRole | undefined = isQuyu
+    ? nextRole === 'dept_admin'
+      ? 'gm'
+      : nextRole === 'region_admin'
+        ? 'regional_manager'
+        : 'supervisor'
+    : current.quyuRole
+
   const updated: StoredAccount = {
     ...current,
     role: nextRole,
-    permission: nextRole === 'dept_admin' ? 'active' : permissionOf(current),
+    permission: nextRole !== 'staff' ? 'active' : permissionOf(current),
     department: current.department ?? depts[0],
     departments: depts,
     taskIds:
-      nextRole === 'dept_admin'
+      nextRole !== 'staff'
         ? undefined
         : sanitizeTaskIds(current.taskIds, depts),
+    quyuRole: nextQuyuRole,
+    managerUsername: nextRole === 'staff' ? current.managerUsername : undefined,
     updatedAt: new Date().toISOString()
   }
   accounts[index] = updated
@@ -775,6 +892,97 @@ export function updateAccountModules(
   return toSummary(updated)
 }
 
+/* 设置运营中心区域运营部成员的角色身份（部门管理员 > 区域管理员 > 部门成员）与直属区域管理员 */
+export function updateAccountQuyuProfile(
+  username: string,
+  profile: {
+    role?: 'dept_admin' | 'region_admin' | 'staff'
+    quyuRole?: QuyuRole
+    managerUsername?: string
+  }
+): AccountSummary {
+  const accounts = readAccounts()
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+  const current = accounts[index]
+  if (current.role === 'admin') throw new AuthError('原始管理员身份不可修改')
+  const operator = getSession()
+  if (!operator || !isAnyAdmin(operator)) {
+    throw new AuthError('仅管理员可调整运营部角色')
+  }
+  if (operator.role !== 'admin') {
+    assertOperatorForTarget(current)
+  }
+
+  const targetAccountRole: 'dept_admin' | 'region_admin' | 'staff' =
+    profile.role ??
+    (profile.quyuRole === 'gm'
+      ? 'dept_admin'
+      : profile.quyuRole === 'regional_manager'
+        ? 'region_admin'
+        : profile.quyuRole === 'supervisor'
+          ? 'staff'
+          : current.role)
+
+  if (operator.role === 'dept_admin' && targetAccountRole === 'dept_admin') {
+    throw new AuthError('仅原始管理员可设为部门管理员')
+  }
+  if (operator.role === 'region_admin' && targetAccountRole !== 'staff') {
+    throw new AuthError('区域管理员仅可管理下属部门成员')
+  }
+
+  const nextQuyuRole: QuyuRole =
+    targetAccountRole === 'dept_admin'
+      ? 'gm'
+      : targetAccountRole === 'region_admin'
+        ? 'regional_manager'
+        : 'supervisor'
+
+  const depts = resolveAccountDepartments(current) ?? ['quyu']
+  const quyuTaskIds = standardTasks
+    .filter((t) => t.dept === 'quyu' && !isAdminOnlyTask(t.id))
+    .map((t) => t.id)
+
+  const nextManager =
+    targetAccountRole === 'staff'
+      ? profile.managerUsername !== undefined
+        ? profile.managerUsername.trim() || undefined
+        : current.managerUsername
+      : undefined
+
+  const updated: StoredAccount = {
+    ...current,
+    role: targetAccountRole,
+    permission: targetAccountRole !== 'staff' ? 'active' : permissionOf(current),
+    taskIds:
+      targetAccountRole !== 'staff'
+        ? undefined
+        : current.taskIds && current.taskIds.length > 0
+          ? sanitizeTaskIds(current.taskIds, depts)
+          : quyuTaskIds,
+    quyuRole: nextQuyuRole,
+    managerUsername: nextManager,
+    updatedAt: new Date().toISOString()
+  }
+  accounts[index] = updated
+  writeAccounts(accounts)
+  return toSummary(updated)
+}
+
+/* 返回所有属于或可查看「运营中心区域运营部（quyu）」的已开通内部账号 */
+export function listQuyuAccounts(): AccountSummary[] {
+  return readAccounts()
+    .filter((a) => {
+      if (a.role === 'admin') return false
+      if (permissionOf(a) !== 'active') return false
+      const depts = resolveAccountDepartments(a) ?? []
+      return depts.includes('quyu') || a.department === 'quyu'
+    })
+    .map(toSummary)
+}
+
 async function buildDemoAccounts(now: string): Promise<StoredAccount[]> {
   const presets: Array<{
     phone: string
@@ -846,6 +1054,101 @@ async function buildDemoAccounts(now: string): Promise<StoredAccount[]> {
   return result
 }
 
+async function buildQuyuDemoAccounts(now: string): Promise<StoredAccount[]> {
+  const quyuTaskIds = standardTasks
+    .filter((t) => t.dept === 'quyu' && !isAdminOnlyTask(t.id))
+    .map((t) => t.id)
+
+  const presets: Array<{
+    phone: string
+    name: string
+    gender: Gender
+    role: 'dept_admin' | 'region_admin' | 'staff'
+    quyuRole: QuyuRole
+    managerUsername?: string
+  }> = [
+    {
+      phone: '13800138010',
+      name: '周远',
+      gender: 'male',
+      role: 'dept_admin',
+      quyuRole: 'gm'
+    },
+    {
+      phone: '13800138011',
+      name: '李明',
+      gender: 'male',
+      role: 'region_admin',
+      quyuRole: 'regional_manager'
+    },
+    {
+      phone: '13800138012',
+      name: '陈宇',
+      gender: 'male',
+      role: 'region_admin',
+      quyuRole: 'regional_manager'
+    },
+    {
+      phone: '13800138013',
+      name: '罗晴',
+      gender: 'female',
+      role: 'staff',
+      quyuRole: 'supervisor',
+      managerUsername: '13800138011'
+    },
+    {
+      phone: '13800138014',
+      name: '周凯',
+      gender: 'male',
+      role: 'staff',
+      quyuRole: 'supervisor',
+      managerUsername: '13800138011'
+    },
+    {
+      phone: '13800138015',
+      name: '林悦',
+      gender: 'female',
+      role: 'staff',
+      quyuRole: 'supervisor',
+      managerUsername: '13800138012'
+    },
+    {
+      phone: '13800138016',
+      name: '苏禾',
+      gender: 'female',
+      role: 'staff',
+      quyuRole: 'supervisor',
+      managerUsername: '13800138012'
+    }
+  ]
+
+  const result: StoredAccount[] = []
+  for (const item of presets) {
+    const saltBytes = new Uint8Array(SALT_BYTES)
+    crypto.getRandomValues(saltBytes)
+    const salt = toBase64(saltBytes)
+    result.push({
+      username: item.phone,
+      displayName: item.name,
+      role: item.role,
+      salt,
+      hash: await deriveHash(DEMO_MEMBER_PASSWORD, salt, DEFAULT_ITERATIONS),
+      iterations: DEFAULT_ITERATIONS,
+      phone: item.phone,
+      department: 'quyu',
+      gender: item.gender,
+      permission: 'active',
+      departments: ['quyu'],
+      taskIds: item.role === 'staff' ? quyuTaskIds : undefined,
+      quyuRole: item.quyuRole,
+      managerUsername: item.managerUsername,
+      createdAt: now,
+      updatedAt: now
+    })
+  }
+  return result
+}
+
 /* 首次使用时初始化默认原始管理员与部门角色演示账号 */
 export async function ensureSeeded(): Promise<void> {
   let accounts = readAccounts()
@@ -867,8 +1170,10 @@ export async function ensureSeeded(): Promise<void> {
       updatedAt: now
     }
     const demoStaff = await buildDemoAccounts(now)
-    writeAccounts([adminAccount, ...demoStaff])
+    const quyuDemo = await buildQuyuDemoAccounts(now)
+    writeAccounts([adminAccount, ...demoStaff, ...quyuDemo])
     localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
+    localStorage.setItem(QUYU_DEMO_SEED_KEY, '1')
     return
   }
 
@@ -891,6 +1196,10 @@ export async function ensureSeeded(): Promise<void> {
     }
     if (next.role !== 'admin' && (!next.departments || next.departments.length === 0)) {
       next = { ...next, departments: resolveAccountDepartments(next) }
+      dirty = true
+    }
+    if (next.role === 'dept_admin' && next.quyuRole === 'regional_manager') {
+      next = { ...next, role: 'region_admin' }
       dirty = true
     }
     if (next.role === 'staff' && next.taskIds === undefined) {
@@ -936,6 +1245,17 @@ export async function ensureSeeded(): Promise<void> {
       dirty = true
     }
     localStorage.setItem(DEMO_STAFF_SEED_KEY, '1')
+  }
+
+  if (!localStorage.getItem(QUYU_DEMO_SEED_KEY)) {
+    const existingNames = new Set(accounts.map((a) => a.username.toLowerCase()))
+    const quyuDemo = await buildQuyuDemoAccounts(now)
+    const additions = quyuDemo.filter((d) => !existingNames.has(d.username.toLowerCase()))
+    if (additions.length > 0) {
+      accounts = [...accounts, ...additions]
+      dirty = true
+    }
+    localStorage.setItem(QUYU_DEMO_SEED_KEY, '1')
   }
 
   if (dirty) {
@@ -1024,7 +1344,9 @@ function buildSessionFromAccount(
           : account.role === 'staff'
             ? []
             : undefined,
-    modules: resolveAccountModules(account)
+    modules: resolveAccountModules(account),
+    quyuRole: account.quyuRole,
+    managerUsername: account.managerUsername
   }
 }
 
@@ -1171,6 +1493,24 @@ export async function quickDemoLogin(
     throw new AuthError('未找到可用的测试账号')
   }
 
+  const now = Date.now()
+  const session = buildSessionFromAccount(target, {
+    token: randomToken(),
+    issuedAt: now,
+    expiresAt: now + SESSION_TTL_REMEMBER_MS,
+    remember: true
+  })
+  persistSession(session)
+  return session
+}
+
+/* 按具体账号 username 免密快捷登录（用于运营部总经理/区域经理/区域督导三级验证） */
+export async function quickDemoLoginByUsername(username: string): Promise<Session> {
+  await ensureSeeded()
+  const target = findAccount(username)
+  if (!target) {
+    throw new AuthError('未找到指定的测试账号')
+  }
   const now = Date.now()
   const session = buildSessionFromAccount(target, {
     token: randomToken(),

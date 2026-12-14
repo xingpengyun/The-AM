@@ -22,11 +22,13 @@ import {
   isAdminOnlyTask,
   isSuperAdmin,
   listAccounts,
+  listQuyuAccounts,
   roleLabel,
   setAccountPermission,
   setAccountRole,
   updateAccountDepartments,
   updateAccountModules,
+  updateAccountQuyuProfile,
   updateAccountTasks,
   type AccountPermission,
   type AccountSummary,
@@ -96,11 +98,11 @@ function taskSummaryInfo(row: AccountSummary): {
   if (row.role === 'admin') {
     return { label: '全部任务节点', title: '原始管理员拥有全部部门所有标准任务权限', empty: false }
   }
-  if (row.role === 'dept_admin') {
+  if (row.role === 'dept_admin' || row.role === 'region_admin') {
     const total = totalDeptTasksCount(row)
     return {
       label: `本部门全部（${total} 项）`,
-      title: '部门管理员默认拥有所管辖部门全部任务节点权限',
+      title: `${row.role === 'dept_admin' ? '部门管理员' : '区域管理员'}默认拥有所属部门全部任务节点权限`,
       empty: false
     }
   }
@@ -160,14 +162,71 @@ export default function PermissionsView() {
     () => availableDepartments[0]?.key ?? departments[0].key
   )
   const [newGender, setNewGender] = useState<Gender>('male')
-  const [newRole, setNewRole] = useState<'staff' | 'dept_admin'>('staff')
+  const [newRole, setNewRole] = useState<'staff' | 'region_admin' | 'dept_admin'>('staff')
+  const [newManagerUsername, setNewManagerUsername] = useState<string>('')
+  const [quyuEditUser, setQuyuEditUser] = useState<AccountSummary | null>(null)
+  const [quyuRoleDraft, setQuyuRoleDraft] = useState<'dept_admin' | 'region_admin' | 'staff'>('staff')
+  const [quyuManagerDraft, setQuyuManagerDraft] = useState<string>('')
   const [openTasksAfterCreate, setOpenTasksAfterCreate] = useState(true)
   const [creating, setCreating] = useState(false)
   const [pendingDeleteAccount, setPendingDeleteAccount] = useState<AccountSummary | null>(null)
 
+  const quyuManagers = useMemo(
+    () =>
+      listQuyuAccounts().filter(
+        (a) => a.role === 'region_admin' || a.quyuRole === 'regional_manager'
+      ),
+    [accounts]
+  )
+
+  const quyuManagerNameMap = useMemo(
+    () => new Map(quyuManagers.map((m) => [m.username, m.displayName])),
+    [quyuManagers]
+  )
+
+  function isQuyuAccount(row: AccountSummary): boolean {
+    const depts = row.departments ?? (row.department ? [row.department] : [])
+    return depts.includes('quyu') || row.department === 'quyu'
+  }
+
+  function quyuSupervisorGroupLabel(row: AccountSummary): string | null {
+    if (row.role !== 'staff' || !row.managerUsername) return null
+    const mName = quyuManagerNameMap.get(row.managerUsername)
+    return mName ? `归属：${mName}` : null
+  }
+
+  function openQuyuProfileModal(row: AccountSummary): void {
+    const effectiveRole: 'dept_admin' | 'region_admin' | 'staff' =
+      row.role === 'dept_admin'
+        ? 'dept_admin'
+        : row.role === 'region_admin'
+          ? 'region_admin'
+          : 'staff'
+    setQuyuEditUser(row)
+    setQuyuRoleDraft(effectiveRole)
+    setQuyuManagerDraft(row.managerUsername ?? quyuManagers[0]?.username ?? '')
+  }
+
+  function saveQuyuProfile(): void {
+    if (!quyuEditUser) return
+    try {
+      updateAccountQuyuProfile(quyuEditUser.username, {
+        role: quyuRoleDraft,
+        managerUsername: quyuRoleDraft === 'staff' ? quyuManagerDraft : undefined
+      })
+      toast(`已更新 ${quyuEditUser.displayName} 的角色身份与归属`, 'success')
+      setQuyuEditUser(null)
+      refresh()
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '角色配置更新失败', 'warning')
+    }
+  }
+
   const stats = useMemo(() => {
     const total = accounts.length
-    const admins = accounts.filter((a) => a.role === 'admin' || a.role === 'dept_admin').length
+    const admins = accounts.filter(
+      (a) => a.role === 'admin' || a.role === 'dept_admin' || a.role === 'region_admin'
+    ).length
     const active = accounts.filter((a) => a.role === 'staff' && a.permission === 'active').length
     const pending = accounts.filter((a) => a.permission === 'pending').length
     const disabled = accounts.filter((a) => a.permission === 'disabled').length
@@ -177,7 +236,12 @@ export default function PermissionsView() {
   const filteredAccounts = useMemo(() => {
     const query = keyword.trim().toLowerCase()
     return accounts.filter((row) => {
-      if (statusFilter === 'admins' && row.role !== 'admin' && row.role !== 'dept_admin') {
+      if (
+        statusFilter === 'admins' &&
+        row.role !== 'admin' &&
+        row.role !== 'dept_admin' &&
+        row.role !== 'region_admin'
+      ) {
         return false
       }
       if (statusFilter === 'active' && (row.role !== 'staff' || row.permission !== 'active')) {
@@ -485,9 +549,13 @@ export default function PermissionsView() {
     setNewName('')
     setNewPhone('')
     setNewPassword(DEMO_MEMBER_PASSWORD)
-    setNewDept(availableDepartments[0]?.key ?? departments[0].key)
+    const initialDept = availableDepartments[0]?.key ?? departments[0].key
+    setNewDept(initialDept)
     setNewGender('male')
     setNewRole('staff')
+    setNewManagerUsername(
+      session?.role === 'region_admin' ? session.username : (quyuManagers[0]?.username ?? '')
+    )
     setOpenTasksAfterCreate(true)
     setCreateOpen(true)
   }
@@ -497,19 +565,28 @@ export default function PermissionsView() {
     if (creating) return
     setCreating(true)
     try {
+      const allowedRole: 'staff' | 'region_admin' | 'dept_admin' = isRootAdmin
+        ? newRole
+        : session?.role === 'dept_admin' && newDept === 'quyu' && newRole === 'region_admin'
+          ? 'region_admin'
+          : 'staff'
       const created = await createMemberAccount({
         name: newName,
         phone: newPhone,
         password: newPassword,
         department: newDept,
         gender: newGender,
-        role: isRootAdmin ? newRole : 'staff',
+        role: allowedRole,
+        managerUsername:
+          newDept === 'quyu' && allowedRole === 'staff' ? newManagerUsername : undefined,
         taskIds: []
       })
       toast(
         created.role === 'dept_admin'
           ? `已创建部门管理员「${created.displayName}」（分管 ${departmentName(newDept)}）`
-          : `已创建成员「${created.displayName}」（登录账号：${created.username}）`,
+          : created.role === 'region_admin'
+            ? `已创建区域管理员「${created.displayName}」`
+            : `已创建部门成员「${created.displayName}」（登录账号：${created.username}）`,
         'success'
       )
       refresh()
@@ -540,13 +617,15 @@ export default function PermissionsView() {
           <div className="page-title-row">
             <h1>人员权限管理</h1>
             <Badge variant={isRootAdmin ? 'lavender' : 'sky'}>
-              {isRootAdmin ? '原始管理员视角' : `部门管理员 · ${operatorScopeLabel}`}
+              {isRootAdmin
+                ? '原始管理员视角'
+                : `${roleLabel(session?.role)} · ${operatorScopeLabel}`}
             </Badge>
           </div>
           <p className="page-sub">
             {isRootAdmin
-              ? '您是原始管理员：可设置或撤销各部门管理员，并按部门及 L 任务流程节点为每位成员分配操作权限（无权限节点自动呈现灰色锁定界面）。'
-              : `您是部门管理员（分管：${operatorScopeLabel}）：可审核本部门成员并按任务流程节点配置每个人的操作权限。`}
+              ? '您是原始管理员：可设置或撤销各部门管理员与区域管理员，并按部门及具体任务为每位成员分配操作权限（无权限任务自动呈现灰色锁定界面）。'
+              : `您是${roleLabel(session?.role)}（管辖：${operatorScopeLabel}）：可管理权限范围内的成员与具体任务权限。`}
           </p>
         </div>
         <div className="page-actions">
@@ -651,7 +730,7 @@ export default function PermissionsView() {
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               type="text"
-              placeholder="搜索姓名、手机号、部门或 L 节点…"
+              placeholder="搜索姓名、手机号、部门或任务名称…"
               aria-label="搜索人员"
             />
             {keyword ? (
@@ -695,18 +774,25 @@ export default function PermissionsView() {
                       <span className="truncate">{row.phone ?? row.username}</span>
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge variant={statusVariant(row.permission)}>
-                      {statusText(row.permission)}
-                    </Badge>
-                    {row.role === 'admin' ? (
-                      <Badge variant="lavender">原始管理员</Badge>
-                    ) : row.role === 'dept_admin' ? (
-                      <Badge variant="sky">部门管理员</Badge>
-                    ) : (
-                      <Badge variant="default">部门成员</Badge>
-                    )}
-                  </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge variant={statusVariant(row.permission)}>
+                        {statusText(row.permission)}
+                      </Badge>
+                      {row.role === 'admin' ? (
+                        <Badge variant="lavender">原始管理员</Badge>
+                      ) : row.role === 'dept_admin' ? (
+                        <Badge variant="sky">部门管理员</Badge>
+                      ) : row.role === 'region_admin' ? (
+                        <Badge variant="mint">区域管理员</Badge>
+                      ) : (
+                        <Badge variant="default">部门成员</Badge>
+                      )}
+                      {isQuyuAccount(row) && quyuSupervisorGroupLabel(row) ? (
+                        <span className="text-[11px] text-[var(--min-ink-3)]">
+                          {quyuSupervisorGroupLabel(row)}
+                        </span>
+                      ) : null}
+                    </div>
                 </div>
 
                 <div className="mt-3 space-y-2 rounded-xl bg-[var(--min-pod-soft)] p-3 text-[12px]">
@@ -785,7 +871,7 @@ export default function PermissionsView() {
                 <th>姓名 / 登录账号</th>
                 <th>角色身份</th>
                 <th>所属 / 分管部门</th>
-                <th>任务流程权限（L 节点）</th>
+                <th>任务操作权限</th>
                 <th>专项模块（巡店 / 培训）</th>
                 <th>账号状态</th>
                 <th className="right">操作</th>
@@ -818,13 +904,27 @@ export default function PermissionsView() {
                     </td>
 
                     <td>
-                      {row.role === 'admin' ? (
-                        <Badge variant="lavender">原始管理员</Badge>
-                      ) : row.role === 'dept_admin' ? (
-                        <Badge variant="sky">部门管理员</Badge>
-                      ) : (
-                        <Badge variant="default">部门成员</Badge>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {row.role === 'admin' ? (
+                          <Badge variant="lavender">原始管理员</Badge>
+                        ) : row.role === 'dept_admin' ? (
+                          <Badge variant="sky">部门管理员</Badge>
+                        ) : row.role === 'region_admin' ? (
+                          <Badge variant="mint">区域管理员</Badge>
+                        ) : (
+                          <Badge variant="default">部门成员</Badge>
+                        )}
+                        {row.role !== 'admin' && isQuyuAccount(row) && quyuSupervisorGroupLabel(row) ? (
+                          <button
+                            type="button"
+                            className="scope-pill-btn"
+                            title="点击调整运营部角色身份与直属区域管理员"
+                            onClick={() => openQuyuProfileModal(row)}
+                          >
+                            <span className="scope-text">{quyuSupervisorGroupLabel(row)}</span>
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
 
                     <td>
@@ -851,7 +951,7 @@ export default function PermissionsView() {
                         <button
                           type="button"
                           className={`scope-pill-btn${taskInfo.empty ? ' is-empty-warn' : ''}`}
-                          title={`点击按 L 任务节点分配权限 · ${taskInfo.title}`}
+                          title={`点击按具体任务分配权限 · ${taskInfo.title}`}
                           onClick={() => openTaskModal(row)}
                         >
                           <span className="scope-text">{taskInfo.label}</span>
@@ -927,6 +1027,16 @@ export default function PermissionsView() {
                         </span>
                       ) : (
                         <div className="perm-actions">
+                          {isQuyuAccount(row) ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openQuyuProfileModal(row)}
+                            >
+                              角色职级
+                            </Button>
+                          ) : null}
+
                           {row.role === 'staff' ? (
                             <Button
                               size="sm"
@@ -1160,7 +1270,7 @@ export default function PermissionsView() {
                       type="text"
                       value={taskSearch}
                       onChange={(e) => setTaskSearch(e.target.value)}
-                      placeholder="筛选编码如 L1、L2a 或名称…"
+                      placeholder="搜索任务名称或编号…"
                     />
                     {taskSearch ? (
                       <button type="button" onClick={() => setTaskSearch('')}>
@@ -1364,7 +1474,13 @@ export default function PermissionsView() {
                     <HandoverSelect
                       value={newDept}
                       options={availableDepartments.map((d) => ({ value: d.key, label: d.name }))}
-                      onChange={(val) => setNewDept(val as DepartmentKey)}
+                      onChange={(val) => {
+                        const nextDept = val as DepartmentKey
+                        setNewDept(nextDept)
+                        if (nextDept !== 'quyu' && newRole === 'region_admin') {
+                          setNewRole('staff')
+                        }
+                      }}
                     />
                   </div>
 
@@ -1380,16 +1496,53 @@ export default function PermissionsView() {
                     />
                   </div>
 
-                  {isRootAdmin ? (
+                  {isRootAdmin || (session?.role === 'dept_admin' && newDept === 'quyu') ? (
                     <div className="perm-field">
                       <span>角色身份</span>
                       <HandoverSelect
                         value={newRole}
                         options={[
-                          { value: 'staff', label: '部门成员（按 L 节点分配权限）' },
-                          { value: 'dept_admin', label: '部门管理员（分管所选部门）' }
+                          {
+                            value: 'staff',
+                            label:
+                              newDept === 'quyu'
+                                ? '部门成员（仅查看本人排期 · 按具体任务分配权限）'
+                                : '部门成员（按具体任务分配权限）'
+                          },
+                          ...(newDept === 'quyu'
+                            ? [
+                                {
+                                  value: 'region_admin',
+                                  label: '区域管理员（仅管辖本人门店 · 给成员排期）'
+                                }
+                              ]
+                            : []),
+                          ...(isRootAdmin
+                            ? [
+                                {
+                                  value: 'dept_admin',
+                                  label: '部门管理员（分管所选部门）'
+                                }
+                              ]
+                            : [])
                         ]}
-                        onChange={(val) => setNewRole(val as 'staff' | 'dept_admin')}
+                        onChange={(val) =>
+                          setNewRole(val as 'staff' | 'region_admin' | 'dept_admin')
+                        }
+                      />
+                    </div>
+                  ) : null}
+
+                  {newDept === 'quyu' && newRole === 'staff' && quyuManagers.length > 0 ? (
+                    <div className="perm-field">
+                      <span>直属区域管理员</span>
+                      <HandoverSelect
+                        value={newManagerUsername}
+                        options={quyuManagers.map((m) => ({
+                          value: m.username,
+                          label: m.displayName
+                        }))}
+                        onChange={(val) => setNewManagerUsername(val)}
                       />
                     </div>
                   ) : null}
@@ -1402,7 +1555,7 @@ export default function PermissionsView() {
                       checked={openTasksAfterCreate}
                       onChange={(e) => setOpenTasksAfterCreate(e.target.checked)}
                     />
-                    <span>创建完成后立即打开「任务流程节点权限」为其勾选 L 节点</span>
+                    <span>创建完成后立即打开「任务操作权限」为其勾选可操作任务</span>
                   </label>
                 ) : null}
 
@@ -1424,6 +1577,93 @@ export default function PermissionsView() {
             document.body
           )
         : null}
+      {/* ---------------- 弹窗 4：运营部角色身份与归属配置 ---------------- */}
+      {quyuEditUser
+        ? createPortal(
+            <div
+              className="scope-mask"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setQuyuEditUser(null)
+              }}
+            >
+              <div
+                className="scope-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="设置运营部角色与归属"
+              >
+                <div className="scope-modal-head">
+                  <div>
+                    <strong>运营部角色与归属设置</strong>
+                    <span>
+                      {quyuEditUser.displayName}（{quyuEditUser.username}）
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="scope-close"
+                    onClick={() => setQuyuEditUser(null)}
+                    aria-label="关闭"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="space-y-3 py-3">
+                  <div className="perm-field">
+                    <span>角色身份（部门管理员 &gt; 区域管理员 &gt; 部门成员）</span>
+                    <HandoverSelect
+                      value={quyuRoleDraft}
+                      options={[
+                        ...(isRootAdmin
+                          ? [{ value: 'dept_admin', label: '部门管理员（全部权限）' }]
+                          : []),
+                        ...(isRootAdmin || session?.role === 'dept_admin'
+                          ? [{ value: 'region_admin', label: '区域管理员（本人门店与下属成员）' }]
+                          : []),
+                        { value: 'staff', label: '部门成员（仅看本人排期 · 只读）' }
+                      ]}
+                      onChange={(val) =>
+                        setQuyuRoleDraft(val as 'dept_admin' | 'region_admin' | 'staff')
+                      }
+                    />
+                  </div>
+
+                  {quyuRoleDraft === 'staff' ? (
+                    <div className="perm-field">
+                      <span>直属区域管理员</span>
+                      <HandoverSelect
+                        value={quyuManagerDraft}
+                        options={quyuManagers.map((m) => ({
+                          value: m.username,
+                          label: m.displayName
+                        }))}
+                        placeholder="请选择直属区域管理员"
+                        onChange={(val) => setQuyuManagerDraft(val)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="scope-foot">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setQuyuEditUser(null)}
+                  >
+                    取消
+                  </Button>
+                  <Button type="button" size="sm" onClick={saveQuyuProfile}>
+                    保存设置
+                  </Button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+
       <ConfirmDialog
         open={Boolean(pendingDeleteAccount)}
         title="确认删除人员"

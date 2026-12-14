@@ -10,7 +10,14 @@ import { Input } from '@/components/ui/input'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { departments } from '@/data/org'
-import { ensureSeeded, login, quickDemoLogin, quickExternalDemoLogin, type AccountRole } from '@/utils/auth'
+import {
+  ensureSeeded,
+  login,
+  quickDemoLogin,
+  quickDemoLoginByUsername,
+  quickExternalDemoLogin,
+  type AccountRole
+} from '@/utils/auth'
 import type { DepartmentKey } from '@/types/domain'
 
 /* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
@@ -103,6 +110,21 @@ export default function LoginView() {
       toast(`已快捷登录：${session.displayName}`, 'success')
       const target = redirectTo ?? (role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`)
       navigate(target, { replace: true })
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : '快捷登录失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleQuickAccountLogin(username: string, redirectTo = '/dept/quyu'): Promise<void> {
+    if (loading) return
+    setErrorText('')
+    setLoading(true)
+    try {
+      const session = await quickDemoLoginByUsername(username)
+      toast(`已快捷登录：${session.displayName}`, 'success')
+      navigate(redirectTo, { replace: true })
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : '快捷登录失败')
     } finally {
@@ -271,6 +293,33 @@ export default function LoginView() {
                   >
                     招商员工2
                   </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 text-[10px] font-semibold text-white/65">
+                  区域运营三级权限（部门管理员 &gt; 区域管理员 &gt; 部门成员）
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {(
+                    [
+                      { username: '13800138010', label: '部门管理·周远' },
+                      { username: '13800138011', label: '区域管理·李明' },
+                      { username: '13800138012', label: '区域管理·陈宇' },
+                      { username: '13800138013', label: '部门成员·罗晴' },
+                      { username: '13800138015', label: '部门成员·林悦' }
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.username}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleQuickAccountLogin(item.username)}
+                      className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-center text-[10.5px] font-medium text-white/90 transition hover:border-white/40 hover:bg-white/20"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

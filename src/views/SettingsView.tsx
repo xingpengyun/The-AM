@@ -44,7 +44,7 @@ export default function SettingsView() {
       return `全部 ${departments.length} 个业务部门 · 全部标准任务节点`
     }
     const deptText = scope.map((k) => departmentName(k)).join('、')
-    if (session?.role === 'dept_admin') {
+    if (session?.role === 'dept_admin' || session?.role === 'region_admin') {
       return `${deptText}（本部门全部任务节点）`
     }
     const taskCodeMap = new Map(standardTasks.map((t) => [t.id, t.code]))
@@ -105,7 +105,11 @@ export default function SettingsView() {
                 <b>{displayName}</b>
                 <Badge
                   variant={
-                    isRootAdmin ? 'lavender' : session?.role === 'dept_admin' ? 'sky' : 'mint'
+                    isRootAdmin
+                      ? 'lavender'
+                      : session?.role === 'dept_admin'
+                        ? 'sky'
+                        : 'mint'
                   }
                 >
                   {roleLabel(session?.role)}

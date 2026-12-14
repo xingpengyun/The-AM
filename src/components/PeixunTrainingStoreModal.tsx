@@ -25,6 +25,8 @@ export interface PeixunTrainingStoreModalProps {
   items: PeixunGanttItem[]
   scheduleStore?: GanttScheduleStore
   labels?: GanttBoardLabels
+  lockedManagerName?: string
+  managerOptions?: string[]
 }
 
 const TONE_CYCLE: PeixunGanttTone[] = ['violet', 'sky', 'emerald', 'amber', 'coral']
@@ -35,18 +37,24 @@ export function PeixunTrainingStoreModal({
   trainingStores,
   items,
   scheduleStore = peixunScheduleStore,
-  labels = PEIXUN_GANTT_LABELS
+  labels = PEIXUN_GANTT_LABELS,
+  lockedManagerName,
+  managerOptions = []
 }: PeixunTrainingStoreModalProps) {
   const [newName, setNewName] = useState('')
   const [newCapacity, setNewCapacity] = useState<number>(labels.defaultCapacity)
   const [newTone, setNewTone] = useState<PeixunGanttTone>('coral')
+  const [newManagerName, setNewManagerName] = useState<string>(
+    () => lockedManagerName ?? managerOptions[0] ?? ''
+  )
   const [draftNames, setDraftNames] = useState<Record<string, string>>({})
 
   useEffect(() => {
     if (open) {
       setNewCapacity(labels.defaultCapacity)
+      setNewManagerName(lockedManagerName ?? managerOptions[0] ?? '')
     }
-  }, [open, labels.defaultCapacity])
+  }, [open, labels.defaultCapacity, lockedManagerName, managerOptions])
 
   const cycleTone = (current: PeixunGanttTone): PeixunGanttTone => {
     const idx = TONE_CYCLE.indexOf(current)
@@ -66,7 +74,8 @@ export function PeixunTrainingStoreModal({
     scheduleStore.addLane({
       name,
       capacity: cap,
-      tone: newTone
+      tone: newTone,
+      managerName: lockedManagerName || newManagerName || undefined
     })
     setNewName('')
     setNewCapacity(labels.defaultCapacity)
@@ -183,6 +192,26 @@ export function PeixunTrainingStoreModal({
                     }}
                   />
 
+                  {!lockedManagerName && managerOptions.length > 0 ? (
+                    <select
+                      aria-label={`${ts.name}归属区域管理员`}
+                      className="pxg-ts-manager-select"
+                      value={ts.managerName ?? ''}
+                      onChange={(e) =>
+                        scheduleStore.updateLane(ts.id, { managerName: e.target.value })
+                      }
+                    >
+                      <option value="">未分区域管理员</option>
+                      {managerOptions.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  ) : lockedManagerName ? (
+                    <span className="pxg-ts-manager-pill">{lockedManagerName}</span>
+                  ) : null}
+
                   <div className="pxg-ts-cap" title={`每日同时承接筹备门店${labels.laneLimitPrefix}`}>
                     <span className="pxg-ts-cap-label">{labels.laneLimitPrefix}</span>
                     <button
@@ -270,6 +299,21 @@ export function PeixunTrainingStoreModal({
                   }
                 }}
               />
+              {!lockedManagerName && managerOptions.length > 0 ? (
+                <select
+                  aria-label="新督导归属区域管理员"
+                  className="pxg-ts-manager-select"
+                  value={newManagerName}
+                  onChange={(e) => setNewManagerName(e.target.value)}
+                >
+                  <option value="">未分区域管理员</option>
+                  {managerOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
               <div className="pxg-ts-cap">
                 <span className="pxg-ts-cap-label">{labels.laneLimitPrefix}</span>
                 <input

@@ -949,6 +949,34 @@ body.workspace-active {
 .shell.is-minimal table {
   font-variant-numeric: tabular-nums;
 }
+.shell.is-minimal .stores-ledger-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.shell.is-minimal .stores-ledger-table thead tr > th {
+  border-bottom: 1px solid var(--min-frosted-border);
+}
+.shell.is-minimal .stores-ledger-table tbody tr {
+  --ledger-row-bg: var(--min-pod);
+}
+.shell.is-minimal .stores-ledger-table tbody tr:hover,
+.shell.is-minimal .stores-ledger-table tbody tr:active {
+  --ledger-row-bg: var(--min-pod-soft);
+}
+.shell.is-minimal .stores-ledger-table tbody tr.is-selected {
+  --ledger-row-bg: color-mix(in srgb, var(--primary) 9%, var(--min-pod));
+}
+[data-theme='dark'] .shell.is-minimal .stores-ledger-table tbody tr.is-selected {
+  --ledger-row-bg: color-mix(in srgb, var(--primary) 16%, var(--min-pod));
+}
+.shell.is-minimal .stores-ledger-table tbody tr > td {
+  background-color: var(--ledger-row-bg);
+  border-bottom: 1px solid var(--min-frosted-border);
+  transition: background-color 140ms var(--ease-crisp, var(--ease));
+}
+.shell.is-minimal .stores-ledger-table tbody tr:last-child > td {
+  border-bottom: 0;
+}
 
 /* ---------------- 浮层：tooltip / 菜单 / 遮罩 ---------------- */
 .min-tip-trigger {

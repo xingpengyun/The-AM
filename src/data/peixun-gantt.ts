@@ -16,6 +16,8 @@ export interface PeixunTrainingStore {
   name: string
   capacity: number
   tone: PeixunGanttTone
+  managerName?: string
+  supervisorUsername?: string
 }
 
 export interface PeixunGanttItem {
@@ -73,10 +75,38 @@ export const DEFAULT_TRAINING_STORES: PeixunTrainingStore[] = [
 ]
 
 export const DEFAULT_OPENING_SUPERVISORS: PeixunTrainingStore[] = [
-  { id: 'sup-1', name: '李明', capacity: 1, tone: 'violet' },
-  { id: 'sup-2', name: '罗晴', capacity: 1, tone: 'sky' },
-  { id: 'sup-3', name: '周凯', capacity: 1, tone: 'emerald' },
-  { id: 'sup-4', name: '林悦', capacity: 1, tone: 'amber' }
+  {
+    id: 'sup-1',
+    name: '罗晴',
+    capacity: 1,
+    tone: 'violet',
+    managerName: '李明',
+    supervisorUsername: '13800138013'
+  },
+  {
+    id: 'sup-2',
+    name: '周凯',
+    capacity: 1,
+    tone: 'sky',
+    managerName: '李明',
+    supervisorUsername: '13800138014'
+  },
+  {
+    id: 'sup-3',
+    name: '林悦',
+    capacity: 1,
+    tone: 'emerald',
+    managerName: '陈宇',
+    supervisorUsername: '13800138015'
+  },
+  {
+    id: 'sup-4',
+    name: '苏禾',
+    capacity: 1,
+    tone: 'amber',
+    managerName: '陈宇',
+    supervisorUsername: '13800138016'
+  }
 ]
 
 export interface GanttBoardLabels {
@@ -129,25 +159,25 @@ export const PEIXUN_GANTT_LABELS: GanttBoardLabels = {
 }
 
 export const QUYU_SUPERVISOR_LABELS: GanttBoardLabels = {
-  laneNoun: '开业督导',
+  laneNoun: '区域督导',
   laneShort: '督导',
   capacityUnit: '店',
   capacityPerDayUnit: '店/天',
-  laneCornerTitle: '开业督导 / 上限',
+  laneCornerTitle: '区域督导 / 上限',
   scheduleNoun: '督导排期',
-  assignBtnLabel: '分配开业督导',
-  editBtnLabel: '修改督导排期',
-  unassignedBadge: '未分配',
+  assignBtnLabel: '安排督导排期',
+  editBtnLabel: '调整督导排期',
+  unassignedBadge: '待安排',
   newScheduleTitle: '新增督导排期',
-  editScheduleTitle: '编辑督导排期',
-  manageLanesTitle: '开业督导管理',
+  editScheduleTitle: '调整督导排期',
+  manageLanesTitle: '区域督导管理',
   manageLanesSubtitle:
-    '可随时增减开业督导，督导姓名将直接作为甘特图与看板标题，并可设置每日同时带店上限',
-  addLaneHeading: '新增开业督导',
-  addLanePlaceholder: '例如：陈宇（华南区）',
+    '可随时增减区域督导（部门成员）、指定归属区域管理员，并设置每日同时带店上限',
+  addLaneHeading: '新增区域督导',
+  addLanePlaceholder: '例如：张宁（华南区）',
   addLaneBtn: '添加督导',
   laneLimitPrefix: '上限',
-  laneFieldLabel: '指派开业督导',
+  laneFieldLabel: '指派区域督导',
   dateRangeFieldLabel: '驻店带教起止日期',
   notesPlaceholder: '例如：开业前3天进场筹备、首日动线与出杯盯控…',
   defaultCapacity: 1
@@ -202,6 +232,8 @@ export interface GanttScheduleStore {
     name: string
     capacity?: number
     tone?: PeixunGanttTone
+    managerName?: string
+    supervisorUsername?: string
   }) => PeixunTrainingStore
   updateLane: (
     id: string,
@@ -267,7 +299,15 @@ export function createGanttScheduleStore(
                 ? s.name.trim()
                 : config.fallbackLaneName,
             capacity: clampCapacity(s.capacity, config.defaultCapacity),
-            tone: s.tone ?? 'violet'
+            tone: s.tone ?? 'violet',
+            managerName:
+              typeof s.managerName === 'string' && s.managerName.trim()
+                ? s.managerName.trim()
+                : undefined,
+            supervisorUsername:
+              typeof s.supervisorUsername === 'string' && s.supervisorUsername.trim()
+                ? s.supervisorUsername.trim()
+                : undefined
           }))
         }
       }
@@ -278,7 +318,7 @@ export function createGanttScheduleStore(
           const legacyParsed: unknown = JSON.parse(legacyRaw)
           if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
             const defaultById = new Map(
-              config.defaultLanes.map((d) => [d.id, d.name])
+              config.defaultLanes.map((d) => [d.id, d])
             )
             const migrated: PeixunTrainingStore[] = (
               legacyParsed as Partial<PeixunTrainingStore>[]
@@ -292,14 +332,23 @@ export function createGanttScheduleStore(
                 !rawName ||
                 Boolean(config.legacyDefaultNames?.has(rawName)) ||
                 (id === `${config.laneIdPrefix}-1` && rawName === '一')
+              const def = defaultById.get(id)
               const name = isLegacyDefault
-                ? defaultById.get(id) ?? (rawName || config.fallbackLaneName)
+                ? def?.name ?? (rawName || config.fallbackLaneName)
                 : rawName
               return {
                 id,
                 name,
                 capacity: clampCapacity(s.capacity, config.defaultCapacity),
-                tone: s.tone ?? 'violet'
+                tone: s.tone ?? def?.tone ?? 'violet',
+                managerName:
+                  typeof s.managerName === 'string' && s.managerName.trim()
+                    ? s.managerName.trim()
+                    : def?.managerName,
+                supervisorUsername:
+                  typeof s.supervisorUsername === 'string' && s.supervisorUsername.trim()
+                    ? s.supervisorUsername.trim()
+                    : def?.supervisorUsername
               }
             })
             try {
@@ -413,7 +462,9 @@ export function createGanttScheduleStore(
       id: `${config.laneIdPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: input.name.trim() || config.fallbackLaneName,
       capacity: clampCapacity(input.capacity, config.defaultCapacity),
-      tone: input.tone || 'violet'
+      tone: input.tone || 'violet',
+      managerName: input.managerName?.trim() || undefined,
+      supervisorUsername: input.supervisorUsername?.trim() || undefined
     }
     persistLanes([...cachedLanes, lane])
     return lane
@@ -430,7 +481,15 @@ export function createGanttScheduleStore(
           capacity:
             patch.capacity !== undefined
               ? clampCapacity(patch.capacity, config.defaultCapacity)
-              : s.capacity
+              : s.capacity,
+          managerName:
+            patch.managerName !== undefined
+              ? patch.managerName.trim() || undefined
+              : s.managerName,
+          supervisorUsername:
+            patch.supervisorUsername !== undefined
+              ? patch.supervisorUsername.trim() || undefined
+              : s.supervisorUsername
         }
       })
     )
@@ -609,9 +668,13 @@ export const peixunScheduleStore = createGanttScheduleStore({
   itemIdPrefix: 'px'
 })
 
+const LEGACY_QUYU_DEFAULT_NAMES = new Set(['李明', '罗晴', '周凯', '林悦'])
+
 export const quyuSupervisorStore = createGanttScheduleStore({
   itemsKey: 'bonbon:quyu-supervisor-gantt:v1',
-  lanesKey: 'bonbon:quyu-supervisors:v1',
+  lanesKey: 'bonbon:quyu-supervisors:v2',
+  legacyLanesKey: 'bonbon:quyu-supervisors:v1',
+  legacyDefaultNames: LEGACY_QUYU_DEFAULT_NAMES,
   defaultLanes: DEFAULT_OPENING_SUPERVISORS,
   defaultCapacity: 1,
   fallbackLaneName: '未命名督导',

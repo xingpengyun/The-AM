@@ -339,9 +339,11 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                     ? '总管理员'
                     : session?.role === 'dept_admin'
                       ? '部门管理员'
-                      : isExternal
-                        ? '门店学习端'
-                        : '部门成员'}
+                      : session?.role === 'region_admin'
+                        ? '区域管理员'
+                        : isExternal
+                          ? '门店学习端'
+                          : '部门成员'}
                 </div>
               </div>
             </div>

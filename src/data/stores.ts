@@ -288,7 +288,6 @@ const DEFAULT_IMPORT_KEYS = new Set([
   'signMall',
   'email',
   'coopTerm',
-  'managementFee',
   'contractAmount',
   'deposit',
   'storeAddress',

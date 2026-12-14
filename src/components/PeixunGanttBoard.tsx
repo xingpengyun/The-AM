@@ -42,6 +42,11 @@ export interface PeixunGanttBoardProps {
   focusDateRequest?: { date: string; seq: number } | null
   scheduleStore?: GanttScheduleStore
   labels?: GanttBoardLabels
+  readOnly?: boolean
+  canManageLanes?: boolean
+  showLaneManager?: boolean
+  lockedManagerName?: string
+  managerOptions?: string[]
 }
 
 type ViewMode = 'timeline' | 'board' | 'list'
@@ -139,7 +144,12 @@ export function PeixunGanttBoard({
   trainingStores,
   focusDateRequest,
   scheduleStore = peixunScheduleStore,
-  labels = PEIXUN_GANTT_LABELS
+  labels = PEIXUN_GANTT_LABELS,
+  readOnly = false,
+  canManageLanes = true,
+  showLaneManager = false,
+  lockedManagerName,
+  managerOptions = []
 }: PeixunGanttBoardProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('timeline')
   const [zoomMode, setZoomMode] = useState<ZoomMode>('month')
@@ -856,7 +866,7 @@ export function PeixunGanttBoard({
     mode: DragState['mode'],
     currentTrack: number
   ) => {
-    if (e.button !== 0) return
+    if (readOnly || e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
 
@@ -1104,26 +1114,35 @@ export function PeixunGanttBoard({
             </>
           )}
 
-          <button
-            type="button"
-            className="pxg-tool-btn"
-            onClick={() => setTsModalOpen(true)}
-            title={`调整${labels.laneNoun}数量、名称及每日带店上限`}
-          >
-            <Ico name="sliders" size={13} />
-            <span>
-              {labels.laneNoun} ({trainingStores.length})
-            </span>
-          </button>
+          {!readOnly && canManageLanes ? (
+            <button
+              type="button"
+              className="pxg-tool-btn"
+              onClick={() => setTsModalOpen(true)}
+              title={`调整${labels.laneNoun}数量、名称及每日带店上限`}
+            >
+              <Ico name="sliders" size={13} />
+              <span>
+                {labels.laneNoun} ({trainingStores.length})
+              </span>
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            className="pxg-tool-btn is-primary"
-            onClick={openCreateModal}
-          >
-            <Ico name="plus" size={13} />
-            <span>新增排期</span>
-          </button>
+          {!readOnly ? (
+            <button
+              type="button"
+              className="pxg-tool-btn is-primary"
+              onClick={openCreateModal}
+            >
+              <Ico name="plus" size={13} />
+              <span>新增排期</span>
+            </button>
+          ) : (
+            <span className="pxg-readonly-pill">
+              <Ico name="lock" size={12} />
+              <span>我的排期 · 只读</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -1140,7 +1159,7 @@ export function PeixunGanttBoard({
             requestScrollToDate(todayIso, true)
           }}
           onDragOver={(e) => {
-            if (!Array.from(e.dataTransfer.types).includes('application/x-peixun-store')) {
+            if (readOnly || !Array.from(e.dataTransfer.types).includes('application/x-peixun-store')) {
               return
             }
             e.preventDefault()
@@ -1227,7 +1246,17 @@ export function PeixunGanttBoard({
 
             {/* 按培训门店分组的泳道 */}
             <div className="pxg-lanes-wrap">
-              {trainingStores.map((ts) => {
+              {trainingStores.length === 0 ? (
+                <div className="pxg-empty" style={{ margin: 16 }}>
+                  <Ico name="calendar" size={22} />
+                  <span>
+                    {readOnly
+                      ? '暂无分配给本人的区域督导档案或排期'
+                      : `当前管辖范围内暂无${labels.laneNoun}，请先点击右上角添加`}
+                  </span>
+                </div>
+              ) : (
+                trainingStores.map((ts) => {
                 const fallbackId = trainingStores[0]?.id
                 const laneItems = liveVisibleItems.filter(
                   (it) =>
@@ -1280,7 +1309,7 @@ export function PeixunGanttBoard({
                       isDropTarget ? ' is-drop-target' : ''
                     }`}
                     onDragOver={(e) => {
-                      if (!Array.from(e.dataTransfer.types).includes('application/x-peixun-store')) {
+                      if (readOnly || !Array.from(e.dataTransfer.types).includes('application/x-peixun-store')) {
                         return
                       }
                       e.preventDefault()
@@ -1318,6 +1347,7 @@ export function PeixunGanttBoard({
                       }
                     }}
                     onDrop={(e) => {
+                      if (readOnly) return
                       const raw = e.dataTransfer.getData('application/x-peixun-store')
                       if (!raw) return
                       e.preventDefault()
@@ -1383,14 +1413,24 @@ export function PeixunGanttBoard({
                           {ts.name}
                         </span>
                       </div>
-                      {laneIsOverloaded ? (
+                      {(showLaneManager && ts.managerName) || laneIsOverloaded ? (
                         <div className="pxg-lane-badges">
-                          <span
-                            className="pxg-lane-over-badge"
-                            title={`超限 ${lanePeak}/${ts.capacity}`}
-                          >
-                            超{lanePeak}
-                          </span>
+                          {showLaneManager && ts.managerName ? (
+                            <span
+                              className="pxg-lane-mgr-badge"
+                              title={`归属区域管理员：${ts.managerName}`}
+                            >
+                              {ts.managerName}组
+                            </span>
+                          ) : null}
+                          {laneIsOverloaded ? (
+                            <span
+                              className="pxg-lane-over-badge"
+                              title={`超限 ${lanePeak}/${ts.capacity}`}
+                            >
+                              超{lanePeak}
+                            </span>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -1553,7 +1593,7 @@ export function PeixunGanttBoard({
                                   : ''
                               }${item.description ? ` · ${item.description}` : ''}`}
                               onPointerDown={(e) => {
-                                if ((e.target as HTMLElement).closest('button')) return
+                                if (readOnly || (e.target as HTMLElement).closest('button')) return
                                 startBarDrag(e, item, 'move', track)
                               }}
                               onClick={() => {
@@ -1564,13 +1604,15 @@ export function PeixunGanttBoard({
                                 openEditModal(item)
                               }}
                             >
-                              <div
-                                className="pxg-bar-resize is-start"
-                                title="左右拖拽调整开始日期"
-                                onPointerDown={(e) =>
-                                  startBarDrag(e, item, 'resize-start', track)
-                                }
-                              />
+                              {!readOnly ? (
+                                <div
+                                  className="pxg-bar-resize is-start"
+                                  title="左右拖拽调整开始日期"
+                                  onPointerDown={(e) =>
+                                    startBarDrag(e, item, 'resize-start', track)
+                                  }
+                                />
+                              ) : null}
 
                               <span className="pxg-bar-accent" aria-hidden="true" />
 
@@ -1606,7 +1648,7 @@ export function PeixunGanttBoard({
                               <button
                                 type="button"
                                 className="pxg-bar-more"
-                                title="编辑排期"
+                                title={readOnly ? '查看排期详情' : '编辑排期'}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   openEditModal(item)
@@ -1615,13 +1657,15 @@ export function PeixunGanttBoard({
                                 <Ico name="more" size={13} />
                               </button>
 
-                              <div
-                                className="pxg-bar-resize is-end"
-                                title="左右拖拽调整结束日期"
-                                onPointerDown={(e) =>
-                                  startBarDrag(e, item, 'resize-end', track)
-                                }
-                              />
+                              {!readOnly ? (
+                                <div
+                                  className="pxg-bar-resize is-end"
+                                  title="左右拖拽调整结束日期"
+                                  onPointerDown={(e) =>
+                                    startBarDrag(e, item, 'resize-end', track)
+                                  }
+                                />
+                              ) : null}
                             </div>
                           )
                         })}
@@ -1629,7 +1673,8 @@ export function PeixunGanttBoard({
                     </div>
                   </section>
                 )
-              })}
+              })
+              )}
             </div>
           </div>
         </div>
@@ -1657,6 +1702,9 @@ export function PeixunGanttBoard({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     <span className={`pxg-tone-swatch is-${ts.tone}`} />
                     <span>{ts.name}</span>
+                    {showLaneManager && ts.managerName ? (
+                      <span className="pxg-lane-mgr-badge">{ts.managerName}组</span>
+                    ) : null}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     {laneOver && (
@@ -1735,7 +1783,9 @@ export function PeixunGanttBoard({
             <div className="pxg-empty">
               <Ico name="calendar" size={24} />
               <span>
-                暂无排期，可在左侧门店窗口点击「{labels.assignBtnLabel}」或右上角「新增排期」
+                {readOnly
+                  ? '暂未收到区域管理员指派的督导排期'
+                  : `暂无排期，可在左侧门店窗口点击「${labels.assignBtnLabel}」或右上角「新增排期」`}
               </span>
             </div>
           ) : (
@@ -1810,7 +1860,13 @@ export function PeixunGanttBoard({
               onClick={(e) => e.stopPropagation()}
             >
             <div className="pxg-modal-head">
-              <span>{modal.id ? labels.editScheduleTitle : labels.newScheduleTitle}</span>
+              <span>
+                {readOnly
+                  ? `查看${labels.scheduleNoun}详情`
+                  : modal.id
+                    ? labels.editScheduleTitle
+                    : labels.newScheduleTitle}
+              </span>
               <button
                 type="button"
                 className="pxg-bar-more"
@@ -1827,6 +1883,7 @@ export function PeixunGanttBoard({
                   <label htmlFor="pxg-training-store">{labels.laneFieldLabel}</label>
                   <select
                     id="pxg-training-store"
+                    disabled={readOnly}
                     value={modal.trainingStoreId}
                     onChange={(e) =>
                       setModal({ ...modal, trainingStoreId: e.target.value })
@@ -1845,6 +1902,7 @@ export function PeixunGanttBoard({
                   <label htmlFor="pxg-store">筹备中门店</label>
                   <select
                     id="pxg-store"
+                    disabled={readOnly}
                     value={modal.storeId}
                     onChange={(e) => {
                       setModal({
@@ -1869,6 +1927,7 @@ export function PeixunGanttBoard({
                   <input
                     id="pxg-start"
                     type="date"
+                    disabled={readOnly}
                     value={modal.startDate}
                     onChange={(e) => {
                       const nextStart = e.target.value
@@ -1886,6 +1945,7 @@ export function PeixunGanttBoard({
                   <input
                     id="pxg-end"
                     type="date"
+                    disabled={readOnly}
                     value={modal.endDate}
                     min={modal.startDate}
                     onChange={(e) => setModal({ ...modal, endDate: e.target.value })}
@@ -1965,51 +2025,54 @@ export function PeixunGanttBoard({
                 })()}
               </div>
 
-              <div className="pxg-field">
-                <label>
-                  颜色标记
-                  <span className="pxg-field-sub">
-                    （{modal.tone ? TONE_LABELS[modal.tone] : '无（默认）'}）
-                  </span>
-                </label>
-                <div className="pxg-tone-picker">
-                  <button
-                    type="button"
-                    className={`pxg-tone-dot-btn is-none${
-                      !modal.tone ? ' is-active' : ''
-                    }`}
-                    title="无颜色（默认）"
-                    aria-label="无颜色标记"
-                    aria-pressed={!modal.tone}
-                    onClick={() => setModal({ ...modal, tone: undefined })}
-                  />
-                  {TONE_ORDER.map((tone) => (
+              {!readOnly ? (
+                <div className="pxg-field">
+                  <label>
+                    颜色标记
+                    <span className="pxg-field-sub">
+                      （{modal.tone ? TONE_LABELS[modal.tone] : '无（默认）'}）
+                    </span>
+                  </label>
+                  <div className="pxg-tone-picker">
                     <button
-                      key={tone}
                       type="button"
-                      className={`pxg-tone-dot-btn is-${tone}${
-                        modal.tone === tone ? ' is-active' : ''
+                      className={`pxg-tone-dot-btn is-none${
+                        !modal.tone ? ' is-active' : ''
                       }`}
-                      title={TONE_LABELS[tone]}
-                      aria-label={`选择${TONE_LABELS[tone]}`}
-                      aria-pressed={modal.tone === tone}
-                      onClick={() =>
-                        setModal({
-                          ...modal,
-                          tone: modal.tone === tone ? undefined : tone
-                        })
-                      }
+                      title="无颜色（默认）"
+                      aria-label="无颜色标记"
+                      aria-pressed={!modal.tone}
+                      onClick={() => setModal({ ...modal, tone: undefined })}
                     />
-                  ))}
+                    {TONE_ORDER.map((tone) => (
+                      <button
+                        key={tone}
+                        type="button"
+                        className={`pxg-tone-dot-btn is-${tone}${
+                          modal.tone === tone ? ' is-active' : ''
+                        }`}
+                        title={TONE_LABELS[tone]}
+                        aria-label={`选择${TONE_LABELS[tone]}`}
+                        aria-pressed={modal.tone === tone}
+                        onClick={() =>
+                          setModal({
+                            ...modal,
+                            tone: modal.tone === tone ? undefined : tone
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               <div className="pxg-field">
                 <label htmlFor="pxg-desc">排期备注</label>
                 <textarea
                   id="pxg-desc"
                   rows={2}
-                  placeholder={labels.notesPlaceholder}
+                  disabled={readOnly}
+                  placeholder={readOnly ? '无备注说明' : labels.notesPlaceholder}
                   value={modal.description}
                   onChange={(e) =>
                     setModal({ ...modal, description: e.target.value })
@@ -2020,7 +2083,7 @@ export function PeixunGanttBoard({
 
             <div className="pxg-modal-foot">
               <div className="pxg-modal-foot-left">
-                {modal.id && (
+                {!readOnly && modal.id && (
                   <>
                     <button
                       type="button"
@@ -2044,20 +2107,32 @@ export function PeixunGanttBoard({
                 )}
               </div>
               <div className="pxg-modal-actions">
-                <button
-                  type="button"
-                  className="pxg-tool-btn"
-                  onClick={() => setModal(null)}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  className="pxg-tool-btn is-primary"
-                  onClick={handleSaveModal}
-                >
-                  保存
-                </button>
+                {readOnly ? (
+                  <button
+                    type="button"
+                    className="pxg-tool-btn is-primary"
+                    onClick={() => setModal(null)}
+                  >
+                    关闭
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="pxg-tool-btn"
+                      onClick={() => setModal(null)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      className="pxg-tool-btn is-primary"
+                      onClick={handleSaveModal}
+                    >
+                      保存
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             </motion.div>
@@ -2090,14 +2165,18 @@ export function PeixunGanttBoard({
       )}
 
       {/* 泳道管理配置弹窗 */}
-      <PeixunTrainingStoreModal
-        open={tsModalOpen}
-        onClose={() => setTsModalOpen(false)}
-        trainingStores={trainingStores}
-        items={items}
-        scheduleStore={scheduleStore}
-        labels={labels}
-      />
+      {!readOnly && canManageLanes ? (
+        <PeixunTrainingStoreModal
+          open={tsModalOpen}
+          onClose={() => setTsModalOpen(false)}
+          trainingStores={trainingStores}
+          items={items}
+          scheduleStore={scheduleStore}
+          labels={labels}
+          lockedManagerName={lockedManagerName}
+          managerOptions={managerOptions}
+        />
+      ) : null}
 
       {/* 培训考核结业提交弹窗 */}
       <PeixunAssessmentModal

@@ -30,6 +30,12 @@ export interface PeixunStoreSidebarProps {
   onFocusDate: (isoDate: string) => void
   scheduleStore?: GanttScheduleStore
   labels?: GanttBoardLabels
+  readOnly?: boolean
+  emptyTitle?: string
+  emptyHint?: string
+  showManagerBadge?: boolean
+  managerOptions?: string[]
+  onAssignStoreManager?: (storeId: string, managerName: string) => void
 }
 
 interface InlineDraft {
@@ -66,7 +72,13 @@ export function PeixunStoreSidebar({
   trainingStores,
   onFocusDate,
   scheduleStore = peixunScheduleStore,
-  labels = PEIXUN_GANTT_LABELS
+  labels = PEIXUN_GANTT_LABELS,
+  readOnly = false,
+  emptyTitle = '暂无「筹备中」门店',
+  emptyHint = '可在「全门店管理」新增或调整门店状态',
+  showManagerBadge = false,
+  managerOptions = [],
+  onAssignStoreManager
 }: PeixunStoreSidebarProps) {
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
@@ -334,10 +346,8 @@ export function PeixunStoreSidebar({
       {preparingStores.length === 0 ? (
         <div className="px-store-empty">
           <Ico name="store" size={20} />
-          <span>暂无「筹备中」门店</span>
-          <span style={{ fontSize: 11, opacity: 0.8 }}>
-            可在「全门店管理」新增或调整门店状态
-          </span>
+          <span>{emptyTitle}</span>
+          <span style={{ fontSize: 11, opacity: 0.8 }}>{emptyHint}</span>
         </div>
       ) : visibleStores.length === 0 ? (
         <div className="px-store-empty">
@@ -377,15 +387,15 @@ export function PeixunStoreSidebar({
           const traineeSummary = trainees
             .map((t) => `${t.name}（${t.role}）`)
             .join('、')
-          const isEditingThis = !compactMode && draft?.storeId === store.id
+          const isEditingThis = !readOnly && !compactMode && draft?.storeId === store.id
 
           return (
             <div
               key={store.id}
               role="button"
               tabIndex={0}
-              draggable={!isEditingThis}
-              title="点击筛选，或直接拖入右侧时间轴排期"
+              draggable={!readOnly && !isEditingThis}
+              title={readOnly ? '点击定位本人排期' : '点击筛选，或直接拖入右侧时间轴排期'}
               className={`px-store-card${
                 primaryItem ? ' is-scheduled' : ' is-unscheduled'
               }${compactMode ? ' is-compact' : ''}${
@@ -394,6 +404,7 @@ export function PeixunStoreSidebar({
                 draggingStoreId === store.id ? ' is-dragging-card' : ''
               }`}
               onPointerDown={(e) => {
+                if (readOnly) return
                 if (e.button === 0) {
                   pointerDownRef.current = {
                     storeId: store.id,
@@ -403,7 +414,7 @@ export function PeixunStoreSidebar({
                 }
               }}
               onDragStart={(e) => {
-                if (isEditingThis) {
+                if (readOnly || isEditingThis) {
                   e.preventDefault()
                   return
                 }
@@ -483,10 +494,38 @@ export function PeixunStoreSidebar({
                   <span>
                     {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
                     {store.openedAt && store.regionalManager ? ' · ' : ''}
-                    {store.regionalManager ? `督导 ${store.regionalManager}` : ''}
+                    {store.regionalManager ? `区域管理 ${store.regionalManager}` : ''}
                   </span>
                 </div>
               )}
+
+              {!compactMode &&
+              showManagerBadge &&
+              onAssignStoreManager &&
+              (!store.regionalManager || store.regionalManager === '-') ? (
+                <div
+                  className="px-store-manager-assign"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span>指派区域管理员</span>
+                  <select
+                    aria-label={`为${store.name}指派区域管理员`}
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        onAssignStoreManager(store.id, e.target.value)
+                      }
+                    }}
+                  >
+                    <option value="">待指派</option>
+                    {managerOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
 
               {!compactMode && (
                 <div
@@ -526,7 +565,7 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {!compactMode && (
+              {!readOnly && !compactMode && (
                 <div className="px-store-actions">
                   <button
                     type="button"
@@ -549,7 +588,7 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {isEditingThis && draft && (
+              {!readOnly && isEditingThis && draft && (
                 <div
                   className="px-store-editor"
                   onClick={(e) => e.stopPropagation()}

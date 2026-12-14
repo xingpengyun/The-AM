@@ -11,6 +11,7 @@ import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTa
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
 import { PeixunStoreSidebar } from '@/components/PeixunStoreSidebar'
+import { QuyuRoleBar } from '@/components/QuyuRoleBar'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
@@ -42,7 +43,8 @@ import {
   pushLeadAssignNotification
 } from '@/data/notifications'
 import { useLocationReviews } from '@/data/location-reviews'
-import { attachDrawingsToStore, useStoresStore } from '@/data/stores'
+import { attachDrawingsToStore, updateStoreRecord, useStoresStore } from '@/data/stores'
+import { resolveQuyuAccessContext, type QuyuPerspective } from '@/lib/quyu-access'
 import {
   PEIXUN_GANTT_LABELS,
   QUYU_SUPERVISOR_LABELS,
@@ -327,6 +329,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [highlightedCaseId, setHighlightedCaseId] = useState<string | null>(null)
 
   /* 加盟商赋能培训规划（peixun S6）& 区域培训交付 / 开业督导排期（quyu S5）：左筹备中门店 + 中右甘特图排期看板 */
+  const session = getSession()
   const isPeixunCertView = dept?.key === 'peixun' && focusedStageKey === 's6'
   const isQuyuSupervisorView = dept?.key === 'quyu' && focusedStageKey === 's5'
   const isGanttWorkbenchView = isPeixunCertView || isQuyuSupervisorView
@@ -357,9 +360,56 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [peixunFocusReq, setPeixunFocusReq] = useState<{ date: string; seq: number } | null>(
     null
   )
+  const [quyuPerspective, setQuyuPerspective] = useState<QuyuPerspective>('gm_all')
+  const [quyuManagerName, setQuyuManagerName] = useState('')
+  const [quyuSupervisorLaneId, setQuyuSupervisorLaneId] = useState('')
+  const [quyuManagerFilterLaneId, setQuyuManagerFilterLaneId] = useState('')
+
+  const quyuAccess = useMemo(() => {
+    if (dept?.key !== 'quyu') return null
+    return resolveQuyuAccessContext({
+      session,
+      preparingStores,
+      allLanes: quyuSupervisors,
+      allItems: quyuSupervisorItems,
+      options: {
+        perspective: quyuPerspective,
+        selectedManagerName: quyuManagerName,
+        selectedSupervisorLaneId: quyuSupervisorLaneId,
+        managerFilterLaneId: quyuManagerFilterLaneId
+      }
+    })
+  }, [
+    dept?.key,
+    session,
+    preparingStores,
+    quyuSupervisors,
+    quyuSupervisorItems,
+    quyuPerspective,
+    quyuManagerName,
+    quyuSupervisorLaneId,
+    quyuManagerFilterLaneId
+  ])
+
+  const ganttPreparingStores =
+    isQuyuSupervisorView && quyuAccess ? quyuAccess.visiblePreparingStores : preparingStores
+  const ganttVisibleLanes =
+    isQuyuSupervisorView && quyuAccess ? quyuAccess.visibleLanes : activeGanttLanes
+  const ganttVisibleItems =
+    isQuyuSupervisorView && quyuAccess ? quyuAccess.visibleItems : activeGanttItems
+
+  const quyuScheduledStoreCount = useMemo(() => {
+    if (!quyuAccess) return 0
+    const scheduledIds = new Set(quyuAccess.visibleItems.map((it) => it.storeId).filter(Boolean))
+    return quyuAccess.visiblePreparingStores.filter((s) => scheduledIds.has(s.id)).length
+  }, [quyuAccess])
 
   useEffect(() => {
     setSelectedPeixunStoreId(null)
+    setQuyuPerspective('gm_all')
+    setQuyuManagerName('')
+    setQuyuSupervisorLaneId('')
+    setQuyuManagerFilterLaneId('')
   }, [dept?.key, focusedStageKey])
 
   useEffect(() => {
@@ -368,10 +418,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   }, [isGanttWorkbenchView, activeGanttStore, preparingStores])
 
   useEffect(() => {
-    if (selectedPeixunStoreId && !preparingStores.some((s) => s.id === selectedPeixunStoreId)) {
+    if (
+      selectedPeixunStoreId &&
+      !ganttPreparingStores.some((s) => s.id === selectedPeixunStoreId)
+    ) {
       setSelectedPeixunStoreId(null)
     }
-  }, [preparingStores, selectedPeixunStoreId])
+  }, [ganttPreparingStores, selectedPeixunStoreId])
 
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
@@ -499,7 +552,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   /* 供三栏客户流转使用的有序节点清单（含 L1、L2、L2a~L2d、L3...） */
   const pipelineTasks = flowSteps.flatMap((step) => [step.task, ...step.children])
-  const session = getSession()
   const deptTaskIds = new Set(deptTasks.map((t) => t.id))
   const visibleCases = customerCases.filter(
     (c) => deptTaskIds.has(c.currentTaskId) && canViewCustomerCase(c, session)
@@ -1228,6 +1280,38 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               </div>
             </div>
 
+            {/* 运营中心区域运营部三级权限控制栏（部门管理员 > 区域管理员 > 部门成员） */}
+            {dept?.key === 'quyu' && quyuAccess ? (
+              <QuyuRoleBar
+                access={quyuAccess}
+                perspective={quyuPerspective}
+                onPerspectiveChange={(next) => {
+                  setQuyuPerspective(next)
+                  setSelectedPeixunStoreId(null)
+                  if (next === 'manager' && !quyuManagerName && quyuAccess.managerOptions[0]) {
+                    setQuyuManagerName(quyuAccess.managerOptions[0])
+                  }
+                  if (next === 'supervisor' && !quyuSupervisorLaneId && quyuSupervisors[0]) {
+                    setQuyuSupervisorLaneId(quyuSupervisors[0].id)
+                  }
+                }}
+                selectedManagerName={quyuManagerName}
+                onSelectManagerName={(name) => {
+                  setQuyuManagerName(name)
+                  setSelectedPeixunStoreId(null)
+                }}
+                selectedSupervisorLaneId={quyuSupervisorLaneId}
+                onSelectSupervisorLaneId={(laneId) => {
+                  setQuyuSupervisorLaneId(laneId)
+                  setSelectedPeixunStoreId(null)
+                }}
+                managerFilterLaneId={quyuManagerFilterLaneId}
+                onManagerFilterLaneIdChange={setQuyuManagerFilterLaneId}
+                allLanesForPicker={quyuSupervisors}
+                scheduledStoreCount={quyuScheduledStoreCount}
+              />
+            ) : null}
+
             {/* 下方大卡片主体：加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
             <div
               key={focusedStageKey ?? 'all'}
@@ -1274,13 +1358,37 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       onScroll={syncFlowScroll}
                     >
                       <PeixunStoreSidebar
-                        preparingStores={preparingStores}
+                        preparingStores={ganttPreparingStores}
                         selectedStoreId={selectedPeixunStoreId}
                         onSelectStore={setSelectedPeixunStoreId}
-                        items={activeGanttItems}
-                        trainingStores={activeGanttLanes}
+                        items={ganttVisibleItems}
+                        trainingStores={ganttVisibleLanes}
                         scheduleStore={activeGanttStore}
                         labels={activeGanttLabels}
+                        readOnly={isQuyuSupervisorView && Boolean(quyuAccess?.readOnly)}
+                        emptyTitle={
+                          isQuyuSupervisorView && quyuAccess?.effectiveRole === 'supervisor'
+                            ? '暂无分配给本人的门店'
+                            : isQuyuSupervisorView && quyuAccess?.effectiveRole === 'regional_manager'
+                              ? '名下暂无「筹备中」门店'
+                              : '暂无「筹备中」门店'
+                        }
+                        emptyHint={
+                          isQuyuSupervisorView && quyuAccess?.effectiveRole === 'supervisor'
+                            ? '等待区域管理员为您安排筹备门店与排期'
+                            : isQuyuSupervisorView && quyuAccess?.effectiveRole === 'regional_manager'
+                              ? '可在「全门店管理」为门店绑定当前区域管理员'
+                              : '可在「全门店管理」新增或调整门店状态'
+                        }
+                        showManagerBadge={isQuyuSupervisorView && quyuAccess?.effectiveRole === 'gm'}
+                        managerOptions={quyuAccess?.managerOptions ?? []}
+                        onAssignStoreManager={(storeId, managerName) => {
+                          const target = allStores.find((s) => s.id === storeId)
+                          if (!target) return
+                          const { id: _id, ...rest } = target
+                          updateStoreRecord(storeId, { ...rest, regionalManager: managerName })
+                          toast(`已将该门店归属区域管理员设为「${managerName}」`, 'success')
+                        }}
                         onFocusDate={(date) =>
                           setPeixunFocusReq((prev) => ({
                             date,
@@ -1293,19 +1401,28 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
                   <div className="peixun-gantt-stage-wrap">
                     <PeixunGanttBoard
-                      preparingStores={preparingStores}
+                      preparingStores={ganttPreparingStores}
                       selectedStoreId={selectedPeixunStoreId}
-                      items={activeGanttItems}
-                      trainingStores={activeGanttLanes}
+                      items={ganttVisibleItems}
+                      trainingStores={ganttVisibleLanes}
                       scheduleStore={activeGanttStore}
                       labels={activeGanttLabels}
+                      readOnly={isQuyuSupervisorView && Boolean(quyuAccess?.readOnly)}
+                      canManageLanes={
+                        isQuyuSupervisorView && quyuAccess ? quyuAccess.canManageLanes : true
+                      }
+                      showLaneManager={
+                        isQuyuSupervisorView && Boolean(quyuAccess?.showLaneManager)
+                      }
+                      lockedManagerName={isQuyuSupervisorView ? quyuAccess?.lockedManagerName : undefined}
+                      managerOptions={isQuyuSupervisorView ? quyuAccess?.managerOptions ?? [] : []}
                       focusDateRequest={peixunFocusReq}
                     />
                   </div>
 
                   <PeixunAssessmentListSection
-                    items={activeGanttItems}
-                    trainingStores={activeGanttLanes}
+                    items={ganttVisibleItems}
+                    trainingStores={ganttVisibleLanes}
                     scheduleStore={activeGanttStore}
                     labels={activeGanttLabels}
                   />
