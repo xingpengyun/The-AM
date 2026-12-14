@@ -33,6 +33,12 @@ export default function AssignmentPushPopup() {
     if (!drawingPush) {
       markNotificationRead(item.id)
     }
+    if (item.kind === 'handover_review') {
+      toast(
+        `已定位「${item.customerTitle}」待审核交接表：请先点击「审核/驳回」核对资料，确认无误后点击「移交客服 →」`,
+        'info'
+      )
+    }
     if (drawingPush && item.targetPath) {
       navigate(item.targetPath)
       return
@@ -134,6 +140,14 @@ export default function AssignmentPushPopup() {
                   onClick={() => {
                     if (!isDrawingPush) {
                       markAllNotificationsReadForSession(session)
+                    }
+                    if (firstKind === 'handover_review') {
+                      toast(
+                        unread.length === 1 && firstItem
+                          ? `已定位「${firstItem.customerTitle}」待审核交接表：请先点击「审核/驳回」核对资料，确认无误后点击「移交客服 →」`
+                          : `当前有 ${unread.length} 位客户待您审核，请先核对资料后再点击「移交客服 →」`,
+                        'info'
+                      )
                     }
                     navigate(targetUrl)
                   }}

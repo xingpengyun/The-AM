@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
@@ -41,18 +41,19 @@ function ArrivalDateField({
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ top: number; left: number; flipUp: boolean }>({
-    top: 0,
-    left: 0,
-    flipUp: false
-  })
+  const [pos, setPos] = useState<{
+    top?: number
+    bottom?: number
+    left: number
+    flipUp: boolean
+  } | null>(null)
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
 
   const parsed = useMemo(() => (value ? parseIso(value) : null), [value])
   const [cursor, setCursor] = useState<Date>(() => parsed ?? new Date())
 
-  const syncPosition = () => {
+  const syncPosition = useCallback(() => {
     const el = btnRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -60,25 +61,32 @@ function ArrivalDateField({
     const spaceBelow = window.innerHeight - rect.bottom
     const flipUp = spaceBelow < 285 && rect.top > 285
     const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 12))
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left: clampedLeft,
+    setPos(
       flipUp
-    })
-  }
+        ? { bottom: window.innerHeight - rect.top + 6, left: clampedLeft, flipUp: true }
+        : { top: rect.bottom + 6, left: clampedLeft, flipUp: false }
+    )
+  }, [])
 
   useEffect(() => {
     if (autoOpen) {
-      const t = window.setTimeout(() => setOpen(true), 40)
+      const t = window.setTimeout(() => {
+        syncPosition()
+        setOpen(true)
+      }, 40)
       return () => window.clearTimeout(t)
     }
     return undefined
-  }, [autoOpen])
+  }, [autoOpen, syncPosition])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    syncPosition()
+  }, [open, syncPosition])
 
   useEffect(() => {
     if (!open) return
     if (parsed) setCursor(parsed)
-    syncPosition()
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return
@@ -101,7 +109,7 @@ function ArrivalDateField({
       window.removeEventListener('resize', onRelayout)
       window.removeEventListener('scroll', onRelayout, true)
     }
-  }, [open, parsed])
+  }, [open, parsed, syncPosition])
 
   const year = cursor.getFullYear()
   const month = cursor.getMonth()
@@ -115,7 +123,10 @@ function ArrivalDateField({
         <button
           ref={btnRef}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            if (!open) syncPosition()
+            setOpen((v) => !v)
+          }}
           className={`inline-flex h-7.5 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] tabular-nums outline-none transition-colors ${
             open
               ? 'border-[var(--primary)] bg-[var(--surface)] text-[var(--ink)]'
@@ -141,7 +152,7 @@ function ArrivalDateField({
 
       {createPortal(
         <AnimatePresence>
-          {open ? (
+          {open && pos ? (
             <motion.div
               ref={popRef}
               key={`arrival-cal-${item.key}`}
@@ -152,9 +163,9 @@ function ArrivalDateField({
               style={{
                 position: 'fixed',
                 top: pos.top,
+                bottom: pos.bottom,
                 left: pos.left,
-                width: 252,
-                transform: pos.flipUp ? 'translateY(-100%)' : undefined
+                width: 252
               }}
               className="z-[170] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.72)]"
             >

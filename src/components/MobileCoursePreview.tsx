@@ -2872,7 +2872,7 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 底部纯玻璃悬浮胶囊栏（选中白圆 + 深色图标，未选中深灰圆 + 白色图标） */}
+      {/* 底部暗色烟熏毛玻璃霓虹波浪胶囊栏 */}
       <div
         className={`pointer-events-none inset-x-0 z-30 flex justify-center px-4 ${
           mode === 'responsive' ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]' : 'absolute bottom-4'
@@ -2880,7 +2880,7 @@ export default function MobileCoursePreview({
       >
         <nav
           aria-label="底部主导航"
-          className="ios-dock pointer-events-auto relative grid w-full max-w-[316px] grid-cols-4 items-center rounded-full p-1.5"
+          className="ios-neon-dock pointer-events-auto relative grid h-[60px] w-full max-w-[326px] grid-cols-4 items-center overflow-hidden rounded-full"
         >
           {(() => {
             const dockTabs = [
@@ -2891,17 +2891,59 @@ export default function MobileCoursePreview({
             ] as const
             const activeIndex = dockTabs.findIndex((t) => t.key === dockTab)
             const showIndicator = !openedCourse && activeIndex >= 0
+            const shiftPct =
+              ((Math.max(0, activeIndex) + 0.5) / dockTabs.length - 0.5) * 50
             return (
               <>
-                <span
+                <div
                   aria-hidden="true"
-                  className="ios-dock-pill ios-orange-card pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-full"
-                  style={{
-                    width: 'calc((100% - 12px) / 4)',
-                    transform: `translate3d(${Math.max(0, activeIndex) * 100}%, 0, 0)`,
-                    opacity: showIndicator ? 1 : 0
-                  }}
-                />
+                  className="ios-neon-dock-wave-wrap pointer-events-none absolute inset-0 overflow-hidden rounded-full"
+                  style={{ opacity: showIndicator ? 1 : 0 }}
+                >
+                  <div
+                    className="ios-neon-dock-wave-track"
+                    style={{ transform: `translate3d(${shiftPct}%, 0, 0)` }}
+                  >
+                    <svg
+                      viewBox="0 0 800 60"
+                      preserveAspectRatio="none"
+                      className="block h-full w-full"
+                    >
+                      <defs>
+                        <linearGradient id="iosNeonWaveFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="rgba(124, 252, 227, 0.24)" />
+                          <stop offset="55%" stopColor="rgba(94, 234, 212, 0.10)" />
+                          <stop offset="100%" stopColor="rgba(94, 234, 212, 0.02)" />
+                        </linearGradient>
+                        <filter id="iosNeonWaveGlow" x="-15%" y="-35%" width="130%" height="170%">
+                          <feGaussianBlur stdDeviation="2.6" result="blur" />
+                        </filter>
+                      </defs>
+                      <path
+                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5 L 800 60 L 0 60 Z"
+                        fill="url(#iosNeonWaveFill)"
+                      />
+                      <path
+                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5"
+                        fill="none"
+                        stroke="#5EEAD4"
+                        strokeWidth={4}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                        filter="url(#iosNeonWaveGlow)"
+                        opacity={0.78}
+                      />
+                      <path
+                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5"
+                        fill="none"
+                        stroke="#7CFCE3"
+                        strokeWidth={1.75}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                  </div>
+                </div>
                 {dockTabs.map((tab) => {
                   const active = !openedCourse && dockTab === tab.key
                   return (
@@ -2916,21 +2958,29 @@ export default function MobileCoursePreview({
                         setHistoryOpen(false)
                         setDockTab(tab.key)
                       }}
-                      className={`relative z-10 flex h-10 items-center justify-center rounded-full transition-colors duration-250 active:scale-92 ${
+                      className={`relative z-10 flex h-full flex-col items-center justify-center pt-0.5 transition-colors duration-200 active:scale-95 ${
                         active
-                          ? 'gap-1 text-white'
-                          : 'gap-0 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                          ? 'text-white'
+                          : 'text-white/60 hover:text-white/90'
                       }`}
                     >
                       <Ico
                         name={tab.icon}
                         size={17}
-                        strokeWidth={active ? 2.15 : 1.85}
-                        className="shrink-0 transition-transform duration-300"
+                        strokeWidth={active ? 2.15 : 1.75}
+                        className={`shrink-0 transition-transform duration-300 ${
+                          active ? '-translate-y-px text-white' : ''
+                        }`}
                       />
                       <span
-                        className={`overflow-hidden whitespace-nowrap text-[12px] font-semibold leading-none transition-all duration-300 ${
-                          active ? 'max-w-[32px] opacity-100' : 'max-w-0 opacity-0'
+                        aria-hidden="true"
+                        className={`ios-neon-dock-dot mt-[2px] mb-[1px] ${
+                          active ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
+                        }`}
+                      />
+                      <span
+                        className={`text-[10px] leading-[1.1] tracking-wide transition-colors duration-200 ${
+                          active ? 'font-semibold text-white' : 'font-medium text-white/65'
                         }`}
                       >
                         {tab.label}

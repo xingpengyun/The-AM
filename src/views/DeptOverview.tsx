@@ -1,14 +1,14 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { motion, useMotionValue, useScroll } from 'motion/react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { motion, useMotionValue } from 'motion/react'
 import { SPRING_PILL } from '@/lib/motion'
 import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
 import LocationReviewModal from '@/components/LocationReviewModal'
-import StageDockChainOverlay from '@/components/StageDockChainOverlay'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
+import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
 import { PeixunStoreSidebar } from '@/components/PeixunStoreSidebar'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
@@ -376,7 +376,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
   const [flowHasOverflow, setFlowHasOverflow] = useState(false)
-  const { scrollYProgress } = useScroll({ container: flowCanvasRef })
+  const flowScrollYProgress = useMotionValue(0)
 
   const formScrollRef = useRef<HTMLElement | null>(null)
   const [formHasOverflow, setFormHasOverflow] = useState(false)
@@ -445,7 +445,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   useEffect(() => {
     if (!highlightedCaseId) return
-    const timer = window.setTimeout(() => setHighlightedCaseId(null), 3200)
+    const timer = window.setTimeout(() => setHighlightedCaseId(null), 6000)
     return () => window.clearTimeout(timer)
   }, [highlightedCaseId])
 
@@ -832,11 +832,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     toast(`已将「${syncedStore.name}」图纸推送至客服部，并自动同步到门店编辑信息`, 'success')
   }
 
-  /* 检测右侧任务流是否产生溢出滚动 */
+  /* 检测右侧任务流是否产生溢出滚动，并同步驱动圆形进度环 */
   const syncFlowScroll = () => {
     const el = flowCanvasRef.current
     if (!el) return
-    setFlowHasOverflow(el.scrollHeight - el.clientHeight > 6)
+    const maxScroll = el.scrollHeight - el.clientHeight
+    setFlowHasOverflow(maxScroll > 6)
+    flowScrollYProgress.set(maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 0)
   }
 
   useEffect(() => {
@@ -847,9 +849,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     syncFlowScroll()
     const ro = new ResizeObserver(() => syncFlowScroll())
     ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    Array.from(el.children).forEach((child) => ro.observe(child))
     return () => ro.disconnect()
-  }, [isGlobal, dept?.key, focusedStageKey, flowSteps.length])
+  }, [isGlobal, dept?.key, focusedStageKey, flowSteps.length, isGanttWorkbenchView, preparingStores.length])
 
   const firstAccessibleTask =
     dept ? pipelineTasks.find((t) => canAccessTask(t.id, dept.key)) ?? null : null
@@ -1180,87 +1182,50 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
         <div className="min-dept-page">
           <YunamanLineBanner deptName={dept?.name} />
 
-          {/* 主视觉区域：顶部带“凹下去的梯形”缺口的三段式悬浮大卡片 */}
+          {/* 主视觉区域：顶部阶段切换栏 + 下方工作台主体 */}
           <section className="min-flow-shell">
-            {/* 顶部三段式凹形梯形顶边：左翼 + 左凹斜坡 + 中间凹陷梯形坞(S1 S2...) + 右凹斜坡 + 右翼 */}
             <div className="min-flow-top-band">
-              <div className="min-flow-wing is-left" />
-
-              <svg
-                className="min-notch-shoulder is-left"
-                viewBox="0 0 44 50"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M0,0 C12,0 22,10 22,22 L22,28 C22,40 32,50 44,50 L0,50 Z"
-                  fill="var(--min-flow-surface)"
-                />
-              </svg>
-
-              {/* 凹下去的梯形槽：放置阶段切换按钮 */}
-              <div className="min-notch-bay">
-                <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
-                  {deptStages.length > 0 ? (
-                    <StageDockChainOverlay
-                      depsKey={`${dept?.key ?? 'global'}-${deptStages.map((s) => s.key).join(',')}`}
-                    />
-                  ) : null}
-                  {deptStages.map((st, idx) => {
-                    const count = dept ? tasksOf(dept.key, st.key).length : 0
-                    const active = focusedStageKey === st.key
-                    const customDisplay = customStageDisplayOf(dept?.key, st.key)
-                    const labelText = customDisplay ? customDisplay.name : st.no
-                    const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
-                    return (
-                      <Fragment key={st.key}>
-                        {idx > 0 ? <span className="min-dock-connector" aria-hidden="true" /> : null}
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          className={`min-dock-node${active ? ' is-on' : ''}`}
-                          onClick={() => {
-                            setActiveCaseId(null)
-                            setFocusedStageKey(st.key)
-                            setSearchParams(
-                              { stage: routeStageKeyOf(dept?.key, st.key, deptStages) },
-                              { replace: true }
-                            )
-                          }}
-                          title={`${titleText} · ${count} 项任务`}
+              <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
+                {deptStages.map((st) => {
+                  const count = dept ? tasksOf(dept.key, st.key).length : 0
+                  const active = focusedStageKey === st.key
+                  const customDisplay = customStageDisplayOf(dept?.key, st.key)
+                  const labelText = customDisplay ? customDisplay.name : st.no
+                  const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
+                  return (
+                    <button
+                      key={st.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`min-dock-node${active ? ' is-on' : ''}${customDisplay ? ' is-named' : ''}`}
+                      onClick={() => {
+                        setActiveCaseId(null)
+                        setFocusedStageKey(st.key)
+                        setSearchParams(
+                          { stage: routeStageKeyOf(dept?.key, st.key, deptStages) },
+                          { replace: true }
+                        )
+                      }}
+                      title={`${titleText} · ${count} 项任务`}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId={`dept-stage-spotlight-${dept?.key ?? 'global'}`}
+                          className="min-dock-spotlight"
+                          transition={SPRING_PILL}
+                          aria-hidden="true"
                         >
-                          <span className={`min-dock-circle${customDisplay ? ' is-named' : ''}`}>
-                            {active ? (
-                              <motion.span
-                                layoutId={`dept-stage-pill-${dept?.key ?? 'global'}`}
-                                className="min-dock-active-pill"
-                                transition={SPRING_PILL}
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                            <span className="min-dock-code">{labelText}</span>
+                          <span className="min-dock-beam-wrap">
+                            <span className="min-dock-beam" />
                           </span>
-                        </button>
-                      </Fragment>
-                    )
-                  })}
-                </div>
+                        </motion.span>
+                      ) : null}
+                      <span className="min-dock-code">{labelText}</span>
+                    </button>
+                  )
+                })}
               </div>
-
-              <svg
-                className="min-notch-shoulder is-right"
-                viewBox="0 0 44 50"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M44,0 C32,0 22,10 22,22 L22,28 C22,40 12,50 0,50 L44,50 Z"
-                  fill="var(--min-flow-surface)"
-                />
-              </svg>
-
-              <div className="min-flow-wing is-right" />
             </div>
 
             {/* 下方大卡片主体：加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
@@ -1278,7 +1243,29 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           (isQuyuSupervisorView ? '培训交付' : '加盟商赋能培训规划')}
                       </h2>
                       <div className="min-timeline-head-right">
-                        <span>筹备中门店 · 共 {preparingStores.length} 家</span>
+                        <figure
+                          className="min-scroll-ring"
+                          aria-hidden="true"
+                          style={{ visibility: flowHasOverflow ? 'visible' : 'hidden' }}
+                        >
+                          <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                            <circle
+                              cx="50"
+                              cy="50"
+                              r="34"
+                              pathLength={1}
+                              className="min-scroll-ring-bg"
+                            />
+                            <motion.circle
+                              cx="50"
+                              cy="50"
+                              r="34"
+                              pathLength={1}
+                              className="min-scroll-ring-indicator"
+                              style={{ pathLength: flowScrollYProgress }}
+                            />
+                          </svg>
+                        </figure>
                       </div>
                     </div>
                     <div
@@ -1315,6 +1302,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       focusDateRequest={peixunFocusReq}
                     />
                   </div>
+
+                  <PeixunAssessmentListSection
+                    items={activeGanttItems}
+                    trainingStores={activeGanttLanes}
+                    scheduleStore={activeGanttStore}
+                    labels={activeGanttLabels}
+                  />
                 </>
               ) : (
                 <>
@@ -1466,7 +1460,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                             r="34"
                             pathLength={1}
                             className="min-scroll-ring-indicator"
-                            style={{ pathLength: scrollYProgress }}
+                            style={{ pathLength: flowScrollYProgress }}
                           />
                         </svg>
                       </figure>

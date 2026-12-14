@@ -5,6 +5,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { getStoreRecordsSnapshot } from '@/data/stores'
 import type {
   InspectionRecord,
   QscCategory,
@@ -988,15 +989,18 @@ export function assignTrainingTask(input: {
   dueDate: string
 }): TrainingAssignment {
   const state = cachedState
-  const store = state.stores.find((s) => s.id === input.storeId)
+  const liveStore = getStoreRecordsSnapshot().find((s) => s.id === input.storeId)
+  const fallbackStore = liveStore ? undefined : state.stores.find((s) => s.id === input.storeId)
+  const storeName = liveStore?.name ?? fallbackStore?.name
+  const defaultTrainee = liveStore?.franchiseeName?.trim() || fallbackStore?.managerName || '门店学员'
   const course = trainingCourses.find((c) => c.id === input.courseId) ?? trainingCourses[0]
-  if (!store) throw new Error('门店不存在')
+  if (!storeName) throw new Error('门店不存在，请先在全门店管理中新增门店')
 
   const assignment: TrainingAssignment = {
     id: `trn-${Date.now()}`,
-    storeId: store.id,
-    storeName: store.name,
-    traineeName: input.traineeName.trim() || store.managerName,
+    storeId: input.storeId,
+    storeName,
+    traineeName: input.traineeName.trim() || defaultTrainee,
     traineeRole: input.traineeRole,
     courseId: course.id,
     courseTitle: course.title,
@@ -1096,8 +1100,13 @@ export function openStoreStaffAccount(input: {
   createdBy?: string
 }): { account: StoreStaffAccount; updated: boolean } {
   const state = cachedState
-  const store = state.stores.find((s) => s.id === input.storeId)
-  if (!store) throw new Error('请选择所属门店')
+  const liveStore = getStoreRecordsSnapshot().find((s) => s.id === input.storeId)
+  const fallbackStore = liveStore ? undefined : state.stores.find((s) => s.id === input.storeId)
+  const storeId = liveStore?.id ?? fallbackStore?.id
+  const storeName = liveStore?.name ?? fallbackStore?.name
+  const province = liveStore?.province ?? fallbackStore?.province ?? ''
+  const city = liveStore?.city ?? fallbackStore?.city ?? ''
+  if (!storeId || !storeName) throw new Error('请选择所属门店')
   const cleanPhone = input.phone.trim()
   if (!/^1[3-9]\d{9}$/.test(cleanPhone)) {
     throw new Error('请输入正确的 11 位门店员工手机号')
@@ -1108,14 +1117,14 @@ export function openStoreStaffAccount(input: {
   }
 
   const nowStr = formatNow()
-  const region = `${store.province} · ${store.city}`
+  const region = [province, city].filter(Boolean).join(' · ') || '未填写地区'
   const existing = state.staffAccounts.find((a) => a.phone === cleanPhone)
 
   if (existing) {
     const updatedAccount: StoreStaffAccount = {
       ...existing,
-      storeId: store.id,
-      storeName: store.name,
+      storeId,
+      storeName,
       region,
       name: cleanName,
       role: input.role,
@@ -1133,8 +1142,8 @@ export function openStoreStaffAccount(input: {
 
   const account: StoreStaffAccount = {
     id: `stf-${Date.now()}`,
-    storeId: store.id,
-    storeName: store.name,
+    storeId,
+    storeName,
     region,
     name: cleanName,
     phone: cleanPhone,
@@ -1183,6 +1192,16 @@ export function setStoreStaffSopAccess(staffId: string, canViewSop: boolean): vo
       a.id === staffId ? { ...a, canViewSop } : a
     )
   })
+}
+
+export function deleteStoreStaffAccount(staffId: string): boolean {
+  const state = cachedState
+  if (!state.staffAccounts.some((a) => a.id === staffId)) return false
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.filter((a) => a.id !== staffId)
+  })
+  return true
 }
 
 export function findStoreStaffByPhone(phone: string): StoreStaffAccount | null {

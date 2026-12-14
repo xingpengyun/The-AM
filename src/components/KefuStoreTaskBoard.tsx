@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
@@ -11,7 +11,15 @@ import { KefuShippingArrivalModal } from '@/components/KefuShippingArrivalModal'
 import { StoreFilingModal } from '@/components/StoreFilingModal'
 import { useStoreFilings } from '@/data/kefu-filing'
 import {
+  KefuBoardFilterBar,
+  type KefuPendingFilter,
+  type KefuPendingOption,
+  type KefuStageOption
+} from '@/components/KefuBoardFilterBar'
+import {
+  ALL_SHIPPING_ITEMS,
   shippingItemsOfBranch,
+  type ShippingGroupKey,
   type ShippingMaterialItem
 } from '@/data/kefu-shipping'
 import { updateStoreRecord, useStoresStore, type StoreRecord } from '@/data/stores'
@@ -92,32 +100,46 @@ function RuleStageSelect({
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; flipUp: boolean }>({
-    top: 0,
-    left: 0,
-    width: 140,
-    flipUp: false
-  })
+  const [pos, setPos] = useState<{
+    top?: number
+    bottom?: number
+    left: number
+    width: number
+    flipUp: boolean
+  } | null>(null)
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
-  const syncPosition = () => {
+  const syncPosition = useCallback(() => {
     const el = btnRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
     const spaceBelow = window.innerHeight - rect.bottom
     const flipUp = spaceBelow < 240 && rect.top > 240
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left: rect.left,
-      width: rect.width,
+    setPos(
       flipUp
-    })
-  }
+        ? {
+            bottom: window.innerHeight - rect.top + 6,
+            left: rect.left,
+            width: rect.width,
+            flipUp: true
+          }
+        : {
+            top: rect.bottom + 6,
+            left: rect.left,
+            width: rect.width,
+            flipUp: false
+          }
+    )
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    syncPosition()
+  }, [open, syncPosition])
 
   useEffect(() => {
     if (!open) return
-    syncPosition()
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return
@@ -140,7 +162,7 @@ function RuleStageSelect({
       window.removeEventListener('resize', onScrollOrResize)
       window.removeEventListener('scroll', onScrollOrResize, true)
     }
-  }, [open])
+  }, [open, syncPosition])
 
   return (
     <>
@@ -148,7 +170,10 @@ function RuleStageSelect({
         ref={btnRef}
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) syncPosition()
+          setOpen((v) => !v)
+        }}
         className={`flex h-8.5 w-full items-center justify-between gap-2 rounded-lg border bg-[var(--paper-2)] px-2.5 text-left text-[12px] text-[var(--ink)] outline-none transition-colors ${
           open
             ? 'border-[var(--primary)] shadow-[0_0_0_3px_rgba(99,102,241,0.12)]'
@@ -173,7 +198,7 @@ function RuleStageSelect({
 
       {createPortal(
         <AnimatePresence>
-          {open ? (
+          {open && pos ? (
             <motion.div
               ref={menuRef}
               key="rule-stage-menu"
@@ -184,9 +209,9 @@ function RuleStageSelect({
               style={{
                 position: 'fixed',
                 top: pos.top,
+                bottom: pos.bottom,
                 left: pos.left,
-                minWidth: pos.width,
-                transform: pos.flipUp ? 'translateY(-100%)' : undefined
+                minWidth: pos.width
               }}
               className="z-[160] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-[0_18px_40px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.65)]"
             >
@@ -615,6 +640,13 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
   const [storeNotes, setStoreNotes] = useState<Record<string, string>>(readStoreNotes)
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({})
+  const [searchQuery, setSearchQuery] = useState('')
+  const [stageOverride, setStageOverride] = useState<string | null>(null)
+  const [pendingFilter, setPendingFilter] = useState<KefuPendingFilter | null>(null)
+
+  useEffect(() => {
+    setStageOverride(null)
+  }, [activeStageName])
 
   const handleStoreNoteChange = (storeId: string, val: string) => {
     setStoreNotes((prev) => {
@@ -763,15 +795,178 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     return tasks.find((t) => !t.done)?.stageName ?? '已开业'
   }
 
-  /* 点击左侧时间线节点：中间仅展示当前处于该阶段（尚未完成）的筹建门店 */
+  const isStorePendingFilterMatched = (
+    tasks: ReadonlyArray<StoreMilestoneTask>,
+    filter: KefuPendingFilter
+  ): boolean => {
+    if (filter.kind === 'task') {
+      return tasks.some((t) => taskRuleKey(t) === filter.ruleKey && !t.done)
+    }
+    if (filter.kind === 'branch') {
+      return tasks.some(
+        (t) =>
+          taskRuleKey(t) === filter.ruleKey &&
+          !t.done &&
+          !branchProgressOf(t, filter.branchKey).done
+      )
+    }
+    return tasks.some(
+      (t) =>
+        taskRuleKey(t) === 'shipping' &&
+        !t.done &&
+        !branchProgressOf(t, filter.branchKey).done &&
+        !t.shippingDispatched?.[filter.itemKey]
+    )
+  }
+
+  const storeTaskEntries = useMemo(
+    () =>
+      preparingStores.map((store) => {
+        const tasks = getStoreTasks(store)
+        return {
+          store,
+          tasks,
+          currentStage: getStoreCurrentStage(tasks)
+        }
+      }),
+    [preparingStores, taskMap, rules, ruleByKey]
+  )
+
+  const effectiveStageName =
+    stageOverride === '__ALL__' ? null : (stageOverride ?? activeStageName ?? null)
+
+  const stageScopedEntries = useMemo(() => {
+    if (!effectiveStageName) return storeTaskEntries
+    return storeTaskEntries.filter((entry) => entry.currentStage === effectiveStageName)
+  }, [storeTaskEntries, effectiveStageName])
+
+  const stageOptions = useMemo<KefuStageOption[]>(() => {
+    const countsByStage: Record<string, number> = {}
+    for (const entry of storeTaskEntries) {
+      countsByStage[entry.currentStage] = (countsByStage[entry.currentStage] ?? 0) + 1
+    }
+    return [
+      { value: '__ALL__', label: '全部阶段', count: storeTaskEntries.length },
+      ...rules.map((rule) => ({
+        value: rule.stageName,
+        label: rule.stageName,
+        count: countsByStage[rule.stageName] ?? 0
+      }))
+    ]
+  }, [storeTaskEntries, rules])
+
+  const taskOptions = useMemo<KefuPendingOption[]>(
+    () =>
+      rules.map((rule) => {
+        const filter: KefuPendingFilter = {
+          kind: 'task',
+          ruleKey: rule.key,
+          label: rule.title
+        }
+        return {
+          filter,
+          id: `task:${rule.key}`,
+          label: rule.title,
+          count: stageScopedEntries.filter((entry) =>
+            isStorePendingFilterMatched(entry.tasks, filter)
+          ).length
+        }
+      }),
+    [rules, stageScopedEntries]
+  )
+
+  const branchOptions = useMemo<KefuPendingOption[]>(() => {
+    const list: KefuPendingOption[] = []
+    for (const rule of rules) {
+      for (const branch of rule.branches ?? []) {
+        const filter: KefuPendingFilter = {
+          kind: 'branch',
+          ruleKey: rule.key,
+          branchKey: branch.key,
+          label: branch.title
+        }
+        list.push({
+          filter,
+          id: `branch:${rule.key}:${branch.key}`,
+          label: branch.title,
+          count: stageScopedEntries.filter((entry) =>
+            isStorePendingFilterMatched(entry.tasks, filter)
+          ).length
+        })
+      }
+    }
+    return list
+  }, [rules, stageScopedEntries])
+
+  const shippingItemOptions = useMemo<KefuPendingOption[]>(
+    () =>
+      ALL_SHIPPING_ITEMS.map((item) => {
+        const filter: KefuPendingFilter = {
+          kind: 'shippingItem',
+          itemKey: item.key,
+          branchKey: item.group as ShippingGroupKey,
+          label: item.label
+        }
+        return {
+          filter,
+          id: `shippingItem:${item.key}`,
+          label: item.label,
+          count: stageScopedEntries.filter((entry) =>
+            isStorePendingFilterMatched(entry.tasks, filter)
+          ).length
+        }
+      }),
+    [stageScopedEntries]
+  )
+
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const hasFilterOrSearch =
+    stageOverride !== null || pendingFilter !== null || normalizedSearch.length > 0
+
+  /* 结合所处阶段、未完成任务/分支筛选及关键字过滤筹建门店 */
   const matchedStores = useMemo(() => {
-    return preparingStores.filter((store) => {
-      const saved = taskMap[store.id]
-      const tasks = saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
-      if (!activeStageName) return true
-      return getStoreCurrentStage(tasks) === activeStageName
-    })
-  }, [preparingStores, taskMap, activeStageName, rules])
+    return stageScopedEntries
+      .filter((entry) => {
+        if (pendingFilter && !isStorePendingFilterMatched(entry.tasks, pendingFilter)) {
+          return false
+        }
+        if (!normalizedSearch) return true
+        const noteText = storeNotes[entry.store.id] ?? ''
+        const baseFields = [
+          entry.store.name,
+          entry.store.province,
+          entry.store.city,
+          entry.currentStage,
+          noteText
+        ]
+        if (baseFields.some((f) => f?.toLowerCase().includes(normalizedSearch))) {
+          return true
+        }
+        for (const task of entry.tasks) {
+          if (task.done) continue
+          if (task.title.toLowerCase().includes(normalizedSearch)) return true
+          const branches = branchesOfTask(task, rules)
+          for (const branch of branches) {
+            const progress = branchProgressOf(task, branch.key)
+            if (progress.done) continue
+            if (branch.title.toLowerCase().includes(normalizedSearch)) return true
+            for (const item of progress.items) {
+              if (!task.shippingDispatched?.[item.key]) {
+                if (item.label.toLowerCase().includes(normalizedSearch)) return true
+              }
+            }
+          }
+        }
+        return false
+      })
+      .map((entry) => entry.store)
+  }, [stageScopedEntries, pendingFilter, normalizedSearch, storeNotes, rules])
+
+  const handleResetFilters = () => {
+    setSearchQuery('')
+    setStageOverride(null)
+    setPendingFilter(null)
+  }
 
   const updateStoreTasks = (
     store: StoreRecord,
@@ -919,13 +1114,15 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   return (
     <div className="space-y-3">
       <div className="kefu-board-head sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] pt-2 pb-2.5">
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[14px] font-bold text-[var(--min-ink)]">
-              {activeStageName ? `${activeStageName} · 未完成门店` : '筹建门店任务进度'}
+              {effectiveStageName ? `${effectiveStageName} · 未完成门店` : '筹建门店任务进度'}
             </h3>
             <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
-              {matchedStores.length} 家
+              {hasFilterOrSearch
+                ? `${matchedStores.length} / ${stageScopedEntries.length} 家`
+                : `${matchedStores.length} 家`}
             </span>
             <button
               type="button"
@@ -936,15 +1133,43 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
               <span>逾期规则</span>
             </button>
           </div>
+          <KefuBoardFilterBar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            stageOverride={stageOverride}
+            effectiveStageName={effectiveStageName}
+            onStageChange={(val) => setStageOverride(val)}
+            pendingFilter={pendingFilter}
+            onPendingFilterChange={setPendingFilter}
+            stageOptions={stageOptions}
+            taskOptions={taskOptions}
+            branchOptions={branchOptions}
+            shippingItemOptions={shippingItemOptions}
+            matchedCount={matchedStores.length}
+            onResetAll={handleResetFilters}
+          />
         </div>
         <div className="flex h-6 w-6 shrink-0 items-center justify-center">{headerRight ?? null}</div>
       </div>
 
       {matchedStores.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--min-pod)] p-8 text-center">
+        <div className="rounded-2xl border-0 bg-[var(--min-pod)] p-8 text-center">
           <p className="text-[13px] font-semibold text-[var(--min-ink)]">
-            {activeStageName ? `「${activeStageName}」暂无未完成门店` : '暂无筹备中门店'}
+            {hasFilterOrSearch
+              ? '暂无符合筛选条件的未完成门店'
+              : effectiveStageName
+                ? `「${effectiveStageName}」暂无未完成门店`
+                : '暂无筹备中门店'}
           </p>
+          {hasFilterOrSearch ? (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--min-ink)] shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] transition-colors hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]"
+            >
+              重置筛选条件
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="px-1.5 py-1">

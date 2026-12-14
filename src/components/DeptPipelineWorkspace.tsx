@@ -20,6 +20,7 @@ import {
   formatHandoverValue,
   L9A_HANDOVER_SECTIONS
 } from '@/data/handover-form'
+import { openOrDownloadDrawingFile, saveDrawingFile } from '@/data/drawing-files'
 import {
   addLocationReview,
   removeLocationReview,
@@ -930,10 +931,12 @@ export function DeptPipelineForm({
                             onChange={(e) => {
                               const file = e.target.files?.[0]
                               if (!file) return
+                              void saveDrawingFile(file)
                               setDrawingValues((prev) => ({
                                 ...prev,
                                 [item.key]: file.name
                               }))
+                              e.target.value = ''
                             }}
                           />
                         </label>
@@ -941,16 +944,30 @@ export function DeptPipelineForm({
                           {fileVal || `暂未选择${item.label.replace('上传', '')}文件`}
                         </span>
                         {fileVal ? (
-                          <button
-                            type="button"
-                            className="text-[12px] text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
-                            aria-label={`清除${item.label}`}
-                            onClick={() =>
-                              setDrawingValues((prev) => ({ ...prev, [item.key]: '' }))
-                            }
-                          >
-                            ×
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="shrink-0 rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)] transition hover:opacity-85"
+                              onClick={async () => {
+                                const ok = await openOrDownloadDrawingFile(fileVal)
+                                if (!ok) {
+                                  toast('该图纸为升级前仅记录文件名的旧数据，请点击「重新选择」上传一次即可打开', 'warning')
+                                }
+                              }}
+                            >
+                              打开
+                            </button>
+                            <button
+                              type="button"
+                              className="text-[12px] text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
+                              aria-label={`清除${item.label}`}
+                              onClick={() =>
+                                setDrawingValues((prev) => ({ ...prev, [item.key]: '' }))
+                              }
+                            >
+                              ×
+                            </button>
+                          </>
                         ) : null}
                       </div>
                     </div>
@@ -1237,6 +1254,18 @@ export function DeptPipelineRecords({
     )
   }
 
+  const pendingLeaderCases = isLeader
+    ? visibleCases.filter(
+        (c) =>
+          c.currentTaskId === 'zhaoshang:s4:L9a' &&
+          c.handoffStatus === 'pending_leader_review'
+      )
+    : []
+  const focusedPendingCase =
+    (highlightedCaseId
+      ? pendingLeaderCases.find((c) => c.id === highlightedCaseId)
+      : undefined) ?? pendingLeaderCases[0]
+
   return (
     <aside
       ref={recordsWrapRef}
@@ -1386,7 +1415,31 @@ export function DeptPipelineRecords({
             </span>
           </div>
         ) : (
-          visibleCases.map((item) => {
+          <>
+            {pendingLeaderCases.length > 0 ? (
+              <div
+                role="status"
+                className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border-0 bg-[var(--min-amber-soft)] px-3.5 py-2.5 text-[12px] text-[var(--min-amber-ink)]"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <Ico name="bell" size={14} className="shrink-0" />
+                  <span className="leading-snug">
+                    <strong className="font-semibold">待领导审核提示：</strong>
+                    当前有 {pendingLeaderCases.length} 位签约客户待您审核，请先点击「查看详情」或「审核/驳回」核对交接资料，确认无误后再点击「移交客服 →」
+                  </span>
+                </div>
+                {focusedPendingCase ? (
+                  <button
+                    type="button"
+                    onClick={() => setDetailCaseId(focusedPendingCase.id)}
+                    className="shrink-0 rounded-full bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-amber-ink)] shadow-[0_2px_6px_-2px_rgba(15,23,42,0.12)] transition hover:opacity-90"
+                  >
+                    立即核对
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {visibleCases.map((item) => {
             const curIdx = tasks.findIndex((t) => t.id === item.currentTaskId)
             const curTask = taskById.get(item.currentTaskId)
             const nextTask = curIdx >= 0 && curIdx < tasks.length - 1 ? tasks[curIdx + 1] : null
@@ -1436,25 +1489,34 @@ export function DeptPipelineRecords({
                         : '待定'}
                     </span>
                     {item.currentTaskId === 'zhaoshang:s4:L9a' ? (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          item.handoffStatus === 'handed_over_kefu'
-                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                      <>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                            item.handoffStatus === 'handed_over_kefu'
+                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                              : item.handoffStatus === 'pending_leader_review'
+                                ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                                : item.handoffStatus === 'rejected'
+                                  ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                  : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
+                          }`}
+                        >
+                          {item.handoffStatus === 'handed_over_kefu'
+                            ? '已移交客服'
                             : item.handoffStatus === 'pending_leader_review'
-                              ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                              ? '待领导审核'
                               : item.handoffStatus === 'rejected'
-                                ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
-                        }`}
-                      >
-                        {item.handoffStatus === 'handed_over_kefu'
-                          ? '已移交客服'
-                          : item.handoffStatus === 'pending_leader_review'
-                            ? '待领导审核'
-                            : item.handoffStatus === 'rejected'
-                              ? '已驳回（待修改）'
-                              : '待提交审核'}
-                      </span>
+                                ? '已驳回（待修改）'
+                                : '待提交审核'}
+                        </span>
+                        {isHighlighted &&
+                        isLeader &&
+                        item.handoffStatus === 'pending_leader_review' ? (
+                          <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                            当前定位 · 请审核
+                          </span>
+                        ) : null}
+                      </>
                     ) : item.currentTaskId === 'yingjian:s5:4' ? (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
@@ -1778,7 +1840,8 @@ export function DeptPipelineRecords({
                 </div>
               </div>
             )
-          })
+          })}
+          </>
         )}
       </div>
 

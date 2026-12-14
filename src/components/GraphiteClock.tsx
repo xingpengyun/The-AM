@@ -1,4 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { SPRING_PANEL } from '@/lib/motion'
+
+const WEEKDAYS_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
 
 /**
  * 石墨方圆双显时钟挂件（参考 Graphite Squircle Clock）：
@@ -6,11 +11,24 @@ import { useEffect, useState } from 'react'
  */
 export default function GraphiteClock({ size = 44 }: { size?: number }) {
   const [now, setNow] = useState(() => new Date())
+  const [popoverPos, setPopoverPos] = useState<{ left: number; top: number } | null>(null)
+  const triggerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(timer)
   }, [])
+
+  const openPopover = () => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    setPopoverPos({
+      left: rect.right + 10,
+      top: rect.top + rect.height / 2
+    })
+  }
+
+  const closePopover = () => setPopoverPos(null)
 
   const hours = now.getHours()
   const minutes = now.getMinutes()
@@ -54,6 +72,11 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
   const hh = String(hours).padStart(2, '0')
   const mm = String(minutes).padStart(2, '0')
   const ss = String(seconds).padStart(2, '0')
+  const dateText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`
+  const weekdayText = WEEKDAYS_CN[now.getDay()] ?? ''
+  const timeText = `${hh}:${mm}:${ss}`
 
   const hourAngle = ((hours % 12) + minutes / 60) * 30 - 90
   const minAngle = (minutes + seconds / 60) * 6 - 90
@@ -89,12 +112,18 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
   }
 
   return (
-    <div
-      className={`relative shrink-0 select-none overflow-hidden rounded-[11px] border transition-colors duration-300 ${palette.shell}`}
-      style={{ width: `${size}px`, height: `${size}px` }}
-      title={`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${hh}:${mm}:${ss}`}
-      aria-label={`当前时间 ${hh}:${mm}`}
-    >
+    <>
+      <div
+        ref={triggerRef}
+        tabIndex={0}
+        onMouseEnter={openPopover}
+        onMouseLeave={closePopover}
+        onFocus={openPopover}
+        onBlur={closePopover}
+        className={`relative shrink-0 select-none overflow-hidden rounded-[11px] border transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] ${palette.shell}`}
+        style={{ width: `${size}px`, height: `${size}px` }}
+        aria-label={`当前时间 ${dateText} ${timeText}`}
+      >
       <svg viewBox="0 0 100 100" className="block h-full w-full" aria-hidden="true">
         {/* 左上角数字时分胶囊 + 状态点 */}
         <rect x="8" y="9" width="44" height="17" rx="8.5" fill={palette.pillBg} />
@@ -180,6 +209,60 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
         <circle cx={cx} cy={cy} r="4.2" fill={palette.capFill} stroke={palette.capStroke} strokeWidth="1" />
         <circle cx={cx} cy={cy} r="1.7" fill={palette.dot} />
       </svg>
-    </div>
+      </div>
+
+      {typeof document !== 'undefined'
+        ? createPortal(
+            <AnimatePresence>
+              {popoverPos ? (
+                <div
+                  style={{
+                    position: 'fixed',
+                    left: `${popoverPos.left}px`,
+                    top: `${popoverPos.top}px`,
+                    transform: 'translateY(-50%)',
+                    zIndex: 90,
+                    pointerEvents: 'none'
+                  }}
+                >
+                  <motion.div
+                    initial={{ opacity: 0, x: -4, scale: 0.96 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -4, scale: 0.96 }}
+                    transition={SPRING_PANEL}
+                    role="tooltip"
+                    style={{
+                      background: 'var(--surface)',
+                      color: 'var(--ink-1)',
+                      boxShadow: 'var(--elevation-pop)',
+                      borderRadius: '12px',
+                      padding: '8px 12px',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ background: palette.dot }}
+                      />
+                      <span className="text-[14px] font-bold leading-none tracking-[0.02em] tabular-nums">
+                        {timeText}
+                      </span>
+                    </div>
+                    <div
+                      className="mt-1 text-[11px] leading-none tabular-nums"
+                      style={{ color: 'var(--ink-3)' }}
+                    >
+                      {dateText} · {weekdayText}
+                    </div>
+                  </motion.div>
+                </div>
+              ) : null}
+            </AnimatePresence>,
+            document.body
+          )
+        : null}
+    </>
   )
 }

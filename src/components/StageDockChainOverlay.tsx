@@ -106,12 +106,12 @@ export default function StageDockChainOverlay({ depsKey }: { depsKey: string }) 
               y2="0"
               spreadMethod="pad"
             >
-              <stop offset="0%" stopColor="#94A3B8" stopOpacity="0" />
-              <stop offset="20%" stopColor="#94A3B8" stopOpacity="0.16" />
-              <stop offset="48%" stopColor="#A78BFA" stopOpacity="0.48" />
-              <stop offset="76%" stopColor="#8B5CF6" stopOpacity="0.88" />
-              <stop offset="93%" stopColor="#7C3AED" stopOpacity="1" />
-              <stop offset="100%" stopColor="#7C3AED" stopOpacity="0" />
+              <stop offset="0%" stopColor="#93C5FD" stopOpacity="0" />
+              <stop offset="20%" stopColor="#93C5FD" stopOpacity="0.24" />
+              <stop offset="48%" stopColor="#60A5FA" stopOpacity="0.58" />
+              <stop offset="76%" stopColor="#2563EB" stopOpacity="0.92" />
+              <stop offset="93%" stopColor="#1D4ED8" stopOpacity="1" />
+              <stop offset="100%" stopColor="#1D4ED8" stopOpacity="0" />
               <animateTransform
                 attributeName="gradientTransform"
                 type="translate"
@@ -130,12 +130,12 @@ export default function StageDockChainOverlay({ depsKey }: { depsKey: string }) 
               y2="0"
               spreadMethod="pad"
             >
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-              <stop offset="20%" stopColor="#E2E8F0" stopOpacity="0.14" />
-              <stop offset="48%" stopColor="#F1F5F9" stopOpacity="0.42" />
-              <stop offset="76%" stopColor="#FFFFFF" stopOpacity="0.84" />
-              <stop offset="93%" stopColor="#FFFFFF" stopOpacity="1" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+              <stop offset="0%" stopColor="#637BFF" stopOpacity="0" />
+              <stop offset="20%" stopColor="#637BFF" stopOpacity="0.22" />
+              <stop offset="48%" stopColor="#7C93FF" stopOpacity="0.55" />
+              <stop offset="76%" stopColor="#9BB0FF" stopOpacity="0.9" />
+              <stop offset="93%" stopColor="#C7D2FE" stopOpacity="1" />
+              <stop offset="100%" stopColor="#C7D2FE" stopOpacity="0" />
               <animateTransform
                 attributeName="gradientTransform"
                 type="translate"

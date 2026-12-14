@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
@@ -31,18 +31,19 @@ export function KefuOpenDatePopover({
   onChange
 }: KefuOpenDatePopoverProps) {
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ top: number; left: number; flipUp: boolean }>({
-    top: 0,
-    left: 0,
-    flipUp: false
-  })
+  const [pos, setPos] = useState<{
+    top?: number
+    bottom?: number
+    left: number
+    flipUp: boolean
+  } | null>(null)
   const btnRef = useRef<HTMLButtonElement | null>(null)
   const popRef = useRef<HTMLDivElement | null>(null)
 
   const parsed = useMemo(() => parseIso(value), [value])
   const [cursor, setCursor] = useState<Date>(() => parsed ?? new Date())
 
-  const syncPosition = () => {
+  const syncPosition = useCallback(() => {
     const el = btnRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
@@ -50,17 +51,21 @@ export function KefuOpenDatePopover({
     const spaceBelow = window.innerHeight - rect.bottom
     const flipUp = spaceBelow < 290 && rect.top > 290
     const left = Math.max(12, Math.min(rect.right - popWidth, window.innerWidth - popWidth - 12))
-    setPos({
-      top: flipUp ? rect.top - 6 : rect.bottom + 6,
-      left,
+    setPos(
       flipUp
-    })
-  }
+        ? { bottom: window.innerHeight - rect.top + 6, left, flipUp: true }
+        : { top: rect.bottom + 6, left, flipUp: false }
+    )
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    syncPosition()
+  }, [open, syncPosition])
 
   useEffect(() => {
     if (!open) return
     if (parsed) setCursor(parsed)
-    syncPosition()
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node
       if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return
@@ -83,7 +88,7 @@ export function KefuOpenDatePopover({
       window.removeEventListener('resize', onRelayout)
       window.removeEventListener('scroll', onRelayout, true)
     }
-  }, [open, parsed])
+  }, [open, parsed, syncPosition])
 
   const year = cursor.getFullYear()
   const month = cursor.getMonth()
@@ -98,6 +103,7 @@ export function KefuOpenDatePopover({
         title="点击修改计划开业时间（同步更新全门店管理与日历）"
         onClick={(e) => {
           e.stopPropagation()
+          if (!open) syncPosition()
           setOpen((v) => !v)
         }}
         className={`group/date rounded-lg px-2 py-1 text-right transition-colors ${
@@ -121,7 +127,7 @@ export function KefuOpenDatePopover({
 
       {createPortal(
         <AnimatePresence>
-          {open ? (
+          {open && pos ? (
             <motion.div
               ref={popRef}
               key="kefu-open-date-pop"
@@ -133,9 +139,9 @@ export function KefuOpenDatePopover({
               style={{
                 position: 'fixed',
                 top: pos.top,
+                bottom: pos.bottom,
                 left: pos.left,
-                width: 256,
-                transform: pos.flipUp ? 'translateY(-100%)' : undefined
+                width: 256
               }}
               className="z-[165] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.72)]"
             >

@@ -27,7 +27,7 @@ export interface PeixunGanttItem {
   description: string
   startDate: string // YYYY-MM-DD
   endDate: string // YYYY-MM-DD
-  tone: PeixunGanttTone
+  tone?: PeixunGanttTone
   tags?: string[]
   row?: number
   assignees: string[]
@@ -367,7 +367,7 @@ export function createGanttScheduleStore(
           description: it.description ?? '',
           startDate: start,
           endDate: end,
-          tone: it.tone ?? 'amber',
+          tone: it.tone,
           tags: normalizeTags(it.tags),
           row: normalizeRow(it.row),
           assignees: Array.isArray(it.assignees) ? it.assignees : [],
@@ -506,6 +506,7 @@ export function createGanttScheduleStore(
             patch.trainingStoreId !== undefined
               ? resolveValidLaneId(patch.trainingStoreId, cachedLanes)
               : it.trainingStoreId,
+          tone: 'tone' in patch ? patch.tone : it.tone,
           tags: patch.tags !== undefined ? normalizeTags(patch.tags) : it.tags,
           row: patch.row !== undefined ? normalizeRow(patch.row) : it.row,
           startDate: nextStart,
@@ -546,7 +547,7 @@ export function createGanttScheduleStore(
             input.description !== undefined
               ? input.description.trim()
               : existing.description,
-          tone: input.tone ?? existing.tone,
+          tone: 'tone' in input ? input.tone : existing.tone,
           tags: existing.tags ?? [],
           row: input.row !== undefined ? normalizeRow(input.row) : existing.row,
           assignees: input.assignees ?? existing.assignees
@@ -566,7 +567,7 @@ export function createGanttScheduleStore(
       description: input.description?.trim() ?? '',
       startDate,
       endDate,
-      tone: input.tone ?? 'amber',
+      tone: input.tone,
       tags: [],
       row: normalizeRow(input.row),
       assignees: input.assignees ?? []

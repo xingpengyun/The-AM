@@ -1,6 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { SPRING_PILL } from '@/lib/motion'
+import { useInspectionTrainingStore } from '@/data/inspection-training'
 import type { StoreRecord } from '@/data/stores'
+import type { StoreStaffAccount } from '@/types/domain'
 import {
   PEIXUN_GANTT_LABELS,
   addDaysISO,
@@ -41,6 +45,19 @@ function formatShortMMDD(iso: string): string {
   return iso.slice(5).replace('-', '/')
 }
 
+function matchStoreStaffAccounts(
+  staffAccounts: StoreStaffAccount[],
+  storeId: string,
+  storeName: string
+): StoreStaffAccount[] {
+  return staffAccounts.filter(
+    (acc) =>
+      acc.status !== 'disabled' &&
+      ((storeId && acc.storeId === storeId) ||
+        (storeName && acc.storeName === storeName))
+  )
+}
+
 export function PeixunStoreSidebar({
   preparingStores,
   selectedStoreId,
@@ -53,24 +70,72 @@ export function PeixunStoreSidebar({
 }: PeixunStoreSidebarProps) {
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
+  const [filterTab, setFilterTab] = useState<'all' | 'unscheduled' | 'scheduled'>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [compactMode, setCompactMode] = useState(false)
   const pointerDownRef = useRef<{ storeId: string; x: number; y: number } | null>(null)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
+  const { staffAccounts } = useInspectionTrainingStore()
+
+  const scheduledStoreIdSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const it of items) {
+      if (it.storeId) set.add(it.storeId)
+    }
+    return set
+  }, [items])
+
+  const { filteredByTab, unscheduledCount, scheduledCount } = useMemo(() => {
+    const unscheduled: StoreRecord[] = []
+    const scheduled: StoreRecord[] = []
+    for (const s of preparingStores) {
+      if (scheduledStoreIdSet.has(s.id)) {
+        scheduled.push(s)
+      } else {
+        unscheduled.push(s)
+      }
+    }
+    const list =
+      filterTab === 'unscheduled'
+        ? unscheduled
+        : filterTab === 'scheduled'
+          ? scheduled
+          : [...unscheduled, ...scheduled]
+    return {
+      filteredByTab: list,
+      unscheduledCount: unscheduled.length,
+      scheduledCount: scheduled.length
+    }
+  }, [preparingStores, scheduledStoreIdSet, filterTab])
 
   const loadMap = useMemo(
     () => computeDailyLoadMap(items, trainingStores),
     [items, trainingStores]
   )
 
+  const visibleStores = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return filteredByTab
+    return filteredByTab.filter((store) => {
+      const trainees = matchStoreStaffAccounts(staffAccounts, store.id, store.name)
+      const haystack = [
+        store.name,
+        store.province,
+        store.city,
+        store.franchiseeName,
+        store.regionalManager,
+        ...trainees.map((t) => t.name)
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [filteredByTab, searchQuery, staffAccounts])
+
   const trainingStoreMap = useMemo(
     () => new Map(trainingStores.map((ts) => [ts.id, ts])),
     [trainingStores]
-  )
-
-  const totalOverloadedCount = useMemo(
-    () =>
-      items.filter((it) => getItemOverloadInfo(it, loadMap, trainingStores).isOverloaded)
-        .length,
-    [items, loadMap, trainingStores]
   )
 
   const openEditor = (store: StoreRecord, existing?: PeixunGanttItem) => {
@@ -162,21 +227,109 @@ export function PeixunStoreSidebar({
 
   return (
     <div className="px-store-list">
-      <button
-        type="button"
-        className={`px-store-all-btn${selectedStoreId === null ? ' is-selected' : ''}`}
-        onClick={() => onSelectStore(null)}
-      >
-        <span>全部筹备门店</span>
-        <span className="px-store-all-badges">
-          {totalOverloadedCount > 0 && (
-            <span className="px-store-count is-danger">
-              {totalOverloadedCount} 超限
+      {preparingStores.length > 0 && (
+        <div className="px-store-toolbar">
+          <div className="px-store-search-wrap">
+            <Ico name="search" size={13} className="px-store-search-ico" />
+            <input
+              type="text"
+              className="px-store-search-input"
+              placeholder="搜索门店 / 城市 / 加盟商..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="px-store-search-clear"
+                aria-label="清空搜索"
+                onClick={() => setSearchQuery('')}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className={`px-store-compact-btn${compactMode ? ' is-active' : ''}`}
+            aria-pressed={compactMode}
+            title={compactMode ? '切换回完整详情卡片' : '切换简洁版（仅显示门店名称）'}
+            onClick={() => setCompactMode((v) => !v)}
+          >
+            简
+          </button>
+        </div>
+      )}
+
+      {preparingStores.length > 0 && (
+        <div
+          className="px-store-sort-bar"
+          role="group"
+          aria-label="门店状态筛选"
+        >
+          <button
+            type="button"
+            className={`px-store-sort-btn${filterTab === 'all' ? ' is-active' : ''}`}
+            aria-pressed={filterTab === 'all'}
+            onClick={() => {
+              setFilterTab('all')
+              onSelectStore(null)
+            }}
+          >
+            {filterTab === 'all' ? (
+              <motion.span
+                layoutId={`px-store-sort-pill-${labels.laneNoun}`}
+                className="px-store-sort-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="px-store-sort-label">
+              全部 <b>{preparingStores.length}</b>
             </span>
-          )}
-          <span className="px-store-count">{items.length} 项</span>
-        </span>
-      </button>
+          </button>
+          <button
+            type="button"
+            className={`px-store-sort-btn${
+              filterTab === 'unscheduled' ? ' is-active' : ''
+            }`}
+            aria-pressed={filterTab === 'unscheduled'}
+            onClick={() => setFilterTab('unscheduled')}
+          >
+            {filterTab === 'unscheduled' ? (
+              <motion.span
+                layoutId={`px-store-sort-pill-${labels.laneNoun}`}
+                className="px-store-sort-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="px-store-sort-label">
+              未排期 <b>{unscheduledCount}</b>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`px-store-sort-btn${
+              filterTab === 'scheduled' ? ' is-active' : ''
+            }`}
+            aria-pressed={filterTab === 'scheduled'}
+            onClick={() => setFilterTab('scheduled')}
+          >
+            {filterTab === 'scheduled' ? (
+              <motion.span
+                layoutId={`px-store-sort-pill-${labels.laneNoun}`}
+                className="px-store-sort-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="px-store-sort-label">
+              已排期 <b>{scheduledCount}</b>
+            </span>
+          </button>
+        </div>
+      )}
 
       {preparingStores.length === 0 ? (
         <div className="px-store-empty">
@@ -186,8 +339,27 @@ export function PeixunStoreSidebar({
             可在「全门店管理」新增或调整门店状态
           </span>
         </div>
+      ) : visibleStores.length === 0 ? (
+        <div className="px-store-empty">
+          <Ico name={searchQuery.trim() ? 'search' : 'store'} size={18} />
+          <span>
+            {searchQuery.trim() ? '未找到匹配的筹备门店' : '当前筛选下暂无门店'}
+          </span>
+          {(searchQuery.trim() || filterTab !== 'all') && (
+            <button
+              type="button"
+              className="px-inline-btn"
+              onClick={() => {
+                setSearchQuery('')
+                setFilterTab('all')
+              }}
+            >
+              查看全部门店
+            </button>
+          )}
+        </div>
       ) : (
-        preparingStores.map((store) => {
+        visibleStores.map((store) => {
           const isSelected = selectedStoreId === store.id
           const storeItems = items
             .filter((it) => it.storeId === store.id)
@@ -201,7 +373,11 @@ export function PeixunStoreSidebar({
             (it) => getItemOverloadInfo(it, loadMap, trainingStores).isOverloaded
           )
           const areaText = [store.province, store.city].filter(Boolean).join(' · ')
-          const isEditingThis = draft?.storeId === store.id
+          const trainees = matchStoreStaffAccounts(staffAccounts, store.id, store.name)
+          const traineeSummary = trainees
+            .map((t) => `${t.name}（${t.role}）`)
+            .join('、')
+          const isEditingThis = !compactMode && draft?.storeId === store.id
 
           return (
             <div
@@ -212,9 +388,11 @@ export function PeixunStoreSidebar({
               title="点击筛选，或直接拖入右侧时间轴排期"
               className={`px-store-card${
                 primaryItem ? ' is-scheduled' : ' is-unscheduled'
-              }${isSelected ? ' is-selected' : ''}${
-                hasOverload ? ' is-overload' : ''
-              }${draggingStoreId === store.id ? ' is-dragging-card' : ''}`}
+              }${compactMode ? ' is-compact' : ''}${
+                isSelected ? ' is-selected' : ''
+              }${hasOverload ? ' is-overload' : ''}${
+                draggingStoreId === store.id ? ' is-dragging-card' : ''
+              }`}
               onPointerDown={(e) => {
                 if (e.button === 0) {
                   pointerDownRef.current = {
@@ -271,21 +449,27 @@ export function PeixunStoreSidebar({
               }}
             >
               <div className="px-store-card-top">
-                <span className="px-store-name" title={store.name}>
-                  {store.name}
+                <span className="px-store-name-wrap" title={store.name}>
+                  {primaryItem ? (
+                    <span className="px-store-flag" aria-label="已排期" title="已排期">
+                      <Ico name="bookmark" size={14} />
+                    </span>
+                  ) : null}
+                  <span className="px-store-name">{store.name}</span>
                 </span>
-                {hasOverload ? (
-                  <span className="px-store-count is-danger">超上限</span>
-                ) : primaryTs ? (
-                  <span className="px-store-count">{primaryTs.name}</span>
-                ) : (
-                  <span className="px-store-count is-muted">
-                    {labels.unassignedBadge}
-                  </span>
-                )}
+                {!compactMode &&
+                  (hasOverload ? (
+                    <span className="px-store-count is-danger">超上限</span>
+                  ) : primaryTs ? (
+                    <span className="px-store-count">{primaryTs.name}</span>
+                  ) : (
+                    <span className="px-store-count is-muted">
+                      {labels.unassignedBadge}
+                    </span>
+                  ))}
               </div>
 
-              {(areaText || store.franchiseeName) && (
+              {!compactMode && (areaText || store.franchiseeName) && (
                 <div className="px-store-meta">
                   {[areaText, store.franchiseeName && `加盟商 ${store.franchiseeName}`]
                     .filter(Boolean)
@@ -293,7 +477,7 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {(store.openedAt || store.regionalManager) && (
+              {!compactMode && (store.openedAt || store.regionalManager) && (
                 <div className="px-store-open">
                   <Ico name="calendar" size={11} />
                   <span>
@@ -304,7 +488,21 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {primaryItem && (
+              {!compactMode && (
+                <div
+                  className={`px-store-trainees${trainees.length === 0 ? ' is-empty' : ''}`}
+                  title={traineeSummary || '请前往「加盟商管理」为该门店开通员工账号'}
+                >
+                  <Ico name="user" size={11} />
+                  <span>
+                    {trainees.length > 0
+                      ? `培训人员：${trainees.map((t) => t.name).join('、')}（${trainees.length}人）`
+                      : '培训人员：暂未创建员工账号'}
+                  </span>
+                </div>
+              )}
+
+              {!compactMode && primaryItem && (
                 <div
                   className={`px-store-sched-line${hasOverload ? ' is-danger' : ''}`}
                   onClick={(e) => {
@@ -328,26 +526,28 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              <div className="px-store-actions">
-                <button
-                  type="button"
-                  className="px-store-edit-btn"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelectStore(store.id)
-                    openEditor(store, primaryItem)
-                  }}
-                >
-                  <Ico name="calendar" size={11} />
-                  <span>
-                    {isEditingThis && draft?.itemId === primaryItem?.id
-                      ? '收起排期'
-                      : primaryItem
-                        ? labels.editBtnLabel
-                        : labels.assignBtnLabel}
-                  </span>
-                </button>
-              </div>
+              {!compactMode && (
+                <div className="px-store-actions">
+                  <button
+                    type="button"
+                    className="px-store-edit-btn"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onSelectStore(store.id)
+                      openEditor(store, primaryItem)
+                    }}
+                  >
+                    <Ico name="calendar" size={11} />
+                    <span>
+                      {isEditingThis && draft?.itemId === primaryItem?.id
+                        ? '收起排期'
+                        : primaryItem
+                          ? labels.editBtnLabel
+                          : labels.assignBtnLabel}
+                    </span>
+                  </button>
+                </div>
+              )}
 
               {isEditingThis && draft && (
                 <div

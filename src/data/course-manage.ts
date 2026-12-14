@@ -8,11 +8,13 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { uploadCloudFile } from '@/api/cloud-upload'
 import type { CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
 
 const STORAGE_KEY = 'bonbon.course-manage.v2'
 const MEDIA_DB_NAME = 'bonbon.course-media.v1'
 const MEDIA_STORE_NAME = 'blobs'
+const CLOUD_MEDIA_URLS_KEY = 'bonbon:media-cloud-urls:v1'
 
 export interface CourseManageState {
   categories: CourseCategory[]
@@ -21,6 +23,35 @@ export interface CourseManageState {
 }
 
 const sessionMediaUrls = new Map<string, string>()
+
+function readCloudMediaUrls(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(CLOUD_MEDIA_URLS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeCloudMediaUrl(courseId: string, url: string | null): void {
+  try {
+    const next = { ...readCloudMediaUrls() }
+    if (url) {
+      next[courseId] = url
+    } else {
+      delete next[courseId]
+    }
+    window.localStorage.setItem(CLOUD_MEDIA_URLS_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+for (const [id, cloudUrl] of Object.entries(readCloudMediaUrls())) {
+  if (cloudUrl) sessionMediaUrls.set(id, cloudUrl)
+}
 
 function openMediaDb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) {
@@ -85,6 +116,35 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
   sessionMediaUrls.set(courseId, url)
   if (file) {
     void persistMediaBlob(courseId, file)
+    const isVideo =
+      file instanceof File
+        ? inferCourseTypeFromFile(file.name, file.type) === 'video'
+        : file.type.startsWith('video/')
+    const fallbackName = file instanceof File && file.name ? file.name : `${courseId}.bin`
+    void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName).then((uploaded) => {
+      if (!uploaded) return
+      writeCloudMediaUrl(courseId, uploaded.url)
+      const prevUrl = sessionMediaUrls.get(courseId)
+      if (prevUrl && prevUrl !== uploaded.url && prevUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(prevUrl)
+        } catch {
+          /* ignore revoke errors */
+        }
+      }
+      sessionMediaUrls.set(courseId, uploaded.url)
+      if (cachedState.courses.some((c) => c.id === courseId)) {
+        commitState({
+          ...cachedState,
+          courses: cachedState.courses.map((c) =>
+            c.id === courseId ? { ...c, mediaUrl: uploaded.url } : c
+          )
+        })
+      } else {
+        cachedState = { ...cachedState }
+        emitChange()
+      }
+    })
   }
 }
 
@@ -98,6 +158,7 @@ export function removeSessionMediaUrl(courseId: string): void {
     }
   }
   sessionMediaUrls.delete(courseId)
+  writeCloudMediaUrl(courseId, null)
   void deletePersistedMediaBlob(courseId)
 }
 

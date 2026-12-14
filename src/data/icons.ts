@@ -67,7 +67,14 @@ export const icons = {
   heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" fill="currentColor" fill-opacity="0.18"/>',
   truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" fill="currentColor" fill-opacity="0.16"/><path d="M15 18h-5"/><path d="M14 9h4l4 4v4a1 1 0 0 1-1 1h-2" fill="currentColor" fill-opacity="0.14"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z" fill="currentColor" fill-opacity="0.18"/><path d="M22 2 11 13"/>',
-  utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>'
+  utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  minimize: '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" fill="currentColor" fill-opacity="0.16"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+  'blueprint-pen': '<path d="M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13" fill="currentColor" fill-opacity="0.16"/><path d="m8 6 2-2"/><path d="m18 16 2-2"/><path d="m17 11 4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17" fill="currentColor" fill-opacity="0.16"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" fill="currentColor" fill-opacity="0.22"/><path d="m15 5 4 4"/>',
+  'region-map': '<path d="M18 8c0 4.5-6 9-6 9s-6-4.5-6-9a6 6 0 0 1 12 0Z" fill="currentColor" fill-opacity="0.22"/><circle cx="12" cy="8" r="2.1" fill="currentColor" fill-opacity="0.32"/><path d="M6.5 14.5 3 16v4.5l5.5-2.2 7 2.2 5.5-2.2V14l-3.2 1.2" fill="currentColor" fill-opacity="0.12"/>',
+  'online-ops': '<rect x="2.8" y="3.8" width="18.4" height="13" rx="2.4" fill="currentColor" fill-opacity="0.16"/><path d="m6.8 12.6 3.5-3.4 2.8 2.3 4.1-4.3"/><path d="M14.8 7.2h2.4v2.4"/><path d="M8.5 20.5h7"/><path d="M12 16.8v3.7"/>',
+  'server-ops': '<rect x="3" y="3.5" width="18" height="7" rx="2" fill="currentColor" fill-opacity="0.18"/><rect x="3" y="13.5" width="18" height="7" rx="2" fill="currentColor" fill-opacity="0.14"/><circle cx="7" cy="7" r="0.9" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="0.9" fill="currentColor" stroke="none"/><path d="M11 7h6.5"/><path d="M11 17h6.5"/>'
 }
 
 export type IconName = keyof typeof icons

@@ -1,12 +1,11 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
+import { initCloudSync } from './api/cloud-sync'
 import { initTheme } from './lib/theme'
-import { initTaskRecords } from './services'
-import { ensureSeeded } from './utils/auth'
-import AppRoutes from './router'
 import './styles/tailwind.css'
 import '@fontsource-variable/inter'
+import '@fontsource-variable/noto-sans-sc'
 import './styles/fonts.css'
 import './styles/base.css'
 import './styles/extra.css'
@@ -17,10 +16,17 @@ import './styles/theme.css'
 initTheme()
 
 /*
- * 先加载任务档案再挂载应用：保证首屏的任务列表 / 进度 / 表单回显
- * 都能直接读到已填报数据，不会出现「先空后填」的闪烁。
+ * 先同步云端业务数据，再动态加载各数据模块与任务档案，
+ * 确保页面首帧就能直接读到云端（或本地降级）的最新真实数据。
  */
-void Promise.all([initTaskRecords(), ensureSeeded()]).finally(() => {
+async function bootstrap(): Promise<void> {
+  await initCloudSync().catch(() => undefined)
+  const [{ initTaskRecords }, { ensureSeeded }, { default: AppRoutes }] = await Promise.all([
+    import('./services'),
+    import('./utils/auth'),
+    import('./router')
+  ])
+  await Promise.all([initTaskRecords(), ensureSeeded()]).catch(() => undefined)
   createRoot(document.getElementById('root') as HTMLElement).render(
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
@@ -28,4 +34,6 @@ void Promise.all([initTaskRecords(), ensureSeeded()]).finally(() => {
       </BrowserRouter>
     </MotionConfig>
   )
-})
+}
+
+void bootstrap()

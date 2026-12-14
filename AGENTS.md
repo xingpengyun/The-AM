@@ -131,7 +131,7 @@ src/
 - 主内容区通栏布局（只扣除侧栏宽度），不居中限宽。
 - 深浅主题均需保证对比度：深色下边框、次级文字、装饰元素需适当提亮；写样式时兼顾 800 / 1280 / 1920 响应式宽度。
 - **已锁定的视觉与微交互规范**：
-  - 12 级感知均匀中性色阶（`--neutral-1`..`--neutral-12`）与 90/8/2 配色克制法则统一维护于 [src/styles/theme.css](file:///c:/Users/Administrator/Desktop/The-Am/src/styles/theme.css)（`main.tsx` 最后引入）；主强调底色必须配 `--primary-foreground`，禁止重度玻璃拟态高光、斜纹噪点、高饱和渐变 CTA，以及在圆角卡片/胶囊边缘使用单边彩色装饰线（`border-top` / `border-left` / `inset` 竖条）。
+  - 12 级感知均匀中性色阶（`--neutral-1`..`--neutral-12`）与 90/8/2 配色克制法则统一维护于 [src/styles/theme.css](file:///c:/Users/Administrator/Desktop/The-Am/src/styles/theme.css)（`main.tsx` 最后引入）；主强调底色必须配 `--primary-foreground`，**所有卡片一律不加边框（`border: 0`），仅通过底色明暗层级与柔和环境阴影展现立体层次**；禁止重度玻璃拟态高光、斜纹噪点、高饱和渐变 CTA，以及在圆角卡片/胶囊边缘使用单边彩色装饰线（`border-top` / `border-left` / `inset` 竖条）。
   - 物理微交互统一使用 [src/lib/motion.ts](file:///c:/Users/Administrator/Desktop/The-Am/src/lib/motion.ts)（`SPRING_PILL` 用于 `layoutId` 滑动胶囊、`SPRING_PANEL` 用于 `200ms` 弹窗/浮层、`:active` 统一 `scale(0.985)`）并受根节点 `MotionConfig reducedMotion="user"` 控制。
   - 新增或修改界面样式与动效前，须阅读项目专属 Skill [.agents/skills/bonbon-design-system/SKILL.md](file:///c:/Users/Administrator/Desktop/The-Am/.agents/skills/bonbon-design-system/SKILL.md) 并遵守 [.agents/rules/preserve-layout.md](file:///c:/Users/Administrator/Desktop/The-Am/.agents/rules/preserve-layout.md)。
 

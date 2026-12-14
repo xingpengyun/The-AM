@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import Ico from '@/components/Ico'
+import type { ShippingGroupKey } from '@/data/kefu-shipping'
+import { SPRING_PANEL } from '@/lib/motion'
+
+export type KefuPendingFilter =
+  | { kind: 'task'; ruleKey: string; label: string }
+  | { kind: 'branch'; ruleKey: string; branchKey: string; label: string }
+  | { kind: 'shippingItem'; itemKey: string; branchKey: ShippingGroupKey; label: string }
+
+export interface KefuStageOption {
+  value: string // '__ALL__' 或具体阶段名
+  label: string
+  count: number
+}
+
+export interface KefuPendingOption {
+  filter: KefuPendingFilter
+  id: string
+  label: string
+  count: number
+}
+
+export interface KefuBoardFilterBarProps {
+  searchQuery: string
+  onSearchChange: (value: string) => void
+  stageOverride: string | null
+  effectiveStageName: string | null
+  onStageChange: (value: string | null) => void
+  pendingFilter: KefuPendingFilter | null
+  onPendingFilterChange: (next: KefuPendingFilter | null) => void
+  stageOptions: ReadonlyArray<KefuStageOption>
+  taskOptions: ReadonlyArray<KefuPendingOption>
+  branchOptions: ReadonlyArray<KefuPendingOption>
+  shippingItemOptions: ReadonlyArray<KefuPendingOption>
+  matchedCount: number
+  onResetAll: () => void
+}
+
+function isSamePendingFilter(a: KefuPendingFilter | null, b: KefuPendingFilter): boolean {
+  if (!a || a.kind !== b.kind) return false
+  if (a.kind === 'task' && b.kind === 'task') return a.ruleKey === b.ruleKey
+  if (a.kind === 'branch' && b.kind === 'branch') {
+    return a.ruleKey === b.ruleKey && a.branchKey === b.branchKey
+  }
+  if (a.kind === 'shippingItem' && b.kind === 'shippingItem') {
+    return a.itemKey === b.itemKey && a.branchKey === b.branchKey
+  }
+  return false
+}
+
+export function KefuBoardFilterBar({
+  searchQuery,
+  onSearchChange,
+  stageOverride,
+  effectiveStageName,
+  onStageChange,
+  pendingFilter,
+  onPendingFilterChange,
+  stageOptions,
+  taskOptions,
+  branchOptions,
+  shippingItemOptions,
+  matchedCount,
+  onResetAll
+}: KefuBoardFilterBarProps) {
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const popRef = useRef<HTMLDivElement | null>(null)
+  const [popPos, setPopPos] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 340
+  })
+
+  const updatePopoverPosition = useCallback(() => {
+    const el = triggerRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const vw = window.innerWidth
+    const width = Math.min(352, Math.max(260, vw - 24))
+    const idealLeft = rect.right - width
+    const clampedLeft = Math.max(12, Math.min(idealLeft, vw - width - 12))
+    const maxTop = Math.max(12, window.innerHeight - 380)
+    const top = Math.min(rect.bottom + 8, maxTop)
+    setPopPos({ top, left: clampedLeft, width })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    updatePopoverPosition()
+  }, [open, updatePopoverPosition])
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (!target) return
+      if (triggerRef.current?.contains(target)) return
+      if (popRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const handleReposition = () => updatePopoverPosition()
+
+    window.addEventListener('mousedown', handlePointerDown)
+    window.addEventListener('keydown', handleKey)
+    window.addEventListener('resize', handleReposition)
+    window.addEventListener('scroll', handleReposition, true)
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown)
+      window.removeEventListener('keydown', handleKey)
+      window.removeEventListener('resize', handleReposition)
+      window.removeEventListener('scroll', handleReposition, true)
+    }
+  }, [open, updatePopoverPosition])
+
+  const hasFilterActive = stageOverride !== null || pendingFilter !== null
+  const hasAnyActive = hasFilterActive || searchQuery.trim().length > 0
+
+  const filterSummary = (() => {
+    if (stageOverride !== null && pendingFilter) {
+      const stageText = stageOverride === '__ALL__' ? '全部阶段' : stageOverride
+      return `${stageText} · ${pendingFilter.label}未完成`
+    }
+    if (pendingFilter) return `${pendingFilter.label}未完成`
+    if (stageOverride !== null) {
+      return stageOverride === '__ALL__' ? '全部阶段' : stageOverride
+    }
+    return '筛选阶段/分支'
+  })()
+
+  const currentStageValue =
+    stageOverride === '__ALL__'
+      ? '__ALL__'
+      : effectiveStageName ?? '__ALL__'
+
+  const renderPendingChips = (options: ReadonlyArray<KefuPendingOption>) => (
+    <div className="flex flex-wrap gap-1.5">
+      {options.map((opt) => {
+        const active = isSamePendingFilter(pendingFilter, opt.filter)
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => onPendingFilterChange(active ? null : opt.filter)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              active
+                ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                : opt.count === 0
+                  ? 'bg-[var(--min-pod)] text-[var(--min-ink-3)] opacity-55 hover:opacity-90'
+                  : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+            }`}
+          >
+            <span>{opt.label}</span>
+            <span
+              className={`rounded-full px-1 text-[10px] tabular-nums ${
+                active
+                  ? 'bg-white/20 text-[var(--primary-foreground)]'
+                  : 'text-[var(--min-ink-3)]'
+              }`}
+            >
+              {opt.count}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {/* 紧凑搜索框 */}
+      <label className="relative flex h-7 w-44 max-w-[44vw] items-center gap-1.5 rounded-full bg-[var(--min-pod)] px-2.5 text-[11.5px] text-[var(--min-ink)] transition-colors focus-within:bg-[var(--surface)] focus-within:shadow-[0_2px_8px_-2px_rgba(15,23,42,0.12)] sm:w-52">
+        <Ico name="search" size={12} className="shrink-0 text-[var(--min-ink-3)]" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="搜门店 / 未完成项（冻品、餐具…）"
+          aria-label="搜索门店或未完成阶段与分支"
+          className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] focus:outline-none"
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            onClick={() => onSearchChange('')}
+            title="清空搜索"
+            aria-label="清空搜索"
+            className="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[var(--min-ink-3)] transition-colors hover:bg-black/8 hover:text-[var(--min-ink)] dark:hover:bg-white/10"
+          >
+            ×
+          </button>
+        ) : null}
+      </label>
+
+      {/* 阶段 / 未完成分支筛选触发按钮 */}
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex h-7 max-w-[190px] items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+          hasFilterActive
+            ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
+            : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+        }`}
+      >
+        <Ico name="filter" size={11} className="shrink-0" />
+        <span className="truncate">{filterSummary}</span>
+        <Ico
+          name="chevron-down"
+          size={11}
+          className={`shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {hasFilterActive ? (
+        <button
+          type="button"
+          onClick={onResetAll}
+          className="inline-flex h-7 items-center rounded-full bg-[var(--min-pod)] px-2 text-[11px] font-medium text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
+        >
+          重置
+        </button>
+      ) : null}
+
+      {typeof document !== 'undefined'
+        ? createPortal(
+            <AnimatePresence>
+              {open ? (
+                <motion.div
+                  ref={popRef}
+                  role="dialog"
+                  aria-label="筛选未完成阶段与分支"
+                  initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={SPRING_PANEL}
+                  style={{
+                    position: 'fixed',
+                    top: `${popPos.top}px`,
+                    left: `${popPos.left}px`,
+                    width: `${popPos.width}px`,
+                    zIndex: 95
+                  }}
+                  className="max-h-[min(72vh,460px)] overflow-y-auto rounded-2xl border-0 bg-[var(--min-flow-surface,var(--surface))] p-3.5 shadow-[var(--elevation-pop)]"
+                >
+                  <div className="space-y-3">
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                        所处阶段
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {stageOptions.map((opt) => {
+                          const active = currentStageValue === opt.value
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => onStageChange(opt.value)}
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                active
+                                  ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                                  : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                              }`}
+                            >
+                              <span>{opt.label}</span>
+                              <span
+                                className={`rounded-full px-1 text-[10px] tabular-nums ${
+                                  active
+                                    ? 'bg-white/20 text-[var(--primary-foreground)]'
+                                    : 'text-[var(--min-ink-3)]'
+                                }`}
+                              >
+                                {opt.count}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                        主任务未完成
+                      </div>
+                      {renderPendingChips(taskOptions)}
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                        发货分支未完成
+                      </div>
+                      {renderPendingChips(branchOptions)}
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                        发货物料子项未完成
+                      </div>
+                      {renderPendingChips(shippingItemOptions)}
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[var(--line-soft)] pt-2.5 text-[11.5px]">
+                      <span className="text-[var(--min-ink-2)]">
+                        当前匹配{' '}
+                        <strong className="font-semibold tabular-nums text-[var(--min-ink)]">
+                          {matchedCount}
+                        </strong>{' '}
+                        家门店
+                      </span>
+                      {hasAnyActive ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetAll()
+                            setOpen(false)
+                          }}
+                          className="rounded-full bg-[var(--min-pod)] px-2.5 py-1 text-[11px] font-medium text-[var(--min-ink)] transition-colors hover:bg-black/8 dark:hover:bg-white/10"
+                        >
+                          清空筛选
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>,
+            document.body
+          )
+        : null}
+    </div>
+  )
+}

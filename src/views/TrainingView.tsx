@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import {
   assignTrainingTask,
   completeCourseChapter,
+  deleteStoreStaffAccount,
   openStoreStaffAccount,
   setStoreStaffSopAccess,
   setStoreStaffStatus,
@@ -14,6 +15,7 @@ import {
   trainingCourses,
   useInspectionTrainingStore
 } from '@/data/inspection-training'
+import { useStoresStore } from '@/data/stores'
 import { toast } from '@/lib/toast'
 import { getSession, isAnyAdmin } from '@/utils/auth'
 import type { StoreStaffAccount, TrainingAssignment } from '@/types/domain'
@@ -48,7 +50,8 @@ export default function TrainingView() {
   const canHqManage = isAnyAdmin(session)
   const operatorName = session?.displayName ? `${session.displayName}（总部管理员）` : '总部管理员'
 
-  const { stores, assignments, staffAccounts } = useInspectionTrainingStore()
+  const { assignments, staffAccounts } = useInspectionTrainingStore()
+  const stores = useStoresStore()
 
   const [section, setSection] = useState<MainSection>('roles')
 
@@ -56,8 +59,9 @@ export default function TrainingView() {
   const [staffKeyword, setStaffKeyword] = useState('')
   const [staffStatusFilter, setStaffStatusFilter] = useState<StaffFilterStatus>('all')
   const [staffStoreFilter, setStaffStoreFilter] = useState<string>('all')
+  const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null)
 
-  const [formStoreId, setFormStoreId] = useState(stores[0]?.id ?? 'st-km-01')
+  const [formStoreId, setFormStoreId] = useState('')
   const [formPhone, setFormPhone] = useState('')
   const [formName, setFormName] = useState('')
   const [formRole, setFormRole] = useState<StoreStaffAccount['role']>('店员')
@@ -69,7 +73,7 @@ export default function TrainingView() {
   const [sourceFilter, setSourceFilter] = useState<'all' | 'plan' | 'inspection_retrain'>('all')
   const [selectedStaffId, setSelectedStaffId] = useState<string>(staffAccounts[0]?.id ?? '')
 
-  const [newStoreId, setNewStoreId] = useState(stores[0]?.id ?? 'st-km-01')
+  const [newStoreId, setNewStoreId] = useState('')
   const [newTrainee, setNewTrainee] = useState('')
   const [newRole, setNewRole] = useState<TrainingAssignment['traineeRole']>('店员')
   const [newCourseId, setNewCourseId] = useState(trainingCourses[0]?.id ?? 'crs-food-safety')
@@ -157,15 +161,26 @@ export default function TrainingView() {
     }
   }, [assignments])
 
+  const effectiveFormStoreId = stores.some((s) => s.id === formStoreId)
+    ? formStoreId
+    : (stores[0]?.id ?? '')
+  const effectiveNewStoreId = stores.some((s) => s.id === newStoreId)
+    ? newStoreId
+    : (stores[0]?.id ?? '')
+
   function handleOpenStaffAccount(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault()
     if (!canHqManage) {
       toast('仅总部管理员可开通全门店员工账号', 'warning')
       return
     }
+    if (!effectiveFormStoreId) {
+      toast('请先在「全门店管理」新增门店', 'warning')
+      return
+    }
     try {
       const { account, updated } = openStoreStaffAccount({
-        storeId: formStoreId,
+        storeId: effectiveFormStoreId,
         name: formName,
         phone: formPhone,
         role: formRole,
@@ -226,6 +241,20 @@ export default function TrainingView() {
     )
   }
 
+  function handleConfirmDeleteStaff(staff: StoreStaffAccount): void {
+    if (!canHqManage) {
+      toast('仅总部管理员可删除门店员工账号', 'warning')
+      return
+    }
+    if (deleteStoreStaffAccount(staff.id)) {
+      setConfirmDeleteStaffId(null)
+      if (selectedStaffId === staff.id) {
+        setSelectedStaffId('')
+      }
+      toast(`已删除门店员工账号「${staff.name}」`, 'info')
+    }
+  }
+
   function goToTrainingForStaff(staff: StoreStaffAccount): void {
     setSelectedStaffId(staff.id)
     setNewStoreId(staff.storeId)
@@ -237,9 +266,13 @@ export default function TrainingView() {
 
   function handleAssignTask(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault()
+    if (!effectiveNewStoreId) {
+      toast('请先在「全门店管理」新增门店', 'warning')
+      return
+    }
     try {
       const created = assignTrainingTask({
-        storeId: newStoreId,
+        storeId: effectiveNewStoreId,
         traineeName: newTrainee,
         traineeRole: newRole,
         courseId: newCourseId,
@@ -536,6 +569,36 @@ export default function TrainingView() {
                                 </button>
                               </>
                             )}
+
+                            {confirmDeleteStaffId === staff.id ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={!canHqManage}
+                                  className="min-pill-btn bg-[var(--min-coral-soft)] font-semibold text-[var(--min-coral-ink)]"
+                                  onClick={() => handleConfirmDeleteStaff(staff)}
+                                >
+                                  确认删除
+                                </button>
+                                <button
+                                  type="button"
+                                  className="min-pill-btn"
+                                  onClick={() => setConfirmDeleteStaffId(null)}
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canHqManage}
+                                className="min-pill-btn inline-flex items-center gap-1 text-[var(--min-coral-ink)]"
+                                onClick={() => setConfirmDeleteStaffId(staff.id)}
+                              >
+                                <Ico name="trash" size={12} />
+                                删除
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -569,11 +632,15 @@ export default function TrainingView() {
                     所属门店（含其他地区门店）
                   </span>
                   <HandoverSelect
-                    value={formStoreId}
-                    options={stores.map((s) => ({
-                      value: s.id,
-                      label: `${s.name}（${s.province} · ${s.city}）`
-                    }))}
+                    value={effectiveFormStoreId}
+                    options={
+                      stores.length > 0
+                        ? stores.map((s) => ({
+                            value: s.id,
+                            label: `${s.name}（${[s.province, s.city].filter(Boolean).join(' · ') || '未填地区'}）`
+                          }))
+                        : [{ value: '', label: '请先在全门店管理新增门店' }]
+                    }
                     onChange={setFormStoreId}
                   />
                 </div>
@@ -963,11 +1030,15 @@ export default function TrainingView() {
                       <div className="block space-y-1">
                         <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">目标门店</span>
                         <HandoverSelect
-                          value={newStoreId}
-                          options={stores.map((s) => ({
-                            value: s.id,
-                            label: `${s.name}（店长：${s.managerName}）`
-                          }))}
+                          value={effectiveNewStoreId}
+                          options={
+                            stores.length > 0
+                              ? stores.map((s) => ({
+                                  value: s.id,
+                                  label: `${s.name}（${s.franchiseeName ? `加盟商：${s.franchiseeName}` : s.city || '门店'}）`
+                                }))
+                              : [{ value: '', label: '请先在全门店管理新增门店' }]
+                          }
                           onChange={setNewStoreId}
                         />
                       </div>

@@ -354,8 +354,8 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
 
     function getDrawBounds() {
       const padX = 16
-      const padTop = 8
-      const padBottom = 8
+      const padTop = 6
+      const padBottom = 6
       const drawW = Math.max(120, cssW - padX * 2)
       const drawH = Math.max(60, cssH - padTop - padBottom)
       const cellW = drawW / FIELD_COLS
@@ -368,7 +368,7 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
       const ratioScale = idealLogoW > 0 ? logoW / idealLogoW : 1
       const logoH = drawH * 1.06 * ratioScale
       const logoLeft = padX + (drawW - logoW) * 0.5
-      const logoTop = padTop + (drawH - logoH) * 0.5 + drawH * 0.05 * ratioScale
+      const logoTop = padTop + (drawH - logoH) * 0.5 + drawH * 0.02 * ratioScale
 
       return {
         left: padX,

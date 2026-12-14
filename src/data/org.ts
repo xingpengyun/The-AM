@@ -15,7 +15,7 @@ export const departments: Department[] = [
     key: 'zhaoshang',
     name: '招商中心',
     short: '招商',
-    icon: 'briefcase',
+    icon: 'handshake',
     duty: '线索招募 / 意向评级 / 资质准入 + 选址落位 → 签约授权移交、闭店解约、保证金退还与归档结项',
     handoff: '意向加盟商 → 招商中心 →（签约生效）→ 客服部建群对接'
   },
@@ -23,7 +23,7 @@ export const departments: Department[] = [
     key: 'yingjian',
     name: '营建空间设计部',
     short: '营建',
-    icon: 'ruler',
+    icon: 'blueprint-pen',
     duty: '围挡设计（与总部市场部共办）、平面 / 效果 / 施工图',
     handoff: '客服群登记 → 营建设计出图 → 区督平面图动线评估模拟 → 加盟商开始施工'
   },
@@ -55,7 +55,7 @@ export const departments: Department[] = [
     key: 'quyu',
     name: '运营中心区域运营部',
     short: '区域',
-    icon: 'compass',
+    icon: 'region-map',
     duty: '开店督导指派、平面图审图、开业前审与开业报告、QSC 稽核、单店活动提报 / 执行复盘、经营诊断与续约',
     handoff: '建店后指派督导 → 区域运营 / 督导全程跟进 → 开业交接 → 经营期诊断 → 续约 / 闭店'
   },
@@ -63,7 +63,7 @@ export const departments: Department[] = [
     key: 'yunnan-online',
     name: '云南线上运营部',
     short: '云线',
-    icon: 'globe',
+    icon: 'online-ops',
     duty: '平台建档与上线、投流预算接收与投放、品牌 / 单店活动线上执行、效果追踪',
     handoff: '门店建档 + 证照齐全 → 线上平台上线 → 投放执行 → 效果追踪'
   },
@@ -71,7 +71,7 @@ export const departments: Department[] = [
     key: 'yunnan-sysops',
     name: '云南系统运维部',
     short: '运维',
-    icon: 'cpu',
+    icon: 'server-ops',
     duty: '收银 / 订货账号开通、闭店全平台下线解绑',
     handoff: '客服三项核对 → 系统建档 → 账号开通 → 闭店账号清除'
   },

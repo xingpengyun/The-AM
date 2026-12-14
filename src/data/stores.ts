@@ -26,6 +26,30 @@ export interface StoreDrawingRecord {
   sourceCaseId?: string
 }
 
+export type StoreTrainingResult = '通过' | '补考通过' | '未通过需复训'
+
+export interface StoreTraineeScore {
+  staffId?: string
+  name: string
+  role: string
+  score: number
+  passed: boolean
+  remark?: string
+}
+
+export interface StoreTrainingRecord {
+  id: string
+  trainingStoreName: string
+  startDate: string
+  endDate: string
+  result: StoreTrainingResult
+  trainees: StoreTraineeScore[]
+  summary?: string
+  submittedBy?: string
+  submittedAt: string
+  sourceScheduleId?: string
+}
+
 export interface StoreRecord {
   id: string
   name: string
@@ -58,6 +82,7 @@ export interface StoreRecord {
   sourceCaseId?: string
   importedFields?: Array<{ key: string; label: string; value: string }>
   drawings?: StoreDrawingRecord
+  trainingRecords?: StoreTrainingRecord[]
 }
 
 export interface StoreImportField {
@@ -177,6 +202,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 function getSnapshot(): StoreRecord[] {
+  return memoryStores
+}
+
+export function getStoreRecordsSnapshot(): StoreRecord[] {
   return memoryStores
 }
 
@@ -487,4 +516,36 @@ export function syncPushedDrawingsFromCases(): void {
   if (changed) {
     commit(nextStores)
   }
+}
+
+/* 培训考核提交后追加门店培训档案，供「全门店管理 -> 门店培训信息」持久留存 */
+export function appendStoreTrainingRecord(params: {
+  storeId?: string
+  storeName: string
+  record: Omit<StoreTrainingRecord, 'id' | 'submittedAt'>
+}): StoreRecord | null {
+  const cleanName = params.storeName.trim()
+  const existing =
+    (params.storeId ? memoryStores.find((s) => s.id === params.storeId) : undefined) ??
+    (cleanName ? memoryStores.find((s) => s.name.trim() === cleanName) : undefined)
+
+  if (!existing) return null
+
+  const entry: StoreTrainingRecord = {
+    ...params.record,
+    id: `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    submittedAt: new Date().toISOString()
+  }
+
+  const nextRecords = [entry, ...(existing.trainingRecords ?? [])]
+  const nextRecord: StoreRecord = {
+    ...existing,
+    trainingRecords: nextRecords
+  }
+  commit(memoryStores.map((item) => (item.id === existing.id ? nextRecord : item)))
+  void backendRequest<StoreRecord>(`/api/stores/${encodeURIComponent(existing.id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ trainingRecords: nextRecords })
+  })
+  return nextRecord
 }
