@@ -1,3 +1,4 @@
+import { apiUrl } from '@/api/client'
 import type { ApiResponse } from '@/services/api'
 
 const BACKEND_JWT_KEY = 'bonbon:backend-jwt'
@@ -30,7 +31,7 @@ export async function loginBackend(
   remember = true
 ): Promise<string | null> {
   try {
-    const res = await fetch('/api/auth/login', {
+    const res = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password, remember })
@@ -72,7 +73,7 @@ export async function backendRequest<T>(
     if (init.body && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    return fetch(path, { ...init, headers })
+    return fetch(apiUrl(path), { ...init, headers })
   }
 
   try {
