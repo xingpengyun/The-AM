@@ -134,6 +134,125 @@ export default function LoginView() {
     }
   }
 
+  if (IS_STANDALONE_LEARNER) {
+    return (
+      <div
+        className="flex min-h-[100dvh] w-full flex-col justify-between bg-[#090c18] px-6 text-white select-none"
+        style={{
+          paddingTop: 'max(48px, env(safe-area-inset-top))',
+          paddingBottom: 'max(28px, env(safe-area-inset-bottom))',
+          touchAction: 'manipulation',
+          overscrollBehavior: 'none',
+          WebkitTapHighlightColor: 'transparent'
+        }}
+      >
+        <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center">
+          {/* 顶部移动端 App 品牌区 */}
+          <div className="mb-9 flex flex-col items-center text-center">
+            <div className="mb-4 grid h-16 w-16 place-items-center rounded-[20px] bg-gradient-to-br from-[#635bff] to-[#4338ca] text-[26px] font-extrabold tracking-tight text-white shadow-[0_14px_34px_-10px_rgba(99,91,255,0.65)]">
+              云
+            </div>
+            <h1 className="text-[24px] font-bold tracking-tight text-white">云阿蛮 · 门店学习</h1>
+            <p className="mt-1.5 text-[13px] text-white/55">使用总部开通的门店手机号登录学习</p>
+          </div>
+
+          {/* 移动端原生风格表单（无弹窗卡片，大触控区，16px 防 iOS 放大） */}
+          <form className="space-y-4" noValidate onSubmit={submit}>
+            <div>
+              <div className="relative">
+                <Ico
+                  name="user"
+                  size={17}
+                  className="pointer-events-none absolute left-4 top-1/2 z-[1] -translate-y-1/2 text-white/40"
+                />
+                <input
+                  value={model.account}
+                  onChange={(e) => {
+                    setModel((prev) => ({ ...prev, account: e.target.value }))
+                    setErrors((prev) => ({ ...prev, account: '' }))
+                  }}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="username"
+                  placeholder="请输入手机号"
+                  aria-label="手机号"
+                  className="h-[52px] w-full rounded-2xl bg-white/[0.08] pl-11 pr-4 text-[16px] text-white outline-none transition placeholder:text-[14px] placeholder:text-white/35 focus:bg-white/[0.12] focus:ring-2 focus:ring-[#635bff]/60"
+                />
+              </div>
+              {errors.account ? (
+                <p className="mt-1.5 pl-1 text-[12px] text-rose-400">{errors.account}</p>
+              ) : null}
+            </div>
+
+            <div>
+              <div className="relative">
+                <Ico
+                  name="shield"
+                  size={17}
+                  className="pointer-events-none absolute left-4 top-1/2 z-[1] -translate-y-1/2 text-white/40"
+                />
+                <input
+                  value={model.password}
+                  onChange={(e) => {
+                    setModel((prev) => ({ ...prev, password: e.target.value }))
+                    setErrors((prev) => ({ ...prev, password: '' }))
+                  }}
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="请输入登录密码"
+                  aria-label="密码"
+                  className="h-[52px] w-full rounded-2xl bg-white/[0.08] pl-11 pr-16 text-[16px] text-white outline-none transition placeholder:text-[14px] placeholder:text-white/35 focus:bg-white/[0.12] focus:ring-2 focus:ring-[#635bff]/60"
+                />
+                <button
+                  type="button"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 px-1.5 py-1 text-[12.5px] font-medium text-white/50 active:text-white"
+                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? '隐藏' : '显示'}
+                </button>
+              </div>
+              {errors.password ? (
+                <p className="mt-1.5 pl-1 text-[12px] text-rose-400">{errors.password}</p>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-between px-1 pt-0.5">
+              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-white/70">
+                <input
+                  type="checkbox"
+                  checked={model.remember}
+                  onChange={(e) => setModel((prev) => ({ ...prev, remember: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-[#635bff]"
+                />
+                7 天免登录
+              </label>
+              <span className="text-[12px] text-white/40">忘记密码请联系总部</span>
+            </div>
+
+            {errorText ? (
+              <div className="rounded-xl bg-rose-500/15 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-rose-300">
+                {errorText}
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 flex h-[52px] w-full items-center justify-center rounded-2xl bg-[#635bff] text-[15.5px] font-semibold text-white shadow-[0_12px_28px_-10px_rgba(99,91,255,0.7)] transition active:scale-[0.985] disabled:opacity-60"
+            >
+              {loading ? '正在登录…' : '立即登录'}
+            </button>
+          </form>
+        </div>
+
+        <p className="pt-6 text-center text-[11.5px] text-white/30">
+          云阿蛮门店内部培训系统 · 仅供授权门店学习使用
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="auth-page auth-login">
       {/* 全屏全息背景层：马赛克铺满整个视口 */}
