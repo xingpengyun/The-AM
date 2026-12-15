@@ -8,6 +8,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { uploadCloudFile } from '@/api/cloud-upload'
 import { toast } from '@/lib/toast'
 import type { CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
@@ -190,11 +191,27 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
       file instanceof File
         ? inferCourseTypeFromFile(file.name, file.type) === 'video'
         : file.type.startsWith('video/')
+    const isPoster = courseId.endsWith('-poster') || file.type.startsWith('image/')
     const fallbackName = file instanceof File && file.name ? file.name : `${courseId}.bin`
+    const displayName =
+      file instanceof File && file.name
+        ? file.name.replace(/\.[^.]+$/, '') || file.name
+        : isVideo
+          ? '视频'
+          : isPoster
+            ? '主题海报'
+            : '文档'
     mediaUploadStatuses.set(courseId, { status: 'uploading', percent: 0 })
     cachedState = { ...cachedState }
     emitChange()
-    toast(isVideo ? '正在上传视频至腾讯云，请勿关闭页面…' : '正在上传文件至腾讯云…', 'info')
+    toast(
+      isVideo
+        ? `正在上传视频「${displayName}」至腾讯云，请勿关闭页面…`
+        : isPoster
+          ? '正在上传主题海报至腾讯云…'
+          : `正在上传文档「${displayName}」至腾讯云，请勿关闭页面…`,
+      'info'
+    )
     let lastError = ''
     void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName, {
       onProgress: (percent) => {
@@ -245,7 +262,14 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         cachedState = { ...cachedState }
         emitChange()
       }
-      toast(isVideo ? '视频已上传至腾讯云，手机端刷新即可观看' : '文件已上传至腾讯云', 'success')
+      toast(
+        isVideo
+          ? `视频「${displayName}」上传成功，手机端刷新即可观看`
+          : isPoster
+            ? '主题海报上传成功，手机端刷新即可查看'
+            : `文档「${displayName}」上传成功，手机端刷新即可查看`,
+        'success'
+      )
     })
   }
 }
@@ -376,6 +400,16 @@ async function hydrateMediaFromIndexedDB(): Promise<void> {
 }
 
 void hydrateMediaFromIndexedDB()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    for (const [id, cloudUrl] of Object.entries(readCloudMediaUrls())) {
+      if (cloudUrl) sessionMediaUrls.set(id, cloudUrl)
+    }
+    cachedState = loadState()
+    emitChange()
+  })
+}
 
 function resolveSerializableUrl(mediaKey: string, currentUrl: string | undefined): string | undefined {
   if (isRemoteUrl(currentUrl)) return currentUrl

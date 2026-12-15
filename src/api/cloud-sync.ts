@@ -1,12 +1,61 @@
 import { useSyncExternalStore } from 'react'
-import { fetchCloudState, pushCloudState } from '@/api/client'
+import { fetchCloudState, pushCloudState, type CloudSyncScope } from '@/api/client'
+
+export type { CloudSyncScope }
+
+export const CLOUD_STATE_HYDRATED_EVENT = 'bonbon:cloud-state-hydrated'
+
+const SESSION_STORAGE_KEY = 'bonbon.session.v1'
+const INSPECTION_TRAINING_KEY = 'bonbon.inspection-training.v1'
 
 const EXCLUDED_SYNC_KEYS = new Set([
   'bonbon-theme',
   'bonbon:theme',
+  'bonbon.theme.v1',
+  'bonbon.workspace-theme.v1',
   'bonbon:session',
   'bonbon_session',
-  'bonbon-sidebar-collapsed'
+  'bonbon.session.v1',
+  'bonbon.login-guard.v1',
+  'bonbon-sidebar-collapsed',
+  'bonbon:sidebar-collapsed',
+  'bonbon:backend-jwt',
+  'bonbon:floating-bot-pos'
+])
+
+/* 加盟商管理开通的外部账号仅可访问移动端课程学习，本地仅保留以下必要缓存键 */
+const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
+  SESSION_STORAGE_KEY,
+  'bonbon.login-guard.v1',
+  'bonbon.theme.v1',
+  'bonbon.workspace-theme.v1',
+  'bonbon-theme',
+  'bonbon:theme',
+  INSPECTION_TRAINING_KEY,
+  'bonbon.course-manage.v2',
+  'bonbon:media-cloud-urls:v1',
+  'bonbon:course-study-seconds',
+  'bonbon:item-study-seconds',
+  'bonbon:learner-added-courses',
+  'bonbon:learner-study-history',
+  'bonbon:learner-study-progress',
+  'bonbon:learner-study-elapsed',
+  'bonbon:learner-checked-days',
+  'bonbon:learner-active-skin',
+  'bonbon:learner-active-title-tier'
+])
+
+const EXTERNAL_SYNC_KEYS = new Set([
+  'bonbon.course-manage.v2',
+  'bonbon:media-cloud-urls:v1',
+  'bonbon:course-study-seconds',
+  'bonbon:item-study-seconds',
+  INSPECTION_TRAINING_KEY
+])
+
+const AUTH_SYNC_KEYS = new Set([
+  'bonbon.accounts.v1',
+  INSPECTION_TRAINING_KEY
 ])
 
 export type CloudSyncMode = 'local' | 'syncing' | 'cloud' | 'offline'
@@ -48,11 +97,92 @@ export function isCloudSyncKey(key: string): boolean {
 let installed = false
 let suppressHook = false
 let cloudAvailable = false
+let activeScope: CloudSyncScope = 'full'
 const pendingEntries: Record<string, string | null> = {}
 let flushTimer: number | null = null
 
+export function detectStoredSessionScope(): CloudSyncScope {
+  if (typeof window === 'undefined') return 'auth'
+  try {
+    const raw =
+      window.localStorage.getItem(SESSION_STORAGE_KEY) ??
+      window.sessionStorage.getItem(SESSION_STORAGE_KEY)
+    if (!raw) return 'auth'
+    const parsed = JSON.parse(raw) as { expiresAt?: number; isExternal?: boolean } | null
+    if (!parsed || typeof parsed.expiresAt !== 'number' || parsed.expiresAt <= Date.now()) {
+      return 'auth'
+    }
+    return parsed.isExternal ? 'external' : 'full'
+  } catch {
+    return 'auth'
+  }
+}
+
+export function isExternalCacheKey(key: string): boolean {
+  return EXTERNAL_ALLOWED_LOCAL_KEYS.has(key)
+}
+
+function isAllowedInScope(key: string, scope: CloudSyncScope): boolean {
+  if (!isCloudSyncKey(key)) return false
+  if (scope === 'full') return true
+  if (scope === 'auth') return AUTH_SYNC_KEYS.has(key)
+  return EXTERNAL_SYNC_KEYS.has(key)
+}
+
+function dispatchHydratedEvent(scope: CloudSyncScope): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(CLOUD_STATE_HYDRATED_EVENT, { detail: { scope } }))
+}
+
+function clearPendingEntries(): void {
+  for (const k of Object.keys(pendingEntries)) {
+    delete pendingEntries[k]
+  }
+  if (flushTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(flushTimer)
+    flushTimer = null
+  }
+}
+
+/* 清理外部门店账号不需要的后台本地缓存（仅在已接入云端时清理，避免纯本地离线演示丢数据） */
+export function pruneNonExternalLocalCache(force = false): number {
+  if (typeof window === 'undefined') return 0
+  if (!force && !cloudAvailable) return 0
+
+  let removed = 0
+  const keysToRemove: string[] = []
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i)
+    if (!key) continue
+    if (key.startsWith('bonbon') && !EXTERNAL_ALLOWED_LOCAL_KEYS.has(key)) {
+      keysToRemove.push(key)
+    }
+  }
+
+  suppressHook = true
+  try {
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key)
+      removed += 1
+    }
+  } finally {
+    suppressHook = false
+  }
+
+  /* 顺带清理后台图纸缓存库（外部账号不会访问设计图纸） */
+  if ('indexedDB' in window) {
+    try {
+      window.indexedDB.deleteDatabase('bonbon-drawing-files-db')
+    } catch {
+      /* 忽略浏览器隐私模式限制 */
+    }
+  }
+
+  return removed
+}
+
 function scheduleFlush(): void {
-  if (!cloudAvailable || typeof window === 'undefined') return
+  if (!cloudAvailable || activeScope !== 'full' || typeof window === 'undefined') return
   if (flushTimer !== null) {
     window.clearTimeout(flushTimer)
   }
@@ -64,7 +194,7 @@ function scheduleFlush(): void {
 
 async function flushPending(): Promise<void> {
   const keys = Object.keys(pendingEntries)
-  if (!cloudAvailable || keys.length === 0) return
+  if (!cloudAvailable || activeScope !== 'full' || keys.length === 0) return
 
   const batch: Record<string, string | null> = {}
   for (const k of keys) {
@@ -98,7 +228,12 @@ function installStorageSyncHook(): void {
 
   Storage.prototype.setItem = function (key: string, value: string): void {
     rawSetItem.call(this, key, value)
-    if (!suppressHook && this === window.localStorage && isCloudSyncKey(key)) {
+    if (
+      !suppressHook &&
+      activeScope === 'full' &&
+      this === window.localStorage &&
+      isCloudSyncKey(key)
+    ) {
       pendingEntries[key] = value
       scheduleFlush()
     }
@@ -106,7 +241,12 @@ function installStorageSyncHook(): void {
 
   Storage.prototype.removeItem = function (key: string): void {
     rawRemoveItem.call(this, key)
-    if (!suppressHook && this === window.localStorage && isCloudSyncKey(key)) {
+    if (
+      !suppressHook &&
+      activeScope === 'full' &&
+      this === window.localStorage &&
+      isCloudSyncKey(key)
+    ) {
       pendingEntries[key] = null
       scheduleFlush()
     }
@@ -127,11 +267,15 @@ function collectLocalSyncEntries(): Record<string, string> {
   return entries
 }
 
-export async function initCloudSync(): Promise<void> {
+export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   if (typeof window === 'undefined') return
   installStorageSyncHook()
+  activeScope = scope
+  if (scope !== 'full') {
+    clearPendingEntries()
+  }
 
-  const remote = await fetchCloudState(3000)
+  const remote = await fetchCloudState(3000, scope)
   if (!remote.ok || !remote.configured) {
     cloudAvailable = false
     setStatus({ mode: 'local', configured: false })
@@ -146,13 +290,17 @@ export async function initCloudSync(): Promise<void> {
     suppressHook = true
     try {
       for (const [key, value] of Object.entries(remoteEntries)) {
-        if (isCloudSyncKey(key) && typeof value === 'string') {
+        if (isAllowedInScope(key, scope) && typeof value === 'string') {
           window.localStorage.setItem(key, value)
         }
       }
     } finally {
       suppressHook = false
     }
+    if (scope === 'external') {
+      pruneNonExternalLocalCache()
+    }
+    dispatchHydratedEvent(scope)
     setStatus({
       mode: 'cloud',
       configured: true,
@@ -161,17 +309,29 @@ export async function initCloudSync(): Promise<void> {
     return
   }
 
-  /* 若云端暂为空库而本地已有业务数据，首次自动上传初始化云端数据 */
-  const localEntries = collectLocalSyncEntries()
-  if (Object.keys(localEntries).length > 0) {
-    await pushCloudState(localEntries)
+  if (scope === 'external') {
+    pruneNonExternalLocalCache()
   }
 
+  /* 仅完整后台模式且云端为空库时，首次自动上传初始化云端数据 */
+  if (scope === 'full') {
+    const localEntries = collectLocalSyncEntries()
+    if (Object.keys(localEntries).length > 0) {
+      await pushCloudState(localEntries)
+    }
+  }
+
+  dispatchHydratedEvent(scope)
   setStatus({
     mode: 'cloud',
     configured: true,
     lastSyncedAt: new Date().toISOString()
   })
+}
+
+export async function initCloudSync(scope?: CloudSyncScope): Promise<void> {
+  const targetScope = scope ?? detectStoredSessionScope()
+  await syncCloudScope(targetScope)
 }
 
 export async function forcePushAllToCloud(): Promise<boolean> {

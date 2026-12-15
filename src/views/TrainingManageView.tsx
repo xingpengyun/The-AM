@@ -314,7 +314,7 @@ export default function TrainingManageView() {
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
-    toast(`已上传 ${added.length} 份学习资料并同步到左侧预览`, 'success')
+    toast(`已添加 ${added.length} 份学习资料，正在上传至云端…`, 'info')
   }
 
   function handleRemoveAttachment(courseId: string, attId: string): void {
@@ -365,7 +365,7 @@ export default function TrainingManageView() {
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
-    toast(`已为该文件绑定视频「${videoName}」`, 'success')
+    toast(`已选择视频「${videoName}」，正在上传至云端…`, 'info')
   }
 
   function handleUnbindVideo(courseId: string, attId: string): void {
@@ -400,7 +400,7 @@ export default function TrainingManageView() {
     const objectUrl = URL.createObjectURL(file)
     registerSessionMediaUrl(`${courseId}-poster`, objectUrl, file)
     updateCourse(courseId, { posterUrl: objectUrl })
-    toast('已上传主题海报并同步到左侧预览', 'success')
+    toast('已选择主题海报，正在上传至云端…', 'info')
   }
 
   function handleRemovePoster(courseId: string): void {
@@ -743,7 +743,11 @@ export default function TrainingManageView() {
                         ? 'scale-[1.02] border-[var(--min-blue)] opacity-60 shadow-lg'
                         : isDragOver
                           ? '-translate-y-1 border-[var(--min-blue)] ring-2 ring-[var(--min-blue)]/25 shadow-md'
-                          : 'border-[var(--line-soft)] hover:-translate-y-0.5 hover:shadow-sm'
+                          : isExpanded
+                            ? 'relative z-10 border-[var(--min-blue)]/70 ring-2 ring-[var(--min-blue)]/35 shadow-[0_14px_36px_-12px_rgba(37,99,235,0.24),0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                            : expandedId
+                              ? 'border-[var(--line-soft)] opacity-75 hover:-translate-y-0.5 hover:opacity-100 hover:shadow-sm'
+                              : 'border-[var(--line-soft)] hover:-translate-y-0.5 hover:shadow-sm'
                     }`}
                   >
                     {/* 卡片头部摘要行 */}
@@ -796,6 +800,12 @@ export default function TrainingManageView() {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            {isExpanded ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--min-blue)] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                                正在编辑
+                              </span>
+                            ) : null}
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneClass}`}>
                               {fileCount} 份资料
                             </span>
@@ -820,7 +830,11 @@ export default function TrainingManageView() {
                         <button
                           type="button"
                           onClick={() => setExpandedId(isExpanded ? null : course.id)}
-                          className="rounded-lg bg-[var(--min-pod)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-transform active:scale-95 hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]"
+                          className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-all active:scale-95 ${
+                            isExpanded
+                              ? 'bg-[var(--min-blue)] text-white shadow-sm hover:opacity-90'
+                              : 'bg-[var(--min-pod)] text-[var(--min-ink)] hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]'
+                          }`}
                         >
                           {isExpanded ? '收起' : '上传与编辑'}
                         </button>
@@ -948,31 +962,49 @@ export default function TrainingManageView() {
                             </div>
                           </div>
 
-                          {/* 本课件分类下的菜品 / 文件（每份文件可绑定 1 个对应实操视频） */}
+                          {/* 本课件分类下的多个视频与文档（支持独立批量上传，文档也可绑定对应实操视频） */}
                           <div className="space-y-2 rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
-                                本分类下文件列表（{fileCount} 份 · 移动端仅展示文件，点击后上方播放绑定视频）
+                                本分类下资料列表（{fileCount} 份 · 支持上传多个视频与文档）
                               </span>
-                              <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)] transition-opacity hover:opacity-85">
-                                <Ico name="file" size={12} />
-                                + 上传文档
-                                <input
-                                  type="file"
-                                  multiple
-                                  accept=".pdf,.ppt,.pptx,.doc,.docx"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    handleAddAttachments(course.id, e.target.files, 'file')
-                                    e.target.value = ''
-                                  }}
-                                />
-                              </label>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85">
+                                  <Ico name="video" size={12} />
+                                  + 上传视频
+                                  <input
+                                    type="file"
+                                    multiple
+                                    accept="video/*,.mp4,.webm,.mov"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      handleAddAttachments(course.id, e.target.files, 'video')
+                                      e.target.value = ''
+                                    }}
+                                  />
+                                </label>
+                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)] transition-opacity hover:opacity-85">
+                                  <Ico name="file" size={12} />
+                                  + 上传文档
+                                  <input
+                                    type="file"
+                                    multiple
+                                    accept=".pdf,.ppt,.pptx,.doc,.docx"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      handleAddAttachments(course.id, e.target.files, 'file')
+                                      e.target.value = ''
+                                    }}
+                                  />
+                                </label>
+                              </div>
                             </div>
 
                             {(course.attachments ?? []).length > 0 ? (
                               <div className="space-y-1.5 pt-1">
-                                {(course.attachments ?? []).map((att) => (
+                                {(course.attachments ?? []).map((att) => {
+                                  const isVideoAtt = att.type === 'video'
+                                  return (
                                   <div
                                     key={att.id}
                                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--min-pod)] px-2.5 py-2 text-[11.5px]"
@@ -980,9 +1012,11 @@ export default function TrainingManageView() {
                                     <div className="flex min-w-0 flex-1 items-center gap-2">
                                       <span
                                         className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                                          att.type === 'pdf'
-                                            ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                            : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                          isVideoAtt
+                                            ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                                            : att.type === 'pdf'
+                                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                              : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
                                         }`}
                                       >
                                         {TYPE_LABEL[att.type]}
@@ -995,21 +1029,22 @@ export default function TrainingManageView() {
                                       </span>
                                       {!resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }) ? (
                                         <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
-                                          文档需重传
+                                          {isVideoAtt ? '视频需重传' : '文档需重传'}
                                         </span>
                                       ) : (
                                         renderCloudUploadBadge(
                                           getCourseMediaUploadStatus(att.id, att.mediaUrl),
-                                          '文档'
+                                          isVideoAtt ? '视频' : '文档'
                                         )
                                       )}
-                                      {att.videoName ? (
+                                      {!isVideoAtt && att.videoName ? (
                                         <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
                                           <Ico name="video" size={10} />
                                           <span className="truncate">{att.videoName}</span>
                                         </span>
                                       ) : null}
-                                      {att.videoName &&
+                                      {!isVideoAtt &&
+                                      att.videoName &&
                                       !resolveCourseMediaUrl({
                                         id: `${att.id}-video`,
                                         mediaUrl: att.videoUrl
@@ -1017,7 +1052,7 @@ export default function TrainingManageView() {
                                         <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
                                           视频需重传
                                         </span>
-                                      ) : att.videoName ? (
+                                      ) : !isVideoAtt && att.videoName ? (
                                         renderCloudUploadBadge(
                                           getCourseMediaUploadStatus(`${att.id}-video`, att.videoUrl),
                                           '视频'
@@ -1025,27 +1060,31 @@ export default function TrainingManageView() {
                                       ) : null}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
-                                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)] hover:opacity-85">
-                                        <Ico name="video" size={11} />
-                                        {att.videoName ? '更换视频' : '绑定视频'}
-                                        <input
-                                          type="file"
-                                          accept="video/*,.mp4,.webm,.mov"
-                                          className="hidden"
-                                          onChange={(e) => {
-                                            handleBindVideo(course.id, att.id, e.target.files)
-                                            e.target.value = ''
-                                          }}
-                                        />
-                                      </label>
-                                      {att.videoName ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleUnbindVideo(course.id, att.id)}
-                                          className="text-[10.5px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
-                                        >
-                                          解绑
-                                        </button>
+                                      {!isVideoAtt ? (
+                                        <>
+                                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)] hover:opacity-85">
+                                            <Ico name="video" size={11} />
+                                            {att.videoName ? '更换视频' : '绑定视频'}
+                                            <input
+                                              type="file"
+                                              accept="video/*,.mp4,.webm,.mov"
+                                              className="hidden"
+                                              onChange={(e) => {
+                                                handleBindVideo(course.id, att.id, e.target.files)
+                                                e.target.value = ''
+                                              }}
+                                            />
+                                          </label>
+                                          {att.videoName ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleUnbindVideo(course.id, att.id)}
+                                              className="text-[10.5px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
+                                            >
+                                              解绑
+                                            </button>
+                                          ) : null}
+                                        </>
                                       ) : null}
                                       <button
                                         type="button"
@@ -1056,15 +1095,16 @@ export default function TrainingManageView() {
                                       </button>
                                     </div>
                                   </div>
-                                ))}
+                                  )
+                                })}
                               </div>
                             ) : fileCount > 0 ? (
                               <p className="text-[11px] text-[var(--min-ink-3)]">
-                                已绑定：{course.fileName}（可继续点击右侧按钮添加更多文件）
+                                已绑定：{course.fileName}（可继续点击右侧按钮添加更多视频或文档）
                               </p>
                             ) : (
                               <p className="text-[11px] text-[var(--min-ink-3)]">
-                                暂未上传文档，请先点击「+ 上传文档」添加菜品/SOP 文档，再为文档绑定对应实操视频
+                                暂未上传资料，可点击「+ 上传视频」或「+ 上传文档」批量添加多个学习视频与 SOP 文档
                               </p>
                             )}
                           </div>

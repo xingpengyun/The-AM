@@ -5,6 +5,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { getStoreRecordsSnapshot } from '@/data/stores'
 import type {
   InspectionRecord,
@@ -777,6 +778,13 @@ function readState(): InspectionTrainingState {
 
 let cachedState: InspectionTrainingState = readState()
 const listeners = new Set<() => void>()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedState = readState()
+    listeners.forEach((fn) => fn())
+  })
+}
 
 function commitState(next: InspectionTrainingState): void {
   cachedState = next

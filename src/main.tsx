@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
-import { initCloudSync } from './api/cloud-sync'
+import { detectStoredSessionScope, initCloudSync } from './api/cloud-sync'
 import { initTheme } from './lib/theme'
 import './styles/tailwind.css'
 import '@fontsource-variable/inter'
@@ -16,17 +16,37 @@ import './styles/theme.css'
 initTheme()
 
 /*
- * 先同步云端业务数据，再动态加载各数据模块与任务档案，
- * 确保页面首帧就能直接读到云端（或本地降级）的最新真实数据。
+ * 按当前会话范围同步云端数据：
+ * - 外部门店账号（isExternal）：仅拉取课程与外部账号校验数据，不加载/缓存其他后台业务数据；
+ * - 未登录（auth）：仅拉取登录校验所需的账号表；
+ * - 内部账号（full）：拉取完整后台业务数据并初始化门店任务档案。
  */
 async function bootstrap(): Promise<void> {
-  await initCloudSync().catch(() => undefined)
+  const initialScope = detectStoredSessionScope()
+  await initCloudSync(initialScope).catch(() => undefined)
+
+  if (initialScope === 'external') {
+    const { default: AppRoutes } = await import('./router')
+    createRoot(document.getElementById('root') as HTMLElement).render(
+      <MotionConfig reducedMotion="user">
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </MotionConfig>
+    )
+    return
+  }
+
   const [{ initTaskRecords }, { ensureSeeded }, { default: AppRoutes }] = await Promise.all([
     import('./services'),
     import('./utils/auth'),
     import('./router')
   ])
-  await Promise.all([initTaskRecords(), ensureSeeded()]).catch(() => undefined)
+  const initTasks: Array<Promise<unknown>> = [ensureSeeded()]
+  if (initialScope === 'full') {
+    initTasks.push(initTaskRecords())
+  }
+  await Promise.all(initTasks).catch(() => undefined)
   createRoot(document.getElementById('root') as HTMLElement).render(
     <MotionConfig reducedMotion="user">
       <BrowserRouter>

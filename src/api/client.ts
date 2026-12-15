@@ -52,12 +52,18 @@ export async function checkCloudHealth(timeoutMs = 2500): Promise<CloudHealthRes
   }
 }
 
-export async function fetchCloudState(timeoutMs = 3000): Promise<CloudStateResult> {
+export type CloudSyncScope = 'full' | 'auth' | 'external'
+
+export async function fetchCloudState(
+  timeoutMs = 3000,
+  scope: CloudSyncScope = 'full'
+): Promise<CloudStateResult> {
   if (typeof fetch !== 'function') return { ok: false, configured: false }
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(apiUrl('/api/state'), {
+    const query = scope === 'full' ? '' : `?scope=${encodeURIComponent(scope)}`
+    const res = await fetch(apiUrl(`/api/state${query}`), {
       method: 'GET',
       signal: controller.signal
     })

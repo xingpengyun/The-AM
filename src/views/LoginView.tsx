@@ -9,6 +9,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
+import { syncCloudScope } from '@/api/cloud-sync'
+import { initTaskRecords } from '@/services'
 import { departments } from '@/data/org'
 import {
   ensureSeeded,
@@ -53,7 +55,9 @@ export default function LoginView() {
     const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches
     const probe = document.createElement('canvas')
     setHoloReady(!coarse && Boolean(probe.getContext('webgl2')))
-    void ensureSeeded()
+    void syncCloudScope('auth')
+      .catch(() => undefined)
+      .then(() => ensureSeeded())
   }, [])
 
   function validate(): boolean {
@@ -75,6 +79,12 @@ export default function LoginView() {
     try {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
       const session = await login(model.account, model.password, model.remember)
+      if (session.isExternal) {
+        await syncCloudScope('external').catch(() => undefined)
+      } else {
+        await syncCloudScope('full').catch(() => undefined)
+        await initTaskRecords().catch(() => undefined)
+      }
       toast(`欢迎回来，${session.displayName}`, 'success')
       const redirect = session.isExternal
         ? '/course-manage'
@@ -106,6 +116,8 @@ export default function LoginView() {
     setLoading(true)
     try {
       const session = await quickDemoLogin(role, deptKey, index)
+      await syncCloudScope('full').catch(() => undefined)
+      await initTaskRecords().catch(() => undefined)
       toast(`已快捷登录：${session.displayName}`, 'success')
       const target = redirectTo ?? (role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`)
       navigate(target, { replace: true })
@@ -409,13 +421,21 @@ export default function LoginView() {
                 type="button"
                 className="rounded-md bg-[var(--min-blue-soft,rgba(99,91,255,0.1))] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink,#4f46e5)] transition-colors hover:opacity-85"
                 onClick={() => {
-                  try {
-                    const session = quickExternalDemoLogin()
-                    toast(`已进入外部员工视图：${session.storeName ?? ''} · ${session.displayName}`, 'success')
-                    navigate('/course-manage', { replace: true })
-                  } catch (err) {
-                    setErrorText(err instanceof Error ? err.message : '快捷登录失败')
-                  }
+                  if (loading) return
+                  setErrorText('')
+                  setLoading(true)
+                  void (async () => {
+                    try {
+                      const session = quickExternalDemoLogin()
+                      await syncCloudScope('external').catch(() => undefined)
+                      toast(`已进入外部员工视图：${session.storeName ?? ''} · ${session.displayName}`, 'success')
+                      navigate('/course-manage', { replace: true })
+                    } catch (err) {
+                      setErrorText(err instanceof Error ? err.message : '快捷登录失败')
+                    } finally {
+                      setLoading(false)
+                    }
+                  })()
                 }}
               >
                 非公司员工课程预览

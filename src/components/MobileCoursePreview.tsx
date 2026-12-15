@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
+import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import RankNameplate from '@/components/RankNameplate'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { SkinThemeMotif } from '@/components/SkinThemeMotif'
@@ -846,6 +847,11 @@ export default function MobileCoursePreview({
             {activeMediaType === 'video' ? (
               <div
                 onContextMenu={(e) => e.preventDefault()}
+                style={{
+                  transform: 'translateZ(0)',
+                  isolation: 'isolate',
+                  WebkitMaskImage: '-webkit-radial-gradient(white, black)'
+                }}
                 className="ios-card relative overflow-hidden rounded-[22px] bg-black select-none"
               >
                 {openedMediaUrl ? (
@@ -869,17 +875,16 @@ export default function MobileCoursePreview({
                 )}
                 <WatermarkOverlay text={watermarkText} />
               </div>
-            ) : activeMediaType === 'pdf' && openedMediaUrl ? (
-              <div
-                onContextMenu={(e) => e.preventDefault()}
-                className="ios-card relative overflow-hidden rounded-[22px] select-none"
-              >
-                <iframe
-                  src={`${openedMediaUrl}#toolbar=0&navpanes=0`}
+            ) : (activeMediaType === 'pdf' || activeMediaType === 'doc') && openedMediaUrl ? (
+              <div className="ios-card relative overflow-hidden rounded-[22px] select-none">
+                <MobileDocumentViewer
+                  url={openedMediaUrl}
+                  type={activeMediaType}
                   title={activeMediaTitle}
-                  className="h-[330px] w-full border-0"
+                  compact
+                  watermarkText={watermarkText}
+                  fallbackSummary={openedCourse.summary}
                 />
-                <WatermarkOverlay text={watermarkText} lightSurface />
               </div>
             ) : (
               <div
@@ -1182,12 +1187,8 @@ export default function MobileCoursePreview({
                         ]
                   )
 
-            /* 若分类下已有菜品/文件，底下只显示文件列表（隐藏独立视频条目），点击文件后上方播放绑定视频；若仅存旧版视频则兜底展示 */
-            const hasFiles = rawItems.some((item) => item.type !== 'video')
-            const fileOnlyItems = hasFiles
-              ? rawItems.filter((item) => item.type !== 'video')
-              : rawItems
-            const visibleItems = fileOnlyItems.filter((item) => {
+            /* 同一品类下支持同时展示多个独立视频与多个文档，按顶部「全部 / 视频 / 文档」筛选 */
+            const visibleItems = rawItems.filter((item) => {
               if (typeFilter === 'all') return true
               if (typeFilter === 'video') {
                 return item.type === 'video' || Boolean(item.videoUrl || item.videoName)
@@ -1228,8 +1229,13 @@ export default function MobileCoursePreview({
                     {selectedItem.videoUrl || selectedItem.videoName || selectedItem.type === 'video' ? (
                       <div
                         onContextMenu={(e) => e.preventDefault()}
-                        style={{ background: '#090b14' }}
-                        className="relative overflow-hidden rounded-[20px] border border-[var(--ios-border)] select-none"
+                        style={{
+                          background: '#090b14',
+                          transform: 'translateZ(0)',
+                          isolation: 'isolate',
+                          WebkitMaskImage: '-webkit-radial-gradient(white, black)'
+                        }}
+                        className="relative overflow-hidden rounded-[20px] select-none"
                       >
                         {selectedItem.videoUrl || (selectedItem.type === 'video' && selectedItem.mediaUrl) ? (
                           (() => {
@@ -1338,30 +1344,28 @@ export default function MobileCoursePreview({
                           </div>
 
                           {showPureFileDoc ? (
-                            selectedItem.type === 'pdf' && selectedItem.mediaUrl ? (
-                              <div
-                                onContextMenu={(e) => e.preventDefault()}
-                                className="ios-card relative overflow-hidden rounded-[20px] select-none"
-                              >
-                                <iframe
-                                  key={selectedItem.id}
-                                  src={`${selectedItem.mediaUrl}#toolbar=0&navpanes=0&scrollbar=1`}
-                                  title={selectedItem.name}
-                                  className="h-[260px] w-full border-0"
-                                />
-                                <WatermarkOverlay text={watermarkText} lightSurface />
-                              </div>
-                            ) : (
-                              <div className="ios-card relative space-y-1.5 overflow-hidden rounded-[20px] p-4 select-none">
-                                <p className="text-[12px] font-semibold text-[var(--ios-ink)]">
-                                  正在阅读：{selectedItem.name}
-                                </p>
-                                <p className="text-[11px] leading-relaxed text-[var(--ios-ink-2)]">
-                                  {selectedItem.course.summary || '机密内部资料，仅限在线浏览，禁止下载与外传。'}
-                                </p>
-                                <WatermarkOverlay text={watermarkText} lightSurface />
-                              </div>
-                            )
+                            <div className="ios-card relative overflow-hidden rounded-[20px] select-none">
+                              <MobileDocumentViewer
+                                key={selectedItem.id}
+                                url={selectedItem.mediaUrl}
+                                type={selectedItem.type}
+                                title={selectedItem.name}
+                                compact
+                                watermarkText={watermarkText}
+                                fallbackSummary={
+                                  selectedItem.course.summary ||
+                                  '机密内部资料，仅限在线浏览，禁止下载与外传。'
+                                }
+                                onRequestFullscreen={() =>
+                                  setFullscreenDocItem({
+                                    id: selectedItem.id,
+                                    name: selectedItem.name,
+                                    type: selectedItem.type,
+                                    mediaUrl: selectedItem.mediaUrl
+                                  })
+                                }
+                              />
+                            </div>
                           ) : null}
                         </div>
                       )
@@ -1493,29 +1497,15 @@ export default function MobileCoursePreview({
                       </span>
                       <span className="w-12 shrink-0" />
                     </div>
-                    {fullscreenDocItem.type === 'pdf' && fullscreenDocItem.mediaUrl ? (
-                      <div className="relative flex-1 overflow-hidden">
-                        <iframe
-                          key={`fs-doc-${fullscreenDocItem.id}`}
-                          src={`${fullscreenDocItem.mediaUrl}#toolbar=0&navpanes=0&scrollbar=1`}
-                          title={fullscreenDocItem.name}
-                          className="h-full w-full border-0"
-                        />
-                        <WatermarkOverlay text={watermarkText} lightSurface />
-                      </div>
-                    ) : (
-                      <div className="relative flex-1 space-y-2 overflow-y-auto p-5">
-                        <p className="text-[14px] font-bold text-[var(--ios-ink)]">
-                          {fullscreenDocItem.name}
-                        </p>
-                        <p className="text-[12px] leading-relaxed text-[var(--ios-ink-2)]">
-                          {fullscreenDocItem.mediaUrl
-                            ? '当前文件非 PDF 格式，建议转为 PDF 上传以支持手机端全屏翻页查看。'
-                            : '文档未缓存到本机，请在右侧重新上传。'}
-                        </p>
-                        <WatermarkOverlay text={watermarkText} lightSurface />
-                      </div>
-                    )}
+                    <div className="relative flex flex-1 overflow-hidden">
+                      <MobileDocumentViewer
+                        key={`fs-doc-${fullscreenDocItem.id}`}
+                        url={fullscreenDocItem.mediaUrl}
+                        type={fullscreenDocItem.type}
+                        title={fullscreenDocItem.name}
+                        watermarkText={watermarkText}
+                      />
+                    </div>
                   </div>
                 ) : null}
               </div>

@@ -317,8 +317,12 @@ export default function SecureStreamVideoPlayer({
       ref={containerRef}
       onContextMenu={(e) => e.preventDefault()}
       onMouseMove={() => revealControls(true)}
-      className="relative w-full overflow-hidden bg-black select-none"
-      style={{ WebkitTouchCallout: 'none' }}
+      className="relative w-full overflow-hidden rounded-[inherit] bg-black select-none"
+      style={{
+        WebkitTouchCallout: 'none',
+        isolation: 'isolate',
+        transform: 'translateZ(0)'
+      }}
     >
       <video
         ref={videoRef}
@@ -393,7 +397,7 @@ export default function SecureStreamVideoPlayer({
           setShowControls(true)
           onEnded?.()
         }}
-        className={`${className} pointer-events-none block`}
+        className={`${className} pointer-events-none block rounded-[inherit] bg-black`}
       />
 
       {/* 云端转码等待遮罩（刚上传 H.265 等不兼容视频时自动轮询等待 HLS 切片就绪） */}

@@ -6,6 +6,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
 import type { PageResult } from '@/services/api'
@@ -171,6 +172,13 @@ function loadStores(): StoreRecord[] {
 
 let memoryStores: StoreRecord[] = loadStores()
 const listeners = new Set<() => void>()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    memoryStores = loadStores()
+    listeners.forEach((fn) => fn())
+  })
+}
 let backendHydrated = false
 let storageBound = false
 

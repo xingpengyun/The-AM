@@ -6,13 +6,78 @@ const STATE_BLOB_PATHNAME = 'state/bonbon-state.json'
 const EXCLUDED_SYNC_KEYS = new Set([
   'bonbon-theme',
   'bonbon:theme',
+  'bonbon.theme.v1',
+  'bonbon.workspace-theme.v1',
   'bonbon:session',
   'bonbon_session',
-  'bonbon-sidebar-collapsed'
+  'bonbon.session.v1',
+  'bonbon.login-guard.v1',
+  'bonbon-sidebar-collapsed',
+  'bonbon:sidebar-collapsed',
+  'bonbon:backend-jwt',
+  'bonbon:floating-bot-pos'
+])
+
+type StateScope = 'full' | 'auth' | 'external'
+
+const INSPECTION_TRAINING_KEY = 'bonbon.inspection-training.v1'
+
+const AUTH_SCOPE_KEYS = new Set([
+  'bonbon.accounts.v1',
+  INSPECTION_TRAINING_KEY
+])
+
+const EXTERNAL_SCOPE_KEYS = new Set([
+  'bonbon.course-manage.v2',
+  'bonbon:media-cloud-urls:v1',
+  'bonbon:course-study-seconds',
+  'bonbon:item-study-seconds',
+  INSPECTION_TRAINING_KEY
 ])
 
 function isAllowedSyncKey(key: string): boolean {
   return key.startsWith('bonbon') && !EXCLUDED_SYNC_KEYS.has(key)
+}
+
+function parseScope(request?: Request): StateScope {
+  if (!request) return 'full'
+  try {
+    const scope = new URL(request.url).searchParams.get('scope')
+    if (scope === 'auth' || scope === 'external') return scope
+  } catch {
+    /* ignore malformed URL */
+  }
+  return 'full'
+}
+
+function slimInspectionTrainingForExternal(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { staffAccounts?: unknown } | null
+    const staffAccounts = Array.isArray(parsed?.staffAccounts) ? parsed.staffAccounts : []
+    return JSON.stringify({
+      stores: [],
+      inspections: [],
+      rectifications: [],
+      assignments: [],
+      staffAccounts
+    })
+  } catch {
+    return raw
+  }
+}
+
+function filterEntriesByScope(
+  entries: Record<string, string>,
+  scope: StateScope
+): Record<string, string> {
+  if (scope === 'full') return entries
+  const allowed = scope === 'auth' ? AUTH_SCOPE_KEYS : EXTERNAL_SCOPE_KEYS
+  const result: Record<string, string> = {}
+  for (const [k, v] of Object.entries(entries)) {
+    if (!allowed.has(k)) continue
+    result[k] = k === INSPECTION_TRAINING_KEY ? slimInspectionTrainingForExternal(v) : v
+  }
+  return result
 }
 
 async function getSql() {
@@ -59,38 +124,48 @@ async function writeBlobState(entries: Record<string, string>): Promise<void> {
   })
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(request?: Request): Promise<Response> {
+  const scope = parseScope(request)
   const hasBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim())
   try {
     const sql = await getSql()
     if (sql) {
-      const rows = (await sql`SELECT key, value FROM app_kv_state`) as Array<{
+      const rows = (
+        scope === 'auth'
+          ? await sql`SELECT key, value FROM app_kv_state WHERE key = ANY(${Array.from(AUTH_SCOPE_KEYS)})`
+          : scope === 'external'
+            ? await sql`SELECT key, value FROM app_kv_state WHERE key = ANY(${Array.from(EXTERNAL_SCOPE_KEYS)})`
+            : await sql`SELECT key, value FROM app_kv_state`
+      ) as Array<{
         key: string
         value: string
       }>
 
-      const entries: Record<string, string> = {}
+      const rawEntries: Record<string, string> = {}
       for (const row of rows) {
         if (typeof row.key === 'string' && typeof row.value === 'string' && isAllowedSyncKey(row.key)) {
-          entries[row.key] = row.value
+          rawEntries[row.key] = row.value
         }
       }
+      const entries = filterEntriesByScope(rawEntries, scope)
 
       return Response.json({
         ok: true,
         configured: true,
         backend: 'neon',
+        scope,
         count: Object.keys(entries).length,
         entries
       })
     }
 
     if (hasBlob) {
-      const entries = await readBlobState()
+      const entries = filterEntriesByScope(await readBlobState(), scope)
       return Response.json({
         ok: true,
         configured: true,
         backend: 'blob',
+        scope,
         count: Object.keys(entries).length,
         entries
       })
