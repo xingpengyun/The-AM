@@ -370,6 +370,10 @@ export default function MobileCoursePreview({
   const [openedCatId, setOpenedCatId] = useState<string | null>(null)
   const [activeFolderItemId, setActiveFolderItemId] = useState<string | null>(null)
   const [showPureFileDoc, setShowPureFileDoc] = useState(false)
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const touchStartYRef = useRef<number | null>(null)
+  const [pullY, setPullY] = useState(0)
+  const [pullState, setPullState] = useState<'idle' | 'pulling' | 'ready' | 'refreshing' | 'done'>('idle')
   const [videoPlaying, setVideoPlaying] = useState(false)
   const [videoErrorSrc, setVideoErrorSrc] = useState<string | null>(null)
   const [fullscreenDocItem, setFullscreenDocItem] = useState<{
@@ -846,8 +850,117 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
+      {/* 手机端自定义弹性下拉刷新指示胶囊（浏览器与添加到桌面全屏 App 模式均生效） */}
+      {mode === 'responsive' && (pullY > 0 || pullState !== 'idle') ? (
+        <div
+          aria-live="polite"
+          style={{
+            top: 'calc(12px + env(safe-area-inset-top, 0px))',
+            transform: `translate(-50%, ${Math.max(0, pullY - 28)}px) scale(${0.86 + Math.min(0.14, pullY / 380)})`,
+            opacity: pullState === 'refreshing' || pullState === 'done' ? 1 : Math.min(1, pullY / 30),
+            transition:
+              touchStartYRef.current !== null
+                ? 'none'
+                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease'
+          }}
+          className="ios-glass pointer-events-none fixed left-1/2 z-40 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold text-[var(--ios-ink)] shadow-[0_8px_24px_rgba(15,23,42,0.22)]"
+        >
+          {pullState === 'refreshing' ? (
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current/25 border-t-current" />
+          ) : pullState === 'done' ? (
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white">
+              ✓
+            </span>
+          ) : (
+            <svg
+              viewBox="0 0 16 16"
+              className="h-3.5 w-3.5 transition-transform duration-200"
+              style={{ transform: pullState === 'ready' ? 'rotate(180deg)' : 'rotate(0deg)' }}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3v10" />
+              <path d="M4.5 9.5 8 13l3.5-3.5" />
+            </svg>
+          )}
+          <span>
+            {pullState === 'refreshing'
+              ? '正在同步最新课程…'
+              : pullState === 'done'
+                ? '已更新至最新'
+                : pullState === 'ready'
+                  ? '松开立即刷新'
+                  : '下拉刷新课程'}
+          </span>
+        </div>
+      ) : null}
+
       {/* 主滚动区域（顶部与底部均留出悬浮玻璃空间，内容可从上下玻璃背后隐约透出） */}
       <div
+        ref={scrollContainerRef}
+        onTouchStart={(e) => {
+          if (mode !== 'responsive' || fullscreenDocItem || pullState === 'refreshing' || pullState === 'done') {
+            return
+          }
+          const top = scrollContainerRef.current?.scrollTop ?? 0
+          if (top <= 2 && window.scrollY <= 2 && e.touches.length === 1) {
+            touchStartYRef.current = e.touches[0].clientY
+          } else {
+            touchStartYRef.current = null
+          }
+        }}
+        onTouchMove={(e) => {
+          if (touchStartYRef.current === null || e.touches.length !== 1) return
+          const delta = e.touches[0].clientY - touchStartYRef.current
+          if (delta <= 6) {
+            if (pullY > 0) {
+              setPullY(0)
+              setPullState('idle')
+            }
+            return
+          }
+          const nextPull = Math.min(84, Math.round(delta * 0.45))
+          setPullY(nextPull)
+          setPullState(nextPull >= 52 ? 'ready' : 'pulling')
+        }}
+        onTouchEnd={() => {
+          if (touchStartYRef.current === null) return
+          touchStartYRef.current = null
+          if (pullY >= 52) {
+            setPullState('refreshing')
+            setPullY(52)
+            void Promise.all([
+              syncCloudScope('external').catch(() => undefined),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 480))
+            ]).then(() => {
+              setPullState('done')
+              window.setTimeout(() => {
+                setPullY(0)
+                setPullState('idle')
+              }, 680)
+            })
+          } else {
+            setPullY(0)
+            setPullState('idle')
+          }
+        }}
+        style={
+          mode === 'responsive' && pullY > 0
+            ? {
+                transform: `translateY(${pullY}px)`,
+                transition:
+                  touchStartYRef.current !== null
+                    ? 'none'
+                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+              }
+            : mode === 'responsive'
+              ? { transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)' }
+              : undefined
+        }
         className={`flex-1 overflow-y-auto no-scrollbar ${
           mode === 'responsive'
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
