@@ -1099,6 +1099,72 @@ export function submitCourseExam(
   return { score, passed }
 }
 
+export const COMPANY_STAFF_STORE_ID = '__company_staff__'
+export const COMPANY_STAFF_STORE_NAME = '公司员工'
+
+export function getDefaultStaffPassword(phone: string): string {
+  const digits = phone.trim()
+  return digits.length >= 4 ? digits.slice(-4) : digits
+}
+
+export function getEffectiveStaffPassword(
+  staff: Pick<StoreStaffAccount, 'phone' | 'password'>
+): string {
+  return staff.password?.trim() || getDefaultStaffPassword(staff.phone)
+}
+
+export function verifyStoreStaffPassword(
+  staff: Pick<StoreStaffAccount, 'phone' | 'password'>,
+  inputPassword: string
+): boolean {
+  const clean = inputPassword.trim()
+  if (!clean) return false
+  return clean === getEffectiveStaffPassword(staff)
+}
+
+export function updateStoreStaffPassword(
+  phone: string,
+  currentPassword: string,
+  newPassword: string
+): void {
+  const cleanPhone = phone.trim()
+  const state = cachedState
+  const target = state.staffAccounts.find((a) => a.phone === cleanPhone)
+  if (!target) {
+    throw new Error('未找到对应的员工账号')
+  }
+  if (!verifyStoreStaffPassword(target, currentPassword)) {
+    throw new Error('当前密码不正确（首次修改默认为手机号后 4 位）')
+  }
+  const cleanNew = newPassword.trim()
+  if (cleanNew.length < 4 || cleanNew.length > 20) {
+    throw new Error('新密码长度需为 4～20 位')
+  }
+  if (cleanNew === currentPassword.trim()) {
+    throw new Error('新密码不能与当前密码相同')
+  }
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.map((a) =>
+      a.id === target.id ? { ...a, password: cleanNew } : a
+    )
+  })
+}
+
+export function syncStoreStaffPasswordByPhone(phone: string, newPassword: string): void {
+  const cleanPhone = phone.trim()
+  const cleanNew = newPassword.trim()
+  if (!cleanPhone || !cleanNew) return
+  const state = cachedState
+  if (!state.staffAccounts.some((a) => a.phone === cleanPhone)) return
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.map((a) =>
+      a.phone === cleanPhone ? { ...a, password: cleanNew } : a
+    )
+  })
+}
+
 export function openStoreStaffAccount(input: {
   storeId: string
   name: string
@@ -1106,18 +1172,34 @@ export function openStoreStaffAccount(input: {
   role: StoreStaffAccount['role']
   canViewSop: boolean
   createdBy?: string
+  department?: string
+  companyUsername?: string
 }): { account: StoreStaffAccount; updated: boolean } {
   const state = cachedState
-  const liveStore = getStoreRecordsSnapshot().find((s) => s.id === input.storeId)
-  const fallbackStore = liveStore ? undefined : state.stores.find((s) => s.id === input.storeId)
-  const storeId = liveStore?.id ?? fallbackStore?.id
-  const storeName = liveStore?.name ?? fallbackStore?.name
-  const province = liveStore?.province ?? fallbackStore?.province ?? ''
-  const city = liveStore?.city ?? fallbackStore?.city ?? ''
-  if (!storeId || !storeName) throw new Error('请选择所属门店')
+  const isCompany = input.storeId === COMPANY_STAFF_STORE_ID
+  let storeId: string | undefined
+  let storeName: string | undefined
+  let region: string
+
+  if (isCompany) {
+    storeId = COMPANY_STAFF_STORE_ID
+    const deptLabel = input.department?.trim()
+    storeName = deptLabel ? `${COMPANY_STAFF_STORE_NAME} · ${deptLabel}` : COMPANY_STAFF_STORE_NAME
+    region = deptLabel ? `公司总部 · ${deptLabel}` : '公司总部'
+  } else {
+    const liveStore = getStoreRecordsSnapshot().find((s) => s.id === input.storeId)
+    const fallbackStore = liveStore ? undefined : state.stores.find((s) => s.id === input.storeId)
+    storeId = liveStore?.id ?? fallbackStore?.id
+    storeName = liveStore?.name ?? fallbackStore?.name
+    const province = liveStore?.province ?? fallbackStore?.province ?? ''
+    const city = liveStore?.city ?? fallbackStore?.city ?? ''
+    if (!storeId || !storeName) throw new Error('请选择所属门店或公司员工')
+    region = [province, city].filter(Boolean).join(' · ') || '未填写地区'
+  }
+
   const cleanPhone = input.phone.trim()
   if (!/^1[3-9]\d{9}$/.test(cleanPhone)) {
-    throw new Error('请输入正确的 11 位门店员工手机号')
+    throw new Error('请输入正确的 11 位员工手机号')
   }
   const cleanName = input.name.trim()
   if (!cleanName) {
@@ -1125,7 +1207,6 @@ export function openStoreStaffAccount(input: {
   }
 
   const nowStr = formatNow()
-  const region = [province, city].filter(Boolean).join(' · ') || '未填写地区'
   const existing = state.staffAccounts.find((a) => a.phone === cleanPhone)
 
   if (existing) {
@@ -1136,6 +1217,9 @@ export function openStoreStaffAccount(input: {
       region,
       name: cleanName,
       role: input.role,
+      accountType: isCompany ? 'company' : 'store',
+      department: isCompany ? input.department?.trim() || undefined : undefined,
+      companyUsername: isCompany ? input.companyUsername?.trim() || undefined : undefined,
       status: 'active',
       canViewSop: input.canViewSop,
       createdBy: input.createdBy?.trim() || '总部管理员',
@@ -1156,6 +1240,9 @@ export function openStoreStaffAccount(input: {
     name: cleanName,
     phone: cleanPhone,
     role: input.role,
+    accountType: isCompany ? 'company' : 'store',
+    department: isCompany ? input.department?.trim() || undefined : undefined,
+    companyUsername: isCompany ? input.companyUsername?.trim() || undefined : undefined,
     status: 'active',
     canViewSop: input.canViewSop,
     createdBy: input.createdBy?.trim() || '总部管理员',

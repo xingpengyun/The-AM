@@ -10,6 +10,7 @@ import { clearTaskRecords, getAllTaskRecords } from '@/data/task-records'
 import { standardTasks } from '@/data/tasks'
 import {
   allowedDepartmentsOf,
+  changeMyPassword,
   getSession,
   isAnyAdmin,
   isSuperAdmin,
@@ -30,6 +31,41 @@ export default function SettingsView() {
     () => Object.keys(getAllTaskRecords()).length
   )
   const [confirmClear, setConfirmClear] = useState(false)
+  const [pwdOpen, setPwdOpen] = useState(false)
+  const [pwdCurrent, setPwdCurrent] = useState('')
+  const [pwdNext, setPwdNext] = useState('')
+  const [pwdConfirm, setPwdConfirm] = useState('')
+  const [pwdError, setPwdError] = useState('')
+  const [pwdSaving, setPwdSaving] = useState(false)
+
+  async function handleChangePassword(): Promise<void> {
+    setPwdError('')
+    if (!pwdCurrent.trim()) {
+      setPwdError('请输入当前密码')
+      return
+    }
+    if (pwdNext.trim().length < 4 || pwdNext.trim().length > 20) {
+      setPwdError('新密码长度需为 4～20 位')
+      return
+    }
+    if (pwdNext.trim() !== pwdConfirm.trim()) {
+      setPwdError('两次输入的新密码不一致')
+      return
+    }
+    setPwdSaving(true)
+    try {
+      await changeMyPassword(pwdCurrent, pwdNext)
+      setPwdOpen(false)
+      setPwdCurrent('')
+      setPwdNext('')
+      setPwdConfirm('')
+      toast('密码修改成功，下次登录请使用新密码', 'success')
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : '修改密码失败')
+    } finally {
+      setPwdSaving(false)
+    }
+  }
 
   const accountStats = useMemo(() => {
     const list = listAccounts()
@@ -122,6 +158,85 @@ export default function SettingsView() {
             <Ico name="logout" size={14} />
             退出登录
           </Button>
+        </section>
+
+        <section className="settings-card">
+          <div className="settings-row-card">
+            <div className="settings-row-left">
+              <span className="settings-icon-tile">
+                <Ico name="lock" size={18} />
+              </span>
+              <div className="settings-copy">
+                <div className="settings-title-line">
+                  <h2>账号登录密码</h2>
+                </div>
+                <p>
+                  修改当前账号的登录密码；通过总部手机号开通的账号初始默认密码为手机号后 4 位。
+                </p>
+              </div>
+            </div>
+
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setPwdError('')
+                setPwdOpen((v) => !v)
+              }}
+            >
+              {pwdOpen ? '收起' : '修改密码'}
+            </Button>
+          </div>
+
+          {pwdOpen ? (
+            <div className="mt-4 grid gap-3 border-t border-[var(--line-soft)] pt-4 sm:grid-cols-3">
+              <label className="block space-y-1 text-[12px]">
+                <span className="font-medium text-[var(--ink-2)]">当前密码</span>
+                <input
+                  type="password"
+                  value={pwdCurrent}
+                  onChange={(e) => setPwdCurrent(e.target.value)}
+                  placeholder="输入当前密码"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
+                />
+              </label>
+              <label className="block space-y-1 text-[12px]">
+                <span className="font-medium text-[var(--ink-2)]">新密码（4～20 位）</span>
+                <input
+                  type="password"
+                  value={pwdNext}
+                  onChange={(e) => setPwdNext(e.target.value)}
+                  placeholder="输入新密码"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
+                />
+              </label>
+              <label className="block space-y-1 text-[12px]">
+                <span className="font-medium text-[var(--ink-2)]">确认新密码</span>
+                <input
+                  type="password"
+                  value={pwdConfirm}
+                  onChange={(e) => setPwdConfirm(e.target.value)}
+                  placeholder="再次输入新密码"
+                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
+                />
+              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+                <span className="text-[12px] text-[var(--min-coral-ink)]">{pwdError}</span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setPwdOpen(false)}>
+                    取消
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={pwdSaving}
+                    onClick={() => void handleChangePassword()}
+                  >
+                    {pwdSaving ? '保存中…' : '确认修改'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </section>
 
         <section className="settings-card">

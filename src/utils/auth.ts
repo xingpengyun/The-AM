@@ -15,7 +15,13 @@
  */
 
 import { defaultDepartmentKey, departmentByKey, isDepartmentKey } from '@/data/org'
-import { findStoreStaffByPhone, listActiveSopStaffAccounts } from '@/data/inspection-training'
+import {
+  findStoreStaffByPhone,
+  listActiveSopStaffAccounts,
+  syncStoreStaffPasswordByPhone,
+  updateStoreStaffPassword,
+  verifyStoreStaffPassword
+} from '@/data/inspection-training'
 import { standardTasks } from '@/data/tasks'
 import { backendRequest, loginBackend, setStoredBackendToken } from '@/services/backendClient'
 import type { AppModuleKey, DepartmentKey, StoreStaffAccount } from '@/types/domain'
@@ -1243,9 +1249,9 @@ export async function login(
   const account = findAccount(name)
   if (!account) {
     const extStaff = findStoreStaffByPhone(name)
-    if (extStaff && (password === DEMO_MEMBER_PASSWORD || password === DEFAULT_PASSWORD)) {
+    if (extStaff && verifyStoreStaffPassword(extStaff, password)) {
       if (extStaff.status !== 'active' || !extStaff.canViewSop) {
-        throw new AuthError('该门店账号尚未开通培训课程查看权限，请联系总部在「加盟商管理」中开通')
+        throw new AuthError('该账号尚未开通培训课程查看权限，请联系总部在「加盟商管理」中开通')
       }
       resetFailure(name)
       const now = Date.now()
@@ -1455,4 +1461,66 @@ export function clearSession(): void {
 export function logout(): void {
   clearSession()
   setStoredBackendToken(null)
+}
+
+/**
+ * 当前登录用户自助修改密码（兼容门店/公司 SOP 外部登录账号与总部内部账号）。
+ */
+export async function changeMyPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const session = getSession()
+  if (!session) {
+    throw new AuthError('请先登录后再修改密码')
+  }
+  const cleanCurrent = currentPassword.trim()
+  const cleanNew = newPassword.trim()
+  if (!cleanCurrent) {
+    throw new AuthError('请输入当前密码')
+  }
+  if (cleanNew.length < 4 || cleanNew.length > 20) {
+    throw new AuthError('新密码长度需为 4～20 位')
+  }
+
+  if (isExternalSession(session)) {
+    try {
+      updateStoreStaffPassword(session.username, cleanCurrent, cleanNew)
+    } catch (err) {
+      throw new AuthError(err instanceof Error ? err.message : '修改密码失败')
+    }
+    return
+  }
+
+  await ensureSeeded()
+  const accounts = readAccounts()
+  const index = accounts.findIndex((a) => a.username === session.username)
+  if (index < 0) {
+    throw new AuthError('未找到当前账号信息')
+  }
+  const account = accounts[index]
+  const currentHash = await deriveHash(cleanCurrent, account.salt, account.iterations)
+  if (currentHash !== account.hash) {
+    throw new AuthError('当前密码不正确')
+  }
+  if (cleanNew === cleanCurrent) {
+    throw new AuthError('新密码不能与当前密码相同')
+  }
+
+  const saltBytes = new Uint8Array(SALT_BYTES)
+  crypto.getRandomValues(saltBytes)
+  const salt = toBase64(saltBytes)
+  const hash = await deriveHash(cleanNew, salt, DEFAULT_ITERATIONS)
+  const nextAccounts = accounts.slice()
+  nextAccounts[index] = {
+    ...account,
+    salt,
+    hash,
+    iterations: DEFAULT_ITERATIONS,
+    updatedAt: new Date().toISOString()
+  }
+  writeAccounts(nextAccounts)
+
+  const linkedPhone = account.phone?.trim() || account.username
+  syncStoreStaffPasswordByPhone(linkedPhone, cleanNew)
 }

@@ -1,13 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
+  COMPANY_STAFF_STORE_ID,
   assignTrainingTask,
   completeCourseChapter,
   deleteStoreStaffAccount,
+  getDefaultStaffPassword,
   openStoreStaffAccount,
   setStoreStaffSopAccess,
   setStoreStaffStatus,
@@ -15,9 +16,18 @@ import {
   trainingCourses,
   useInspectionTrainingStore
 } from '@/data/inspection-training'
+import { departmentName } from '@/data/org'
 import { useStoresStore } from '@/data/stores'
 import { toast } from '@/lib/toast'
-import { getSession, isAnyAdmin } from '@/utils/auth'
+import {
+  PHONE_RE,
+  getSession,
+  isAnyAdmin,
+  listAccounts,
+  roleLabel,
+  subscribeAccountsChanged,
+  type AccountSummary
+} from '@/utils/auth'
 import type { StoreStaffAccount, TrainingAssignment } from '@/types/domain'
 
 type MainSection = 'roles' | 'training'
@@ -45,7 +55,6 @@ function staffStatusBadge(status: StoreStaffAccount['status']): {
 }
 
 export default function TrainingView() {
-  const navigate = useNavigate()
   const session = getSession()
   const canHqManage = isAnyAdmin(session)
   const operatorName = session?.displayName ? `${session.displayName}（总部管理员）` : '总部管理员'
@@ -62,10 +71,18 @@ export default function TrainingView() {
   const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null)
 
   const [formStoreId, setFormStoreId] = useState('')
+  const [formCompanyUsername, setFormCompanyUsername] = useState('')
   const [formPhone, setFormPhone] = useState('')
   const [formName, setFormName] = useState('')
   const [formRole, setFormRole] = useState<StoreStaffAccount['role']>('店员')
   const [formCanViewSop, setFormCanViewSop] = useState(true)
+  const [companyAccounts, setCompanyAccounts] = useState<AccountSummary[]>(() => listAccounts())
+
+  useEffect(() => {
+    const sync = () => setCompanyAccounts(listAccounts())
+    sync()
+    return subscribeAccountsChanged(sync)
+  }, [])
 
   /* ---------------- 加盟商培训状态 ---------------- */
   const [tab, setTab] = useState<TrainingTab>('courses')
@@ -161,42 +178,90 @@ export default function TrainingView() {
     }
   }, [assignments])
 
-  const effectiveFormStoreId = stores.some((s) => s.id === formStoreId)
-    ? formStoreId
-    : (stores[0]?.id ?? '')
+  const effectiveFormStoreId =
+    formStoreId === COMPANY_STAFF_STORE_ID
+      ? COMPANY_STAFF_STORE_ID
+      : stores.some((s) => s.id === formStoreId)
+        ? formStoreId
+        : (stores[0]?.id ?? COMPANY_STAFF_STORE_ID)
+  const isCompanyForm = effectiveFormStoreId === COMPANY_STAFF_STORE_ID
+  const selectedCompanyAccount = useMemo(
+    () => companyAccounts.find((a) => a.username === formCompanyUsername) ?? null,
+    [companyAccounts, formCompanyUsername]
+  )
   const effectiveNewStoreId = stores.some((s) => s.id === newStoreId)
     ? newStoreId
     : (stores[0]?.id ?? '')
 
+  function getAccountDeptText(account: AccountSummary): string {
+    if (account.department) return departmentName(account.department)
+    if (account.departments && account.departments.length > 0) {
+      return account.departments.map((d) => departmentName(d)).join(' / ')
+    }
+    return account.role === 'admin' ? '总部管理' : '公司总部'
+  }
+
+  function handleFormStoreChange(nextStoreId: string): void {
+    setFormStoreId(nextStoreId)
+    if (nextStoreId === COMPANY_STAFF_STORE_ID) {
+      setFormRole('公司员工')
+      if (!formCompanyUsername && companyAccounts.length > 0) {
+        handleSelectCompanyAccount(companyAccounts[0].username)
+      }
+    } else {
+      setFormCompanyUsername('')
+      if (formRole === '公司员工') {
+        setFormRole('店员')
+      }
+    }
+  }
+
+  function handleSelectCompanyAccount(username: string): void {
+    setFormCompanyUsername(username)
+    const target = companyAccounts.find((a) => a.username === username)
+    if (!target) return
+    setFormName(target.displayName)
+    const candidatePhone = target.phone?.trim() || target.username.trim()
+    setFormPhone(PHONE_RE.test(candidatePhone) ? candidatePhone : '')
+    setFormRole('公司员工')
+  }
+
   function handleOpenStaffAccount(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault()
     if (!canHqManage) {
-      toast('仅总部管理员可开通全门店员工账号', 'warning')
+      toast('仅总部管理员可开通员工账号', 'warning')
       return
     }
     if (!effectiveFormStoreId) {
-      toast('请先在「全门店管理」新增门店', 'warning')
+      toast('请先选择所属门店或公司员工', 'warning')
       return
     }
     try {
+      const deptText = selectedCompanyAccount ? getAccountDeptText(selectedCompanyAccount) : undefined
       const { account, updated } = openStoreStaffAccount({
         storeId: effectiveFormStoreId,
         name: formName,
         phone: formPhone,
-        role: formRole,
+        role: isCompanyForm ? '公司员工' : formRole,
         canViewSop: formCanViewSop,
-        createdBy: operatorName
+        createdBy: operatorName,
+        department: isCompanyForm ? deptText : undefined,
+        companyUsername: isCompanyForm ? selectedCompanyAccount?.username : undefined
       })
+      const defaultPwd = getDefaultStaffPassword(account.phone)
       toast(
         updated
           ? `已为「${account.storeName} · ${account.name}（${account.phone}）」开通权限${
               account.canViewSop ? '并授权查看 SOP' : ''
             }`
-          : `已开通全门店员工账号「${account.name}（${account.phone}）」`,
+          : `已开通员工账号「${account.name}（${account.phone}）」，默认密码为手机号后 4 位（${defaultPwd}）`,
         'success'
       )
       setFormPhone('')
       setFormName('')
+      if (isCompanyForm) {
+        setFormCompanyUsername('')
+      }
     } catch (err) {
       toast(err instanceof Error ? err.message : '开通失败', 'warning')
     }
@@ -360,15 +425,6 @@ export default function TrainingView() {
               加盟商培训（SOP）
             </button>
           </div>
-
-          <button
-            type="button"
-            className="min-pill-btn inline-flex items-center gap-1.5"
-            onClick={() => navigate('/inspection')}
-          >
-            <Ico name="clipboard" size={13} />
-            前往督导巡店
-          </button>
         </div>
       </header>
 
@@ -436,7 +492,7 @@ export default function TrainingView() {
                     全门店员工账号与 SOP 权限名录
                   </h2>
                   <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                    其他地区门店提交手机号后，由总部管理员在此核验开通，开通后即可用手机号登录查看「培训管理」课程预览（演示密码 123456）
+                    门店员工或公司员工提交手机号后，由总部管理员在此核验开通，开通后即可用手机号登录查看「培训管理」课程（默认密码为手机号后 4 位，可在「我的」中修改）
                   </p>
                 </div>
               </div>
@@ -461,7 +517,8 @@ export default function TrainingView() {
                   ariaLabel="按门店筛选"
                   value={staffStoreFilter}
                   options={[
-                    { value: 'all', label: '全部门店（含各地区）' },
+                    { value: 'all', label: '全部门店与公司员工' },
+                    { value: COMPANY_STAFF_STORE_ID, label: '公司员工（总部）' },
                     ...stores.map((s) => ({ value: s.id, label: `${s.name}（${s.city}）` }))
                   ]}
                   onChange={setStaffStoreFilter}
@@ -522,7 +579,10 @@ export default function TrainingView() {
                                 <Ico name="phone" size={12} />
                                 {staff.phone}
                               </span>
-                              <span>门店：{staff.storeName}</span>
+                              <span>
+                                {staff.storeId === COMPANY_STAFF_STORE_ID ? '归属：' : '门店：'}
+                                {staff.storeName}
+                              </span>
                               <span>地区：{staff.region}</span>
                             </div>
 
@@ -613,11 +673,11 @@ export default function TrainingView() {
               <div className="flex items-center gap-2">
                 <Ico name="user-plus" size={16} />
                 <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
-                  总部开通门店员工账号
+                  总部开通员工账号
                 </h2>
               </div>
               <p className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
-                接收其他地区或本区域门店提供的员工手机号，由总部管理员直接开通账号与 SOP 查看权限
+                支持为门店员工或公司内部员工直接开通账号与 SOP 查看权限，默认密码为手机号后 4 位
               </p>
 
               {!canHqManage ? (
@@ -627,36 +687,106 @@ export default function TrainingView() {
               ) : null}
 
               <form onSubmit={handleOpenStaffAccount} className="mt-4 space-y-3 text-[13px]">
+                {/* 账号类型切换：门店员工 / 公司员工 */}
                 <div className="block space-y-1">
                   <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                    所属门店（含其他地区门店）
+                    员工类型
                   </span>
-                  <HandoverSelect
-                    value={effectiveFormStoreId}
-                    options={
-                      stores.length > 0
-                        ? stores.map((s) => ({
-                            value: s.id,
-                            label: `${s.name}（${[s.province, s.city].filter(Boolean).join(' · ') || '未填地区'}）`
-                          }))
-                        : [{ value: '', label: '请先在全门店管理新增门店' }]
-                    }
-                    onChange={setFormStoreId}
-                  />
+                  <div className="grid grid-cols-2 gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+                    <button
+                      type="button"
+                      onClick={() => handleFormStoreChange(stores[0]?.id ?? '')}
+                      className={`rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-all ${
+                        !isCompanyForm
+                          ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                          : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      门店员工
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFormStoreChange(COMPANY_STAFF_STORE_ID)}
+                      className={`rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-all ${
+                        isCompanyForm
+                          ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                          : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      公司员工
+                    </button>
+                  </div>
                 </div>
+
+                {!isCompanyForm ? (
+                  <div className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                      所属门店（含其他地区门店）
+                    </span>
+                    <HandoverSelect
+                      value={effectiveFormStoreId}
+                      options={
+                        stores.length > 0
+                          ? [
+                              ...stores.map((s) => ({
+                                value: s.id,
+                                label: `${s.name}（${[s.province, s.city].filter(Boolean).join(' · ') || '未填地区'}）`
+                              })),
+                              { value: COMPANY_STAFF_STORE_ID, label: '公司员工（总部 / 各部门内部员工）' }
+                            ]
+                          : [{ value: COMPANY_STAFF_STORE_ID, label: '公司员工（总部 / 各部门内部员工）' }]
+                      }
+                      onChange={handleFormStoreChange}
+                    />
+                  </div>
+                ) : (
+                  <div className="block space-y-1">
+                    <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                      选择公司员工
+                    </span>
+                    <HandoverSelect
+                      value={formCompanyUsername}
+                      options={
+                        companyAccounts.length > 0
+                          ? [
+                              { value: '', label: '请选择公司员工（或下方手动填写）' },
+                              ...companyAccounts.map((acc) => {
+                                const phoneHint =
+                                  acc.phone && PHONE_RE.test(acc.phone)
+                                    ? acc.phone
+                                    : PHONE_RE.test(acc.username)
+                                      ? acc.username
+                                      : '未绑手机号'
+                                return {
+                                  value: acc.username,
+                                  label: `${acc.displayName}（${getAccountDeptText(acc)} · ${roleLabel(acc.role)} · ${phoneHint}）`
+                                }
+                              })
+                            ]
+                          : [{ value: '', label: '暂无已录入公司员工，请下方手动填写' }]
+                      }
+                      onChange={handleSelectCompanyAccount}
+                    />
+                  </div>
+                )}
 
                 <label className="block space-y-1">
                   <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                    门店员工手机号（登录账号）
+                    {isCompanyForm ? '公司员工手机号（登录账号）' : '门店员工手机号（登录账号）'}
                   </span>
                   <input
                     type="tel"
                     maxLength={11}
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
-                    placeholder="输入门店提供的 11 位手机号"
+                    placeholder={isCompanyForm ? '输入或核对员工 11 位手机号' : '输入门店提供的 11 位手机号'}
                     className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] tabular-nums text-[var(--min-ink)]"
                   />
+                  <span className="block text-[11px] text-[var(--min-ink-3)]">
+                    {PHONE_RE.test(formPhone.trim())
+                      ? `初始登录密码默认为手机号后 4 位（${getDefaultStaffPassword(formPhone)}），员工可在「我的」中自行修改`
+                      : '初始登录密码默认为手机号后 4 位，员工登录后可在「我的」中自行修改'}
+                  </span>
                 </label>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -673,8 +803,8 @@ export default function TrainingView() {
                   <div className="block space-y-1">
                     <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
                     <HandoverSelect
-                      value={formRole}
-                      options={['店员', '店长', '加盟商']}
+                      value={isCompanyForm ? '公司员工' : formRole}
+                      options={isCompanyForm ? ['公司员工'] : ['店员', '店长', '加盟商']}
                       onChange={(val) => setFormRole(val as StoreStaffAccount['role'])}
                     />
                   </div>

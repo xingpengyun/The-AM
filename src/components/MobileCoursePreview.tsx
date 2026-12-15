@@ -21,7 +21,8 @@ import {
   SKIN_STORAGE_KEY,
   readActiveSkinId
 } from '@/data/course-skins'
-import { getSession } from '@/utils/auth'
+import { toast } from '@/lib/toast'
+import { changeMyPassword, getSession } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
 const TYPE_META: Record<CoursewareType, { label: string; icon: 'video' | 'file' | 'book' }> = {
@@ -302,6 +303,46 @@ export default function MobileCoursePreview({
   }
   const [phoneNotice, setPhoneNotice] = useState<string | null>(null)
   const [activeSkinId, setActiveSkinId] = useState<string>(readActiveSkinId)
+  const [pwdModalOpen, setPwdModalOpen] = useState(false)
+  const [pwdCurrent, setPwdCurrent] = useState('')
+  const [pwdNext, setPwdNext] = useState('')
+  const [pwdConfirm, setPwdConfirm] = useState('')
+  const [pwdError, setPwdError] = useState('')
+  const [pwdSaving, setPwdSaving] = useState(false)
+
+  function openPwdModal(): void {
+    setPwdCurrent('')
+    setPwdNext('')
+    setPwdConfirm('')
+    setPwdError('')
+    setPwdModalOpen(true)
+  }
+
+  async function handleSaveMyPassword(): Promise<void> {
+    setPwdError('')
+    if (!pwdCurrent.trim()) {
+      setPwdError('请输入当前密码（首次修改为手机号后 4 位）')
+      return
+    }
+    if (pwdNext.trim().length < 4 || pwdNext.trim().length > 20) {
+      setPwdError('新密码长度需为 4～20 位')
+      return
+    }
+    if (pwdNext.trim() !== pwdConfirm.trim()) {
+      setPwdError('两次输入的新密码不一致')
+      return
+    }
+    setPwdSaving(true)
+    try {
+      await changeMyPassword(pwdCurrent, pwdNext)
+      setPwdModalOpen(false)
+      toast('密码修改成功，下次登录请使用新密码', 'success')
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : '修改密码失败')
+    } finally {
+      setPwdSaving(false)
+    }
+  }
 
   const activeSkin = useMemo(
     () =>
@@ -2818,15 +2859,31 @@ export default function MobileCoursePreview({
 
             <div className="ios-card flex items-center gap-3 rounded-[22px] p-4">
               <div className="ios-orange-card grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold">
-                学
+                {(session?.displayName ?? '学').slice(0, 1)}
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[14px] font-semibold text-[var(--ios-ink)]">
-                  {learnerBadge ?? '授权门店学员'}
+                  {learnerBadge ?? '授权学员'}
                 </p>
-                <p className="text-[11px] text-[var(--ios-ink-3)]">仅限课程学习权限 · 已就绪</p>
+                <p className="text-[11px] text-[var(--ios-ink-3)]">
+                  {session?.username ? `账号：${session.username} · ` : ''}已开通学习权限
+                </p>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={openPwdModal}
+              className="ios-card flex w-full items-center justify-between rounded-[22px] px-4 py-3.5 text-left text-[12.5px] transition active:scale-[0.985]"
+            >
+              <div>
+                <p className="font-semibold text-[var(--ios-ink)]">修改登录密码</p>
+                <p className="mt-0.5 text-[10.5px] text-[var(--ios-ink-3)]">
+                  默认密码为手机号后 4 位，可随时自定义
+                </p>
+              </div>
+              <span className="shrink-0 font-semibold text-[var(--ios-accent-text)]">修改 &gt;</span>
+            </button>
 
             <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-4">
               {[
@@ -2975,6 +3032,98 @@ export default function MobileCoursePreview({
             >
               知道了
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 修改登录密码弹窗 */}
+      {pwdModalOpen ? (
+        <div
+          className={`${mode === 'responsive' ? 'fixed' : 'absolute'} inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="修改登录密码"
+          onClick={() => setPwdModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[320px] space-y-3 rounded-3xl border border-white/20 bg-[#14172b]/95 p-4 text-left text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[14.5px] font-bold">修改登录密码</p>
+                <p className="mt-0.5 text-[10.5px] text-white/65">
+                  首次修改请输入默认密码（手机号后 4 位）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                aria-label="关闭弹窗"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-[13px] text-white/80"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-[12px]">
+              <label className="block space-y-1">
+                <span className="text-[11px] text-white/75">当前密码</span>
+                <input
+                  type="password"
+                  value={pwdCurrent}
+                  onChange={(e) => setPwdCurrent(e.target.value)}
+                  placeholder="首次修改请输入手机号后 4 位"
+                  className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[12.5px] text-white placeholder:text-white/40 focus:border-[#d9ff3f] focus:outline-none"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-white/75">新密码</span>
+                <input
+                  type="password"
+                  value={pwdNext}
+                  onChange={(e) => setPwdNext(e.target.value)}
+                  placeholder="请输入 4～20 位新密码"
+                  className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[12.5px] text-white placeholder:text-white/40 focus:border-[#d9ff3f] focus:outline-none"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-white/75">确认新密码</span>
+                <input
+                  type="password"
+                  value={pwdConfirm}
+                  onChange={(e) => setPwdConfirm(e.target.value)}
+                  placeholder="请再次输入新密码"
+                  className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[12.5px] text-white placeholder:text-white/40 focus:border-[#d9ff3f] focus:outline-none"
+                />
+              </label>
+
+              {pwdError ? (
+                <p className="rounded-xl bg-rose-500/20 px-3 py-2 text-[11px] text-rose-200">
+                  {pwdError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                className="min-h-[42px] flex-1 rounded-2xl bg-white/10 text-[12.5px] font-semibold text-white/85 transition active:scale-[0.98]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={pwdSaving}
+                onClick={() => void handleSaveMyPassword()}
+                className="min-h-[42px] flex-1 rounded-2xl bg-[#d9ff3f] text-[12.5px] font-bold text-[#090b14] transition active:scale-[0.98] disabled:opacity-60"
+              >
+                {pwdSaving ? '保存中…' : '确认修改'}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

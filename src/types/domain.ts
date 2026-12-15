@@ -320,7 +320,7 @@ export interface TrainingAssignment {
   storeId: string
   storeName: string
   traineeName: string
-  traineeRole: '店长' | '店员' | '加盟商'
+  traineeRole: '店长' | '店员' | '加盟商' | '公司员工'
   courseId: string
   courseTitle: string
   source: 'plan' | 'inspection_retrain'
@@ -340,7 +340,11 @@ export interface StoreStaffAccount {
   region: string
   name: string
   phone: string
-  role: '加盟商' | '店长' | '店员'
+  role: '加盟商' | '店长' | '店员' | '公司员工'
+  accountType?: 'store' | 'company'
+  department?: string
+  companyUsername?: string
+  password?: string
   status: 'active' | 'pending' | 'disabled'
   canViewSop: boolean
   createdBy: string
