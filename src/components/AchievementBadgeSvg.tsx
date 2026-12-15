@@ -112,7 +112,7 @@ export default function AchievementBadgeSvg({
 }: AchievementBadgeSvgProps) {
   const safeTier = Math.max(1, Math.min(10, Math.round(tier)))
   const spec = TIER_LIGHT[safeTier] ?? TIER_LIGHT[10]
-  const src = `/badges/rank-tier-${safeTier}.png?v=crystal3d2`
+  const src = `${import.meta.env.BASE_URL}badges/rank-tier-${safeTier}.png?v=crystal3d2`
 
   return (
     <span
