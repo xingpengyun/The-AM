@@ -1347,8 +1347,15 @@ export default function MobileCoursePreview({
               }
               return item.type === 'pdf' || item.type === 'doc'
             })
+            /* 上方播放区始终锁定当前视频（切到「文档」tab 或打开文档时都不替换视频，直到点选下一个视频） */
+            const videoCandidates = rawItems.filter(
+              (item) => item.type === 'video' || Boolean(item.videoUrl || item.videoName)
+            )
             const selectedItem =
-              visibleItems.find((i) => i.id === activeFolderItemId) ?? visibleItems[0] ?? null
+              videoCandidates.find((i) => i.id === activeFolderItemId) ??
+              videoCandidates[0] ??
+              rawItems[0] ??
+              null
 
             return (
               <div className="space-y-3.5 pt-1">
@@ -1567,10 +1574,16 @@ export default function MobileCoursePreview({
                           key={item.id}
                           type="button"
                           onClick={() => {
-                            setActiveFolderItemId(item.id)
                             setSimPlaying(false)
                             setSimPage(1)
-                            if (typeFilter === 'doc') {
+                            const isDocItem = item.type === 'pdf' || item.type === 'doc'
+                            const switchVideoOnly =
+                              item.type === 'video' ||
+                              (typeFilter === 'video' && Boolean(item.videoUrl || item.videoName))
+                            if (switchVideoOnly) {
+                              setActiveFolderItemId(item.id)
+                            } else if (isDocItem) {
+                              /* 点击文档直接全屏打开，不替换上方正在展示的视频 */
                               setVideoPlaying(false)
                               setFullscreenDocItem({
                                 id: item.id,
@@ -1579,6 +1592,8 @@ export default function MobileCoursePreview({
                                 mediaUrl: item.mediaUrl,
                                 summary: item.course.summary
                               })
+                            } else {
+                              setActiveFolderItemId(item.id)
                             }
                             recordHistory({
                               id: `${item.course.id}:${item.attId ?? item.id}`,
