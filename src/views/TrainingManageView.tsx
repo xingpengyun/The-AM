@@ -337,6 +337,72 @@ export default function TrainingManageView() {
     setDirty(false)
   }
 
+  function handleReplaceAttachment(
+    courseId: string,
+    attId: string,
+    files: FileList | null,
+    uploadKind: 'video' | 'file'
+  ): void {
+    const file = files?.[0]
+    if (!file) return
+    const type: CoursewareType =
+      uploadKind === 'video'
+        ? 'video'
+        : file.name.toLowerCase().endsWith('.pdf')
+          ? 'pdf'
+          : 'doc'
+    const objectUrl = URL.createObjectURL(file)
+    registerSessionMediaUrl(attId, objectUrl, file)
+    const nextName = file.name.replace(/\.[^.]+$/, '') || file.name
+    const nextSize = formatFileSizeLabel(file.size)
+    const nextCourses = draftCourses.map((c) => {
+      if (c.id !== courseId) return c
+      const nextAttachments = (c.attachments ?? []).map((att) =>
+        att.id === attId
+          ? {
+              ...att,
+              name: nextName,
+              type,
+              sizeLabel: nextSize,
+              mediaUrl: objectUrl
+            }
+          : att
+      )
+      return {
+        ...c,
+        attachments: nextAttachments,
+        updatedAt: formatNow()
+      }
+    })
+    setDraftCourses(nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    setDirty(false)
+    setJustSynced(true)
+    window.setTimeout(() => setJustSynced(false), 900)
+    toast(`已原地替换${uploadKind === 'video' ? '视频' : '文档'}「${nextName}」，正在上传至云端…`, 'info')
+  }
+
+  function handleMoveAttachment(courseId: string, attIndex: number, direction: -1 | 1): void {
+    const nextCourses = draftCourses.map((c) => {
+      if (c.id !== courseId) return c
+      const list = [...(c.attachments ?? [])]
+      const targetIndex = attIndex + direction
+      if (targetIndex < 0 || targetIndex >= list.length) return c
+      const [moved] = list.splice(attIndex, 1)
+      list.splice(targetIndex, 0, moved)
+      return {
+        ...c,
+        attachments: list,
+        updatedAt: formatNow()
+      }
+    })
+    setDraftCourses(nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    setDirty(false)
+    setJustSynced(true)
+    window.setTimeout(() => setJustSynced(false), 900)
+  }
+
   function handleBindVideo(courseId: string, attId: string, files: FileList | null): void {
     const file = files?.[0]
     if (!file) return
@@ -1040,7 +1106,7 @@ export default function TrainingManageView() {
 
                             {(course.attachments ?? []).length > 0 ? (
                               <div className="space-y-1.5 pt-1">
-                                {(course.attachments ?? []).map((att) => {
+                                {(course.attachments ?? []).map((att, attIdx, attArr) => {
                                   const isVideoAtt = att.type === 'video'
                                   return (
                                   <div
@@ -1048,6 +1114,28 @@ export default function TrainingManageView() {
                                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--min-pod)] px-2.5 py-2 text-[11.5px]"
                                   >
                                     <div className="flex min-w-0 flex-1 items-center gap-2">
+                                      <div className="flex shrink-0 items-center gap-0.5">
+                                        <button
+                                          type="button"
+                                          aria-label="上移资料"
+                                          title="上移一位"
+                                          disabled={attIdx === 0}
+                                          onClick={() => handleMoveAttachment(course.id, attIdx, -1)}
+                                          className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--min-flow-surface,var(--surface))] hover:text-[var(--min-ink)] disabled:opacity-25"
+                                        >
+                                          ↑
+                                        </button>
+                                        <button
+                                          type="button"
+                                          aria-label="下移资料"
+                                          title="下移一位"
+                                          disabled={attIdx === attArr.length - 1}
+                                          onClick={() => handleMoveAttachment(course.id, attIdx, 1)}
+                                          className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--min-flow-surface,var(--surface))] hover:text-[var(--min-ink)] disabled:opacity-25"
+                                        >
+                                          ↓
+                                        </button>
+                                      </div>
                                       <span
                                         className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
                                           isVideoAtt
@@ -1098,6 +1186,27 @@ export default function TrainingManageView() {
                                       ) : null}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
+                                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)] hover:opacity-85">
+                                        {isVideoAtt ? '替换视频' : '替换文档'}
+                                        <input
+                                          type="file"
+                                          accept={
+                                            isVideoAtt
+                                              ? 'video/*,.mp4,.webm,.mov'
+                                              : '.pdf,.ppt,.pptx,.doc,.docx'
+                                          }
+                                          className="hidden"
+                                          onChange={(e) => {
+                                            handleReplaceAttachment(
+                                              course.id,
+                                              att.id,
+                                              e.target.files,
+                                              isVideoAtt ? 'video' : 'file'
+                                            )
+                                            e.target.value = ''
+                                          }}
+                                        />
+                                      </label>
                                       {!isVideoAtt ? (
                                         <>
                                           <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)] hover:opacity-85">
