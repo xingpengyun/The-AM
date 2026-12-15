@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import Hls from 'hls.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 export interface SecureStreamVideoPlayerProps {
   src: string
@@ -12,6 +13,8 @@ export interface SecureStreamVideoPlayerProps {
 }
 
 const SPEED_OPTIONS = [1, 1.25, 1.5, 2] as const
+const HLS_POLL_INTERVAL_MS = 5000
+const HLS_POLL_MAX_ATTEMPTS = 36
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '00:00'
@@ -22,8 +25,37 @@ function formatClock(sec: number): string {
 }
 
 /**
+ * 根据腾讯云 COS 原始视频 URL 推导自动转码生成的 HLS 流媒体地址：
+ * .../training/videos/<date>/<inputName>.<ext> -> .../training/hls/<inputName>/index.m3u8
+ */
+function deriveCosHlsUrl(rawSrc: string): string | null {
+  if (!rawSrc || rawSrc.startsWith('blob:')) return null
+  if (/\.m3u8(\?|$)/i.test(rawSrc)) return rawSrc
+  try {
+    const parsed = new URL(rawSrc)
+    const match = parsed.pathname.match(/^(.*\/)?training\/videos\/(?:.+\/)?([^/]+)\.[^./]+$/i)
+    if (!match) return null
+    const prefix = match[1] ?? '/'
+    const inputName = match[2]
+    return `${parsed.origin}${prefix}training/hls/${inputName}/index.m3u8`
+  } catch {
+    return null
+  }
+}
+
+async function probeUrlExists(url: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/**
  * 防下载、防手机浏览器劫持（禁止弹出夸克/UC/网盘流畅播与原生下载菜单）的流媒体播放器。
- * 依赖对象存储 HTTP Range（206 Partial Content）实现边下边播与拖动秒跳。
+ * 优先使用腾讯云数据万象自动转码的 HLS (.m3u8) 切片流媒体播放（iOS 原生 / 安卓与桌面走 hls.js），
+ * 转码尚未完成时自动轮询并在就绪后无缝切换。
  */
 export default function SecureStreamVideoPlayer({
   src,
@@ -37,8 +69,15 @@ export default function SecureStreamVideoPlayer({
 }: SecureStreamVideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const hlsRef = useRef<Hls | null>(null)
   const hideTimerRef = useRef<number | null>(null)
 
+  const hlsCandidateUrl = useMemo(() => deriveCosHlsUrl(src), [src])
+
+  const [resolvedMode, setResolvedMode] = useState<'checking' | 'hls' | 'direct'>(() =>
+    hlsCandidateUrl && hlsCandidateUrl === src ? 'hls' : hlsCandidateUrl ? 'checking' : 'direct'
+  )
+  const [transcodingWait, setTranscodingWait] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [buffering, setBuffering] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -48,6 +87,60 @@ export default function SecureStreamVideoPlayer({
   const [bufferedPct, setBufferedPct] = useState(0)
   const [showControls, setShowControls] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
+
+  /* 探测云端 HLS (.m3u8) 是否已转码就绪；若尚未完成则在后台轮询等待切换 */
+  useEffect(() => {
+    setPlaying(false)
+    setBuffering(false)
+    setCurrentTime(0)
+    setDuration(0)
+    setBufferedPct(0)
+    setTranscodingWait(false)
+
+    if (!hlsCandidateUrl) {
+      setResolvedMode('direct')
+      return
+    }
+    if (hlsCandidateUrl === src) {
+      setResolvedMode('hls')
+      return
+    }
+
+    const controller = new AbortController()
+    let pollTimer: number | null = null
+    let attempts = 0
+    setResolvedMode('checking')
+
+    async function checkHls(isInitial: boolean): Promise<void> {
+      if (controller.signal.aborted || !hlsCandidateUrl) return
+      const exists = await probeUrlExists(hlsCandidateUrl, controller.signal)
+      if (controller.signal.aborted) return
+
+      if (exists) {
+        setTranscodingWait(false)
+        setResolvedMode('hls')
+        return
+      }
+
+      if (isInitial) {
+        setResolvedMode('direct')
+      }
+
+      attempts += 1
+      if (attempts < HLS_POLL_MAX_ATTEMPTS) {
+        pollTimer = window.setTimeout(() => {
+          void checkHls(false)
+        }, HLS_POLL_INTERVAL_MS)
+      }
+    }
+
+    void checkHls(true)
+
+    return () => {
+      controller.abort()
+      if (pollTimer !== null) window.clearTimeout(pollTimer)
+    }
+  }, [src, hlsCandidateUrl])
 
   /* 写入主流手机浏览器（微信 X5 / 夸克 / UC / Safari / 百度）防劫持内联播放属性 */
   useEffect(() => {
@@ -61,7 +154,57 @@ export default function SecureStreamVideoPlayer({
     el.setAttribute('x5-video-orientation', 'portrait')
     el.setAttribute('x-webkit-airplay', 'deny')
     el.setAttribute('t7-video-player-type', 'inline')
-  }, [src])
+  }, [src, resolvedMode])
+
+  /* 挂载播放源：HLS 优先走 hls.js（iOS Safari 走原生 HLS），否则走直连流式播放 */
+  useEffect(() => {
+    const el = videoRef.current
+    if (!el || resolvedMode === 'checking') return
+
+    if (hlsRef.current) {
+      hlsRef.current.destroy()
+      hlsRef.current = null
+    }
+
+    if (resolvedMode === 'hls' && hlsCandidateUrl) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          maxBufferLength: 20,
+          maxMaxBufferLength: 40
+        })
+        hlsRef.current = hls
+        hls.loadSource(hlsCandidateUrl)
+        hls.attachMedia(el)
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              hls.startLoad()
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              hls.recoverMediaError()
+            } else {
+              hls.destroy()
+              hlsRef.current = null
+              onError?.()
+            }
+          }
+        })
+      } else if (el.canPlayType('application/vnd.apple.mpegurl')) {
+        el.src = hlsCandidateUrl
+      } else {
+        el.src = src
+      }
+    } else {
+      el.src = src
+    }
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+    }
+  }, [resolvedMode, hlsCandidateUrl, src, onError])
 
   useEffect(() => {
     const onFsChange = () => {
@@ -92,7 +235,7 @@ export default function SecureStreamVideoPlayer({
 
   function togglePlay(): void {
     const el = videoRef.current
-    if (!el) return
+    if (!el || transcodingWait) return
     if (el.paused) {
       void el.play().catch(() => {
         /* 浏览器自动播放策略拦截时保持暂停态 */
@@ -161,7 +304,6 @@ export default function SecureStreamVideoPlayer({
     >
       <video
         ref={videoRef}
-        src={src}
         preload="metadata"
         playsInline
         controls={false}
@@ -172,6 +314,10 @@ export default function SecureStreamVideoPlayer({
         onError={() => {
           setBuffering(false)
           setPlaying(false)
+          if (resolvedMode === 'direct' && hlsCandidateUrl) {
+            setTranscodingWait(true)
+            return
+          }
           onError?.()
         }}
         onWaiting={() => setBuffering(true)}
@@ -179,19 +325,36 @@ export default function SecureStreamVideoPlayer({
         onPlaying={() => {
           setBuffering(false)
           setPlaying(true)
+          setTranscodingWait(false)
           scheduleHideControls()
         }}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget
+          if (resolvedMode === 'direct' && hlsCandidateUrl && el.videoWidth === 0 && el.videoHeight === 0) {
+            setTranscodingWait(true)
+            return
+          }
           setDuration(Number.isFinite(el.duration) ? el.duration : 0)
           syncBuffered(el)
           onLoadedMetadata?.(el)
         }}
         onProgress={(e) => syncBuffered(e.currentTarget)}
         onPlay={(e) => {
+          const el = e.currentTarget
+          if (
+            resolvedMode === 'direct' &&
+            hlsCandidateUrl &&
+            el.readyState >= 1 &&
+            el.videoWidth === 0 &&
+            el.videoHeight === 0
+          ) {
+            el.pause()
+            setTranscodingWait(true)
+            return
+          }
           setPlaying(true)
           scheduleHideControls()
-          onPlay?.(e.currentTarget)
+          onPlay?.(el)
         }}
         onPause={() => {
           setPlaying(false)
@@ -214,6 +377,17 @@ export default function SecureStreamVideoPlayer({
         className={`${className} pointer-events-none block`}
       />
 
+      {/* 云端转码等待遮罩（刚上传 H.265 等不兼容视频时自动轮询等待 HLS 切片就绪） */}
+      {transcodingWait ? (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-black/80 px-5 text-center text-white">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/25 border-t-white" />
+          <span className="text-[12px] font-semibold">视频正在云端转码为流媒体…</span>
+          <span className="text-[10.5px] leading-relaxed text-white/70">
+            通常需要 15～40 秒，转码完成后会自动开始流媒体播放
+          </span>
+        </div>
+      ) : null}
+
       {/* 透明交互保护层：拦截长按保存/右键菜单与浏览器视频劫持浮层，点击控制播放 */}
       <button
         type="button"
@@ -230,9 +404,9 @@ export default function SecureStreamVideoPlayer({
         }}
         className="absolute inset-0 z-10 flex items-center justify-center bg-transparent focus:outline-none"
       >
-        {buffering ? (
+        {resolvedMode === 'checking' || buffering ? (
           <span className="h-10 w-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-        ) : !playing ? (
+        ) : !playing && !transcodingWait ? (
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-transform active:scale-95">
             <svg viewBox="0 0 24 24" className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true">
               <path d="M8 5.14v14l11-7-11-7z" />
@@ -244,7 +418,9 @@ export default function SecureStreamVideoPlayer({
       {/* 自定义极简流媒体控制条（无下载入口） */}
       <div
         className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-3 pb-2.5 pt-6 text-white transition-opacity duration-200 ${
-          showControls || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'
+          (showControls || !playing) && !transcodingWait
+            ? 'opacity-100'
+            : 'pointer-events-none opacity-0'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -273,7 +449,7 @@ export default function SecureStreamVideoPlayer({
         </div>
 
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={togglePlay}
@@ -293,6 +469,11 @@ export default function SecureStreamVideoPlayer({
             <span className="font-mono text-[10.5px] tabular-nums text-white/90">
               {formatClock(currentTime)} / {formatClock(duration)}
             </span>
+            {resolvedMode === 'hls' ? (
+              <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-emerald-300">
+                HLS
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
