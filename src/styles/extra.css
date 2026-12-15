@@ -43,6 +43,20 @@
 .stage-track::-webkit-scrollbar {
   height: 0;
 }
+/* 移动端预览与手机端学习界面隐藏滚动条，保留流畅上下滑动 */
+.no-scrollbar,
+.ios-preview-frame,
+.ios-preview-frame * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar,
+.ios-preview-frame::-webkit-scrollbar,
+.ios-preview-frame *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 .stage-chip {
   flex: 0 0 auto;
   display: inline-flex;
