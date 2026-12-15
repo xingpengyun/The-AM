@@ -12,7 +12,7 @@ import {
   resolveCourseMediaUrl,
   saveCourseManageLayout,
   useCourseManageStore,
-  type MediaUploadStatus
+  type MediaUploadProgress
 } from '@/data/course-manage'
 import { toast } from '@/lib/toast'
 import { getSession, isExternalSession, logout } from '@/utils/auth'
@@ -26,16 +26,17 @@ const TONE_PILL: Record<CourseTone, string> = {
   lemon: 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
 }
 
-function renderCloudUploadBadge(status: MediaUploadStatus | null, prefix: string) {
-  if (!status) return null
-  if (status === 'uploading') {
+function renderCloudUploadBadge(progress: MediaUploadProgress | null, prefix: string) {
+  if (!progress) return null
+  if (progress.status === 'uploading') {
+    const pctText = typeof progress.percent === 'number' ? ` ${progress.percent}%` : '…'
     return (
       <span className="shrink-0 animate-pulse rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-blue-ink)]">
-        {prefix}上传中…
+        {prefix}上传中{pctText}
       </span>
     )
   }
-  if (status === 'uploaded') {
+  if (progress.status === 'uploaded') {
     return (
       <span className="shrink-0 rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-mint-ink)]">
         {prefix}已上传 ✓
@@ -43,8 +44,11 @@ function renderCloudUploadBadge(status: MediaUploadStatus | null, prefix: string
     )
   }
   return (
-    <span className="shrink-0 rounded bg-[var(--min-coral-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-coral-ink)]">
-      {prefix}上传失败
+    <span
+      title={progress.error || '上传失败'}
+      className="shrink-0 rounded bg-[var(--min-coral-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-coral-ink)]"
+    >
+      {prefix}上传失败{progress.error ? `（${progress.error}）` : ''}
     </span>
   )
 }

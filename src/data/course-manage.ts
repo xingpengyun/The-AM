@@ -25,8 +25,14 @@ export interface CourseManageState {
 
 export type MediaUploadStatus = 'uploading' | 'uploaded' | 'error'
 
+export interface MediaUploadProgress {
+  status: MediaUploadStatus
+  percent?: number
+  error?: string
+}
+
 const sessionMediaUrls = new Map<string, string>()
-const mediaUploadStatuses = new Map<string, MediaUploadStatus>()
+const mediaUploadStatuses = new Map<string, MediaUploadProgress>()
 
 function readCloudMediaUrls(): Record<string, string> {
   try {
@@ -185,20 +191,41 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         ? inferCourseTypeFromFile(file.name, file.type) === 'video'
         : file.type.startsWith('video/')
     const fallbackName = file instanceof File && file.name ? file.name : `${courseId}.bin`
-    mediaUploadStatuses.set(courseId, 'uploading')
+    mediaUploadStatuses.set(courseId, { status: 'uploading', percent: 0 })
     cachedState = { ...cachedState }
     emitChange()
-    toast(isVideo ? '正在上传视频至腾讯云，请稍候…' : '正在上传文件至腾讯云…', 'info')
-    void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName).then((uploaded) => {
+    toast(isVideo ? '正在上传视频至腾讯云，请勿关闭页面…' : '正在上传文件至腾讯云…', 'info')
+    let lastError = ''
+    void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName, {
+      onProgress: (percent) => {
+        const current = mediaUploadStatuses.get(courseId)
+        if (!current || current.status !== 'uploading' || current.percent !== percent) {
+          mediaUploadStatuses.set(courseId, { status: 'uploading', percent })
+          cachedState = { ...cachedState }
+          emitChange()
+        }
+      },
+      onError: (reason) => {
+        lastError = reason
+      }
+    }).then((uploaded) => {
       if (!uploaded) {
-        mediaUploadStatuses.set(courseId, 'error')
+        mediaUploadStatuses.set(courseId, {
+          status: 'error',
+          error: lastError || '云端上传未成功'
+        })
         cachedState = { ...cachedState }
         emitChange()
-        toast('云端上传未成功（仅保存在当前电脑，手机端暂不可见）', 'error')
+        toast(
+          lastError
+            ? `云端上传失败：${lastError}`
+            : '云端上传未成功（仅保存在当前电脑，手机端暂不可见）',
+          'error'
+        )
         return
       }
       writeCloudMediaUrl(courseId, uploaded.url)
-      mediaUploadStatuses.set(courseId, 'uploaded')
+      mediaUploadStatuses.set(courseId, { status: 'uploaded', percent: 100 })
       const prevUrl = sessionMediaUrls.get(courseId)
       if (prevUrl && prevUrl !== uploaded.url && prevUrl.startsWith('blob:')) {
         try {
@@ -218,7 +245,7 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         cachedState = { ...cachedState }
         emitChange()
       }
-      toast(isVideo ? '视频已上传至腾讯云，保存后手机端即可观看' : '文件已上传至腾讯云', 'success')
+      toast(isVideo ? '视频已上传至腾讯云，手机端刷新即可观看' : '文件已上传至腾讯云', 'success')
     })
   }
 }
@@ -241,11 +268,11 @@ export function removeSessionMediaUrl(courseId: string): void {
 export function getCourseMediaUploadStatus(
   mediaKey: string,
   fallbackUrl?: string
-): MediaUploadStatus | null {
-  const status = mediaUploadStatuses.get(mediaKey)
-  if (status) return status
+): MediaUploadProgress | null {
+  const progress = mediaUploadStatuses.get(mediaKey)
+  if (progress) return progress
   if (isRemoteUrl(getKnownCloudUrl(mediaKey) ?? fallbackUrl)) {
-    return 'uploaded'
+    return { status: 'uploaded', percent: 100 }
   }
   return null
 }
