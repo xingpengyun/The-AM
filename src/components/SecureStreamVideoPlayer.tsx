@@ -25,31 +25,35 @@ function formatClock(sec: number): string {
 }
 
 /**
- * 根据腾讯云 COS 原始视频 URL 推导自动转码生成的 HLS 流媒体地址：
- * .../training/videos/<date>/<inputName>.<ext> -> .../training/hls/<inputName>/index.m3u8
+ * 根据腾讯云 COS 原始视频 URL 推导自动转码生成的 HLS 流媒体候选地址：
+ * 兼容工作流输出文件名为 index 或 index.m3u8（腾讯云会自动补 .m3u8 后缀生成 index.m3u8.m3u8）。
  */
-function deriveCosHlsUrl(rawSrc: string): string | null {
-  if (!rawSrc || rawSrc.startsWith('blob:')) return null
-  if (/\.m3u8(\?|$)/i.test(rawSrc)) return rawSrc
+function deriveCosHlsCandidates(rawSrc: string): string[] {
+  if (!rawSrc || rawSrc.startsWith('blob:')) return []
+  if (/\.m3u8(\?|$)/i.test(rawSrc)) return [rawSrc]
   try {
     const parsed = new URL(rawSrc)
     const match = parsed.pathname.match(/^(.*\/)?training\/videos\/(?:.+\/)?([^/]+)\.[^./]+$/i)
-    if (!match) return null
+    if (!match) return []
     const prefix = match[1] ?? '/'
     const inputName = match[2]
-    return `${parsed.origin}${prefix}training/hls/${inputName}/index.m3u8`
+    const base = `${parsed.origin}${prefix}training/hls/${inputName}`
+    return [`${base}/index.m3u8.m3u8`, `${base}/index.m3u8`]
   } catch {
-    return null
+    return []
   }
 }
 
-async function probeUrlExists(url: string, signal?: AbortSignal): Promise<boolean> {
-  try {
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal })
-    return res.ok
-  } catch {
-    return false
+async function probeFirstExistingUrl(urls: string[], signal?: AbortSignal): Promise<string | null> {
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { method: 'HEAD', cache: 'no-store', signal })
+      if (res.ok) return url
+    } catch {
+      /* continue */
+    }
   }
+  return null
 }
 
 /**
@@ -72,10 +76,18 @@ export default function SecureStreamVideoPlayer({
   const hlsRef = useRef<Hls | null>(null)
   const hideTimerRef = useRef<number | null>(null)
 
-  const hlsCandidateUrl = useMemo(() => deriveCosHlsUrl(src), [src])
+  const hlsCandidates = useMemo(() => deriveCosHlsCandidates(src), [src])
+  const hasHlsCandidates = hlsCandidates.length > 0
 
+  const [activeHlsUrl, setActiveHlsUrl] = useState<string | null>(() =>
+    hlsCandidates.length === 1 && hlsCandidates[0] === src ? src : null
+  )
   const [resolvedMode, setResolvedMode] = useState<'checking' | 'hls' | 'direct'>(() =>
-    hlsCandidateUrl && hlsCandidateUrl === src ? 'hls' : hlsCandidateUrl ? 'checking' : 'direct'
+    hlsCandidates.length === 1 && hlsCandidates[0] === src
+      ? 'hls'
+      : hasHlsCandidates
+        ? 'checking'
+        : 'direct'
   )
   const [transcodingWait, setTranscodingWait] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -97,11 +109,13 @@ export default function SecureStreamVideoPlayer({
     setBufferedPct(0)
     setTranscodingWait(false)
 
-    if (!hlsCandidateUrl) {
+    if (!hasHlsCandidates) {
+      setActiveHlsUrl(null)
       setResolvedMode('direct')
       return
     }
-    if (hlsCandidateUrl === src) {
+    if (hlsCandidates.length === 1 && hlsCandidates[0] === src) {
+      setActiveHlsUrl(src)
       setResolvedMode('hls')
       return
     }
@@ -109,14 +123,16 @@ export default function SecureStreamVideoPlayer({
     const controller = new AbortController()
     let pollTimer: number | null = null
     let attempts = 0
+    setActiveHlsUrl(null)
     setResolvedMode('checking')
 
     async function checkHls(isInitial: boolean): Promise<void> {
-      if (controller.signal.aborted || !hlsCandidateUrl) return
-      const exists = await probeUrlExists(hlsCandidateUrl, controller.signal)
+      if (controller.signal.aborted) return
+      const foundUrl = await probeFirstExistingUrl(hlsCandidates, controller.signal)
       if (controller.signal.aborted) return
 
-      if (exists) {
+      if (foundUrl) {
+        setActiveHlsUrl(foundUrl)
         setTranscodingWait(false)
         setResolvedMode('hls')
         return
@@ -140,7 +156,7 @@ export default function SecureStreamVideoPlayer({
       controller.abort()
       if (pollTimer !== null) window.clearTimeout(pollTimer)
     }
-  }, [src, hlsCandidateUrl])
+  }, [src, hlsCandidates, hasHlsCandidates])
 
   /* 写入主流手机浏览器（微信 X5 / 夸克 / UC / Safari / 百度）防劫持内联播放属性 */
   useEffect(() => {
@@ -166,7 +182,7 @@ export default function SecureStreamVideoPlayer({
       hlsRef.current = null
     }
 
-    if (resolvedMode === 'hls' && hlsCandidateUrl) {
+    if (resolvedMode === 'hls' && activeHlsUrl) {
       if (Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
@@ -174,7 +190,7 @@ export default function SecureStreamVideoPlayer({
           maxMaxBufferLength: 40
         })
         hlsRef.current = hls
-        hls.loadSource(hlsCandidateUrl)
+        hls.loadSource(activeHlsUrl)
         hls.attachMedia(el)
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal) {
@@ -190,7 +206,7 @@ export default function SecureStreamVideoPlayer({
           }
         })
       } else if (el.canPlayType('application/vnd.apple.mpegurl')) {
-        el.src = hlsCandidateUrl
+        el.src = activeHlsUrl
       } else {
         el.src = src
       }
@@ -204,7 +220,7 @@ export default function SecureStreamVideoPlayer({
         hlsRef.current = null
       }
     }
-  }, [resolvedMode, hlsCandidateUrl, src, onError])
+  }, [resolvedMode, activeHlsUrl, src, onError])
 
   useEffect(() => {
     const onFsChange = () => {
@@ -314,7 +330,7 @@ export default function SecureStreamVideoPlayer({
         onError={() => {
           setBuffering(false)
           setPlaying(false)
-          if (resolvedMode === 'direct' && hlsCandidateUrl) {
+          if (resolvedMode === 'direct' && hasHlsCandidates) {
             setTranscodingWait(true)
             return
           }
@@ -330,7 +346,7 @@ export default function SecureStreamVideoPlayer({
         }}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget
-          if (resolvedMode === 'direct' && hlsCandidateUrl && el.videoWidth === 0 && el.videoHeight === 0) {
+          if (resolvedMode === 'direct' && hasHlsCandidates && el.videoWidth === 0 && el.videoHeight === 0) {
             setTranscodingWait(true)
             return
           }
@@ -343,7 +359,7 @@ export default function SecureStreamVideoPlayer({
           const el = e.currentTarget
           if (
             resolvedMode === 'direct' &&
-            hlsCandidateUrl &&
+            hasHlsCandidates &&
             el.readyState >= 1 &&
             el.videoWidth === 0 &&
             el.videoHeight === 0
