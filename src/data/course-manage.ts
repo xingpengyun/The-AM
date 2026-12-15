@@ -9,6 +9,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { uploadCloudFile } from '@/api/cloud-upload'
+import { toast } from '@/lib/toast'
 import type { CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
 
 const STORAGE_KEY = 'bonbon.course-manage.v2'
@@ -104,6 +105,66 @@ async function deletePersistedMediaBlob(key: string): Promise<void> {
   })
 }
 
+function isRemoteUrl(url: string | undefined): url is string {
+  return Boolean(url && /^https?:\/\//i.test(url))
+}
+
+function getKnownCloudUrl(mediaKey: string): string | undefined {
+  const inSession = sessionMediaUrls.get(mediaKey)
+  if (isRemoteUrl(inSession)) return inSession
+  const inStorage = readCloudMediaUrls()[mediaKey]
+  if (isRemoteUrl(inStorage)) {
+    sessionMediaUrls.set(mediaKey, inStorage)
+    return inStorage
+  }
+  return undefined
+}
+
+function patchCoursesWithCloudUrl(
+  courses: CoursewareItem[],
+  mediaKey: string,
+  cloudUrl: string
+): { courses: CoursewareItem[]; changed: boolean } {
+  let changed = false
+  const nextCourses = courses.map((c) => {
+    let courseChanged = false
+    let nextCourse = c
+
+    if (c.id === mediaKey && c.mediaUrl !== cloudUrl) {
+      nextCourse = { ...nextCourse, mediaUrl: cloudUrl }
+      courseChanged = true
+    }
+    if (`${c.id}-poster` === mediaKey && c.posterUrl !== cloudUrl) {
+      nextCourse = { ...nextCourse, posterUrl: cloudUrl }
+      courseChanged = true
+    }
+    if (c.attachments && c.attachments.length > 0) {
+      let attListChanged = false
+      const nextAttachments = c.attachments.map((att) => {
+        let nextAtt = att
+        if (att.id === mediaKey && att.mediaUrl !== cloudUrl) {
+          nextAtt = { ...nextAtt, mediaUrl: cloudUrl }
+          attListChanged = true
+        }
+        if (`${att.id}-video` === mediaKey && att.videoUrl !== cloudUrl) {
+          nextAtt = { ...nextAtt, videoUrl: cloudUrl }
+          attListChanged = true
+        }
+        return nextAtt
+      })
+      if (attListChanged) {
+        nextCourse = { ...nextCourse, attachments: nextAttachments }
+        courseChanged = true
+      }
+    }
+
+    if (courseChanged) changed = true
+    return nextCourse
+  })
+
+  return { courses: nextCourses, changed }
+}
+
 export function registerSessionMediaUrl(courseId: string, url: string, file?: Blob): void {
   const prev = sessionMediaUrls.get(courseId)
   if (prev && prev !== url && prev.startsWith('blob:')) {
@@ -121,8 +182,12 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         ? inferCourseTypeFromFile(file.name, file.type) === 'video'
         : file.type.startsWith('video/')
     const fallbackName = file instanceof File && file.name ? file.name : `${courseId}.bin`
+    toast(isVideo ? '正在上传视频至腾讯云，请稍候…' : '正在上传文件至腾讯云…', 'info')
     void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName).then((uploaded) => {
-      if (!uploaded) return
+      if (!uploaded) {
+        toast('云端上传未成功（仅保存在当前电脑，手机端暂不可见）', 'error')
+        return
+      }
       writeCloudMediaUrl(courseId, uploaded.url)
       const prevUrl = sessionMediaUrls.get(courseId)
       if (prevUrl && prevUrl !== uploaded.url && prevUrl.startsWith('blob:')) {
@@ -133,17 +198,17 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         }
       }
       sessionMediaUrls.set(courseId, uploaded.url)
-      if (cachedState.courses.some((c) => c.id === courseId)) {
+      const patched = patchCoursesWithCloudUrl(cachedState.courses, courseId, uploaded.url)
+      if (patched.changed) {
         commitState({
           ...cachedState,
-          courses: cachedState.courses.map((c) =>
-            c.id === courseId ? { ...c, mediaUrl: uploaded.url } : c
-          )
+          courses: patched.courses
         })
       } else {
         cachedState = { ...cachedState }
         emitChange()
       }
+      toast(isVideo ? '视频已上传至腾讯云，保存后手机端即可观看' : '文件已上传至腾讯云', 'success')
     })
   }
 }
@@ -163,7 +228,11 @@ export function removeSessionMediaUrl(courseId: string): void {
 }
 
 export function resolveCourseMediaUrl(course: Pick<CoursewareItem, 'id' | 'mediaUrl'>): string | undefined {
-  return sessionMediaUrls.get(course.id) ?? course.mediaUrl
+  const sessionUrl = sessionMediaUrls.get(course.id)
+  if (sessionUrl) return sessionUrl
+  const cloudUrl = getKnownCloudUrl(course.id)
+  if (cloudUrl) return cloudUrl
+  return course.mediaUrl
 }
 
 const initialCategories: CourseCategory[] = [
@@ -258,26 +327,29 @@ async function hydrateMediaFromIndexedDB(): Promise<void> {
 
 void hydrateMediaFromIndexedDB()
 
+function resolveSerializableUrl(mediaKey: string, currentUrl: string | undefined): string | undefined {
+  if (isRemoteUrl(currentUrl)) return currentUrl
+  return getKnownCloudUrl(mediaKey)
+}
+
 function commitState(next: CourseManageState): void {
-  cachedState = next
-  try {
-    const serializableCourses = next.courses.map((c) => ({
-      ...c,
-      mediaUrl: c.mediaUrl?.startsWith('blob:') ? undefined : c.mediaUrl,
-      posterUrl: c.posterUrl?.startsWith('blob:') ? undefined : c.posterUrl,
-      attachments: c.attachments?.map((att) => ({
-        ...att,
-        mediaUrl: att.mediaUrl?.startsWith('blob:') ? undefined : att.mediaUrl,
-        videoUrl: att.videoUrl?.startsWith('blob:') ? undefined : att.videoUrl
-      }))
+  const serializableCourses = next.courses.map((c) => ({
+    ...c,
+    mediaUrl: resolveSerializableUrl(c.id, c.mediaUrl),
+    posterUrl: resolveSerializableUrl(`${c.id}-poster`, c.posterUrl),
+    attachments: c.attachments?.map((att) => ({
+      ...att,
+      mediaUrl: resolveSerializableUrl(att.id, att.mediaUrl),
+      videoUrl: resolveSerializableUrl(`${att.id}-video`, att.videoUrl)
     }))
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...next,
-        courses: serializableCourses
-      })
-    )
+  }))
+  const normalizedState: CourseManageState = {
+    ...next,
+    courses: serializableCourses
+  }
+  cachedState = normalizedState
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedState))
   } catch {
     /* ignore storage quota errors */
   }
