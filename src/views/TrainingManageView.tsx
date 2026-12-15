@@ -991,31 +991,10 @@ export default function TrainingManageView() {
                             />
                           </label>
 
-                          {/* 主题颜色 & 主题海报上传 */}
-                          <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                              <span className="block text-[11px] font-semibold text-[var(--min-ink-2)]">
-                                主题颜色
-                              </span>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {courseToneOrder.map((tone) => (
-                                  <button
-                                    key={tone}
-                                    type="button"
-                                    aria-label={`选择主题色 ${tone}`}
-                                    onClick={() => updateCourse(course.id, { tone })}
-                                    className={`h-7 w-7 rounded-full border transition-transform ${TONE_PILL[tone]} ${
-                                      course.tone === tone
-                                        ? 'scale-110 border-[var(--min-ink)] ring-2 ring-[var(--min-blue)]/30'
-                                        : 'border-transparent opacity-75 hover:opacity-100'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              <span className="block text-[11px] font-semibold text-[var(--min-ink-2)]">
+                          {/* 主题海报上传 */}
+                          <div className="rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
                                 主题海报
                               </span>
                               <div className="flex flex-wrap items-center gap-2">
