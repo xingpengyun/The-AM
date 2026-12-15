@@ -531,6 +531,27 @@ export default function MobileCoursePreview({
   ])
 
   useEffect(() => {
+    if (mode !== 'responsive' || typeof document === 'undefined') return
+    const prevOverscroll = document.documentElement.style.overscrollBehavior
+    const prevTouchAction = document.documentElement.style.touchAction
+    document.documentElement.style.overscrollBehavior = 'none'
+    document.documentElement.style.touchAction = 'manipulation'
+
+    /* 阻止 iOS Safari 双指捏合缩放整个页面，模拟原生 App 手感 */
+    const blockGesture = (e: Event) => {
+      e.preventDefault()
+    }
+    document.addEventListener('gesturestart', blockGesture, { passive: false })
+    document.addEventListener('gesturechange', blockGesture, { passive: false })
+    return () => {
+      document.documentElement.style.overscrollBehavior = prevOverscroll
+      document.documentElement.style.touchAction = prevTouchAction
+      document.removeEventListener('gesturestart', blockGesture)
+      document.removeEventListener('gesturechange', blockGesture)
+    }
+  }, [mode])
+
+  useEffect(() => {
     setShowPureFileDoc(false)
     setSimPlaying(false)
     setVideoPlaying(false)
@@ -596,7 +617,15 @@ export default function MobileCoursePreview({
       style={{
         ...(activeSkin.vars as CSSProperties),
         background: activeSkin.screenBg,
-        ...(mode === 'responsive' ? { borderRadius: 0 } : {})
+        ...(mode === 'responsive'
+          ? {
+              borderRadius: 0,
+              touchAction: 'pan-y',
+              overscrollBehavior: 'none',
+              WebkitTapHighlightColor: 'transparent',
+              WebkitTextSizeAdjust: '100%'
+            }
+          : {})
       }}
       className={`ios-preview-frame ios-screen relative flex flex-col overflow-hidden transition-all duration-300 ${
         mode === 'phone'
@@ -762,7 +791,7 @@ export default function MobileCoursePreview({
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索课程或课件…"
-                className="w-full min-w-0 bg-transparent text-[12.5px] text-[var(--ios-ink)] outline-none placeholder:text-[var(--ios-ink-3)]"
+                className="w-full min-w-0 bg-transparent text-[16px] leading-none text-[var(--ios-ink)] outline-none placeholder:text-[13px] placeholder:text-[var(--ios-ink-3)] sm:text-[13px]"
               />
               {keyword ? (
                 <button
@@ -1030,7 +1059,7 @@ export default function MobileCoursePreview({
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   placeholder="筛选可添加的课程…"
-                  className="w-full bg-transparent text-[12px] text-[var(--ios-ink)] outline-none placeholder:text-[var(--ios-ink-3)]"
+                  className="w-full bg-transparent text-[16px] leading-none text-[var(--ios-ink)] outline-none placeholder:text-[12.5px] placeholder:text-[var(--ios-ink-3)] sm:text-[12px]"
                 />
               </div>
               <button

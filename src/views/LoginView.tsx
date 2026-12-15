@@ -27,7 +27,7 @@ const HoloMosaic = lazy(() => import('@/components/HoloMosaic'))
 
 /* 玻璃卡里的输入框：颜色全部走 Tailwind 令牌，不外露色值 */
 const fieldClass =
-  'h-12 rounded-[11px] border-login-border bg-login-field pl-9 text-[13.5px] text-login-ink placeholder:text-login-placeholder hover:border-login-border-hover focus-visible:border-login-focus focus-visible:ring-login-ring'
+  'h-12 rounded-[11px] border-login-border bg-login-field pl-9 text-[16px] sm:text-[13.5px] text-login-ink placeholder:text-[13.5px] placeholder:text-login-placeholder hover:border-login-border-hover focus-visible:border-login-focus focus-visible:ring-login-ring'
 
 export default function LoginView() {
   const location = useLocation()
