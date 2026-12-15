@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
     .replace(/\/+$/, '')
 
   return {
+    base: mode === 'learner' ? './' : '/',
     plugins: [react(), tailwindcss()],
     /* 把 HDRI 当静态资源处理，import 得到 URL */
     assetsInclude: ['**/*.hdr'],
