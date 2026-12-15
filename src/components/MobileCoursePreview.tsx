@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
@@ -3085,50 +3086,59 @@ export default function MobileCoursePreview({
         </nav>
       </div>
 
-      {/* 全屏文档浏览浮层（独立于滚动容器之外，适配刘海/灵动岛安全区，保证返回键始终可见可点） */}
-      {fullscreenDocItem ? (
-        <div
-          onContextMenu={(e) => e.preventDefault()}
-          style={{
-            background: 'var(--ios-bg)',
-            paddingBottom: mode === 'responsive' ? 'env(safe-area-inset-bottom, 0px)' : undefined
-          }}
-          className={`${
-            mode === 'responsive' ? 'fixed inset-0 z-[90]' : 'absolute inset-0 z-50'
-          } flex flex-col overflow-hidden select-none`}
-        >
-          <div
-            style={
-              mode === 'responsive'
-                ? { paddingTop: 'calc(10px + env(safe-area-inset-top, 0px))' }
-                : undefined
-            }
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--ios-border)] bg-[var(--ios-surface)] px-3.5 py-2.5"
-          >
-            <button
-              type="button"
-              onClick={() => setFullscreenDocItem(null)}
-              className="ios-card inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-[var(--ios-ink)] transition active:scale-95"
-            >
-              <Ico name="chevron-left" size={15} />
-              返回
-            </button>
-            <span className="min-w-0 flex-1 truncate text-center text-[13px] font-bold text-[var(--ios-ink)]">
-              {fullscreenDocItem.name}
-            </span>
-            <span className="w-14 shrink-0" />
-          </div>
-          <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            <MobileDocumentViewer
-              key={`fs-doc-${fullscreenDocItem.id}`}
-              url={fullscreenDocItem.mediaUrl}
-              type={fullscreenDocItem.type}
-              title={fullscreenDocItem.name}
-              watermarkText={watermarkText}
-            />
-          </div>
-        </div>
-      ) : null}
+      {/* 全屏文档浏览浮层（桌面预览内使用 absolute，真实手机端通过 Portal 挂载到 body，避免被任何容器或刘海遮挡） */}
+      {fullscreenDocItem
+        ? (() => {
+            const overlay = (
+              <div
+                onContextMenu={(e) => e.preventDefault()}
+                style={{
+                  background: '#eef1f5',
+                  paddingBottom: mode === 'responsive' ? 'env(safe-area-inset-bottom, 0px)' : undefined
+                }}
+                className={`${
+                  mode === 'responsive'
+                    ? 'fixed inset-0 z-[9999] h-[100dvh] w-screen'
+                    : 'absolute inset-0 z-50'
+                } flex flex-col overflow-hidden select-none`}
+              >
+                <div
+                  style={
+                    mode === 'responsive'
+                      ? { paddingTop: 'max(14px, calc(10px + env(safe-area-inset-top, 0px)))' }
+                      : undefined
+                  }
+                  className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3.5 pb-2.5 pt-2.5 text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.06)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setFullscreenDocItem(null)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-[13px] font-semibold text-white shadow-sm transition active:scale-95"
+                  >
+                    <Ico name="chevron-left" size={15} />
+                    返回
+                  </button>
+                  <span className="min-w-0 flex-1 truncate text-center text-[13.5px] font-bold text-slate-900">
+                    {fullscreenDocItem.name}
+                  </span>
+                  <span className="w-16 shrink-0" />
+                </div>
+                <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                  <MobileDocumentViewer
+                    key={`fs-doc-${fullscreenDocItem.id}`}
+                    url={fullscreenDocItem.mediaUrl}
+                    type={fullscreenDocItem.type}
+                    title={fullscreenDocItem.name}
+                    watermarkText={watermarkText}
+                  />
+                </div>
+              </div>
+            )
+            return mode === 'responsive' && typeof document !== 'undefined'
+              ? createPortal(overlay, document.body)
+              : overlay
+          })()
+        : null}
     </div>
   )
 
