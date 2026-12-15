@@ -287,15 +287,5 @@ export interface NationalPeer {
   score: number
 }
 
-export const NATIONAL_PEERS: readonly NationalPeer[] = [
-  { id: 'p1', name: '林知夏', store: '昆明南屏街旗舰店', score: 1280 },
-  { id: 'p2', name: '陈思远', store: '成都春熙路店', score: 1120 },
-  { id: 'p3', name: '张若晴', store: '大理古城一店', score: 960 },
-  { id: 'p4', name: '周子昂', store: '深圳海岸城店', score: 820 },
-  { id: 'p5', name: '王一诺', store: '杭州湖滨银泰店', score: 680 },
-  { id: 'p6', name: '李沐言', store: '重庆观音桥店', score: 540 },
-  { id: 'p7', name: '赵嘉诚', store: '西安大雁塔店', score: 410 },
-  { id: 'p8', name: '孙语桐', store: '丽江束河店', score: 290 },
-  { id: 'p9', name: '吴浩然', store: '贵阳花果园店', score: 170 },
-  { id: 'p10', name: '郑安琪', store: '南宁万象城店', score: 80 }
-]
+/* 已清空演示虚拟榜单人员，后续接入真实学员学习积分 */
+export const NATIONAL_PEERS: readonly NationalPeer[] = []

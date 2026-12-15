@@ -2349,10 +2349,18 @@ export default function MobileCoursePreview({
                     }
                     const combined = [
                       ...NATIONAL_PEERS.map((p) => ({ ...p, isMe: false })),
-                      meEntry
+                      ...(meEntry.score > 0 ? [meEntry] : [])
                     ]
                       .sort((a, b) => b.score - a.score)
                       .slice(0, 50)
+
+                    if (combined.length === 0) {
+                      return (
+                        <div className="py-8 text-center text-[12px] text-[var(--ios-ink-3)]">
+                          暂无上榜学员，完成课程学习与打卡后将自动记录真实排名
+                        </div>
+                      )
+                    }
 
                     return combined.map((person, idx) => {
                       const pos = idx + 1
