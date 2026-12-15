@@ -98,9 +98,11 @@ function getCosMirrorConfig(): {
   return { secretId, secretKey, bucket, region, objectKey }
 }
 
-async function mirrorExternalStateToCos(fullEntries: Record<string, string>): Promise<void> {
+async function mirrorExternalStateToCos(
+  fullEntries: Record<string, string>
+): Promise<{ ok: boolean; status?: number; url?: string; error?: string }> {
   const cfg = getCosMirrorConfig()
-  if (!cfg) return
+  if (!cfg) return { ok: false, error: 'COS_ENV_MISSING' }
   try {
     const slimEntries = filterEntriesByScope(fullEntries, 'external')
     const body = JSON.stringify({
@@ -128,7 +130,7 @@ async function mirrorExternalStateToCos(fullEntries: Record<string, string>): Pr
       'q-url-param-list=',
       `q-signature=${signature}`
     ].join('&')
-    await fetch(`https://${host}/${cfg.objectKey}?${query}`, {
+    const res = await fetch(`https://${host}/${cfg.objectKey}?${query}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -136,8 +138,15 @@ async function mirrorExternalStateToCos(fullEntries: Record<string, string>): Pr
       },
       body
     })
-  } catch {
+    return {
+      ok: res.ok,
+      status: res.status,
+      url: `https://${host}/${cfg.objectKey}`,
+      error: res.ok ? undefined : await res.text().catch(() => `HTTP ${res.status}`)
+    }
+  } catch (err) {
     /* COS 镜像同步失败不影响主库写入 */
+    return { ok: false, error: err instanceof Error ? err.message : 'COS_PUT_FAILED' }
   }
 }
 
@@ -187,6 +196,14 @@ async function writeBlobState(entries: Record<string, string>): Promise<void> {
 
 export async function GET(request?: Request): Promise<Response> {
   const scope = parseScope(request)
+  const shouldMirror = (() => {
+    if (!request) return false
+    try {
+      return new URL(request.url).searchParams.get('mirror') === '1'
+    } catch {
+      return false
+    }
+  })()
   const hasBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim())
   try {
     const sql = await getSql()
@@ -209,6 +226,7 @@ export async function GET(request?: Request): Promise<Response> {
         }
       }
       const entries = filterEntriesByScope(rawEntries, scope)
+      const cosMirror = shouldMirror ? await mirrorExternalStateToCos(rawEntries) : undefined
 
       return Response.json({
         ok: true,
@@ -216,18 +234,22 @@ export async function GET(request?: Request): Promise<Response> {
         backend: 'neon',
         scope,
         count: Object.keys(entries).length,
+        ...(cosMirror ? { cosMirror } : {}),
         entries
       })
     }
 
     if (hasBlob) {
-      const entries = filterEntriesByScope(await readBlobState(), scope)
+      const rawEntries = await readBlobState()
+      const entries = filterEntriesByScope(rawEntries, scope)
+      const cosMirror = shouldMirror ? await mirrorExternalStateToCos(rawEntries) : undefined
       return Response.json({
         ok: true,
         configured: true,
         backend: 'blob',
         scope,
         count: Object.keys(entries).length,
+        ...(cosMirror ? { cosMirror } : {}),
         entries
       })
     }
