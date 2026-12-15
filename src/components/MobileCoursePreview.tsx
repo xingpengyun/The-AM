@@ -6,6 +6,7 @@ import RankNameplate from '@/components/RankNameplate'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { SkinThemeMotif } from '@/components/SkinThemeMotif'
 import { resolveCourseMediaUrl } from '@/data/course-manage'
+import { syncCloudScope } from '@/api/cloud-sync'
 import {
   ALL_100_ACHIEVEMENTS,
   NATIONAL_PEERS,
@@ -532,22 +533,30 @@ export default function MobileCoursePreview({
 
   useEffect(() => {
     if (mode !== 'responsive' || typeof document === 'undefined') return
-    const prevOverscroll = document.documentElement.style.overscrollBehavior
+    const prevOverscrollX = document.documentElement.style.overscrollBehaviorX
     const prevTouchAction = document.documentElement.style.touchAction
-    document.documentElement.style.overscrollBehavior = 'none'
+    document.documentElement.style.overscrollBehaviorX = 'none'
     document.documentElement.style.touchAction = 'manipulation'
 
-    /* 阻止 iOS Safari 双指捏合缩放整个页面，模拟原生 App 手感 */
+    /* 阻止 iOS Safari 双指捏合缩放整个页面，但保留垂直下拉刷新 */
     const blockGesture = (e: Event) => {
       e.preventDefault()
     }
+    /* 从后台切回 App 时自动拉取最新课程/视频，无需手动重登 */
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncCloudScope('external').catch(() => undefined)
+      }
+    }
     document.addEventListener('gesturestart', blockGesture, { passive: false })
     document.addEventListener('gesturechange', blockGesture, { passive: false })
+    document.addEventListener('visibilitychange', handleVisible)
     return () => {
-      document.documentElement.style.overscrollBehavior = prevOverscroll
+      document.documentElement.style.overscrollBehaviorX = prevOverscrollX
       document.documentElement.style.touchAction = prevTouchAction
       document.removeEventListener('gesturestart', blockGesture)
       document.removeEventListener('gesturechange', blockGesture)
+      document.removeEventListener('visibilitychange', handleVisible)
     }
   }, [mode])
 
@@ -621,7 +630,7 @@ export default function MobileCoursePreview({
           ? {
               borderRadius: 0,
               touchAction: 'pan-y',
-              overscrollBehavior: 'none',
+              overscrollBehaviorX: 'none',
               WebkitTapHighlightColor: 'transparent',
               WebkitTextSizeAdjust: '100%'
             }

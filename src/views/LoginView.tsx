@@ -142,7 +142,7 @@ export default function LoginView() {
           paddingTop: 'max(48px, env(safe-area-inset-top))',
           paddingBottom: 'max(28px, env(safe-area-inset-bottom))',
           touchAction: 'manipulation',
-          overscrollBehavior: 'none',
+          overscrollBehaviorX: 'none',
           WebkitTapHighlightColor: 'transparent'
         }}
       >
