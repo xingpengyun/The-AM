@@ -83,7 +83,21 @@ export default function LoginView() {
     setLoading(true)
     try {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
-      const session = await login(model.account, model.password, model.remember)
+      let session
+      try {
+        session = await login(model.account, model.password, model.remember)
+      } catch (firstErr) {
+        /* 首次失败时拉取一次最新云端账号名录再重试，避免跨设备或刚开通时尚未同步完成 */
+        await syncCloudScope(IS_STANDALONE_LEARNER ? 'external' : 'auth').catch(() => undefined)
+        if (!IS_STANDALONE_LEARNER) {
+          await ensureSeeded().catch(() => undefined)
+        }
+        try {
+          session = await login(model.account, model.password, model.remember)
+        } catch {
+          throw firstErr
+        }
+      }
       if (IS_STANDALONE_LEARNER || session.isExternal) {
         await syncCloudScope('external').catch(() => undefined)
       } else {

@@ -1246,30 +1246,39 @@ export async function login(
     throw new AuthError('登录失败次数过多，请 5 分钟后再试')
   }
 
+  const tryExternalStaffLogin = (): Session | null => {
+    const extStaff = findStoreStaffByPhone(name)
+    if (!extStaff || !verifyStoreStaffPassword(extStaff, password)) {
+      return null
+    }
+    if (extStaff.status !== 'active' || !extStaff.canViewSop) {
+      throw new AuthError('该账号尚未开通培训课程查看权限，请联系总部在「加盟商管理」中开通')
+    }
+    resetFailure(name)
+    const now = Date.now()
+    const session = buildExternalSession(extStaff, {
+      token: randomToken(),
+      issuedAt: now,
+      expiresAt: now + (remember ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_MS),
+      remember
+    })
+    persistSession(session)
+    return session
+  }
+
   const account = findAccount(name)
   if (!account) {
-    const extStaff = findStoreStaffByPhone(name)
-    if (extStaff && verifyStoreStaffPassword(extStaff, password)) {
-      if (extStaff.status !== 'active' || !extStaff.canViewSop) {
-        throw new AuthError('该账号尚未开通培训课程查看权限，请联系总部在「加盟商管理」中开通')
-      }
-      resetFailure(name)
-      const now = Date.now()
-      const session = buildExternalSession(extStaff, {
-        token: randomToken(),
-        issuedAt: now,
-        expiresAt: now + (remember ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_MS),
-        remember
-      })
-      persistSession(session)
-      return session
-    }
+    const extSession = tryExternalStaffLogin()
+    if (extSession) return extSession
     registerFailure(name)
     throw new AuthError('账号或密码错误')
   }
 
   const hash = await deriveHash(password, account.salt, account.iterations)
   if (hash !== account.hash) {
+    /* 若公司内部员工已在「加盟商管理」开通 SOP 账号，允许使用手机号后 4 位 / 自定义 SOP 密码登录课程端 */
+    const extSession = tryExternalStaffLogin()
+    if (extSession) return extSession
     registerFailure(name)
     throw new AuthError('账号或密码错误')
   }

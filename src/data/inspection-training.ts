@@ -1302,10 +1302,12 @@ export function deleteStoreStaffAccount(staffId: string): boolean {
 export function findStoreStaffByPhone(phone: string): StoreStaffAccount | null {
   const clean = phone.trim()
   if (!clean) return null
+  cachedState = readState()
   return cachedState.staffAccounts.find((a) => a.phone === clean) ?? null
 }
 
 export function listActiveSopStaffAccounts(): StoreStaffAccount[] {
+  cachedState = readState()
   return cachedState.staffAccounts.filter((a) => a.status === 'active' && a.canViewSop)
 }
 
