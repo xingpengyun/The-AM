@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { flushCloudSyncNow } from '@/api/cloud-sync'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
@@ -248,6 +249,7 @@ export default function TrainingView() {
         department: isCompanyForm ? deptText : undefined,
         companyUsername: isCompanyForm ? selectedCompanyAccount?.username : undefined
       })
+      void flushCloudSyncNow()
       const defaultPwd = getDefaultStaffPassword(account.phone)
       toast(
         updated

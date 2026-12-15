@@ -216,6 +216,10 @@ function scheduleFlush(): void {
 }
 
 async function flushPending(): Promise<void> {
+  if (flushTimer !== null) {
+    window.clearTimeout(flushTimer)
+    flushTimer = null
+  }
   const keys = Object.keys(pendingEntries)
   if (!cloudAvailable || activeScope !== 'full' || keys.length === 0) return
 
@@ -240,6 +244,10 @@ async function flushPending(): Promise<void> {
     }
     setStatus({ mode: 'offline' })
   }
+}
+
+export async function flushCloudSyncNow(): Promise<void> {
+  await flushPending()
 }
 
 function installStorageSyncHook(): void {
@@ -293,6 +301,10 @@ function collectLocalSyncEntries(): Record<string, string> {
 export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   if (typeof window === 'undefined') return
   installStorageSyncHook()
+  /* 若此前处于 full 模式且还有未推送的本地改动（例如刚创建账号就退出登录），先立即推上云端再切换 scope */
+  if (activeScope === 'full' && Object.keys(pendingEntries).length > 0) {
+    await flushPending()
+  }
   activeScope = scope
   if (scope !== 'full') {
     clearPendingEntries()
