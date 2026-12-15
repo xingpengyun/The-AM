@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import {
   courseToneOrder,
   formatFileSizeLabel,
+  getCourseMediaUploadStatus,
   registerSessionMediaUrl,
   removeSessionMediaUrl,
   resolveCourseMediaUrl,
   saveCourseManageLayout,
-  useCourseManageStore
+  useCourseManageStore,
+  type MediaUploadStatus
 } from '@/data/course-manage'
 import { toast } from '@/lib/toast'
 import { getSession, isExternalSession, logout } from '@/utils/auth'
@@ -22,6 +24,29 @@ const TONE_PILL: Record<CourseTone, string> = {
   lavender: 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]',
   coral: 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]',
   lemon: 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+}
+
+function renderCloudUploadBadge(status: MediaUploadStatus | null, prefix: string) {
+  if (!status) return null
+  if (status === 'uploading') {
+    return (
+      <span className="shrink-0 animate-pulse rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-blue-ink)]">
+        {prefix}上传中…
+      </span>
+    )
+  }
+  if (status === 'uploaded') {
+    return (
+      <span className="shrink-0 rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-mint-ink)]">
+        {prefix}已上传 ✓
+      </span>
+    )
+  }
+  return (
+    <span className="shrink-0 rounded bg-[var(--min-coral-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-coral-ink)]">
+      {prefix}上传失败
+    </span>
+  )
 }
 
 const TYPE_LABEL: Record<CoursewareType, string> = {
@@ -901,13 +926,19 @@ export default function TrainingManageView() {
                                   />
                                 </label>
                                 {course.posterUrl ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemovePoster(course.id)}
-                                    className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
-                                  >
-                                    移除
-                                  </button>
+                                  <>
+                                    {renderCloudUploadBadge(
+                                      getCourseMediaUploadStatus(`${course.id}-poster`, course.posterUrl),
+                                      '海报'
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemovePoster(course.id)}
+                                      className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
+                                    >
+                                      移除
+                                    </button>
+                                  </>
                                 ) : null}
                               </div>
                             </div>
@@ -962,7 +993,12 @@ export default function TrainingManageView() {
                                         <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
                                           文档需重传
                                         </span>
-                                      ) : null}
+                                      ) : (
+                                        renderCloudUploadBadge(
+                                          getCourseMediaUploadStatus(att.id, att.mediaUrl),
+                                          '文档'
+                                        )
+                                      )}
                                       {att.videoName ? (
                                         <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
                                           <Ico name="video" size={10} />
@@ -977,6 +1013,11 @@ export default function TrainingManageView() {
                                         <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
                                           视频需重传
                                         </span>
+                                      ) : att.videoName ? (
+                                        renderCloudUploadBadge(
+                                          getCourseMediaUploadStatus(`${att.id}-video`, att.videoUrl),
+                                          '视频'
+                                        )
                                       ) : null}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">

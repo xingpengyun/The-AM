@@ -23,7 +23,10 @@ export interface CourseManageState {
   lastSavedAt: string
 }
 
+export type MediaUploadStatus = 'uploading' | 'uploaded' | 'error'
+
 const sessionMediaUrls = new Map<string, string>()
+const mediaUploadStatuses = new Map<string, MediaUploadStatus>()
 
 function readCloudMediaUrls(): Record<string, string> {
   try {
@@ -182,13 +185,20 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         ? inferCourseTypeFromFile(file.name, file.type) === 'video'
         : file.type.startsWith('video/')
     const fallbackName = file instanceof File && file.name ? file.name : `${courseId}.bin`
+    mediaUploadStatuses.set(courseId, 'uploading')
+    cachedState = { ...cachedState }
+    emitChange()
     toast(isVideo ? '正在上传视频至腾讯云，请稍候…' : '正在上传文件至腾讯云…', 'info')
     void uploadCloudFile(file, isVideo ? 'videos' : 'courses', fallbackName).then((uploaded) => {
       if (!uploaded) {
+        mediaUploadStatuses.set(courseId, 'error')
+        cachedState = { ...cachedState }
+        emitChange()
         toast('云端上传未成功（仅保存在当前电脑，手机端暂不可见）', 'error')
         return
       }
       writeCloudMediaUrl(courseId, uploaded.url)
+      mediaUploadStatuses.set(courseId, 'uploaded')
       const prevUrl = sessionMediaUrls.get(courseId)
       if (prevUrl && prevUrl !== uploaded.url && prevUrl.startsWith('blob:')) {
         try {
@@ -223,8 +233,21 @@ export function removeSessionMediaUrl(courseId: string): void {
     }
   }
   sessionMediaUrls.delete(courseId)
+  mediaUploadStatuses.delete(courseId)
   writeCloudMediaUrl(courseId, null)
   void deletePersistedMediaBlob(courseId)
+}
+
+export function getCourseMediaUploadStatus(
+  mediaKey: string,
+  fallbackUrl?: string
+): MediaUploadStatus | null {
+  const status = mediaUploadStatuses.get(mediaKey)
+  if (status) return status
+  if (isRemoteUrl(getKnownCloudUrl(mediaKey) ?? fallbackUrl)) {
+    return 'uploaded'
+  }
+  return null
 }
 
 export function resolveCourseMediaUrl(course: Pick<CoursewareItem, 'id' | 'mediaUrl'>): string | undefined {
