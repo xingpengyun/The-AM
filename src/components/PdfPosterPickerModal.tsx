@@ -118,6 +118,7 @@ export default function PdfPosterPickerModal({
   onClose,
   onSelectPoster
 }: PdfPosterPickerModalProps) {
+  const [localDoc, setLocalDoc] = useState<PdfDocOption | null>(null)
   const [selectedDocId, setSelectedDocId] = useState<string>(pdfDocs[0]?.id ?? '')
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
   const [numPages, setNumPages] = useState(0)
@@ -125,14 +126,43 @@ export default function PdfPosterPickerModal({
   const [pickingPage, setPickingPage] = useState<number | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
 
+  const allDocs = localDoc ? [localDoc, ...pdfDocs] : pdfDocs
+
   useEffect(() => {
     if (!open) return
-    if (!pdfDocs.some((d) => d.id === selectedDocId)) {
-      setSelectedDocId(pdfDocs[0]?.id ?? '')
+    if (!allDocs.some((d) => d.id === selectedDocId)) {
+      setSelectedDocId(allDocs[0]?.id ?? '')
     }
-  }, [open, pdfDocs, selectedDocId])
+  }, [open, allDocs, selectedDocId])
 
-  const activeDoc = pdfDocs.find((d) => d.id === selectedDocId) ?? pdfDocs[0] ?? null
+  /* 关闭弹窗或替换本地 PDF 时释放临时 ObjectURL */
+  useEffect(() => {
+    return () => {
+      if (localDoc?.url.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(localDoc.url)
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, [localDoc])
+
+  function handleSelectLocalPdf(files: FileList | null): void {
+    const file = files?.[0]
+    if (!file) return
+    const nextUrl = URL.createObjectURL(file)
+    const nextId = `local-pdf-${Date.now()}`
+    const nextDoc: PdfDocOption = {
+      id: nextId,
+      name: `${file.name.replace(/\.pdf$/i, '')}（本地）`,
+      url: nextUrl
+    }
+    setLocalDoc(nextDoc)
+    setSelectedDocId(nextId)
+  }
+
+  const activeDoc = allDocs.find((d) => d.id === selectedDocId) ?? allDocs[0] ?? null
 
   useEffect(() => {
     if (!open || !activeDoc?.url) {
@@ -249,9 +279,9 @@ export default function PdfPosterPickerModal({
           </button>
         </div>
 
-        {pdfDocs.length > 1 ? (
-          <div className="flex flex-wrap items-center gap-1.5 px-5 pb-3">
-            {pdfDocs.map((doc) => (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {allDocs.map((doc) => (
               <button
                 key={doc.id}
                 type="button"
@@ -266,7 +296,19 @@ export default function PdfPosterPickerModal({
               </button>
             ))}
           </div>
-        ) : null}
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--min-mint-soft)] px-3 py-1 text-[11.5px] font-semibold text-[var(--min-mint-ink)] transition-opacity hover:opacity-85 active:scale-95">
+            + 选择本地 PDF
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                handleSelectLocalPdf(e.target.files)
+                e.target.value = ''
+              }}
+            />
+          </label>
+        </div>
 
         <div className="flex-1 overflow-y-auto px-5 pb-5">
           {loading ? (
@@ -291,8 +333,20 @@ export default function PdfPosterPickerModal({
               ))}
             </div>
           ) : (
-            <div className="flex min-h-[220px] items-center justify-center text-[12px] text-[var(--min-ink-3)]">
-              当前分类下暂无可用的 PDF 文档，请先点击「+ 上传文档」上传 PDF
+            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 text-center text-[12px] text-[var(--min-ink-3)]">
+              <span>当前分类暂未上传 PDF 文档，可直接从电脑选择本地 PDF 截取页面作为海报</span>
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[var(--min-blue)] px-4 py-2 text-[12px] font-semibold text-white shadow-sm transition-opacity hover:opacity-90 active:scale-95">
+                选择本地 PDF 文档
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleSelectLocalPdf(e.target.files)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
             </div>
           )}
         </div>

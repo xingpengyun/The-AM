@@ -973,16 +973,14 @@ export default function TrainingManageView() {
                                     }}
                                   />
                                 </label>
-                                {getCoursePdfDocs(course).length > 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setPosterPickerCourseId(course.id)}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85 active:scale-95"
-                                  >
-                                    <Ico name="file" size={12} />
-                                    从文档选取
-                                  </button>
-                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => setPosterPickerCourseId(course.id)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85 active:scale-95"
+                                >
+                                  <Ico name="file" size={12} />
+                                  从文档选取
+                                </button>
                                 {course.posterUrl ? (
                                   <>
                                     {renderCloudUploadBadge(
