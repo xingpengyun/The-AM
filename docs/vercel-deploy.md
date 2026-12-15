@@ -22,10 +22,19 @@
 1. 登录 [Vercel](https://vercel.com) → **Add New Project** → 选择刚推送的 GitHub 仓库，Framework 选择 **Vite**，直接点击 **Deploy** 完成首次上线。
 2. 进入项目顶部的 **Storage** 标签页：
    - **添加云数据库（存门店、排期、账号、任务数据）**：点击 **Browse Marketplace / Connect Store** → 搜索选择 **Neon**（Serverless Postgres，免费 0.5 GB）→ 按提示创建后连接到当前项目（会自动注入 `DATABASE_URL`）。
-   - **添加文件与视频存储（存图纸、PDF、MP4 培训视频）**：同样在 **Storage** 中创建 **Blob** 存储并连接到当前项目（会自动注入 `BLOB_READ_WRITE_TOKEN`）。
-3. 回到 **Deployments**，点击最近一次部署右侧的 **`...` → Redeploy**（重新部署使新环境变量生效）。
+   - **添加图纸与小文件存储（非培训模块）**：同样在 **Storage** 中创建 **Blob** 存储并连接到当前项目（会自动注入 `BLOB_READ_WRITE_TOKEN`）。
+3. **配置腾讯云 COS（专用于培训管理板块的视频、课件文档、主题海报）**：
+   - 在腾讯云 **对象存储 COS** 创建存储桶，访问权限选择 **公有读私有写**。
+   - 在存储桶 **安全管理 → 跨域访问 CORS 设置** 添加规则：来源 Origin 填 `*`（或你的 Vercel 域名），允许方法勾选 `GET`、`PUT`、`POST`、`HEAD`，Allow-Headers 填 `*`，Expose-Headers 填 `ETag`。
+   - 在 Vercel 项目 **Settings → Environment Variables** 中添加：
+     - `COS_SECRET_ID`
+     - `COS_SECRET_KEY`
+     - `COS_BUCKET`（例如 `bonbon-videos-125xxxxxx`）
+     - `COS_REGION`（例如 `ap-shanghai`）
+     - `COS_PUBLIC_BASE_URL`（可选，绑定自定义 CDN 域名时填写）
+4. 回到 **Deployments**，点击最近一次部署右侧的 **`...` → Redeploy**（重新部署使新环境变量生效）。
 
-部署完成后打开 `https://你的域名/api/health`，若返回 `postgres: true, blob: true`，说明全部云端持久化已就绪。
+部署完成后打开 `https://你的域名/api/health`，若返回 `postgres: true, blob: true, cos: true`，说明全部云端持久化与双云分流已就绪。
 
 ---
 

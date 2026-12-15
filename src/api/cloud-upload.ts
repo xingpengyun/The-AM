@@ -10,9 +10,57 @@ export interface CloudUploadResult {
 
 const FOUR_MB = 4 * 1024 * 1024
 
+/** 培训管理板块的视频与课件文件统一走腾讯云 COS，其他模块继续走 Vercel Blob */
+function shouldUseTencentCos(folder: CloudUploadFolder): boolean {
+  return folder === 'videos' || folder === 'courses'
+}
+
+interface CosPresignResponse {
+  ok?: boolean
+  key?: string
+  uploadUrl?: string
+  publicUrl?: string
+}
+
 function sanitizeFileName(name: string): string {
   const cleaned = name.trim().replace(/[\\/:*?"<>|]/g, '_')
   return cleaned || `file-${Date.now()}`
+}
+
+async function uploadToTencentCos(
+  file: File | Blob,
+  folder: 'videos' | 'courses',
+  rawName: string
+): Promise<CloudUploadResult | null> {
+  const contentType = file.type || 'application/octet-stream'
+  const signRes = await fetch(apiUrl('/api/cos-upload'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      folder,
+      filename: rawName,
+      contentType,
+      size: file.size
+    })
+  })
+  if (!signRes.ok) return null
+
+  const signData = (await signRes.json()) as CosPresignResponse
+  if (!signData.ok || !signData.uploadUrl || !signData.publicUrl || !signData.key) {
+    return null
+  }
+
+  const putRes = await fetch(signData.uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: file
+  })
+  if (!putRes.ok) return null
+
+  return {
+    url: signData.publicUrl,
+    pathname: signData.key
+  }
 }
 
 export async function uploadCloudFile(
@@ -24,9 +72,13 @@ export async function uploadCloudFile(
     file instanceof File && file.name
       ? file.name
       : fallbackName?.trim() || `upload-${Date.now()}`
-  const pathname = `${folder}/${Date.now()}-${sanitizeFileName(rawName)}`
 
   try {
+    if (shouldUseTencentCos(folder)) {
+      return await uploadToTencentCos(file, folder as 'videos' | 'courses', rawName)
+    }
+
+    const pathname = `${folder}/${Date.now()}-${sanitizeFileName(rawName)}`
     const blob = await upload(pathname, file, {
       access: 'public',
       handleUploadUrl: apiUrl('/api/upload'),
@@ -37,7 +89,7 @@ export async function uploadCloudFile(
       pathname: blob.pathname
     }
   } catch {
-    /* 本地未连接 Vercel Blob 或离线时静默回落到本地 IndexedDB */
+    /* 本地未连接云存储或离线时静默回落到本地 IndexedDB */
     return null
   }
 }
