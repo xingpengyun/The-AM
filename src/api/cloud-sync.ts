@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { fetchCloudState, pushCloudState, type CloudSyncScope } from '@/api/client'
+import {
+  fetchCloudState,
+  IS_STANDALONE_LEARNER,
+  pushCloudState,
+  type CloudSyncScope
+} from '@/api/client'
 
 export type { CloudSyncScope }
 
@@ -102,6 +107,7 @@ const pendingEntries: Record<string, string | null> = {}
 let flushTimer: number | null = null
 
 export function detectStoredSessionScope(): CloudSyncScope {
+  if (IS_STANDALONE_LEARNER) return 'external'
   if (typeof window === 'undefined') return 'auth'
   try {
     const raw =

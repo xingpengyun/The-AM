@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:server": "node server/index.ts",
     "build": "tsc --noEmit && vite build",
+    "build:learner": "tsc --noEmit && vite build --mode learner",
     "type-check": "tsc --noEmit",
     "preview": "vite preview"
   },

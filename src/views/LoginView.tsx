@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
+import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { syncCloudScope } from '@/api/cloud-sync'
 import { initTaskRecords } from '@/services'
 import { departments } from '@/data/org'
@@ -55,6 +56,10 @@ export default function LoginView() {
     const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches
     const probe = document.createElement('canvas')
     setHoloReady(!coarse && Boolean(probe.getContext('webgl2')))
+    if (IS_STANDALONE_LEARNER) {
+      void syncCloudScope('external').catch(() => undefined)
+      return
+    }
     void syncCloudScope('auth')
       .catch(() => undefined)
       .then(() => ensureSeeded())
@@ -79,16 +84,17 @@ export default function LoginView() {
     try {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
       const session = await login(model.account, model.password, model.remember)
-      if (session.isExternal) {
+      if (IS_STANDALONE_LEARNER || session.isExternal) {
         await syncCloudScope('external').catch(() => undefined)
       } else {
         await syncCloudScope('full').catch(() => undefined)
         await initTaskRecords().catch(() => undefined)
       }
       toast(`欢迎回来，${session.displayName}`, 'success')
-      const redirect = session.isExternal
-        ? '/course-manage'
-        : new URLSearchParams(location.search).get('redirect') || '/home'
+      const redirect =
+        IS_STANDALONE_LEARNER || session.isExternal
+          ? '/course-manage'
+          : new URLSearchParams(location.search).get('redirect') || '/home'
       navigate(redirect, { replace: true })
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : '登录失败，请稍后重试')

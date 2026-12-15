@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 import { list, put } from '@vercel/blob'
 
@@ -78,6 +79,66 @@ function filterEntriesByScope(
     result[k] = k === INSPECTION_TRAINING_KEY ? slimInspectionTrainingForExternal(v) : v
   }
   return result
+}
+
+function getCosMirrorConfig(): {
+  secretId: string
+  secretKey: string
+  bucket: string
+  region: string
+  objectKey: string
+} | null {
+  const secretId = process.env.COS_SECRET_ID?.trim()
+  const secretKey = process.env.COS_SECRET_KEY?.trim()
+  const bucket = process.env.COS_BUCKET?.trim()
+  const region = process.env.COS_REGION?.trim()
+  if (!secretId || !secretKey || !bucket || !region) return null
+  const prefix = (process.env.COS_PREFIX?.trim() ?? '').replace(/^\/+|\/+$/g, '')
+  const objectKey = [prefix, 'training', 'learner-state.json'].filter(Boolean).join('/')
+  return { secretId, secretKey, bucket, region, objectKey }
+}
+
+async function mirrorExternalStateToCos(fullEntries: Record<string, string>): Promise<void> {
+  const cfg = getCosMirrorConfig()
+  if (!cfg) return
+  try {
+    const slimEntries = filterEntriesByScope(fullEntries, 'external')
+    const body = JSON.stringify({
+      ok: true,
+      configured: true,
+      scope: 'external',
+      updatedAt: new Date().toISOString(),
+      count: Object.keys(slimEntries).length,
+      entries: slimEntries
+    })
+    const host = `${cfg.bucket}.cos.${cfg.region}.myqcloud.com`.toLowerCase()
+    const now = Math.floor(Date.now() / 1000)
+    const keyTime = `${now - 60};${now + 300}`
+    const signKey = createHmac('sha1', cfg.secretKey).update(keyTime).digest('hex')
+    const httpString = `put\n/${cfg.objectKey}\n\nhost=${encodeURIComponent(host)}\n`
+    const sha1HttpString = createHash('sha1').update(httpString).digest('hex')
+    const stringToSign = `sha1\n${keyTime}\n${sha1HttpString}\n`
+    const signature = createHmac('sha1', signKey).update(stringToSign).digest('hex')
+    const query = [
+      'q-sign-algorithm=sha1',
+      `q-ak=${encodeURIComponent(cfg.secretId)}`,
+      `q-sign-time=${keyTime}`,
+      `q-key-time=${keyTime}`,
+      'q-header-list=host',
+      'q-url-param-list=',
+      `q-signature=${signature}`
+    ].join('&')
+    await fetch(`https://${host}/${cfg.objectKey}?${query}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-cache, max-age=0'
+      },
+      body
+    })
+  } catch {
+    /* COS 镜像同步失败不影响主库写入 */
+  }
 }
 
 async function getSql() {
@@ -220,6 +281,20 @@ export async function PUT(request: Request): Promise<Response> {
         }
       }
 
+      const touchedExternal = Object.keys(rawEntries).some((k) => EXTERNAL_SCOPE_KEYS.has(k))
+      if (touchedExternal) {
+        const extRows = (await sql`
+          SELECT key, value FROM app_kv_state WHERE key = ANY(${Array.from(EXTERNAL_SCOPE_KEYS)})
+        `) as Array<{ key: string; value: string }>
+        const extMap: Record<string, string> = {}
+        for (const row of extRows) {
+          if (typeof row.key === 'string' && typeof row.value === 'string') {
+            extMap[row.key] = row.value
+          }
+        }
+        await mirrorExternalStateToCos(extMap)
+      }
+
       return Response.json({ ok: true, backend: 'neon', updated, removed })
     }
 
@@ -242,6 +317,9 @@ export async function PUT(request: Request): Promise<Response> {
       }
 
       await writeBlobState(current)
+      if (Object.keys(rawEntries).some((k) => EXTERNAL_SCOPE_KEYS.has(k))) {
+        await mirrorExternalStateToCos(current)
+      }
       return Response.json({ ok: true, backend: 'blob', updated, removed })
     }
 

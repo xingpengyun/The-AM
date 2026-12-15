@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, HashRouter } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
+import { IS_STANDALONE_LEARNER } from './api/client'
 import { detectStoredSessionScope, initCloudSync } from './api/cloud-sync'
 import { initTheme } from './lib/theme'
 import './styles/tailwind.css'
@@ -27,11 +28,12 @@ async function bootstrap(): Promise<void> {
 
   if (initialScope === 'external') {
     const { default: AppRoutes } = await import('./router')
+    const Router = IS_STANDALONE_LEARNER ? HashRouter : BrowserRouter
     createRoot(document.getElementById('root') as HTMLElement).render(
       <MotionConfig reducedMotion="user">
-        <BrowserRouter>
+        <Router>
           <AppRoutes />
-        </BrowserRouter>
+        </Router>
       </MotionConfig>
     )
     return

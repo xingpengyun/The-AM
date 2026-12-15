@@ -8,6 +8,11 @@
 const RAW_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 export const API_BASE_URL = RAW_BASE.trim().replace(/\/+$/, '')
 
+const RAW_COS_STATE_URL = (import.meta.env.VITE_COS_LEARNER_STATE_URL as string | undefined) ?? ''
+export const COS_LEARNER_STATE_URL = RAW_COS_STATE_URL.trim()
+export const IS_STANDALONE_LEARNER =
+  String(import.meta.env.VITE_STANDALONE_LEARNER ?? '').toLowerCase() === 'true'
+
 export function apiUrl(path: string): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`
   return `${API_BASE_URL}${cleanPath}`
@@ -62,9 +67,13 @@ export async function fetchCloudState(
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const query = scope === 'full' ? '' : `?scope=${encodeURIComponent(scope)}`
-    const res = await fetch(apiUrl(`/api/state${query}`), {
+    const useCosDirect = Boolean(COS_LEARNER_STATE_URL) && (IS_STANDALONE_LEARNER || scope === 'external')
+    const url = useCosDirect
+      ? `${COS_LEARNER_STATE_URL}${COS_LEARNER_STATE_URL.includes('?') ? '&' : '?'}t=${Date.now()}`
+      : apiUrl(`/api/state${scope === 'full' ? '' : `?scope=${encodeURIComponent(scope)}`}`)
+    const res = await fetch(url, {
       method: 'GET',
+      cache: 'no-store',
       signal: controller.signal
     })
     if (!res.ok) return { ok: false, configured: false }
