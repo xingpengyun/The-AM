@@ -4,6 +4,7 @@ import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import { resetKefuStoreTasks } from '@/components/KefuStoreTaskBoard'
+import StoreLocationPickerModal from '@/components/StoreLocationPickerModal'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -112,7 +113,13 @@ interface StoreFormState {
   status: StoreStatus
   province: string
   city: string
+  district: string
+  town: string
   address: string
+  checkInAddress: string
+  lat?: number
+  lng?: number
+  checkInRadius: number
   warehouse: string
   cooperationMode: CooperationMode | ''
   cityTier: CityTier | ''
@@ -151,7 +158,13 @@ function createEmptyForm(): StoreFormState {
     status: '营业中',
     province: defaultProvince,
     city: defaultCity,
+    district: '',
+    town: '',
     address: '',
+    checkInAddress: '',
+    lat: undefined,
+    lng: undefined,
+    checkInRadius: 1000,
     warehouse: WAREHOUSE_OPTIONS[0] ?? '昆明总仓',
     cooperationMode: '单店',
     cityTier: '二线',
@@ -250,7 +263,13 @@ function formFromRecord(record: StoreRecord): StoreFormState {
     status: record.status ?? '营业中',
     province: record.province,
     city: record.city,
+    district: record.district ?? '',
+    town: record.town ?? '',
     address: record.address,
+    checkInAddress: record.checkInAddress ?? '',
+    lat: record.lat,
+    lng: record.lng,
+    checkInRadius: record.checkInRadius ?? 1000,
     warehouse: record.warehouse,
     cooperationMode: record.cooperationMode,
     cityTier: record.cityTier,
@@ -319,14 +338,16 @@ export default function StoresView() {
     session?.role === 'region_admin'
   const [specialPolicy, setSpecialPolicy] = useState<SpecialInfoPolicy>(readSpecialPolicy)
   const [policyModalOpen, setPolicyModalOpen] = useState(false)
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false)
   const canSeeSpecial = canViewSpecialInfo(session, specialPolicy)
   const [showSpecialCols, setShowSpecialCols] = useState(false)
   const [openSections, setOpenSections] = useState<{
     general: boolean
+    location: boolean
     drawings: boolean
     training: boolean
     special: boolean
-  }>({ general: true, drawings: false, training: false, special: false })
+  }>({ general: true, location: true, drawings: false, training: false, special: false })
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null)
   const [accountsVersion, setAccountsVersion] = useState(0)
 
@@ -490,7 +511,7 @@ export default function StoresView() {
       regionalManager: regionAdminAccounts[0]?.displayName ?? ''
     })
     setModalMode('create')
-    setOpenSections({ general: true, drawings: false, training: false, special: false })
+    setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
   }
 
@@ -498,7 +519,7 @@ export default function StoresView() {
     setEditingId(record.id)
     setForm(formFromRecord(record))
     setModalMode('view')
-    setOpenSections({ general: true, drawings: false, training: false, special: false })
+    setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
   }
 
@@ -511,7 +532,7 @@ export default function StoresView() {
     setEditingId(record.id)
     setForm(formFromRecord(record))
     setModalMode('edit')
-    setOpenSections({ general: true, drawings: false, training: false, special: false })
+    setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
   }
 
@@ -529,7 +550,7 @@ export default function StoresView() {
     setEditingId(target.id)
     setForm(formFromRecord(target))
     setModalMode(canEditStore ? 'edit' : 'view')
-    setOpenSections({ general: false, drawings: true, training: false, special: false })
+    setOpenSections({ general: false, location: false, drawings: true, training: false, special: false })
     setModalOpen(true)
     const next = new URLSearchParams(searchParams)
     next.delete('editStore')
@@ -582,7 +603,13 @@ export default function StoresView() {
       status: form.status,
       province: form.province,
       city: form.city,
+      district: form.district || undefined,
+      town: form.town || undefined,
       address: form.address.trim() || '-',
+      checkInAddress: form.checkInAddress.trim() || undefined,
+      lat: form.lat,
+      lng: form.lng,
+      checkInRadius: form.checkInRadius || 1000,
       warehouse: form.warehouse.trim() || '-',
       cooperationMode: form.cooperationMode,
       cityTier: form.cityTier,
@@ -983,7 +1010,12 @@ export default function StoresView() {
                     ) : null}
                     {store.address ? (
                       <div className="col-span-2">
-                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">详细地址</dt>
+                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">
+                          门店详细地址
+                          {typeof store.lat === 'number' && typeof store.lng === 'number'
+                            ? ` · 打卡围栏 ${store.checkInRadius ?? 500}m`
+                            : ''}
+                        </dt>
                         <dd className="mt-0.5 text-[var(--min-ink-2)]">{store.address}</dd>
                       </div>
                     ) : null}
@@ -1307,11 +1339,13 @@ export default function StoresView() {
                   onClick={() => {
                     const allOpen =
                       openSections.general &&
+                      openSections.location &&
                       openSections.drawings &&
                       openSections.training &&
                       (!canSeeSpecial || openSections.special)
                     setOpenSections({
                       general: !allOpen,
+                      location: !allOpen,
                       drawings: !allOpen,
                       training: !allOpen,
                       special: canSeeSpecial ? !allOpen : false
@@ -1456,14 +1490,28 @@ export default function StoresView() {
                     </div>
 
                     <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-                      <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-                        详细地址
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
+                          详细地址
+                        </span>
+                        {form.address && form.address !== '-' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(form.address)
+                              toast('已复制门店详细地址', 'success')
+                            }}
+                            className="text-[11px] font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            复制地址
+                          </button>
+                        ) : null}
+                      </div>
                       <input
                         type="text"
                         value={form.address}
                         onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
-                        placeholder="请输入区县、街道及门牌号"
+                        placeholder="请输入区县、街道、商场楼层及门牌号（方便复制使用）"
                         className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
                       />
                     </label>
@@ -1570,6 +1618,100 @@ export default function StoresView() {
                       />
                     </div>
                   </fieldset>
+                ) : null}
+              </div>
+
+              {/* 独立折叠分区：门店定位（督导巡店打卡） */}
+              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+                <button
+                  type="button"
+                  onClick={() => setOpenSections((p) => ({ ...p, location: !p.location }))}
+                  className={`flex w-full items-center justify-between gap-2 bg-[var(--min-pod-soft)] px-4 py-3 text-left transition hover:opacity-90 ${
+                    openSections.location ? 'rounded-t-xl' : 'rounded-xl'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Ico name="pin" size={14} className="text-[var(--primary)]" />
+                    <span className="text-[13px] font-bold text-[var(--min-ink)]">
+                      门店定位（督导巡店打卡）
+                    </span>
+                    {typeof form.lat === 'number' && typeof form.lng === 'number' ? (
+                      <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
+                        已定位 · 半径 {form.checkInRadius >= 1000 ? `${form.checkInRadius / 1000}km` : `${form.checkInRadius}m`}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-[var(--min-amber-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-amber-ink)]">
+                        待设置定位
+                      </span>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-[11.5px] font-semibold text-[var(--min-ink-3)]">
+                    {openSections.location ? '收起 ▲' : '展开 ▼'}
+                  </span>
+                </button>
+
+                {openSections.location ? (
+                  <div className="space-y-3 p-4">
+                    <p className="text-[11px] leading-relaxed text-[var(--min-ink-3)]">
+                      与基础信息的文本地址分离（互不覆盖）；可按省/市/区县/镇街道定位到所在商场，并设置周边打卡半径（如 1 公里内即可打卡）。
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isViewOnly}
+                        onClick={() => setLocationPickerOpen(true)}
+                        className="flex h-9 min-w-[220px] flex-1 items-center justify-between gap-2 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod-soft)] px-3 text-left text-[12.5px] transition hover:border-[var(--primary)] disabled:cursor-default disabled:opacity-80"
+                      >
+                        <span
+                          className={`truncate ${
+                            form.checkInAddress
+                              ? 'text-[var(--min-ink)]'
+                              : 'text-[var(--min-ink-3)]'
+                          }`}
+                        >
+                          {form.checkInAddress || '点击选择省/市/区县/镇街道并落点到门店或所在商场'}
+                        </span>
+                        <Ico name="pin" size={14} className="shrink-0 text-[var(--primary)]" />
+                      </button>
+                      {!isViewOnly ? (
+                        <button
+                          type="button"
+                          onClick={() => setLocationPickerOpen(true)}
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-[var(--primary)] px-3.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition active:scale-[0.985]"
+                        >
+                          <Ico name="pin" size={13} />
+                          地图选点 / 设半径
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[var(--min-ink-2)]">打卡半径：</span>
+                        {[300, 500, 1000, 1500, 2000].map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            disabled={isViewOnly}
+                            onClick={() => setForm((p) => ({ ...p, checkInRadius: r }))}
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition active:scale-95 ${
+                              form.checkInRadius === r
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                            }`}
+                          >
+                            {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                          </button>
+                        ))}
+                      </div>
+                      {typeof form.lat === 'number' && typeof form.lng === 'number' ? (
+                        <span className="tabular-nums text-[11px] text-[var(--min-ink-3)]">
+                          坐标：{form.lat}, {form.lng}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
                 ) : null}
               </div>
 
@@ -2214,6 +2356,32 @@ export default function StoresView() {
         tone="danger"
         onConfirm={confirmDeleteStore}
         onCancel={() => setPendingDeleteStore(null)}
+      />
+      <StoreLocationPickerModal
+        open={locationPickerOpen}
+        storeName={form.name}
+        province={form.province}
+        city={form.city}
+        district={form.district}
+        town={form.town}
+        initialAddress={form.checkInAddress}
+        initialLat={form.lat}
+        initialLng={form.lng}
+        initialRadius={form.checkInRadius}
+        onClose={() => setLocationPickerOpen(false)}
+        onConfirm={(picked) => {
+          setForm((prev) => ({
+            ...prev,
+            district: picked.district,
+            town: picked.town,
+            checkInAddress: picked.address,
+            lat: picked.lat,
+            lng: picked.lng,
+            checkInRadius: picked.checkInRadius
+          }))
+          setLocationPickerOpen(false)
+          toast(`已保存巡店打卡定位与 ${picked.checkInRadius} 米围栏范围`, 'success')
+        }}
       />
     </div>
   )

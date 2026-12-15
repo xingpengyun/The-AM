@@ -57,7 +57,19 @@ export interface StoreRecord {
   status: StoreStatus
   province: string
   city: string
+  /** 区 / 县 */
+  district?: string
+  /** 镇 / 街道 */
+  town?: string
   address: string
+  /** 巡店打卡定位地址（可仅定位到所在商场，与基础门店地址分离互不影响） */
+  checkInAddress?: string
+  /** 门店定位纬度（GCJ-02 高德坐标，用于督导巡店定位打卡） */
+  lat?: number
+  /** 门店定位经度（GCJ-02 高德坐标，用于督导巡店定位打卡） */
+  lng?: number
+  /** 督导巡店允许打卡半径（单位：米，默认 1000） */
+  checkInRadius?: number
   warehouse: string
   cooperationMode: CooperationMode | ''
   cityTier: CityTier | ''

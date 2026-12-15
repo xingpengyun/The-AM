@@ -47,7 +47,8 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
   'bonbon:learner-study-elapsed',
   'bonbon:learner-checked-days',
   'bonbon:learner-active-skin',
-  'bonbon:learner-active-title-tier'
+  'bonbon:learner-active-title-tier',
+  'bonbon:mobile-inspection-tasks-v1'
 ])
 
 const EXTERNAL_SYNC_KEYS = new Set([

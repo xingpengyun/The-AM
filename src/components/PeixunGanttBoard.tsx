@@ -1188,10 +1188,10 @@ export function PeixunGanttBoard({
               <div
                 className="pxg-corner-cell"
                 style={{ width: `${laneColWidth}px` }}
-                title={labels.laneCornerTitle}
+                title={`${labels.laneNoun} / 日期`}
               >
-                <span>{labels.laneNoun.slice(0, 2)}</span>
-                <span className="pxg-corner-sub">{timelineRange.totalDays}天</span>
+                <span className="pxg-corner-top">日期</span>
+                <span className="pxg-corner-bottom">{labels.laneNoun}</span>
               </div>
 
               <div

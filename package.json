@@ -15,6 +15,7 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/noto-sans-sc": "^5.3.2",
     "@neondatabase/serverless": "^1.2.2",
+    "@province-city-china/data": "^9.0.0",
     "@vercel/blob": "^2.9.0",
     "clsx": "^2.1.1",
     "echarts": "^6.1.0",

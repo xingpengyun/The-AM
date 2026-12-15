@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
+import MobileInspectionPanel, {
+  type MobileInspectionRole
+} from '@/components/MobileInspectionPanel'
 import RankNameplate from '@/components/RankNameplate'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { SkinThemeMotif } from '@/components/SkinThemeMotif'
@@ -22,8 +25,36 @@ import {
   readActiveSkinId
 } from '@/data/course-skins'
 import { toast } from '@/lib/toast'
-import { changeMyPassword, getSession } from '@/utils/auth'
+import { findStoreStaffByPhone } from '@/data/inspection-training'
+import { changeMyPassword, getSession, type Session } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
+
+function resolveMobileInspectionRole(session: Session | null): MobileInspectionRole | null {
+  if (!session) return null
+  if (session.isExternal) {
+    if (session.externalRole === '店长' || session.externalRole === '加盟商') {
+      return 'store_admin'
+    }
+    if (session.externalRole === '公司员工') {
+      const staff = findStoreStaffByPhone(session.username)
+      const deptText = `${staff?.department ?? ''} ${session.storeName ?? ''}`
+      if (/区域|督导|总部/.test(deptText)) {
+        return 'supervisor'
+      }
+    }
+    return null
+  }
+  if (
+    session.role === 'admin' ||
+    session.role === 'region_admin' ||
+    session.quyuRole === 'supervisor' ||
+    session.department === 'quyu' ||
+    Boolean(session.departments?.includes('quyu'))
+  ) {
+    return 'supervisor'
+  }
+  return null
+}
 
 const TYPE_META: Record<CoursewareType, { label: string; icon: 'video' | 'file' | 'book' }> = {
   video: { label: '视频', icon: 'video' },
@@ -31,7 +62,7 @@ const TYPE_META: Record<CoursewareType, { label: string; icon: 'video' | 'file' 
   doc: { label: '文档', icon: 'book' }
 }
 
-type DockTab = 'home' | 'exam' | 'explore' | 'settings'
+type DockTab = 'home' | 'exam' | 'explore' | 'inspection' | 'settings'
 
 const ADDED_COURSES_KEY = 'bonbon:learner-added-courses'
 const STUDY_HISTORY_KEY = 'bonbon:learner-study-history'
@@ -261,6 +292,7 @@ export default function MobileCoursePreview({
   const getTargetSeconds = (itemId: string) =>
     effectiveItemStudyMap[itemId] ?? effectiveStudySeconds
   const session = getSession()
+  const inspectionRole = useMemo(() => resolveMobileInspectionRole(session), [session])
   const watermarkText = `云阿蛮 · ${session?.displayName ?? '门店学员'} · ${todayDateLabel()}`
 
   const [dockTab, setDockTab] = useState<DockTab>('home')
@@ -1607,7 +1639,7 @@ export default function MobileCoursePreview({
                     该课件分类下暂未上传视频或资料
                   </div>
                 ) : (
-                  <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-3.5">
+                  <div className="ios-card divide-y divide-[var(--ios-border)] overflow-hidden rounded-[22px]">
                     {visibleItems.map((item) => {
                       const isCurrent = selectedItem?.id === item.id
                       return (
@@ -2360,7 +2392,7 @@ export default function MobileCoursePreview({
 
             {exploreTab === 'rank' ? (
               <div className="space-y-2.5">
-                <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-3.5">
+                <div className="ios-card divide-y divide-[var(--ios-border)] overflow-hidden rounded-[22px]">
                   {(() => {
                     const meEntry = {
                       id: 'me',
@@ -2390,8 +2422,8 @@ export default function MobileCoursePreview({
                       return (
                         <div
                           key={person.id}
-                          className={`flex items-center justify-between gap-2.5 py-2.5 ${
-                            person.isMe ? '-mx-2 rounded-xl bg-[var(--ios-lime-soft)] px-2' : ''
+                          className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 ${
+                            person.isMe ? 'bg-[var(--ios-lime-soft)]' : ''
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -2850,6 +2882,14 @@ export default function MobileCoursePreview({
               </div>
             )}
           </div>
+        ) : dockTab === 'inspection' && inspectionRole ? (
+          /* ==================== Tab：巡店（仅公司督导 / 门店管理员可见） ==================== */
+          <MobileInspectionPanel
+            accessRole={inspectionRole}
+            inspectorName={session?.displayName ?? '区域督导'}
+            mode={mode}
+            onNotice={(msg) => toast(msg, 'success')}
+          />
         ) : (
           /* ==================== Tab 4：设置 ==================== */
           <div className="space-y-4 pt-1">
@@ -3136,15 +3176,24 @@ export default function MobileCoursePreview({
       >
         <nav
           aria-label="底部主导航"
-          className="ios-neon-dock pointer-events-auto relative grid h-[60px] w-full max-w-[326px] grid-cols-4 items-center overflow-hidden rounded-full"
+          className={`ios-neon-dock pointer-events-auto relative grid h-[60px] w-full items-center overflow-hidden rounded-full ${
+            inspectionRole ? 'max-w-[356px] grid-cols-5' : 'max-w-[326px] grid-cols-4'
+          }`}
         >
           {(() => {
-            const dockTabs = [
+            const dockTabs: Array<{
+              key: DockTab
+              icon: 'home' | 'shield' | 'book' | 'clipboard' | 'user'
+              label: string
+            }> = [
               { key: 'home', icon: 'home', label: '首页' },
               { key: 'exam', icon: 'shield', label: '考试' },
               { key: 'explore', icon: 'book', label: '探索' },
+              ...(inspectionRole
+                ? [{ key: 'inspection' as const, icon: 'clipboard' as const, label: '巡店' }]
+                : []),
               { key: 'settings', icon: 'user', label: '我的' }
-            ] as const
+            ]
             const activeIndex = dockTabs.findIndex((t) => t.key === dockTab)
             const showIndicator = !openedCourse && activeIndex >= 0
             const shiftPct =

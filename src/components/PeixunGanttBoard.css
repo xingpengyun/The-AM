@@ -382,22 +382,37 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 1px;
-  padding: 4px 3px;
-  background: linear-gradient(180deg, #1e293b 0%, #24344d 100%);
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 6px 5px;
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 0.5px),
+      rgba(255, 255, 255, 0.14) 50%,
+      transparent calc(50% + 0.5px)
+    ),
+    linear-gradient(180deg, #1e293b 0%, #24344d 100%);
   border-right: 1px solid rgba(255, 255, 255, 0.10);
-  font-size: 11px;
-  font-weight: 650;
   color: #ffffff;
 }
 
-.pxg-corner-sub {
+.pxg-corner-top {
+  align-self: flex-end;
   font-size: 9.5px;
   font-weight: 500;
-  color: rgba(226, 232, 240, 0.68);
+  line-height: 1.1;
+  color: rgba(226, 232, 240, 0.72);
+  white-space: nowrap;
+}
+
+.pxg-corner-bottom {
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: #ffffff;
+  white-space: nowrap;
 }
 
 .pxg-calendar-head {
@@ -510,13 +525,24 @@
 }
 
 [data-theme="dark"] .pxg-root .pxg-corner-cell {
-  background: var(--pxg-surface);
+  background:
+    linear-gradient(
+      to top right,
+      transparent calc(50% - 0.5px),
+      var(--pxg-grid-line) 50%,
+      transparent calc(50% + 0.5px)
+    ),
+    var(--pxg-surface);
   border-right: 1px solid var(--pxg-card-border);
   color: var(--pxg-ink-1);
 }
 
-[data-theme="dark"] .pxg-root .pxg-corner-sub {
+[data-theme="dark"] .pxg-root .pxg-corner-top {
   color: var(--pxg-ink-3);
+}
+
+[data-theme="dark"] .pxg-root .pxg-corner-bottom {
+  color: var(--pxg-ink-1);
 }
 
 [data-theme="dark"] .pxg-root .pxg-months-row {
@@ -2713,11 +2739,13 @@
     grid-template-columns: 1fr 1fr;
   }
   .pxg-corner-cell {
-    padding: 3px 2px;
-    font-size: 10.5px;
+    padding: 4px 3px;
   }
-  .pxg-corner-sub {
-    font-size: 9.5px;
+  .pxg-corner-top {
+    font-size: 8.5px;
+  }
+  .pxg-corner-bottom {
+    font-size: 9px;
   }
   .pxg-lane-label {
     min-height: 104px;
