@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import MobileCoursePreview from '@/components/MobileCoursePreview'
+import PdfPosterPickerModal, { type PdfDocOption } from '@/components/PdfPosterPickerModal'
 import { Button } from '@/components/ui/button'
 import {
   courseToneOrder,
@@ -138,6 +139,7 @@ export default function TrainingManageView() {
 
   /* 右侧课程设置交互状态 */
   const [expandedId, setExpandedId] = useState<string | null>(saved.courses[0]?.id ?? null)
+  const [posterPickerCourseId, setPosterPickerCourseId] = useState<string | null>(null)
   const [studySeconds, setStudySeconds] = useState<number>(readStudySeconds)
   const [itemStudySecondsMap, setItemStudySecondsMap] = useState<Record<string, number>>(
     readItemStudySecondsMap
@@ -394,13 +396,41 @@ export default function TrainingManageView() {
     toast('已解除视频绑定', 'info')
   }
 
+  function handleUploadPosterFile(courseId: string, file: File): void {
+    const objectUrl = URL.createObjectURL(file)
+    registerSessionMediaUrl(`${courseId}-poster`, objectUrl, file)
+    const nextCourses = draftCourses.map((item) =>
+      item.id === courseId ? { ...item, posterUrl: objectUrl, updatedAt: formatNow() } : item
+    )
+    setDraftCourses(nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    setDirty(false)
+    setJustSynced(true)
+    window.setTimeout(() => setJustSynced(false), 900)
+    toast('已选择主题海报，正在上传至云端…', 'info')
+  }
+
   function handleUploadPoster(courseId: string, files: FileList | null): void {
     const file = files?.[0]
     if (!file) return
-    const objectUrl = URL.createObjectURL(file)
-    registerSessionMediaUrl(`${courseId}-poster`, objectUrl, file)
-    updateCourse(courseId, { posterUrl: objectUrl })
-    toast('已选择主题海报，正在上传至云端…', 'info')
+    handleUploadPosterFile(courseId, file)
+  }
+
+  function getCoursePdfDocs(course: CoursewareItem): PdfDocOption[] {
+    const docs: PdfDocOption[] = []
+    for (const att of course.attachments ?? []) {
+      const url = resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl })
+      if (url && (att.type === 'pdf' || /\.pdf(?:$|\?|#)/i.test(url))) {
+        docs.push({ id: att.id, name: att.name, url })
+      }
+    }
+    if (docs.length === 0) {
+      const url = resolveCourseMediaUrl(course)
+      if (url && (course.type === 'pdf' || /\.pdf(?:$|\?|#)/i.test(url))) {
+        docs.push({ id: course.id, name: course.fileName || course.title, url })
+      }
+    }
+    return docs
   }
 
   function handleRemovePoster(courseId: string): void {
@@ -943,6 +973,16 @@ export default function TrainingManageView() {
                                     }}
                                   />
                                 </label>
+                                {getCoursePdfDocs(course).length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPosterPickerCourseId(course.id)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85 active:scale-95"
+                                  >
+                                    <Ico name="file" size={12} />
+                                    从文档选取
+                                  </button>
+                                ) : null}
                                 {course.posterUrl ? (
                                   <>
                                     {renderCloudUploadBadge(
@@ -1118,6 +1158,25 @@ export default function TrainingManageView() {
           </div>
         </section>
       </div>
+
+      {(() => {
+        const pickerCourse = posterPickerCourseId
+          ? draftCourses.find((c) => c.id === posterPickerCourseId) ?? null
+          : null
+        return (
+          <PdfPosterPickerModal
+            open={Boolean(pickerCourse)}
+            courseTitle={pickerCourse?.title ?? ''}
+            pdfDocs={pickerCourse ? getCoursePdfDocs(pickerCourse) : []}
+            onClose={() => setPosterPickerCourseId(null)}
+            onSelectPoster={(file) => {
+              if (pickerCourse) {
+                handleUploadPosterFile(pickerCourse.id, file)
+              }
+            }}
+          />
+        )
+      })()}
     </div>
   )
 }
