@@ -1249,17 +1249,7 @@ export default function MobileCoursePreview({
                                 key={`${selectedItem.id}-${videoSrc}`}
                                 src={videoSrc}
                                 onError={() => setVideoErrorSrc(videoSrc)}
-                                onLoadedMetadata={(el) => {
-                                  if (el.videoWidth === 0 && el.videoHeight === 0) {
-                                    setVideoErrorSrc(videoSrc)
-                                  }
-                                }}
-                                onPlay={(el) => {
-                                  if (el.readyState >= 1 && el.videoWidth === 0 && el.videoHeight === 0) {
-                                    el.pause()
-                                    setVideoErrorSrc(videoSrc)
-                                    return
-                                  }
+                                onPlay={() => {
                                   setVideoPlaying(true)
                                 }}
                                 onPause={() => setVideoPlaying(false)}

@@ -75,6 +75,8 @@ export default function SecureStreamVideoPlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimerRef = useRef<number | null>(null)
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
 
   const hlsCandidates = useMemo(() => deriveCosHlsCandidates(src), [src])
   const hasHlsCandidates = hlsCandidates.length > 0
@@ -201,7 +203,7 @@ export default function SecureStreamVideoPlayer({
             } else {
               hls.destroy()
               hlsRef.current = null
-              onError?.()
+              onErrorRef.current?.()
             }
           }
         })
@@ -220,7 +222,7 @@ export default function SecureStreamVideoPlayer({
         hlsRef.current = null
       }
     }
-  }, [resolvedMode, activeHlsUrl, src, onError])
+  }, [resolvedMode, activeHlsUrl, src])
 
   useEffect(() => {
     const onFsChange = () => {
@@ -320,6 +322,7 @@ export default function SecureStreamVideoPlayer({
     >
       <video
         ref={videoRef}
+        crossOrigin="anonymous"
         preload="metadata"
         playsInline
         controls={false}
