@@ -155,11 +155,28 @@ export function pruneNonExternalLocalCache(force = false): number {
   if (typeof window === 'undefined') return 0
   if (!force && !cloudAvailable) return 0
 
+  /* 若当前登录的是内部管理员（例如在手机独立端用 admin 登录测试），保留账号表避免 getSession 校验失效回跳登录页 */
+  let keepInternalAccounts = false
+  try {
+    const rawSession =
+      window.localStorage.getItem(SESSION_STORAGE_KEY) ??
+      window.sessionStorage.getItem(SESSION_STORAGE_KEY)
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as { isExternal?: boolean } | null
+      if (parsed && !parsed.isExternal) {
+        keepInternalAccounts = true
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
   let removed = 0
   const keysToRemove: string[] = []
   for (let i = 0; i < window.localStorage.length; i += 1) {
     const key = window.localStorage.key(i)
     if (!key) continue
+    if (keepInternalAccounts && key === 'bonbon.accounts.v1') continue
     if (key.startsWith('bonbon') && !EXTERNAL_ALLOWED_LOCAL_KEYS.has(key)) {
       keysToRemove.push(key)
     }
