@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
 import RankNameplate from '@/components/RankNameplate'
+import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { SkinThemeMotif } from '@/components/SkinThemeMotif'
 import { resolveCourseMediaUrl } from '@/data/course-manage'
 import {
@@ -848,13 +849,8 @@ export default function MobileCoursePreview({
                 className="ios-card relative overflow-hidden rounded-[22px] bg-black select-none"
               >
                 {openedMediaUrl ? (
-                  <video
+                  <SecureStreamVideoPlayer
                     src={openedMediaUrl}
-                    controls
-                    controlsList="nodownload noplaybackrate"
-                    disablePictureInPicture
-                    playsInline
-                    onContextMenu={(e) => e.preventDefault()}
                     className="aspect-video w-full object-contain"
                   />
                 ) : (
@@ -1249,24 +1245,16 @@ export default function MobileCoursePreview({
                                 </span>
                               </div>
                             ) : (
-                              <video
+                              <SecureStreamVideoPlayer
                                 key={`${selectedItem.id}-${videoSrc}`}
                                 src={videoSrc}
-                                controls
-                                preload="metadata"
-                                controlsList="nodownload noplaybackrate"
-                                disablePictureInPicture
-                                playsInline
-                                onContextMenu={(e) => e.preventDefault()}
                                 onError={() => setVideoErrorSrc(videoSrc)}
-                                onLoadedMetadata={(e) => {
-                                  const el = e.currentTarget
+                                onLoadedMetadata={(el) => {
                                   if (el.videoWidth === 0 && el.videoHeight === 0) {
                                     setVideoErrorSrc(videoSrc)
                                   }
                                 }}
-                                onPlay={(e) => {
-                                  const el = e.currentTarget
+                                onPlay={(el) => {
                                   if (el.readyState >= 1 && el.videoWidth === 0 && el.videoHeight === 0) {
                                     el.pause()
                                     setVideoErrorSrc(videoSrc)
@@ -1275,8 +1263,7 @@ export default function MobileCoursePreview({
                                   setVideoPlaying(true)
                                 }}
                                 onPause={() => setVideoPlaying(false)}
-                                onTimeUpdate={(e) => {
-                                  const el = e.currentTarget
+                                onTimeUpdate={(el) => {
                                   if (el.duration > 0) {
                                     updateItemProgress(selectedItem.id, (el.currentTime / el.duration) * 100)
                                   }
