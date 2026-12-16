@@ -614,6 +614,78 @@ export function useKefuStageCounts(): Record<string, number> {
   }, [stores, taskMap])
 }
 
+export interface KefuStoreTaskStep {
+  key: string
+  stageName: string
+  title: string
+  done: boolean
+  isCurrent: boolean
+  color: string
+}
+
+export interface KefuStoreTaskProgress {
+  doneCount: number
+  totalCount: number
+  pct: number
+  currentStage: string
+  currentTaskTitle: string | null
+  stageColor: string
+  stagePillBg: string
+  stagePillInk: string
+  steps: KefuStoreTaskStep[]
+}
+
+/* 单个筹备门店在客服部「任务管理」中的实时推进进度 */
+export function useKefuStoreProgress(store: StoreRecord | null): KefuStoreTaskProgress | null {
+  const [taskMap, setTaskMap] = useState<Record<string, StoreMilestoneTask[]>>(readTaskMap)
+
+  useEffect(() => {
+    const refresh = () => setTaskMap(readTaskMap())
+    window.addEventListener(KEFU_TASKS_EVENT, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(KEFU_TASKS_EVENT, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+
+  return useMemo(() => {
+    if (!store || store.status !== '筹备中') return null
+    const rules = readMilestoneRules()
+    const saved = taskMap[store.id]
+    const tasks =
+      saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
+    const totalCount = tasks.length
+    const doneCount = tasks.filter((t) => t.done).length
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0
+    const nextTask = tasks.find((t) => !t.done) ?? null
+    const currentStage = nextTask?.stageName ?? '已开业'
+    const style = STAGE_STYLE[currentStage] ?? STAGE_STYLE['设计阶段']
+    const steps: KefuStoreTaskStep[] = tasks.map((t) => {
+      const st = STAGE_STYLE[t.stageName] ?? STAGE_STYLE['设计阶段']
+      return {
+        key: t.id,
+        stageName: t.stageName,
+        title: t.title,
+        done: t.done,
+        isCurrent: nextTask?.id === t.id,
+        color: st.solid
+      }
+    })
+    return {
+      doneCount,
+      totalCount,
+      pct,
+      currentStage,
+      currentTaskTitle: nextTask?.title ?? null,
+      stageColor: style.solid,
+      stagePillBg: style.pillBg,
+      stagePillInk: style.pillInk,
+      steps
+    }
+  }, [store, taskMap])
+}
+
 export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTaskBoardProps) {
   const stores = useStoresStore()
   const filings = useStoreFilings()

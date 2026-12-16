@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
-import { resetKefuStoreTasks } from '@/components/KefuStoreTaskBoard'
+import {
+  resetKefuStoreTasks,
+  useKefuStoreProgress
+} from '@/components/KefuStoreTaskBoard'
 import StoreLocationPickerModal from '@/components/StoreLocationPickerModal'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
@@ -392,6 +395,9 @@ export default function StoresView() {
   const editingStore = useMemo(
     () => (editingId ? stores.find((s) => s.id === editingId) ?? null : null),
     [editingId, stores]
+  )
+  const kefuProgress = useKefuStoreProgress(
+    editingStore && form.status === '筹备中' ? editingStore : null
   )
 
   const filterCityOptions = useMemo(() => {
@@ -1292,15 +1298,84 @@ export default function StoresView() {
             className="min-frosted-card max-h-[90vh] w-full max-w-3xl overflow-y-auto p-6 shadow-2xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--min-frosted-border)] pb-3">
-              <div>
-                <h2 id="store-form-title" className="text-[18px] font-bold text-[var(--min-ink)]">
-                  {editingId ? form.name || editingStore?.name || '门店档案' : '新增门店档案'}
-                </h2>
-                <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                  {isViewOnly
-                    ? '只读查看模式 · 如需修改门店信息请由管理员点击「编辑」'
-                    : '省市支持级联选择，保存后将同步更新全门店横向台账'}
-                </p>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                  <h2 id="store-form-title" className="text-[18px] font-bold text-[var(--min-ink)]">
+                    {editingId ? form.name || editingStore?.name || '门店档案' : '新增门店档案'}
+                  </h2>
+                  {isViewOnly ? (
+                    <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+                      只读查看模式 · 如需修改门店信息请由管理员点击「编辑」
+                    </p>
+                  ) : null}
+                </div>
+
+                {kefuProgress ? (
+                  <div
+                    className="min-w-[190px] max-w-[270px] flex-1"
+                    title={`客服部任务管理 · 当前阶段：${kefuProgress.currentStage}${kefuProgress.currentTaskTitle ? `（待办：${kefuProgress.currentTaskTitle}）` : ''}，已完成 ${kefuProgress.doneCount}/${kefuProgress.totalCount} 项（${kefuProgress.pct}%）`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span
+                        className="inline-flex items-center gap-1.5 truncate rounded-full px-2 py-0.5 font-semibold"
+                        style={{
+                          backgroundColor: kefuProgress.stagePillBg,
+                          color: kefuProgress.stagePillInk
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: kefuProgress.stageColor }}
+                        />
+                        <span className="truncate">{kefuProgress.currentStage}</span>
+                      </span>
+                      <span
+                        className="shrink-0 font-semibold tabular-nums"
+                        style={{ color: kefuProgress.stageColor }}
+                      >
+                        {kefuProgress.doneCount}/{kefuProgress.totalCount} · {kefuProgress.pct}%
+                      </span>
+                    </div>
+                    {(() => {
+                      const reachedColors = kefuProgress.steps
+                        .filter((s) => s.done || s.isCurrent)
+                        .map((s) => s.color)
+                      const gradientBg =
+                        reachedColors.length >= 2
+                          ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
+                          : kefuProgress.stageColor
+                      return (
+                        <div
+                          className="relative mt-2 h-[5px] w-full rounded-full bg-[var(--min-pod-soft)]"
+                          role="progressbar"
+                          aria-valuenow={kefuProgress.pct}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label={`客服任务管理进度 ${kefuProgress.pct}%`}
+                        >
+                          <div
+                            className="relative h-full rounded-full transition-all duration-500 ease-out"
+                            style={{
+                              width: kefuProgress.pct > 0 ? `${kefuProgress.pct}%` : '8px',
+                              background: gradientBg,
+                              boxShadow: `0 0 8px ${kefuProgress.stageColor}40`
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute right-0 top-1/2 h-[9px] w-[9px] -translate-y-1/2 translate-x-1/2 rounded-full"
+                              style={{
+                                backgroundColor: kefuProgress.stageColor,
+                                boxShadow: `0 0 0 2px var(--min-card), 0 0 6px ${kefuProgress.stageColor}66`
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {isViewOnly && canEditStore ? (
@@ -1621,7 +1696,7 @@ export default function StoresView() {
                 ) : null}
               </div>
 
-              {/* 独立折叠分区：门店定位（督导巡店打卡） */}
+              {/* 独立折叠分区：门店定位 */}
               <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
                 <button
                   type="button"
@@ -1633,7 +1708,7 @@ export default function StoresView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Ico name="pin" size={14} className="text-[var(--primary)]" />
                     <span className="text-[13px] font-bold text-[var(--min-ink)]">
-                      门店定位（督导巡店打卡）
+                      门店定位
                     </span>
                     {typeof form.lat === 'number' && typeof form.lng === 'number' ? (
                       <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
