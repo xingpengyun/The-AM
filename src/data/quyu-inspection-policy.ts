@@ -1,0 +1,349 @@
+import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import {
+  CHINA_GEO_AREAS,
+  CHINA_REGIONS,
+  normalizeProvinceName
+} from '@/data/china-regions'
+import type { StoreRecord } from '@/data/stores'
+import type { InspectionRecord } from '@/types/domain'
+import { listAccounts, type Session } from '@/utils/auth'
+
+export type InspectionCycleMonths = 1 | 2
+
+export interface QuyuInspectionPolicy {
+  defaultCycleMonths: InspectionCycleMonths
+  /** 督导开业驻店天数（默认 3 天） */
+  openingDays: number
+  /** 按标准省份全称存储的巡检周期（1 = 每月1次，2 = 每2月1次） */
+  provinceCycles: Record<string, InspectionCycleMonths>
+  updatedAt: string
+}
+
+const STORAGE_KEY = 'bonbon:quyu-inspection-policy:v1'
+const LEGACY_OPENING_DAYS_KEY = 'bonbon:quyu-opening-days:v1'
+
+function readLegacyOpeningDays(): number {
+  if (typeof window === 'undefined') return 3
+  try {
+    const n = Number.parseInt(window.localStorage.getItem(LEGACY_OPENING_DAYS_KEY) ?? '', 10)
+    return Number.isFinite(n) && n >= 1 && n <= 30 ? n : 3
+  } catch {
+    return 3
+  }
+}
+
+function createDefaultPolicy(): QuyuInspectionPolicy {
+  return {
+    defaultCycleMonths: 1,
+    openingDays: readLegacyOpeningDays(),
+    provinceCycles: {},
+    updatedAt: new Date().toISOString()
+  }
+}
+
+let cachedRaw: string | null = null
+let cachedPolicy: QuyuInspectionPolicy = createDefaultPolicy()
+const listeners = new Set<() => void>()
+
+function emitChange(): void {
+  listeners.forEach((l) => l())
+}
+
+function readPolicy(): QuyuInspectionPolicy {
+  if (typeof window === 'undefined') return cachedPolicy
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (raw === cachedRaw) return cachedPolicy
+    cachedRaw = raw
+    if (!raw) {
+      cachedPolicy = createDefaultPolicy()
+      return cachedPolicy
+    }
+    const parsed = JSON.parse(raw) as Partial<QuyuInspectionPolicy> | null
+    const defaultCycleMonths: InspectionCycleMonths =
+      parsed?.defaultCycleMonths === 2 ? 2 : 1
+    const rawDays = typeof parsed?.openingDays === 'number' ? Math.round(parsed.openingDays) : NaN
+    const openingDays =
+      Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 30
+        ? rawDays
+        : readLegacyOpeningDays()
+    const provinceCycles: Record<string, InspectionCycleMonths> = {}
+    if (parsed?.provinceCycles && typeof parsed.provinceCycles === 'object') {
+      for (const [k, v] of Object.entries(parsed.provinceCycles)) {
+        const norm = normalizeProvinceName(k)
+        if (norm && (v === 1 || v === 2)) {
+          provinceCycles[norm] = v
+        }
+      }
+    }
+    cachedPolicy = {
+      defaultCycleMonths,
+      openingDays,
+      provinceCycles,
+      updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString()
+    }
+    return cachedPolicy
+  } catch {
+    return cachedPolicy
+  }
+}
+
+function writePolicy(next: QuyuInspectionPolicy): void {
+  const stamped: QuyuInspectionPolicy = {
+    ...next,
+    updatedAt: new Date().toISOString()
+  }
+  cachedPolicy = stamped
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = JSON.stringify(stamped)
+      window.localStorage.setItem(STORAGE_KEY, raw)
+      cachedRaw = raw
+    } catch {
+      /* ignore */
+    }
+  }
+  emitChange()
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key === STORAGE_KEY) {
+      cachedRaw = null
+      emitChange()
+    }
+  })
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedRaw = null
+    emitChange()
+  })
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useQuyuInspectionPolicy(): QuyuInspectionPolicy {
+  return useSyncExternalStore(subscribe, readPolicy, () => cachedPolicy)
+}
+
+export function getQuyuInspectionPolicy(): QuyuInspectionPolicy {
+  return readPolicy()
+}
+
+export function getProvinceInspectionCycle(
+  province: string,
+  policy: QuyuInspectionPolicy = readPolicy()
+): InspectionCycleMonths {
+  const norm = normalizeProvinceName(province)
+  if (norm && policy.provinceCycles[norm]) {
+    return policy.provinceCycles[norm]
+  }
+  return policy.defaultCycleMonths
+}
+
+export function setQuyuOpeningDays(days: number): void {
+  const clamped = Math.max(1, Math.min(30, Math.round(days)))
+  const current = readPolicy()
+  writePolicy({
+    ...current,
+    openingDays: clamped
+  })
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LEGACY_OPENING_DAYS_KEY, String(clamped))
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function setProvinceInspectionCycle(
+  province: string,
+  cycle: InspectionCycleMonths
+): void {
+  const norm = normalizeProvinceName(province)
+  if (!norm) return
+  const current = readPolicy()
+  writePolicy({
+    ...current,
+    provinceCycles: {
+      ...current.provinceCycles,
+      [norm]: cycle
+    }
+  })
+}
+
+export function setGeoAreaInspectionCycle(
+  areaKey: string,
+  cycle: InspectionCycleMonths
+): void {
+  const area = CHINA_GEO_AREAS.find((a) => a.key === areaKey)
+  if (!area) return
+  const current = readPolicy()
+  const nextCycles = { ...current.provinceCycles }
+  for (const prov of area.provinces) {
+    nextCycles[prov] = cycle
+  }
+  writePolicy({
+    ...current,
+    provinceCycles: nextCycles
+  })
+}
+
+export function countProvincesByCycle(policy: QuyuInspectionPolicy): {
+  monthly: number
+  bimonthly: number
+} {
+  let monthly = 0
+  let bimonthly = 0
+  for (const reg of CHINA_REGIONS) {
+    const c = getProvinceInspectionCycle(reg.province, policy)
+    if (c === 2) bimonthly += 1
+    else monthly += 1
+  }
+  return { monthly, bimonthly }
+}
+
+function parseDateTimeMs(raw?: string): number | null {
+  if (!raw) return null
+  const normalized = raw.trim().replace(/\//g, '-').replace(' ', 'T')
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * 判断某家已开业门店在当前巡检周期内是否已经完成巡店。
+ * - cycleMonths === 1：近 30 天内有巡检记录即视为本周期已巡店
+ * - cycleMonths === 2：近 60 天内有巡检记录即视为本周期已巡店
+ */
+export function isStoreInspectedInCurrentCycle(
+  store: StoreRecord,
+  inspections: InspectionRecord[],
+  policy: QuyuInspectionPolicy,
+  nowMs: number = Date.now()
+): {
+  inspected: boolean
+  cycleMonths: InspectionCycleMonths
+  lastInspectedAt?: string
+} {
+  const cycleMonths = getProvinceInspectionCycle(store.province, policy)
+  const windowMs = cycleMonths * 30 * 24 * 60 * 60 * 1000
+
+  let latestMs: number | null = null
+  let latestText: string | undefined
+
+  for (const rec of inspections) {
+    const matched =
+      (rec.storeId && rec.storeId === store.id) ||
+      (rec.storeName && rec.storeName.trim() === store.name.trim())
+    if (!matched) continue
+    const ms = parseDateTimeMs(rec.inspectedAt)
+    if (ms !== null && (latestMs === null || ms > latestMs)) {
+      latestMs = ms
+      latestText = rec.inspectedAt
+    }
+  }
+
+  const inspected = latestMs !== null && nowMs - latestMs <= windowMs
+  return {
+    inspected,
+    cycleMonths,
+    lastInspectedAt: latestText
+  }
+}
+
+/**
+ * 判断门店是否属于当前登录人的「本区域」：
+ * 1. 当前账号配置了负责省份（managedProvinces）→ 按省份匹配
+ * 2. 当前账号是区域经理 → 按门店 regionalManager === displayName 匹配
+ * 3. 当前账号是区域督导 → 若有直属区域经理，按其区域经理负责省份或门店 regionalManager 匹配
+ * 4. 总管理员 / 部门主管（无个人省份限制）→ 全部门店均在管辖范围
+ */
+export function isStoreInMyRegion(
+  store: StoreRecord,
+  session: Session | null
+): boolean {
+  if (!session) return false
+  if (session.role === 'admin' || session.role === 'dept_admin') return true
+
+  const accounts = listAccounts()
+  const me = accounts.find(
+    (a) => a.username.toLowerCase() === session.username.toLowerCase()
+  )
+  const storeProv = normalizeProvinceName(store.province)
+  const storeMgr = (store.regionalManager ?? '').trim()
+
+  if (me?.managedProvinces && me.managedProvinces.length > 0 && storeProv) {
+    if (me.managedProvinces.some((p) => normalizeProvinceName(p) === storeProv)) {
+      return true
+    }
+  }
+
+  if (session.role === 'region_admin') {
+    if (storeMgr && storeMgr === session.displayName.trim()) return true
+    return false
+  }
+
+  /* 区域督导：优先按自己负责省份；若未配置或未命中，再按直属区域经理归属匹配 */
+  if (me?.managerUsername) {
+    const mgr = accounts.find(
+      (a) => a.username.toLowerCase() === me.managerUsername?.toLowerCase()
+    )
+    if (mgr) {
+      if (storeMgr && storeMgr === mgr.displayName.trim()) return true
+      if (
+        mgr.managedProvinces &&
+        mgr.managedProvinces.length > 0 &&
+        storeProv &&
+        mgr.managedProvinces.some((p) => normalizeProvinceName(p) === storeProv)
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+/**
+ * 根据时间轴排期项匹配对应的打卡记录（用于自动变灰与点击展示签到/签离时间）。
+ * 匹配规则：同一门店（storeId 或 storeName 一致），且打卡日期 >= 排期开始日期（若有多条取最近一条）。
+ */
+export function findMatchedCheckInForSchedule(
+  item: { storeId?: string; storeName: string; startDate: string },
+  inspections: InspectionRecord[]
+): {
+  record: InspectionRecord
+  checkInAt: string
+  checkOutAt: string
+} | null {
+  const startDay = item.startDate.slice(0, 10)
+  let best: { rec: InspectionRecord; ms: number } | null = null
+
+  for (const rec of inspections) {
+    const sameStore =
+      (item.storeId && rec.storeId && rec.storeId === item.storeId) ||
+      (rec.storeName && rec.storeName.trim() === item.storeName.trim())
+    if (!sameStore) continue
+
+    const rawTime = rec.checkOutAt || rec.inspectedAt || rec.checkInAt || ''
+    const recDay = rawTime.slice(0, 10).replace(/\//g, '-')
+    if (startDay && recDay && recDay < startDay) continue
+
+    const ms = parseDateTimeMs(rawTime) ?? 0
+    if (!best || ms > best.ms) {
+      best = { rec, ms }
+    }
+  }
+
+  if (!best) return null
+  const r = best.rec
+  return {
+    record: r,
+    checkInAt: r.checkInAt || r.inspectedAt,
+    checkOutAt: r.checkOutAt || r.inspectedAt
+  }
+}

@@ -1,10 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { QuyuInspectionTaskPanel } from '@/components/QuyuInspectionTaskPanel'
 import { SPRING_PILL } from '@/lib/motion'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
+import {
+  isStoreInMyRegion,
+  isStoreInspectedInCurrentCycle,
+  useQuyuInspectionPolicy
+} from '@/data/quyu-inspection-policy'
 import type { StoreRecord } from '@/data/stores'
 import type { StoreStaffAccount } from '@/types/domain'
+import { getSession, type QuyuRole } from '@/utils/auth'
 import {
   PEIXUN_GANTT_LABELS,
   addDaysISO,
@@ -34,6 +41,20 @@ export interface PeixunStoreSidebarProps {
   emptyTitle?: string
   emptyHint?: string
   restrictLanesByStoreManager?: boolean
+  /** 运营部督导开业排期模式：隐藏日期输入框，仅保留指派督导与备注；按「全门店管理」开业时间 + 顶部设定的开业天数自动排班 */
+  openingScheduleMode?: boolean
+  /** 顶部由部门主管/区域主管设定的督导开业驻店天数（默认 3 天） */
+  openingDays?: number
+  /** 已开业（营业中）门店列表，用于「巡检任务」板块 */
+  operatingStores?: StoreRecord[]
+  /** 全部排期项（含全员已接取的巡检任务） */
+  allScheduleItems?: PeixunGanttItem[]
+  /** 全部泳道（用于展示巡检任务指派人） */
+  allLanes?: PeixunTrainingStore[]
+  /** 当前登录用户对应的泳道 ID（供普通督导一键接取巡检任务） */
+  selfLaneId?: string
+  /** 当前用户在运营部的有效角色 */
+  effectiveRole?: QuyuRole
 }
 
 interface InlineDraft {
@@ -43,6 +64,15 @@ interface InlineDraft {
   startDate: string
   endDate: string
   description: string
+}
+
+const DEFAULT_OPENING_DAYS = 3
+
+function normalizeIsoDate(raw?: string): string {
+  const s = (raw ?? '').trim().replace(/\//g, '-')
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (!m) return ''
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
 }
 
 function formatShortMMDD(iso: string): string {
@@ -74,8 +104,17 @@ export function PeixunStoreSidebar({
   readOnly = false,
   emptyTitle = '暂无「筹备中」门店',
   emptyHint = '可在「全门店管理」新增或调整门店状态',
-  restrictLanesByStoreManager = false
+  restrictLanesByStoreManager = false,
+  openingScheduleMode = false,
+  openingDays = DEFAULT_OPENING_DAYS,
+  operatingStores = [],
+  allScheduleItems,
+  allLanes,
+  selfLaneId,
+  effectiveRole
 }: PeixunStoreSidebarProps) {
+  const [sectionTab, setSectionTab] = useState<'opening' | 'inspection'>('opening')
+  const [openingScopeTab, setOpeningScopeTab] = useState<'all' | 'region'>('all')
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
   const [filterTab, setFilterTab] = useState<'all' | 'unscheduled' | 'scheduled'>('all')
@@ -83,17 +122,44 @@ export function PeixunStoreSidebar({
   const [compactMode, setCompactMode] = useState(false)
   const pointerDownRef = useRef<{ storeId: string; x: number; y: number } | null>(null)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
-  const { staffAccounts } = useInspectionTrainingStore()
+  const session = getSession()
+  const { staffAccounts, inspections } = useInspectionTrainingStore()
+  const inspectionPolicy = useQuyuInspectionPolicy()
+
+  const sourceScheduleItems = allScheduleItems ?? items
+
+  const openingItems = useMemo(
+    () => sourceScheduleItems.filter((it) => it.taskKind !== 'inspection'),
+    [sourceScheduleItems]
+  )
+
+  const scheduledInspectionStoreIdSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const it of sourceScheduleItems) {
+      if (it.taskKind === 'inspection' && it.storeId) set.add(it.storeId)
+    }
+    return set
+  }, [sourceScheduleItems])
+
+  const pendingInspectionCount = useMemo(() => {
+    if (!openingScheduleMode) return 0
+    return operatingStores.filter(
+      (s) =>
+        s.status === '营业中' &&
+        !scheduledInspectionStoreIdSet.has(s.id) &&
+        !isStoreInspectedInCurrentCycle(s, inspections, inspectionPolicy).inspected
+    ).length
+  }, [openingScheduleMode, operatingStores, scheduledInspectionStoreIdSet, inspections, inspectionPolicy])
 
   const scheduledStoreIdSet = useMemo(() => {
     const set = new Set<string>()
-    for (const it of items) {
+    for (const it of openingItems) {
       if (it.storeId) set.add(it.storeId)
     }
     return set
-  }, [items])
+  }, [openingItems])
 
-  const { filteredByTab, unscheduledCount, scheduledCount } = useMemo(() => {
+  const { filteredByTab, unscheduledCount, myRegionOpeningCount, scheduledCount } = useMemo(() => {
     const unscheduled: StoreRecord[] = []
     const scheduled: StoreRecord[] = []
     for (const s of preparingStores) {
@@ -103,6 +169,18 @@ export function PeixunStoreSidebar({
         unscheduled.push(s)
       }
     }
+    const myRegionUnscheduled = unscheduled.filter((s) => isStoreInMyRegion(s, session))
+
+    if (openingScheduleMode) {
+      /* 运营部模式：已排期开店任务不显示在左侧，直接显示在右侧时间轴 */
+      return {
+        filteredByTab: openingScopeTab === 'region' ? myRegionUnscheduled : unscheduled,
+        unscheduledCount: unscheduled.length,
+        myRegionOpeningCount: myRegionUnscheduled.length,
+        scheduledCount: scheduled.length
+      }
+    }
+
     const list =
       filterTab === 'unscheduled'
         ? unscheduled
@@ -112,9 +190,10 @@ export function PeixunStoreSidebar({
     return {
       filteredByTab: list,
       unscheduledCount: unscheduled.length,
+      myRegionOpeningCount: myRegionUnscheduled.length,
       scheduledCount: scheduled.length
     }
-  }, [preparingStores, scheduledStoreIdSet, filterTab])
+  }, [preparingStores, scheduledStoreIdSet, filterTab, openingScheduleMode, openingScopeTab, session])
 
   const loadMap = useMemo(
     () => computeDailyLoadMap(items, trainingStores),
@@ -170,27 +249,49 @@ export function PeixunStoreSidebar({
       setDraft(null)
       return
     }
+    const storeOpenedIso = normalizeIsoDate(store.openedAt)
+    const effectiveDays = Math.max(1, Math.min(30, Math.round(openingDays || DEFAULT_OPENING_DAYS)))
+    const initialStart = openingScheduleMode
+      ? storeOpenedIso
+      : (existing?.startDate ?? todayIso)
+    const initialEnd = openingScheduleMode
+      ? initialStart
+        ? addDaysISO(initialStart, effectiveDays - 1)
+        : ''
+      : (existing?.endDate ?? addDaysISO(todayIso, 6))
+
     setDraft({
       storeId: store.id,
       itemId: existing?.id,
       trainingStoreId: defaultTsId,
-      startDate: existing?.startDate ?? todayIso,
-      endDate: existing?.endDate ?? addDaysISO(todayIso, 6),
+      startDate: initialStart,
+      endDate: initialEnd,
       description: existing?.description ?? ''
     })
   }
 
+  const effectiveOpeningDays = Math.max(
+    1,
+    Math.min(30, Math.round(openingDays || DEFAULT_OPENING_DAYS))
+  )
+
   const conflictInfo = useMemo(() => {
-    if (!draft) return null
+    if (!draft || !draft.trainingStoreId) return null
+    const startDate = draft.startDate
+    const endDate =
+      openingScheduleMode && startDate
+        ? addDaysISO(startDate, effectiveOpeningDays - 1)
+        : draft.endDate
+    if (!startDate || !endDate) return null
     return checkScheduleCapacityConflict({
       trainingStoreId: draft.trainingStoreId,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
+      startDate,
+      endDate,
       excludeItemId: draft.itemId,
       items,
       trainingStores
     })
-  }, [draft, items, trainingStores])
+  }, [draft, items, trainingStores, openingScheduleMode, effectiveOpeningDays])
 
   const handleSave = (store: StoreRecord) => {
     if (!draft || draft.storeId !== store.id) return
@@ -203,14 +304,34 @@ export function PeixunStoreSidebar({
         )
         return
       }
-      if (!eligible.some((lane) => lane.id === draft.trainingStoreId)) {
-        toast('仅可安排该门店所属区域管理本人或其名下区域督导', 'warning')
+      if (!draft.trainingStoreId || !eligible.some((lane) => lane.id === draft.trainingStoreId)) {
+        toast('请先为该门店分配区域管理本人或其名下区域督导', 'warning')
         return
       }
     }
-    const startDate = draft.startDate || todayIso
-    const endDate =
-      draft.endDate && draft.endDate >= startDate ? draft.endDate : startDate
+
+    const storeOpenedIso = normalizeIsoDate(store.openedAt)
+    if (openingScheduleMode) {
+      if (!storeOpenedIso) {
+        toast('请先在「全门店管理」中为该门店设定开业时间，设定后可自动排班上时间轴', 'warning')
+        return
+      }
+      if (!draft.trainingStoreId) {
+        toast('请先为该门店分配督导', 'warning')
+        return
+      }
+    }
+
+    const startDate = openingScheduleMode ? storeOpenedIso : draft.startDate || todayIso
+    if (startDate < todayIso) {
+      toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
+      return
+    }
+    const endDate = openingScheduleMode
+      ? addDaysISO(startDate, effectiveOpeningDays - 1)
+      : draft.endDate && draft.endDate >= startDate
+        ? draft.endDate
+        : startDate
 
     const conflict = checkScheduleCapacityConflict({
       trainingStoreId: draft.trainingStoreId,
@@ -262,7 +383,7 @@ export function PeixunStoreSidebar({
 
   return (
     <div className="px-store-list">
-      {preparingStores.length > 0 && (
+      {(preparingStores.length > 0 || (openingScheduleMode && operatingStores.length > 0)) && (
         <div className="px-store-toolbar">
           <div className="px-store-search-wrap">
             <Ico name="search" size={13} className="px-store-search-ico" />
@@ -296,7 +417,126 @@ export function PeixunStoreSidebar({
         </div>
       )}
 
-      {preparingStores.length > 0 && (
+      {openingScheduleMode ? (
+        <div
+          className="mb-1 grid grid-cols-2 gap-1 rounded-[11px] bg-[var(--neutral-3)] p-1"
+          role="tablist"
+          aria-label="开店与巡检任务板块切换"
+        >
+          {(
+            [
+              { key: 'opening', label: '开店任务', count: unscheduledCount },
+              { key: 'inspection', label: '巡检任务', count: pendingInspectionCount }
+            ] as const
+          ).map((sec) => {
+            const active = sectionTab === sec.key
+            return (
+              <button
+                key={sec.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setSectionTab(sec.key)
+                  setDraft(null)
+                }}
+                className={`relative flex items-center justify-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  active
+                    ? 'text-[var(--primary-foreground)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId="quyu-sidebar-section-pill"
+                    transition={SPRING_PILL}
+                    className="absolute inset-0 rounded-[8px] bg-[var(--primary)]"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="relative z-10">{sec.label}</span>
+                <span
+                  className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10.5px] leading-none ${
+                    active
+                      ? 'bg-white/20 text-[var(--primary-foreground)]'
+                      : 'bg-[var(--neutral-2)] text-[var(--ink-3)]'
+                  }`}
+                >
+                  {sec.count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {openingScheduleMode && sectionTab === 'inspection' ? (
+        <QuyuInspectionTaskPanel
+          operatingStores={operatingStores}
+          allItems={allScheduleItems ?? items}
+          assignableLanes={trainingStores}
+          allLanes={allLanes ?? trainingStores}
+          selfLaneId={selfLaneId}
+          effectiveRole={effectiveRole}
+          searchQuery={searchQuery}
+          selectedStoreId={selectedStoreId}
+          onSelectStore={onSelectStore}
+          onFocusDate={onFocusDate}
+          scheduleStore={scheduleStore}
+        />
+      ) : (
+        <>
+      {openingScheduleMode ? (
+        <div
+          className="px-store-sort-bar"
+          style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}
+          role="group"
+          aria-label="开店任务范围筛选"
+        >
+          <button
+            type="button"
+            className={`px-store-sort-btn${openingScopeTab === 'all' ? ' is-active' : ''}`}
+            aria-pressed={openingScopeTab === 'all'}
+            onClick={() => {
+              setOpeningScopeTab('all')
+              onSelectStore(null)
+            }}
+          >
+            {openingScopeTab === 'all' ? (
+              <motion.span
+                layoutId="quyu-opening-scope-pill"
+                className="px-store-sort-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="px-store-sort-label">
+              全部待开店 <b>{unscheduledCount}</b>
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`px-store-sort-btn${openingScopeTab === 'region' ? ' is-active' : ''}`}
+            aria-pressed={openingScopeTab === 'region'}
+            onClick={() => {
+              setOpeningScopeTab('region')
+              onSelectStore(null)
+            }}
+          >
+            {openingScopeTab === 'region' ? (
+              <motion.span
+                layoutId="quyu-opening-scope-pill"
+                className="px-store-sort-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="px-store-sort-label">
+              本区域 <b>{myRegionOpeningCount}</b>
+            </span>
+          </button>
+        </div>
+      ) : preparingStores.length > 0 && (
         <div
           className="px-store-sort-bar"
           role="group"
@@ -394,7 +634,7 @@ export function PeixunStoreSidebar({
       ) : (
         visibleStores.map((store) => {
           const isSelected = selectedStoreId === store.id
-          const storeItems = items
+          const storeItems = openingItems
             .filter((it) => it.storeId === store.id)
             .sort((a, b) => a.startDate.localeCompare(b.startDate))
 
@@ -411,14 +651,24 @@ export function PeixunStoreSidebar({
             .map((t) => `${t.name}（${t.role}）`)
             .join('、')
           const isEditingThis = !readOnly && !compactMode && draft?.storeId === store.id
+          const canDragStore =
+            !readOnly &&
+            !isEditingThis &&
+            (!openingScheduleMode || Boolean(primaryItem) || Boolean(normalizeIsoDate(store.openedAt)))
 
           return (
             <div
               key={store.id}
               role="button"
               tabIndex={0}
-              draggable={!readOnly && !isEditingThis}
-              title={readOnly ? '点击定位本人排期' : '点击筛选，或直接拖入右侧时间轴排期'}
+              draggable={canDragStore}
+              title={
+                readOnly
+                  ? '点击定位本人排期'
+                  : openingScheduleMode && !canDragStore
+                    ? '请先点击展开，设定门店开业时间并分配督导后自动排班上时间轴'
+                    : '点击筛选，或直接拖入右侧时间轴排期'
+              }
               className={`px-store-card${
                 primaryItem ? ' is-scheduled' : ' is-unscheduled'
               }${compactMode ? ' is-compact' : ''}${
@@ -443,7 +693,9 @@ export function PeixunStoreSidebar({
                 }
                 const spanDays = primaryItem
                   ? Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)
-                  : 7
+                  : openingScheduleMode
+                    ? effectiveOpeningDays
+                    : 7
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData(
                   'application/x-peixun-store',
@@ -462,6 +714,7 @@ export function PeixunStoreSidebar({
                 const down = pointerDownRef.current
                 pointerDownRef.current = null
                 if (
+                  !openingScheduleMode &&
                   down &&
                   down.storeId === store.id &&
                   e.dataTransfer?.dropEffect === 'none' &&
@@ -472,13 +725,20 @@ export function PeixunStoreSidebar({
               }}
               onClick={() => {
                 pointerDownRef.current = null
+                if (openingScheduleMode) return
                 onSelectStore(isSelected ? null : store.id)
+                const focusTarget =
+                  primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                onFocusDate(focusTarget)
               }}
               onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return
+                if (e.target !== e.currentTarget || openingScheduleMode) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   onSelectStore(isSelected ? null : store.id)
+                  const focusTarget =
+                    primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                  onFocusDate(focusTarget)
                 }
               }}
             >
@@ -511,16 +771,21 @@ export function PeixunStoreSidebar({
                 </div>
               )}
 
-              {!compactMode && (store.openedAt || store.regionalManager) && (
-                <div className="px-store-open">
-                  <Ico name="calendar" size={11} />
-                  <span>
-                    {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
-                    {store.openedAt && store.regionalManager ? ' · ' : ''}
-                    {store.regionalManager ? `区域管理 ${store.regionalManager}` : ''}
-                  </span>
-                </div>
-              )}
+              {!compactMode &&
+                (store.openedAt || (!openingScheduleMode && store.regionalManager)) && (
+                  <div className="px-store-open">
+                    <Ico name="calendar" size={11} />
+                    <span>
+                      {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
+                      {store.openedAt && !openingScheduleMode && store.regionalManager
+                        ? ' · '
+                        : ''}
+                      {!openingScheduleMode && store.regionalManager
+                        ? `区域管理 ${store.regionalManager}`
+                        : ''}
+                    </span>
+                  </div>
+                )}
 
               {!compactMode && (
                 <div
@@ -601,7 +866,6 @@ export function PeixunStoreSidebar({
                     >
                       {(() => {
                         const eligible = eligibleLanesForStore(store)
-                        const mgr = (store.regionalManager ?? '').trim()
                         if (eligible.length === 0) {
                           return (
                             <option value="">
@@ -609,55 +873,53 @@ export function PeixunStoreSidebar({
                             </option>
                           )
                         }
-                        return eligible.map((ts) => {
-                          const isMgrSelf = Boolean(
-                            restrictLanesByStoreManager && mgr && ts.name.trim() === mgr
-                          )
-                          return (
-                            <option key={ts.id} value={ts.id}>
-                              {ts.name}
-                              {isMgrSelf ? '（本人）' : ''}（{labels.laneLimitPrefix}{' '}
-                              {ts.capacity} {labels.capacityUnit}）
-                            </option>
-                          )
-                        })
+                        return eligible.map((ts) => (
+                          <option key={ts.id} value={ts.id}>
+                            {openingScheduleMode
+                              ? ts.name
+                              : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`}
+                          </option>
+                        ))
                       })()}
                     </select>
                   </div>
 
-                  <div className="px-inline-dates">
-                    <div className="px-inline-field">
-                      <label htmlFor={`px-start-${store.id}`}>开始日期</label>
-                      <input
-                        id={`px-start-${store.id}`}
-                        type="date"
-                        value={draft.startDate}
-                        onChange={(e) => {
-                          const nextStart = e.target.value
-                          setDraft({
-                            ...draft,
-                            startDate: nextStart,
-                            endDate:
-                              draft.endDate < nextStart
-                                ? nextStart
-                                : draft.endDate
-                          })
-                        }}
-                      />
+                  {openingScheduleMode ? null : (
+                    <div className="px-inline-dates">
+                      <div className="px-inline-field">
+                        <label htmlFor={`px-start-${store.id}`}>开始日期</label>
+                        <input
+                          id={`px-start-${store.id}`}
+                          type="date"
+                          min={todayIso}
+                          value={draft.startDate}
+                          onChange={(e) => {
+                            const nextStart = e.target.value
+                            setDraft({
+                              ...draft,
+                              startDate: nextStart,
+                              endDate:
+                                draft.endDate < nextStart
+                                  ? nextStart
+                                  : draft.endDate
+                            })
+                          }}
+                        />
+                      </div>
+                      <div className="px-inline-field">
+                        <label htmlFor={`px-end-${store.id}`}>结束日期</label>
+                        <input
+                          id={`px-end-${store.id}`}
+                          type="date"
+                          value={draft.endDate}
+                          min={draft.startDate}
+                          onChange={(e) =>
+                            setDraft({ ...draft, endDate: e.target.value })
+                          }
+                        />
+                      </div>
                     </div>
-                    <div className="px-inline-field">
-                      <label htmlFor={`px-end-${store.id}`}>结束日期</label>
-                      <input
-                        id={`px-end-${store.id}`}
-                        type="date"
-                        value={draft.endDate}
-                        min={draft.startDate}
-                        onChange={(e) =>
-                          setDraft({ ...draft, endDate: e.target.value })
-                        }
-                      />
-                    </div>
-                  </div>
+                  )}
 
                   <div className="px-inline-field">
                     <label htmlFor={`px-note-${store.id}`}>排期备注</label>
@@ -672,33 +934,18 @@ export function PeixunStoreSidebar({
                     />
                   </div>
 
-                  {conflictInfo && (
-                    <div
-                      className={`px-inline-alert${
-                        conflictInfo.overloadedDays.length > 0
-                          ? ' is-danger'
-                          : ''
-                      }`}
-                    >
-                      {conflictInfo.overloadedDays.length > 0 ? (
-                        <>
-                          超出{labels.laneLimitPrefix}！
-                          {conflictInfo.overloadedDays
-                            .slice(0, 3)
-                            .map((d) => formatShortMMDD(d.date))
-                            .join('、')}
-                          {conflictInfo.overloadedDays.length > 3
-                            ? ` 等 ${conflictInfo.overloadedDays.length} 天`
-                            : ` 共 ${conflictInfo.overloadedDays.length} 天`}
-                          将达 {conflictInfo.maxCount}/{conflictInfo.capacity}{' '}
-                          {labels.capacityUnit}（保存后将标红提醒）
-                        </>
-                      ) : (
-                        <>
-                          该时段最高占用 {conflictInfo.maxCount}/
-                          {conflictInfo.capacity} {labels.capacityUnit}，容量充足
-                        </>
-                      )}
+                  {conflictInfo && conflictInfo.overloadedDays.length > 0 && (
+                    <div className="px-inline-alert is-danger">
+                      超出{labels.laneLimitPrefix}！
+                      {conflictInfo.overloadedDays
+                        .slice(0, 3)
+                        .map((d) => formatShortMMDD(d.date))
+                        .join('、')}
+                      {conflictInfo.overloadedDays.length > 3
+                        ? ` 等 ${conflictInfo.overloadedDays.length} 天`
+                        : ` 共 ${conflictInfo.overloadedDays.length} 天`}
+                      将达 {conflictInfo.maxCount}/{conflictInfo.capacity}{' '}
+                      {labels.capacityUnit}（保存后将标红提醒）
                     </div>
                   )}
 
@@ -729,7 +976,7 @@ export function PeixunStoreSidebar({
                         className="px-inline-btn is-primary"
                         onClick={() => handleSave(store)}
                       >
-                        保存排期
+                        {openingScheduleMode ? '保存并自动排班' : '保存排期'}
                       </button>
                     </div>
                   </div>
@@ -738,6 +985,8 @@ export function PeixunStoreSidebar({
             </div>
           )
         })
+      )}
+        </>
       )}
     </div>
   )

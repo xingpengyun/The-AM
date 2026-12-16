@@ -8,7 +8,6 @@ import { toggleWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { departmentOfParam, stageOfParam } from '@/data/org'
 import {
   markAllNotificationsReadForSession,
-  markNotificationRead,
   notificationTargetUrl,
   useNotificationsFor
 } from '@/data/notifications'
@@ -166,10 +165,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     if (key.startsWith('ntf:')) {
       const id = key.slice(4)
       const target = unreadNotices.find((n) => n.id === id)
-      const isDrawingPush = Boolean(target?.kind === 'kefu_handoff' && (target.note ?? '').includes('图纸抄送'))
-      if (!isDrawingPush) {
-        markNotificationRead(id)
-      }
       navigate(notificationTargetUrl(target))
       return
     }

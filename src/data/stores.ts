@@ -9,8 +9,11 @@ import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
+import { pushLeadAssignNotification } from '@/data/notifications'
+import { quyuSupervisorStore } from '@/data/peixun-gantt'
 import type { PageResult } from '@/services/api'
 import { backendRequest } from '@/services/backendClient'
+import { findRegionalManagerByProvince, getSession } from '@/utils/auth'
 
 export type CooperationMode = '单店' | '代理'
 export type CityTier = '一线' | '新一线' | '二线' | '三线' | '四线及以下'
@@ -245,9 +248,37 @@ export function useStoresStore(): StoreRecord[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
+export function notifyRegionalManagerForNewStore(
+  record: StoreRecord,
+  assignedBy?: string
+): string | null {
+  const managerName =
+    record.regionalManager.trim() ||
+    findRegionalManagerByProvince(record.province)?.displayName ||
+    ''
+  if (!managerName || managerName === '-') return null
+  const areaText = [record.province, record.city].filter(Boolean).join(' · ')
+  pushLeadAssignNotification({
+    recipientName: managerName,
+    kind: 'store_assigned',
+    targetPath: `/stores?editStore=${encodeURIComponent(record.id)}&focus=general`,
+    caseId: record.id,
+    customerTitle: record.name,
+    note: `新门店「${record.name}」${areaText ? `（${areaText}）` : ''}已按地区分配给您，请查收跟进`,
+    assignedBy: assignedBy?.trim() || getSession()?.displayName || '系统自动分配',
+    dept: 'quyu'
+  })
+  return managerName
+}
+
 export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
+  const autoManager =
+    !input.regionalManager?.trim() && input.province?.trim()
+      ? findRegionalManagerByProvince(input.province)?.displayName ?? ''
+      : input.regionalManager
   const created: StoreRecord = {
     ...input,
+    regionalManager: autoManager,
     id: `st-${Date.now().toString(36)}`
   }
   commit([created, ...memoryStores])
@@ -259,7 +290,11 @@ export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
 }
 
 export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): void {
+  const prev = memoryStores.find((item) => item.id === id)
   commit(memoryStores.map((item) => (item.id === id ? { ...item, ...patch, id } : item)))
+  if (patch.openedAt && patch.openedAt.trim() !== (prev?.openedAt ?? '').trim()) {
+    quyuSupervisorStore.syncOpeningDateForStore(id, patch.openedAt)
+  }
   void backendRequest<StoreRecord>(`/api/stores/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify(patch)
@@ -424,7 +459,7 @@ export function extractStoreInputFromCustomerCase(
     rent: valueByKey.get('rent') ?? '',
     bizCircleType: valueByKey.get('bizCircleType') ?? '',
     bizManager: valueByKey.get('bizManager') ?? '',
-    regionalManager: '',
+    regionalManager: province ? (findRegionalManagerByProvince(province)?.displayName ?? '') : '',
     remark,
     sourceCaseId: customerCase.id,
     importedFields
@@ -437,14 +472,16 @@ export function createStoreFromCustomerCase(
 ): {
   record: StoreRecord
   created: boolean
+  notifiedManager: string | null
 } {
   const existing = findStoreBySourceCaseId(customerCase.id)
   if (existing) {
-    return { record: existing, created: false }
+    return { record: existing, created: false, notifiedManager: null }
   }
   const input = extractStoreInputFromCustomerCase(customerCase, options)
   const record = addStoreRecord(input)
-  return { record, created: true }
+  const notifiedManager = notifyRegionalManagerForNewStore(record)
+  return { record, created: true, notifiedManager }
 }
 
 /* 设计部推送图纸后，自动同步到对应门店的图纸信息区（若台账暂无该门店，则自动建筹备中档案并挂载） */

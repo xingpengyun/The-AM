@@ -7,6 +7,7 @@ export type NotificationKind =
   | 'handover_review'
   | 'handover_rejected'
   | 'kefu_handoff'
+  | 'store_assigned'
 export type NotificationTargetRole = 'zhaoshang_leader' | 'kefu_team'
 
 export interface AppNotification {

@@ -306,3 +306,76 @@ export const CHINA_REGIONS: ChinaRegion[] = RAW_CHINA_REGIONS
     cities: [...reg.cities].sort(compareByPinyin)
   }))
   .sort((a, b) => compareByPinyin(a.province, b.province))
+
+export interface ChinaGeoArea {
+  key: string
+  label: string
+  provinces: string[]
+}
+
+/* 中国七大地理分区（省份名称与 CHINA_REGIONS 严格对齐） */
+export const CHINA_GEO_AREAS: ChinaGeoArea[] = [
+  {
+    key: 'huadong',
+    label: '华东',
+    provinces: ['上海市', '江苏省', '浙江省', '安徽省', '福建省', '江西省', '山东省', '台湾省']
+  },
+  {
+    key: 'huanan',
+    label: '华南',
+    provinces: ['广东省', '广西壮族自治区', '海南省', '香港特别行政区', '澳门特别行政区']
+  },
+  {
+    key: 'huabei',
+    label: '华北',
+    provinces: ['北京市', '天津市', '河北省', '山西省', '内蒙古自治区']
+  },
+  {
+    key: 'huazhong',
+    label: '华中',
+    provinces: ['河南省', '湖北省', '湖南省']
+  },
+  {
+    key: 'xinan',
+    label: '西南',
+    provinces: ['重庆市', '四川省', '贵州省', '云南省', '西藏自治区']
+  },
+  {
+    key: 'xibei',
+    label: '西北',
+    provinces: ['陕西省', '甘肃省', '青海省', '宁夏回族自治区', '新疆维吾尔自治区']
+  },
+  {
+    key: 'dongbei',
+    label: '东北',
+    provinces: ['辽宁省', '吉林省', '黑龙江省']
+  }
+]
+
+const PROVINCE_SUFFIX_RE = /(?:壮族自治区|回族自治区|维吾尔自治区|特别行政区|自治区|省|市)$/
+
+export function shortProvinceName(province: string): string {
+  return province.trim().replace(PROVINCE_SUFFIX_RE, '')
+}
+
+/* 将「广东」「广东省」「广西」「广西壮族自治区」等统一归一化为 CHINA_REGIONS 标准省份名 */
+export function normalizeProvinceName(raw: string): string {
+  const cleaned = raw.trim()
+  if (!cleaned) return ''
+  const exact = CHINA_REGIONS.find((r) => r.province === cleaned)
+  if (exact) return exact.province
+  const short = shortProvinceName(cleaned)
+  const matched = CHINA_REGIONS.find(
+    (r) =>
+      shortProvinceName(r.province) === short ||
+      r.province.startsWith(cleaned) ||
+      cleaned.startsWith(shortProvinceName(r.province))
+  )
+  return matched ? matched.province : cleaned
+}
+
+export function geoAreaOfProvince(province: string): ChinaGeoArea | undefined {
+  const normalized = normalizeProvinceName(province)
+  if (!normalized) return undefined
+  return CHINA_GEO_AREAS.find((area) => area.provinces.includes(normalized))
+}

@@ -12,15 +12,11 @@ import { toast } from '@/lib/toast'
 import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { syncCloudScope } from '@/api/cloud-sync'
 import { initTaskRecords } from '@/services'
-import { departments } from '@/data/org'
 import {
   ensureSeeded,
   login,
-  quickDemoLogin,
-  quickExternalDemoLogin,
-  type AccountRole
+  quickExternalDemoLogin
 } from '@/utils/auth'
-import type { DepartmentKey } from '@/types/domain'
 
 /* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
 const HoloMosaic = lazy(() => import('@/components/HoloMosaic'))
@@ -123,29 +119,6 @@ export default function LoginView() {
 
   function goRegister(): void {
     navigate('/register')
-  }
-
-  async function handleQuickLogin(
-    role: AccountRole,
-    deptKey?: DepartmentKey,
-    index = 0,
-    redirectTo?: string
-  ): Promise<void> {
-    if (loading) return
-    setErrorText('')
-    setLoading(true)
-    try {
-      const session = await quickDemoLogin(role, deptKey, index)
-      await syncCloudScope('full').catch(() => undefined)
-      await initTaskRecords().catch(() => undefined)
-      toast(`已快捷登录：${session.displayName}`, 'success')
-      const target = redirectTo ?? (role === 'admin' ? '/home' : `/dept/${deptKey ?? 'zhaoshang'}`)
-      navigate(target, { replace: true })
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '快捷登录失败')
-    } finally {
-      setLoading(false)
-    }
   }
 
   if (IS_STANDALONE_LEARNER) {
@@ -354,84 +327,6 @@ export default function LoginView() {
               权限与数据口径统一，减少重复核对
             </li>
           </ul>
-
-          {/* 左侧空白处：测试阶段各职位免密快捷登录面板（不改动右侧登录卡样式） */}
-          <aside
-            aria-label="测试快捷登录"
-            className="pointer-events-auto relative z-10 mt-5 w-full max-w-[460px] rounded-2xl border border-white/15 bg-black/45 p-3 text-white/95 shadow-lg backdrop-blur-md"
-          >
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-bold tracking-wide text-white">
-                测试快捷登录（免密）
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={loading}
-                  title="以培训部主管身份登录并直达「加盟商管理」"
-                  onClick={() => void handleQuickLogin('dept_admin', 'peixun', 0, '/training')}
-                  className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
-                >
-                  加盟商管理
-                </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void handleQuickLogin('admin')}
-                  className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:bg-white/25"
-                >
-                  总管理员 · 邢鹏昀
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div>
-                <div className="mb-1 text-[10px] font-semibold text-white/65">部门管理</div>
-                <div className="grid grid-cols-5 gap-1">
-                  {departments.map((d) => (
-                    <button
-                      key={`adm-${d.key}`}
-                      type="button"
-                      disabled={loading}
-                      title={`以「${d.name}」部门管理登录`}
-                      onClick={() => void handleQuickLogin('dept_admin', d.key)}
-                      className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-center text-[10.5px] font-medium text-white/90 transition hover:border-white/40 hover:bg-white/20"
-                    >
-                      {d.short}主管
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1 text-[10px] font-semibold text-white/65">部门员工</div>
-                <div className="grid grid-cols-5 gap-1">
-                  {departments.map((d) => (
-                    <button
-                      key={`stf-${d.key}`}
-                      type="button"
-                      disabled={loading}
-                      title={`以「${d.name}」员工登录`}
-                      onClick={() => void handleQuickLogin('staff', d.key)}
-                      className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-center text-[10.5px] font-medium text-white/90 transition hover:border-white/40 hover:bg-white/20"
-                    >
-                      {d.short}员工
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    disabled={loading}
-                    title="以「招商中心」第二位员工（陈亦）登录"
-                    onClick={() => void handleQuickLogin('staff', 'zhaoshang', 1)}
-                    className="truncate rounded-md border border-white/15 bg-white/10 px-1.5 py-1 text-center text-[10.5px] font-medium text-white/90 transition hover:border-white/40 hover:bg-white/20"
-                  >
-                    招商员工2
-                  </button>
-                </div>
-              </div>
-            </div>
-          </aside>
         </div>
 
         <div className="auth-hero-foot">© 2026 Bonbon Business · 仅用于视觉方向确认</div>

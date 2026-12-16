@@ -16,6 +16,7 @@ import {
   COOPERATION_MODES,
   deleteStoreRecord,
   MENU_PRICING_OPTIONS,
+  notifyRegionalManagerForNewStore,
   PROVINCE_CITIES,
   PROVINCE_LIST,
   STORE_STATUSES,
@@ -33,6 +34,7 @@ import {
 import { openOrDownloadDrawingFile, saveDrawingFile } from '@/data/drawing-files'
 import { toast } from '@/lib/toast'
 import {
+  findRegionalManagerByProvince,
   getSession,
   listAccounts,
   listRegionAdminAccounts,
@@ -512,9 +514,11 @@ export default function StoresView() {
       return
     }
     setEditingId(null)
+    const empty = createEmptyForm()
+    const matchedByProvince = findRegionalManagerByProvince(empty.province)?.displayName ?? ''
     setForm({
-      ...createEmptyForm(),
-      regionalManager: regionAdminAccounts[0]?.displayName ?? ''
+      ...empty,
+      regionalManager: matchedByProvince || regionAdminAccounts[0]?.displayName || ''
     })
     setModalMode('create')
     setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
@@ -547,28 +551,38 @@ export default function StoresView() {
     syncPushedDrawingsFromCases()
   }, [])
 
-  /* 从设计部图纸推送通知点击「查看门店图纸」进入时，自动打开对应门店的编辑信息弹窗并展开图纸区 */
+  /* 从通知跳转携带 ?editStore=... 时，自动打开对应门店弹窗（图纸推送展开图纸区，门店分配展开基础信息区） */
   useEffect(() => {
     const editStoreId = searchParams.get('editStore')
     if (!editStoreId) return
     const target = stores.find((s) => s.id === editStoreId)
     if (!target) return
+    const focusGeneral = searchParams.get('focus') === 'general'
     setEditingId(target.id)
     setForm(formFromRecord(target))
     setModalMode(canEditStore ? 'edit' : 'view')
-    setOpenSections({ general: false, location: false, drawings: true, training: false, special: false })
+    setOpenSections(
+      focusGeneral
+        ? { general: true, location: true, drawings: false, training: false, special: false }
+        : { general: false, location: false, drawings: true, training: false, special: false }
+    )
     setModalOpen(true)
     const next = new URLSearchParams(searchParams)
     next.delete('editStore')
+    next.delete('focus')
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams, stores])
 
   function handleFormProvinceChange(nextProvince: string): void {
     const cities = PROVINCE_CITIES[nextProvince] ?? []
+    const matchedManager = !editingId
+      ? findRegionalManagerByProvince(nextProvince)?.displayName
+      : undefined
     setForm((prev) => ({
       ...prev,
       province: nextProvince,
-      city: cities[0] ?? ''
+      city: cities[0] ?? '',
+      regionalManager: matchedManager ?? prev.regionalManager
     }))
   }
 
@@ -615,7 +629,7 @@ export default function StoresView() {
       checkInAddress: form.checkInAddress.trim() || undefined,
       lat: form.lat,
       lng: form.lng,
-      checkInRadius: form.checkInRadius || 1000,
+      checkInRadius: 1000,
       warehouse: form.warehouse.trim() || '-',
       cooperationMode: form.cooperationMode,
       cityTier: form.cityTier,
@@ -664,8 +678,14 @@ export default function StoresView() {
       updateStoreRecord(editingId, payload)
       toast(`已更新门店「${payload.name}」`, 'success')
     } else {
-      addStoreRecord(payload)
-      toast(`已新增门店「${payload.name}」`, 'success')
+      const created = addStoreRecord(payload)
+      const notifiedManager = notifyRegionalManagerForNewStore(created)
+      toast(
+        notifiedManager
+          ? `已新增门店「${created.name}」，并已分配并推送给区域经理「${notifiedManager}」`
+          : `已新增门店「${created.name}」`,
+        'success'
+      )
     }
     setModalOpen(false)
   }
@@ -1764,21 +1784,9 @@ export default function StoresView() {
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-[var(--min-ink-2)]">打卡半径：</span>
-                        {[300, 500, 1000, 1500, 2000].map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            disabled={isViewOnly}
-                            onClick={() => setForm((p) => ({ ...p, checkInRadius: r }))}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition active:scale-95 ${
-                              form.checkInRadius === r
-                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                            }`}
-                          >
-                            {r >= 1000 ? `${r / 1000}km` : `${r}m`}
-                          </button>
-                        ))}
+                        <span className="rounded-full bg-[var(--primary)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--primary-foreground)]">
+                          1km
+                        </span>
                       </div>
                       {typeof form.lat === 'number' && typeof form.lng === 'number' ? (
                         <span className="tabular-nums text-[11px] text-[var(--min-ink-3)]">

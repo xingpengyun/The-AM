@@ -208,8 +208,14 @@ export function DeptPipelineForm({
       remark: mergedRemark || existingExtra.remark || '',
       bizManager: existingExtra.bizManager || currentFillerName
     })
+    const l9aExtra = activeCase?.steps['zhaoshang:s4:L9a']?.extra
     setDrawingValues({
-      storeName: existing?.extra?.storeName ?? '',
+      storeName:
+        existing?.extra?.storeName ??
+        l9aExtra?.signMall ??
+        l9aExtra?.customerName ??
+        activeCase?.title ??
+        '',
       constructionFile: existing?.extra?.constructionFile ?? '',
       floorplanFile: existing?.extra?.floorplanFile ?? '',
       renderingFile: existing?.extra?.renderingFile ?? '',
@@ -1518,15 +1524,26 @@ export function DeptPipelineRecords({
                         ) : null}
                       </>
                     ) : item.currentTaskId === 'yingjian:s5:4' ? (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          item.handoffStatus === 'handed_over_kefu'
-                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                            : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
-                        }`}
-                      >
-                        {item.handoffStatus === 'handed_over_kefu' ? '已推送客服' : '待推送客服'}
-                      </span>
+                      <>
+                        {item.handoffFrom === 'zhaoshang' ? (
+                          <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                            招商移交
+                          </span>
+                        ) : null}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                            item.handoffStatus === 'handed_over_kefu'
+                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                              : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
+                          }`}
+                        >
+                          {item.handoffStatus === 'handed_over_kefu'
+                            ? '已推送客服'
+                            : item.steps['yingjian:s5:4']
+                              ? '待推送客服'
+                              : '待上传图纸'}
+                        </span>
+                      </>
                     ) : item.handoffFrom === 'zhaoshang' ? (
                       <>
                         <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
@@ -1739,16 +1756,16 @@ export function DeptPipelineRecords({
                     <>
                       <button
                         type="button"
-                        className="dept-rec-btn"
+                        className={`dept-rec-btn${!item.steps['yingjian:s5:4'] ? ' is-next' : ''}`}
                         onClick={() => onReturnCurrentStage(item)}
                       >
-                        修改图纸
+                        {item.steps['yingjian:s5:4'] ? '修改图纸' : '上传图纸'}
                       </button>
                       {item.handoffStatus === 'handed_over_kefu' ? (
                         <button type="button" className="dept-rec-btn" disabled>
                           已推送客服
                         </button>
-                      ) : onPushDrawingToKefu ? (
+                      ) : item.steps['yingjian:s5:4'] && onPushDrawingToKefu ? (
                         <button
                           type="button"
                           className="dept-rec-btn is-next"

@@ -53,7 +53,7 @@ interface SearchPlaceItem {
 const AMAP_TILE_URL =
   'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
 
-const RADIUS_PRESETS = [100, 200, 300, 500, 800, 1000]
+const FIXED_CHECKIN_RADIUS = 1000
 const DEFAULT_CENTER: [number, number] = [25.0406, 102.7123]
 
 async function searchPlaces(query: string, signal: AbortSignal): Promise<SearchPlaceItem[]> {
@@ -155,7 +155,7 @@ export default function StoreLocationPickerModal({
   initialAddress,
   initialLat,
   initialLng,
-  initialRadius = 500,
+  initialRadius = FIXED_CHECKIN_RADIUS,
   onClose,
   onConfirm
 }: StoreLocationPickerModalProps) {
@@ -174,7 +174,7 @@ export default function StoreLocationPickerModal({
   const [pickedSpotName, setPickedSpotName] = useState('')
   const [pickedLat, setPickedLat] = useState<number | undefined>(undefined)
   const [pickedLng, setPickedLng] = useState<number | undefined>(undefined)
-  const [radius, setRadius] = useState(500)
+  const radius = FIXED_CHECKIN_RADIUS
   const [resolvingAddr, setResolvingAddr] = useState(false)
 
   const mapHostRef = useRef<HTMLDivElement | null>(null)
@@ -205,7 +205,7 @@ export default function StoreLocationPickerModal({
     setPickedSpotName(cleanAddr)
     setPickedLat(initialLat)
     setPickedLng(initialLng)
-    setRadius(initialRadius && initialRadius >= 50 ? initialRadius : 500)
+    void initialRadius
     setKeyword(storeName || '')
     setResults([])
     setSearchError('')
@@ -692,55 +692,13 @@ export default function StoreLocationPickerModal({
                 ) : null}
               </div>
 
-              <div className="space-y-2 border-t border-[var(--line-soft)] pt-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold text-[var(--min-ink)]">
-                    周边允许打卡半径：<b className="text-[var(--primary)]">{radius} 米</b>
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {RADIUS_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setRadius(preset)}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition active:scale-95 ${
-                          radius === preset
-                            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                            : 'bg-[var(--neutral-2)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                        }`}
-                      >
-                        {preset >= 1000 ? `${preset / 1000}km` : `${preset}m`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={50}
-                    max={2000}
-                    step={50}
-                    value={radius}
-                    onChange={(e) => setRadius(Number(e.target.value))}
-                    className="flex-1 accent-[var(--primary)]"
-                  />
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={50}
-                      max={5000}
-                      step={50}
-                      value={radius}
-                      onChange={(e) => {
-                        const val = Number(e.target.value)
-                        if (Number.isFinite(val)) setRadius(Math.max(50, Math.min(5000, val)))
-                      }}
-                      className="h-7 w-20 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--neutral-2)] px-2 text-right text-[12px] tabular-nums text-[var(--min-ink)] focus:outline-none"
-                    />
-                    <span className="text-[11px] text-[var(--min-ink-3)]">米</span>
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5">
+                <span className="text-[12px] font-semibold text-[var(--min-ink)]">
+                  周边允许打卡半径
+                </span>
+                <span className="rounded-full bg-[var(--primary)] px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-[var(--primary-foreground)]">
+                  1km（固定）
+                </span>
               </div>
             </div>
 

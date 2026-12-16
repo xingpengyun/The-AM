@@ -14,6 +14,7 @@
  *      仅可见并进入本人所属部门；部门内仅被授权的 taskIds 可正常操作，其余节点置灰锁定。
  */
 
+import { normalizeProvinceName } from '@/data/china-regions'
 import { defaultDepartmentKey, departmentByKey, isDepartmentKey } from '@/data/org'
 import {
   findStoreStaffByPhone,
@@ -108,6 +109,8 @@ export interface StoredAccount {
   quyuRole?: QuyuRole
   /* 区域督导直属的区域经理 username */
   managerUsername?: string
+  /* 区域督导 / 区域经理负责的省份列表（标准省份全称） */
+  managedProvinces?: string[]
 }
 
 /* 对外安全视图：不暴露 salt / hash */
@@ -124,6 +127,7 @@ export interface AccountSummary {
   modules: AppModuleKey[]
   quyuRole?: QuyuRole
   managerUsername?: string
+  managedProvinces?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -146,6 +150,7 @@ export interface CreateMemberInput {
   taskIds?: string[]
   quyuRole?: QuyuRole
   managerUsername?: string
+  managedProvinces?: string[]
 }
 
 export interface Session {
@@ -334,6 +339,7 @@ function toSummary(account: StoredAccount): AccountSummary {
     modules: resolveAccountModules(account),
     quyuRole: account.quyuRole,
     managerUsername: account.managerUsername,
+    managedProvinces: account.managedProvinces?.length ? [...account.managedProvinces] : undefined,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt
   }
@@ -676,6 +682,14 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
       ? input.managerUsername?.trim() ||
         (operator.role === 'region_admin' ? operator.username : undefined)
       : undefined
+  const resolvedManagedProvinces =
+    input.department === 'quyu' &&
+    (targetRole === 'staff' || targetRole === 'region_admin') &&
+    input.managedProvinces?.length
+      ? Array.from(
+          new Set(input.managedProvinces.map(normalizeProvinceName).filter(Boolean))
+        )
+      : undefined
   const account: StoredAccount = {
     username: phone,
     displayName: name,
@@ -691,6 +705,7 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
     taskIds: targetRole === 'staff' ? sanitizeTaskIds(input.taskIds, departments) : undefined,
     quyuRole: resolvedQuyuRole,
     managerUsername: resolvedManagerUsername,
+    managedProvinces: resolvedManagedProvinces,
     createdAt: now,
     updatedAt: now
   }
@@ -922,6 +937,7 @@ export function updateAccountQuyuProfile(
     role?: 'dept_admin' | 'region_admin' | 'staff'
     quyuRole?: QuyuRole
     managerUsername?: string
+    managedProvinces?: string[]
   }
 ): AccountSummary {
   const accounts = readAccounts()
@@ -975,6 +991,15 @@ export function updateAccountQuyuProfile(
         : current.managerUsername
       : undefined
 
+  const nextManagedProvinces =
+    targetAccountRole === 'staff' || targetAccountRole === 'region_admin'
+      ? profile.managedProvinces !== undefined
+        ? Array.from(
+            new Set(profile.managedProvinces.map(normalizeProvinceName).filter(Boolean))
+          )
+        : current.managedProvinces
+      : undefined
+
   const updated: StoredAccount = {
     ...current,
     role: targetAccountRole,
@@ -987,11 +1012,199 @@ export function updateAccountQuyuProfile(
           : quyuTaskIds,
     quyuRole: nextQuyuRole,
     managerUsername: nextManager,
+    managedProvinces: nextManagedProvinces?.length ? nextManagedProvinces : undefined,
     updatedAt: new Date().toISOString()
   }
   accounts[index] = updated
   writeAccounts(accounts)
   return toSummary(updated)
+}
+
+export interface UpdateMemberInfoInput {
+  displayName: string
+  phone?: string
+}
+
+/* 管理员修改成员基础信息（姓名、手机号；普通成员修改手机号会同步更新登录账号与下属归属） */
+export function updateAccountBasicInfo(
+  username: string,
+  input: UpdateMemberInfoInput
+): AccountSummary {
+  const accounts = readAccounts()
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+
+  const current = accounts[index]
+  const operator = getSession()
+  if (current.role === 'admin') {
+    if (!operator || operator.role !== 'admin' || operator.username.toLowerCase() !== current.username.toLowerCase()) {
+      throw new AuthError('仅原始管理员本人可修改该账号信息')
+    }
+  } else {
+    assertOperatorForTarget(current)
+  }
+
+  const nextName = input.displayName.trim()
+  if (!nextName) throw new AuthError('请输入姓名')
+  if (nextName.length > 20) throw new AuthError('姓名不能超过 20 个字符')
+
+  const nextPhone = (input.phone ?? '').trim()
+  let nextUsername = current.username
+  let resolvedPhone: string | undefined = current.phone
+
+  if (current.role === 'admin') {
+    if (nextPhone && !PHONE_RE.test(nextPhone)) {
+      throw new AuthError('请输入正确的 11 位手机号')
+    }
+    resolvedPhone = nextPhone || undefined
+  } else {
+    if (!PHONE_RE.test(nextPhone)) {
+      throw new AuthError('请输入正确的 11 位手机号')
+    }
+    const duplicate = accounts.some(
+      (a, idx) =>
+        idx !== index &&
+        (a.username.toLowerCase() === nextPhone.toLowerCase() ||
+          a.phone?.toLowerCase() === nextPhone.toLowerCase())
+    )
+    if (duplicate) {
+      throw new AuthError('该手机号已被其他账号使用')
+    }
+    nextUsername = nextPhone
+    resolvedPhone = nextPhone
+  }
+
+  const now = new Date().toISOString()
+  const oldUsername = current.username
+  const updated: StoredAccount = {
+    ...current,
+    username: nextUsername,
+    displayName: nextName,
+    phone: resolvedPhone,
+    updatedAt: now
+  }
+  accounts[index] = updated
+
+  /* 若成员手机号/登录账号变更，级联更新下属的 managerUsername 归属 */
+  if (oldUsername.toLowerCase() !== nextUsername.toLowerCase()) {
+    for (let i = 0; i < accounts.length; i++) {
+      if (accounts[i].managerUsername?.toLowerCase() === oldUsername.toLowerCase()) {
+        accounts[i] = {
+          ...accounts[i],
+          managerUsername: nextUsername,
+          updatedAt: now
+        }
+      }
+    }
+  }
+
+  /* 若修改的是当前登录账号，同步更新本地会话中的 username 与 displayName */
+  for (const store of [localStorage, sessionStorage]) {
+    const raw = store.getItem(SESSION_KEY)
+    if (!raw) continue
+    try {
+      const sess = JSON.parse(raw) as Session
+      if (sess.username?.toLowerCase() === oldUsername.toLowerCase()) {
+        store.setItem(
+          SESSION_KEY,
+          JSON.stringify({
+            ...sess,
+            username: nextUsername,
+            displayName: nextName
+          })
+        )
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  writeAccounts(accounts)
+  return toSummary(updated)
+}
+
+/* 管理员为成员重置登录密码（同步清除该账号的登录失败锁定计数） */
+export async function adminResetAccountPassword(
+  username: string,
+  newPassword: string
+): Promise<AccountSummary> {
+  const accounts = readAccounts()
+  const index = accounts.findIndex(
+    (a) => a.username.toLowerCase() === username.trim().toLowerCase()
+  )
+  if (index < 0) throw new AuthError('账号不存在')
+
+  const current = accounts[index]
+  const operator = getSession()
+  if (current.role === 'admin') {
+    if (
+      !operator ||
+      operator.role !== 'admin' ||
+      operator.username.toLowerCase() !== current.username.toLowerCase()
+    ) {
+      throw new AuthError('仅原始管理员本人可重置该账号密码')
+    }
+  } else {
+    assertOperatorForTarget(current)
+  }
+
+  const pwd = newPassword.trim()
+  if (pwd.length < MIN_PASSWORD_LENGTH) {
+    throw new AuthError(`新密码至少 ${MIN_PASSWORD_LENGTH} 位`)
+  }
+
+  const saltBytes = new Uint8Array(SALT_BYTES)
+  crypto.getRandomValues(saltBytes)
+  const salt = toBase64(saltBytes)
+  const hash = await deriveHash(pwd, salt, DEFAULT_ITERATIONS)
+
+  const updated: StoredAccount = {
+    ...current,
+    salt,
+    hash,
+    iterations: DEFAULT_ITERATIONS,
+    updatedAt: new Date().toISOString()
+  }
+  accounts[index] = updated
+  writeAccounts(accounts)
+  resetFailure(updated.username)
+  return toSummary(updated)
+}
+
+/* 根据门店所在省份自动匹配负责该地区的区域经理（优先直接负责该省的区域经理，其次通过负责该省的区域督导反查其直属区域经理） */
+export function findRegionalManagerByProvince(province: string): AccountSummary | null {
+  const targetProvince = normalizeProvinceName(province)
+  if (!targetProvince) return null
+
+  const activeAccounts = readAccounts().filter((a) => permissionOf(a) === 'active')
+  const isQuyu = (a: StoredAccount) =>
+    a.department === 'quyu' || Boolean(a.departments?.includes('quyu'))
+  const coversProvince = (a: StoredAccount) =>
+    Boolean(a.managedProvinces?.some((p) => normalizeProvinceName(p) === targetProvince))
+
+  /* 1. 直接负责该省份的区域经理 */
+  const directManager = activeAccounts.find(
+    (a) =>
+      isQuyu(a) &&
+      (a.role === 'region_admin' || a.quyuRole === 'regional_manager') &&
+      coversProvince(a)
+  )
+  if (directManager) return toSummary(directManager)
+
+  /* 2. 负责该省份的区域督导 → 反查其直属区域经理 */
+  const supervisor = activeAccounts.find(
+    (a) => isQuyu(a) && a.role === 'staff' && coversProvince(a) && Boolean(a.managerUsername)
+  )
+  if (supervisor?.managerUsername) {
+    const manager = activeAccounts.find(
+      (a) => a.username.toLowerCase() === supervisor.managerUsername?.toLowerCase()
+    )
+    if (manager) return toSummary(manager)
+  }
+
+  return null
 }
 
 /* 返回所有属于或可查看「运营中心区域运营部（quyu）」的已开通内部账号 */

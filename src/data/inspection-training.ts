@@ -824,6 +824,8 @@ function formatDateOffset(days: number): string {
 export interface SubmitInspectionInput {
   storeId: string
   inspectorName: string
+  checkInAt?: string
+  checkOutAt?: string
   checkInMode: 'gps' | 'manual'
   checkInLat: number
   checkInLng: number
@@ -851,6 +853,8 @@ export function submitInspection(input: SubmitInspectionInput): {
     storeName: store.name,
     inspectorName: input.inspectorName,
     inspectedAt: nowStr,
+    checkInAt: input.checkInAt || nowStr,
+    checkOutAt: input.checkOutAt || nowStr,
     checkInMode: input.checkInMode,
     checkInLat: input.checkInLat,
     checkInLng: input.checkInLng,

@@ -3,6 +3,11 @@ import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { MemberManageModal } from '@/components/permissions/MemberManageModal'
+import {
+  formatProvinceScopeSummary,
+  ProvinceScopePicker
+} from '@/components/permissions/ProvinceScopePicker'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { Badge } from '@/components/ui/badge'
@@ -25,7 +30,6 @@ import {
   listQuyuAccounts,
   roleLabel,
   setAccountPermission,
-  setAccountRole,
   updateAccountDepartments,
   updateAccountModules,
   updateAccountQuyuProfile,
@@ -164,12 +168,14 @@ export default function PermissionsView() {
   const [newGender, setNewGender] = useState<Gender>('male')
   const [newRole, setNewRole] = useState<'staff' | 'region_admin' | 'dept_admin'>('staff')
   const [newManagerUsername, setNewManagerUsername] = useState<string>('')
+  const [newManagedProvinces, setNewManagedProvinces] = useState<string[]>([])
   const [quyuEditUser, setQuyuEditUser] = useState<AccountSummary | null>(null)
   const [quyuRoleDraft, setQuyuRoleDraft] = useState<'dept_admin' | 'region_admin' | 'staff'>('staff')
   const [quyuManagerDraft, setQuyuManagerDraft] = useState<string>('')
   const [openTasksAfterCreate, setOpenTasksAfterCreate] = useState(true)
   const [creating, setCreating] = useState(false)
   const [pendingDeleteAccount, setPendingDeleteAccount] = useState<AccountSummary | null>(null)
+  const [editingInfoUser, setEditingInfoUser] = useState<AccountSummary | null>(null)
 
   const quyuManagers = useMemo(
     () =>
@@ -317,22 +323,6 @@ export default function PermissionsView() {
       refresh()
     } catch (err) {
       toast(err instanceof Error ? err.message : '删除失败，请稍后重试', 'warning')
-    }
-  }
-
-  function toggleAdminRole(row: AccountSummary): void {
-    const nextRole = row.role === 'dept_admin' ? 'staff' : 'dept_admin'
-    try {
-      setAccountRole(row.username, nextRole)
-      toast(
-        nextRole === 'dept_admin'
-          ? `已将 ${row.displayName} 设为部门管理（分管 ${scopeTitle(row)}）`
-          : `已取消 ${row.displayName} 的管理身份，恢复为${isQuyuAccount(row) ? '区域督导' : '部门成员'}`,
-        'success'
-      )
-      refresh()
-    } catch (err) {
-      toast(err instanceof Error ? err.message : '角色修改失败', 'warning')
     }
   }
 
@@ -556,6 +546,7 @@ export default function PermissionsView() {
     setNewManagerUsername(
       session?.role === 'region_admin' ? session.username : (quyuManagers[0]?.username ?? '')
     )
+    setNewManagedProvinces([])
     setOpenTasksAfterCreate(true)
     setCreateOpen(true)
   }
@@ -579,6 +570,10 @@ export default function PermissionsView() {
         role: allowedRole,
         managerUsername:
           newDept === 'quyu' && allowedRole === 'staff' ? newManagerUsername : undefined,
+        managedProvinces:
+          newDept === 'quyu' && (allowedRole === 'staff' || allowedRole === 'region_admin')
+            ? newManagedProvinces
+            : undefined,
         taskIds: []
       })
       toast(
@@ -847,18 +842,26 @@ export default function PermissionsView() {
                   </div>
                 </div>
 
-                {row.role !== 'admin' && manageable ? (
+                {(row.role === 'admin' && row.username === session?.username) ||
+                (row.role !== 'admin' && manageable) ? (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {row.role === 'staff' ? (
-                      <Button size="sm" variant="outline" className="min-h-[44px] flex-1" onClick={() => openTaskModal(row)}>
-                        任务权限
+                    {row.role !== 'admin' && row.permission === 'pending' ? (
+                      <Button
+                        size="sm"
+                        className="min-h-[44px] flex-1"
+                        onClick={() => togglePermission(row)}
+                      >
+                        开通
                       </Button>
                     ) : null}
-                    {isRootAdmin ? (
-                      <Button size="sm" variant="outline" className="min-h-[44px] flex-1" onClick={() => openScope(row)}>
-                        部门范围
-                      </Button>
-                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="min-h-[44px] flex-1"
+                      onClick={() => setEditingInfoUser(row)}
+                    >
+                      编辑
+                    </Button>
                   </div>
                 ) : null}
               </article>
@@ -927,6 +930,17 @@ export default function PermissionsView() {
                           >
                             <span className="scope-text">{quyuSupervisorGroupLabel(row)}</span>
                           </button>
+                        ) : null}
+                        {row.role !== 'admin' &&
+                        isQuyuAccount(row) &&
+                        row.managedProvinces &&
+                        row.managedProvinces.length > 0 ? (
+                          <span
+                            className="inline-flex items-center rounded-md bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--min-blue-ink)]"
+                            title={`负责省份：${row.managedProvinces.join('、')}`}
+                          >
+                            负责：{formatProvinceScopeSummary(row.managedProvinces)}
+                          </span>
                         ) : null}
                       </div>
                     </td>
@@ -1024,64 +1038,36 @@ export default function PermissionsView() {
 
                     <td className="right">
                       {row.role === 'admin' ? (
-                        <span className="muted">原始管理员（最高权限）</span>
+                        <div className="perm-actions">
+                          {row.username === session?.username ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setEditingInfoUser(row)}
+                            >
+                              编辑
+                            </Button>
+                          ) : (
+                            <span className="muted">原始管理员</span>
+                          )}
+                        </div>
                       ) : !manageable ? (
                         <span className="muted">
                           {row.username === session?.username ? '当前登录管理员' : '同级部门管理'}
                         </span>
                       ) : (
                         <div className="perm-actions">
-                          {isQuyuAccount(row) ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => openQuyuProfileModal(row)}
-                            >
-                              角色职级
+                          {row.permission === 'pending' ? (
+                            <Button size="sm" onClick={() => togglePermission(row)}>
+                              开通
                             </Button>
                           ) : null}
-
-                          {row.role === 'staff' ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => openTaskModal(row)}
-                            >
-                              任务权限
-                            </Button>
-                          ) : null}
-
-                          {isRootAdmin ? (
-                            <Button size="sm" variant="outline" onClick={() => openScope(row)}>
-                              部门范围
-                            </Button>
-                          ) : null}
-
-                          {isRootAdmin ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => toggleAdminRole(row)}
-                            >
-                              {row.role === 'dept_admin' ? '取消管理员' : '设为管理员'}
-                            </Button>
-                          ) : null}
-
-                          <Button
-                            size="sm"
-                            variant={row.permission === 'active' ? 'outline' : 'default'}
-                            onClick={() => togglePermission(row)}
-                          >
-                            {row.permission === 'active' ? '停用' : '开通'}
-                          </Button>
-
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                            onClick={() => handleDeleteAccount(row)}
+                            onClick={() => setEditingInfoUser(row)}
                           >
-                            删除
+                            编辑
                           </Button>
                         </div>
                       )}
@@ -1549,6 +1535,20 @@ export default function PermissionsView() {
                   ) : null}
                 </div>
 
+                {newDept === 'quyu' && (newRole === 'staff' || newRole === 'region_admin') ? (
+                  <div className="mb-3">
+                    <ProvinceScopePicker
+                      value={newManagedProvinces}
+                      onChange={setNewManagedProvinces}
+                      label={
+                        newRole === 'region_admin'
+                          ? '分管区域 / 省份（建店按地区自动分配给该区域经理）'
+                          : '负责区域 / 省份（支持按华南、华东大区或具体省份选择）'
+                      }
+                    />
+                  </div>
+                ) : null}
+
                 {newRole === 'staff' ? (
                   <label className="perm-inline-check">
                     <input
@@ -1664,6 +1664,22 @@ export default function PermissionsView() {
             document.body
           )
         : null}
+
+      <MemberManageModal
+        account={editingInfoUser}
+        sessionRole={session?.role}
+        isRootAdmin={isRootAdmin}
+        isQuyu={editingInfoUser ? isQuyuAccount(editingInfoUser) : false}
+        quyuManagers={quyuManagers}
+        taskSummaryLabel={editingInfoUser ? taskSummaryInfo(editingInfoUser).label : ''}
+        onClose={() => setEditingInfoUser(null)}
+        onOpenTaskModal={(target) => openTaskModal(target)}
+        onRequestDelete={(target) => handleDeleteAccount(target)}
+        onChanged={(updated) => {
+          refresh()
+          if (updated) setEditingInfoUser(updated)
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingDeleteAccount)}

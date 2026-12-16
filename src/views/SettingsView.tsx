@@ -1,9 +1,16 @@
 import { useMemo, useState } from 'react'
+import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import { QuyuInspectionPolicyCard } from '@/components/settings/QuyuInspectionPolicyCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { setWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
+import { SPRING_PILL } from '@/lib/motion'
+import {
+  setWorkspaceThemePreference,
+  useWorkspaceThemePreference,
+  type ThemePreference
+} from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { departmentName, departments } from '@/data/org'
 import { clearTaskRecords, getAllTaskRecords } from '@/data/task-records'
@@ -22,7 +29,7 @@ import './SettingsView.css'
 
 export default function SettingsView() {
   const navigate = useNavigate()
-  const theme = useWorkspaceTheme()
+  const themePref = useWorkspaceThemePreference()
   const session = getSession()
   const isAdmin = isAnyAdmin(session)
   const isRootAdmin = isSuperAdmin(session)
@@ -240,67 +247,60 @@ export default function SettingsView() {
         </section>
 
         <section className="settings-card">
-          <div className="settings-card-head">
-            <div>
-              <h2>主题与外观</h2>
-              <p>即时切换浅色 / 深色模式，设置自动保存在当前浏览器</p>
+          <div className="settings-row-card">
+            <div className="settings-row-left">
+              <span className="settings-icon-tile">
+                <Ico name={themePref === 'dark' ? 'moon' : 'sun'} size={18} />
+              </span>
+              <div className="settings-copy">
+                <div className="settings-title-line">
+                  <h2>外观模式</h2>
+                  <Badge variant="default">
+                    {themePref === 'system' ? '跟随系统' : themePref === 'dark' ? '深色' : '浅色'}
+                  </Badge>
+                </div>
+                <p>支持浅色、深色或跟随操作系统外观自动切换</p>
+              </div>
             </div>
-          </div>
 
-          <div className="settings-block">
-            <div className="settings-label">显示模式</div>
-            <div className="theme-mode-grid">
-              <button
-                type="button"
-                className={`theme-mode-card${theme === 'light' ? ' on' : ''}`}
-                onClick={() => setWorkspaceTheme('light')}
-              >
-                <div className="theme-preview is-light" aria-hidden="true">
-                  <span className="tp-rail" />
-                  <span className="tp-body">
-                    <i className="tp-bar" />
-                    <i className="tp-row" />
-                    <i className="tp-row short" />
-                  </span>
-                </div>
-                <div className="theme-mode-foot">
-                  <div>
-                    <b>浅色模式</b>
-                    <span>清晰通透，适合日间办公</span>
-                  </div>
-                  {theme === 'light' ? (
-                    <span className="theme-check">
-                      <Ico name="check" size={12} />
-                    </span>
-                  ) : null}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className={`theme-mode-card${theme === 'dark' ? ' on' : ''}`}
-                onClick={() => setWorkspaceTheme('dark')}
-              >
-                <div className="theme-preview is-dark" aria-hidden="true">
-                  <span className="tp-rail" />
-                  <span className="tp-body">
-                    <i className="tp-bar" />
-                    <i className="tp-row" />
-                    <i className="tp-row short" />
-                  </span>
-                </div>
-                <div className="theme-mode-foot">
-                  <div>
-                    <b>深色模式</b>
-                    <span>低眩光对比，适合暗光专注</span>
-                  </div>
-                  {theme === 'dark' ? (
-                    <span className="theme-check">
-                      <Ico name="check" size={12} />
-                    </span>
-                  ) : null}
-                </div>
-              </button>
+            <div
+              className="inline-flex rounded-[10px] bg-[var(--neutral-3)] p-1"
+              role="tablist"
+              aria-label="外观模式选择"
+            >
+              {(
+                [
+                  { key: 'light', label: '浅色' },
+                  { key: 'dark', label: '深色' },
+                  { key: 'system', label: '跟随系统' }
+                ] as ReadonlyArray<{ key: ThemePreference; label: string }>
+              ).map((opt) => {
+                const active = themePref === opt.key
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setWorkspaceThemePreference(opt.key)}
+                    className={`relative rounded-[8px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                      active
+                        ? 'text-[var(--primary-foreground)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="settings-theme-pref-pill"
+                        transition={SPRING_PILL}
+                        className="absolute inset-0 rounded-[8px] bg-[var(--primary)]"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
         </section>
@@ -335,6 +335,18 @@ export default function SettingsView() {
             </Button>
           </div>
         </section>
+
+        {isRootAdmin ||
+        session?.department === 'quyu' ||
+        session?.departments?.includes('quyu') ? (
+          <QuyuInspectionPolicyCard
+            canEdit={
+              isRootAdmin ||
+              ((session?.department === 'quyu' || Boolean(session?.departments?.includes('quyu'))) &&
+                (session?.role === 'dept_admin' || session?.role === 'region_admin'))
+            }
+          />
+        ) : null}
 
         <section className="settings-card">
           <div className="settings-row-card">

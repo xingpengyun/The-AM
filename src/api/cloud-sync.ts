@@ -206,7 +206,8 @@ export function pruneNonExternalLocalCache(force = false): number {
 }
 
 function scheduleFlush(): void {
-  if (!cloudAvailable || activeScope !== 'full' || typeof window === 'undefined') return
+  if (!cloudAvailable || typeof window === 'undefined') return
+  if (activeScope !== 'full' && !('bonbon.accounts.v1' in pendingEntries)) return
   if (flushTimer !== null) {
     window.clearTimeout(flushTimer)
   }
@@ -222,7 +223,8 @@ async function flushPending(): Promise<void> {
     flushTimer = null
   }
   const keys = Object.keys(pendingEntries)
-  if (!cloudAvailable || activeScope !== 'full' || keys.length === 0) return
+  if (!cloudAvailable || keys.length === 0) return
+  if (activeScope !== 'full' && !keys.includes('bonbon.accounts.v1')) return
 
   const batch: Record<string, string | null> = {}
   for (const k of keys) {
@@ -262,7 +264,7 @@ function installStorageSyncHook(): void {
     rawSetItem.call(this, key, value)
     if (
       !suppressHook &&
-      activeScope === 'full' &&
+      (activeScope === 'full' || (activeScope === 'auth' && key === 'bonbon.accounts.v1')) &&
       this === window.localStorage &&
       isCloudSyncKey(key)
     ) {
@@ -299,11 +301,43 @@ function collectLocalSyncEntries(): Record<string, string> {
   return entries
 }
 
+function mergeAccountsJson(localRaw: string | null, remoteRaw: string): string {
+  if (!localRaw) return remoteRaw
+  try {
+    const localList = JSON.parse(localRaw)
+    const remoteList = JSON.parse(remoteRaw)
+    if (!Array.isArray(localList) || !Array.isArray(remoteList)) return remoteRaw
+    const map = new Map<string, Record<string, unknown>>()
+    for (const item of remoteList) {
+      if (item && typeof item === 'object' && typeof item.username === 'string') {
+        map.set(item.username.toLowerCase(), item as Record<string, unknown>)
+      }
+    }
+    for (const item of localList) {
+      if (!item || typeof item !== 'object' || typeof item.username !== 'string') continue
+      const key = item.username.toLowerCase()
+      const existing = map.get(key)
+      if (!existing) {
+        map.set(key, item as Record<string, unknown>)
+      } else {
+        const localTime = Date.parse(String(item.updatedAt ?? '')) || 0
+        const remoteTime = Date.parse(String(existing.updatedAt ?? '')) || 0
+        if (localTime > remoteTime) {
+          map.set(key, item as Record<string, unknown>)
+        }
+      }
+    }
+    return JSON.stringify(Array.from(map.values()))
+  } catch {
+    return remoteRaw
+  }
+}
+
 export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   if (typeof window === 'undefined') return
   installStorageSyncHook()
-  /* 若此前处于 full 模式且还有未推送的本地改动（例如刚创建账号就退出登录），先立即推上云端再切换 scope */
-  if (activeScope === 'full' && Object.keys(pendingEntries).length > 0) {
+  /* 若此前还有未推送的本地改动（例如刚创建/注册账号就退出登录），先立即推上云端再切换 scope */
+  if (Object.keys(pendingEntries).length > 0) {
     await flushPending()
   }
   activeScope = scope
@@ -327,7 +361,12 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
     try {
       for (const [key, value] of Object.entries(remoteEntries)) {
         if (isAllowedInScope(key, scope) && typeof value === 'string') {
-          window.localStorage.setItem(key, value)
+          if (key === 'bonbon.accounts.v1') {
+            const merged = mergeAccountsJson(window.localStorage.getItem(key), value)
+            window.localStorage.setItem(key, merged)
+          } else {
+            window.localStorage.setItem(key, value)
+          }
         }
       }
     } finally {

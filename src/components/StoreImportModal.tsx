@@ -58,13 +58,15 @@ export default function StoreImportModal({
       toast('请填写确定的门店名称', 'warning')
       return
     }
-    const { record, created } = createStoreFromCustomerCase(customerCase, {
+    const { record, created, notifiedManager } = createStoreFromCustomerCase(customerCase, {
       selectedKeys,
       storeName: storeName.trim()
     })
     if (created) {
       toast(
-        `已按所选 ${selectedKeys.length} 项信息新增门店「${record.name}」到全门店管理`,
+        notifiedManager
+          ? `已新增门店「${record.name}」，并已按地区自动分配并推送给区域经理「${notifiedManager}」`
+          : `已按所选 ${selectedKeys.length} 项信息新增门店「${record.name}」到全门店管理`,
         'success'
       )
     } else {

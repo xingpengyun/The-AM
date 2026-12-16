@@ -6,7 +6,6 @@ import Ico from '@/components/Ico'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import {
   markAllNotificationsReadForSession,
-  markNotificationRead,
   notificationTargetUrl,
   useNotificationsFor,
   type AppNotification
@@ -29,17 +28,14 @@ export default function AssignmentPushPopup() {
 
   const handleOpenNotification = (item: AppNotification) => {
     const drawingPush = isDrawingPushItem(item)
-    /* 设计部图纸推送：查看门店/详情时不自动消退，必须由客服部点击「确认已读」才算结束 */
-    if (!drawingPush) {
-      markNotificationRead(item.id)
-    }
+    /* 所有推送消息弹窗：查看详情/跳转页面时不自动消退，必须由用户点击「确认已读」才消失 */
     if (item.kind === 'handover_review') {
       toast(
         `已定位「${item.customerTitle}」待审核交接表：请先点击「审核/驳回」核对资料，确认无误后点击「移交客服 →」`,
         'info'
       )
     }
-    if (drawingPush && item.targetPath) {
+    if ((drawingPush || item.kind === 'store_assigned') && item.targetPath) {
       navigate(item.targetPath)
       return
     }
@@ -68,22 +64,26 @@ export default function AssignmentPushPopup() {
       ? '待审核签约移交'
       : firstKind === 'handover_rejected'
         ? '签约移交被驳回'
-        : isDrawingPush
-          ? '图纸抄送推送提醒'
-          : firstKind === 'kefu_handoff'
-            ? '新签约客户移交提醒'
-            : '新客户分配提醒'
+        : firstKind === 'store_assigned'
+          ? '新门店区域分配提醒'
+          : isDrawingPush
+            ? '图纸抄送推送提醒'
+            : firstKind === 'kefu_handoff'
+              ? '新签约客户移交提醒'
+              : '新客户分配提醒'
 
   const subtitle =
     firstKind === 'handover_review'
       ? `有 ${unread.length} 位客户交接表待招商领导审核并移交客服`
       : firstKind === 'handover_rejected'
         ? `有 ${unread.length} 位客户的签约交接表被驳回，请修改后重新提交`
-        : isDrawingPush
-          ? `营建空间设计部推送了 ${unread.length} 份图纸抄送，请查收`
-          : firstKind === 'kefu_handoff'
-            ? `招商中心移交了 ${unread.length} 位签约客户，请建服务群对接`
-            : `分配给你了 ${unread.length} 个客户，请前往跟进`
+        : firstKind === 'store_assigned'
+          ? `有 ${unread.length} 家新门店已按地区自动分配给您，请查收跟进`
+          : isDrawingPush
+            ? `营建空间设计部推送了 ${unread.length} 份图纸抄送，请查收`
+            : firstKind === 'kefu_handoff'
+              ? `招商中心移交了 ${unread.length} 位签约客户，请建服务群对接`
+              : `分配给你了 ${unread.length} 个客户，请前往跟进`
 
   return (
     <>
@@ -138,9 +138,6 @@ export default function AssignmentPushPopup() {
                   type="button"
                   className="min-pill-btn"
                   onClick={() => {
-                    if (!isDrawingPush) {
-                      markAllNotificationsReadForSession(session)
-                    }
                     if (firstKind === 'handover_review') {
                       toast(
                         unread.length === 1 && firstItem
@@ -159,13 +156,14 @@ export default function AssignmentPushPopup() {
                   className="min-pill-btn is-primary"
                   onClick={() => {
                     markAllNotificationsReadForSession(session)
-                    if (isDrawingPush) {
-                      toast('已确认查收设计部图纸推送', 'success')
-                    }
+                    toast(
+                      isDrawingPush ? '已确认查收设计部图纸推送' : '已确认已读全部推送消息',
+                      'success'
+                    )
                   }}
                 >
                   <Ico name="check" size={13} />
-                  <span>{isDrawingPush ? '确认已读' : '已阅读'}</span>
+                  <span>确认已读</span>
                 </button>
               </div>
             </aside>,

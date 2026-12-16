@@ -34,6 +34,8 @@ export interface PeixunGanttItem {
   row?: number
   assignees: string[]
   completed?: boolean
+  /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务 */
+  taskKind?: 'opening' | 'inspection'
 }
 
 function normalizeRow(raw: unknown): number | undefined {
@@ -211,6 +213,7 @@ export interface GanttScheduleStore {
   addItem: (input: Omit<PeixunGanttItem, 'id'>) => PeixunGanttItem
   updateItem: (id: string, patch: Partial<Omit<PeixunGanttItem, 'id'>>) => void
   deleteItem: (id: string) => void
+  syncOpeningDateForStore: (storeId: string, openedAt: string) => void
   upsertStoreSchedule: (input: {
     itemId?: string
     storeId: string
@@ -221,8 +224,10 @@ export interface GanttScheduleStore {
     title?: string
     description?: string
     tone?: PeixunGanttTone
+    tags?: string[]
     row?: number
     assignees?: string[]
+    taskKind?: 'opening' | 'inspection'
   }) => PeixunGanttItem
 }
 
@@ -393,7 +398,8 @@ export function createGanttScheduleStore(
           tags: normalizeTags(it.tags),
           row: normalizeRow(it.row),
           assignees: Array.isArray(it.assignees) ? it.assignees : [],
-          completed: Boolean(it.completed)
+          completed: Boolean(it.completed),
+          taskKind: it.taskKind === 'inspection' ? 'inspection' : 'opening'
         }
       })
     } catch {
@@ -571,6 +577,30 @@ export function createGanttScheduleStore(
     persistItems(cachedItems.filter((it) => it.id !== id))
   }
 
+  /* 门店在「全门店管理」修改开业时间时，自动同步移动对应开店排期的起止日期（保留原驻店天数） */
+  const syncOpeningDateForStore: GanttScheduleStore['syncOpeningDateForStore'] = (
+    storeId,
+    openedAt
+  ) => {
+    const cleaned = (openedAt ?? '').trim().replace(/\//g, '-')
+    const m = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+    if (!m) return
+    const nextStart = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+    let changed = false
+    const next = cachedItems.map((it) => {
+      if (it.storeId !== storeId || it.taskKind === 'inspection') return it
+      if (it.startDate === nextStart) return it
+      changed = true
+      const spanDays = Math.max(1, diffDaysISO(it.startDate, it.endDate) + 1)
+      return {
+        ...it,
+        startDate: nextStart,
+        endDate: addDaysISO(nextStart, spanDays - 1)
+      }
+    })
+    if (changed) persistItems(next)
+  }
+
   const upsertStoreSchedule: GanttScheduleStore['upsertStoreSchedule'] = (
     input
   ) => {
@@ -599,9 +629,10 @@ export function createGanttScheduleStore(
               ? input.description.trim()
               : existing.description,
           tone: 'tone' in input ? input.tone : existing.tone,
-          tags: existing.tags ?? [],
+          tags: input.tags !== undefined ? normalizeTags(input.tags) : (existing.tags ?? []),
           row: input.row !== undefined ? normalizeRow(input.row) : existing.row,
-          assignees: input.assignees ?? existing.assignees
+          assignees: input.assignees ?? existing.assignees,
+          taskKind: input.taskKind ?? existing.taskKind ?? 'opening'
         }
         persistItems(
           cachedItems.map((it) => (it.id === existing.id ? updated : it))
@@ -619,9 +650,10 @@ export function createGanttScheduleStore(
       startDate,
       endDate,
       tone: input.tone,
-      tags: [],
+      tags: input.tags ? normalizeTags(input.tags) : [],
       row: normalizeRow(input.row),
-      assignees: input.assignees ?? []
+      assignees: input.assignees ?? [],
+      taskKind: input.taskKind ?? 'opening'
     })
   }
 
@@ -637,6 +669,7 @@ export function createGanttScheduleStore(
     addItem,
     updateItem,
     deleteItem,
+    syncOpeningDateForStore,
     upsertStoreSchedule
   }
 }
@@ -669,7 +702,7 @@ export const quyuSupervisorStore = createGanttScheduleStore({
   legacyLanesKey: 'bonbon:quyu-supervisors:v1',
   legacyDefaultNames: LEGACY_QUYU_DEFAULT_NAMES,
   defaultLanes: DEFAULT_OPENING_SUPERVISORS,
-  defaultCapacity: 1,
+  defaultCapacity: 2,
   fallbackLaneName: '未命名督导',
   defaultItemTitle: '开业督导排期',
   laneIdPrefix: 'sup',

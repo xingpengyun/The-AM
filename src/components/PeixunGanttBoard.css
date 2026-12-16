@@ -64,19 +64,19 @@
 
 [data-theme="dark"] .pxg-root,
 [data-theme="dark"] .pxg-modal-backdrop {
-  --pxg-bg: #121214;
-  --pxg-surface: #161618;
-  --pxg-card-bg: #1A1A1D;
-  --pxg-card-hover: #242428;
-  --pxg-card-border: rgba(255, 255, 255, 0.10);
-  --pxg-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
-  --pxg-card-shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.48);
-  --pxg-grid-line: rgba(255, 255, 255, 0.06);
-  --pxg-month-line: rgba(255, 255, 255, 0.16);
+  --pxg-bg: #000000;
+  --pxg-surface: #000000;
+  --pxg-card-bg: #000000;
+  --pxg-card-hover: #0B0B0F;
+  --pxg-card-border: rgba(255, 255, 255, 0.18);
+  --pxg-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --pxg-card-shadow-hover: 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --pxg-grid-line: rgba(255, 255, 255, 0.08);
+  --pxg-month-line: rgba(255, 255, 255, 0.20);
   --pxg-weekend-bg: transparent;
   --pxg-ink-1: #FFFFFF;
-  --pxg-ink-2: rgba(255, 255, 255, 0.80);
-  --pxg-ink-3: rgba(255, 255, 255, 0.56);
+  --pxg-ink-2: #E2E8F0;
+  --pxg-ink-3: #B8C4D6;
   --pxg-accent: #C6C7F8;
   --pxg-accent-soft: rgba(198, 199, 248, 0.16);
   --pxg-accent-line: rgba(198, 199, 248, 0.68);
@@ -861,7 +861,20 @@
 }
 
 .pxg-bar.is-completed {
-  opacity: 0.68;
+  --pxg-bar-tone: #94a3b8;
+  background: #e5e7eb !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #64748b !important;
+  filter: grayscale(0.85);
+  opacity: 0.78;
+}
+
+[data-theme="dark"] .pxg-root .pxg-bar.is-completed {
+  background: rgba(148, 163, 184, 0.16) !important;
+  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+  color: #94a3b8 !important;
+  filter: grayscale(0.85);
+  opacity: 0.78;
 }
 
 .pxg-bar-accent {
@@ -2027,8 +2040,9 @@
 
 [data-theme="dark"] .px-store-search-wrap,
 [data-theme="dark"] .px-store-compact-btn {
-  background: #141416;
-  color: rgba(255, 255, 255, 0.72);
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #CBD5E1;
 }
 
 [data-theme="dark"] .px-store-search-input {
@@ -2112,8 +2126,8 @@
 }
 
 [data-theme="dark"] .px-store-sort-bar {
-  background: #141416;
-  border-color: rgba(255, 255, 255, 0.08);
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 [data-theme="dark"] .px-store-sort-btn {

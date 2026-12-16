@@ -55,6 +55,7 @@ import {
   peixunScheduleStore,
   quyuSupervisorStore
 } from '@/data/peixun-gantt'
+import { useQuyuInspectionPolicy } from '@/data/quyu-inspection-policy'
 import { getTaskRecord } from '@/data/task-records'
 import {
   canAccessTask,
@@ -348,6 +349,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     () => allStores.filter((s) => s.status === '筹备中'),
     [allStores]
   )
+  const operatingStores = useMemo(
+    () => allStores.filter((s) => s.status === '营业中'),
+    [allStores]
+  )
   const peixunGanttItems = peixunScheduleStore.useItems()
   const peixunTrainingStores = peixunScheduleStore.useLanes()
   const quyuSupervisorItems = quyuSupervisorStore.useItems()
@@ -367,6 +372,8 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     : peixunTrainingStores
 
   const [selectedPeixunStoreId, setSelectedPeixunStoreId] = useState<string | null>(null)
+  const quyuInspectionPolicy = useQuyuInspectionPolicy()
+  const quyuOpeningDays = quyuInspectionPolicy.openingDays
   const [peixunFocusReq, setPeixunFocusReq] = useState<{ date: string; seq: number } | null>(
     null
   )
@@ -447,11 +454,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   useEffect(() => {
     if (
       selectedPeixunStoreId &&
-      !ganttPreparingStores.some((s) => s.id === selectedPeixunStoreId)
+      !ganttPreparingStores.some((s) => s.id === selectedPeixunStoreId) &&
+      !(isQuyuSupervisorView && operatingStores.some((s) => s.id === selectedPeixunStoreId))
     ) {
       setSelectedPeixunStoreId(null)
     }
-  }, [ganttPreparingStores, selectedPeixunStoreId])
+  }, [ganttPreparingStores, operatingStores, isQuyuSupervisorView, selectedPeixunStoreId])
 
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
@@ -812,18 +820,35 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     })
     const designAssignee = l9aExtra?.designAssignee?.trim()
     if (designAssignee) {
+      const yingjianCase: CustomerCase = {
+        ...updated,
+        id: `yingjian-${updated.id}`,
+        dept: 'yingjian',
+        assignee: designAssignee,
+        handoffFrom: 'zhaoshang',
+        handoffStatus: 'draft',
+        handedOverAt: undefined,
+        currentTaskId: 'yingjian:s5:4',
+        updatedAt: now
+      }
+      upsertCustomerCase('yingjian', yingjianCase)
       pushLeadAssignNotification({
         recipientName: designAssignee,
         kind: 'lead_assign',
         targetPath: '/dept/yingjian',
-        caseId: updated.id,
+        caseId: yingjianCase.id,
         customerTitle: updated.title,
-        note: `招商中心已分配设计任务${regionText}，请查看对接`,
+        note: `招商中心已移交并指定设计${regionText}，请查收交接资料并出图`,
         assignedBy: session?.displayName ?? '招商领导',
         dept: 'yingjian'
       })
     }
-    toast(`已将「${updated.title}」移交至运营中心客服部`, 'success')
+    toast(
+      designAssignee
+        ? `已将「${updated.title}」移交至客服部，并同步推送给指定设计「${designAssignee}」`
+        : `已将「${updated.title}」移交至运营中心客服部`,
+      'success'
+    )
   }
 
   const handleRejectHandover = (item: CustomerCase, reason: string) => {
@@ -1385,7 +1410,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       onScroll={syncFlowScroll}
                     >
                       <PeixunStoreSidebar
-                        preparingStores={ganttPreparingStores}
+                        preparingStores={isQuyuSupervisorView ? preparingStores : ganttPreparingStores}
                         selectedStoreId={selectedPeixunStoreId}
                         onSelectStore={setSelectedPeixunStoreId}
                         items={ganttVisibleItems}
@@ -1398,6 +1423,22 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         labels={activeGanttLabels}
                         readOnly={isQuyuSupervisorView && Boolean(quyuAccess?.readOnly)}
                         restrictLanesByStoreManager={isQuyuSupervisorView}
+                        openingScheduleMode={isQuyuSupervisorView}
+                        openingDays={quyuOpeningDays}
+                        operatingStores={isQuyuSupervisorView ? operatingStores : []}
+                        allScheduleItems={isQuyuSupervisorView ? quyuSupervisorItems : undefined}
+                        allLanes={isQuyuSupervisorView ? quyuSupervisors : undefined}
+                        selfLaneId={
+                          isQuyuSupervisorView
+                            ? quyuSupervisors.find(
+                                (l) =>
+                                  (session?.username && l.supervisorUsername === session.username) ||
+                                  (session?.displayName &&
+                                    l.name.trim() === session.displayName.trim())
+                              )?.id
+                            : undefined
+                        }
+                        effectiveRole={isQuyuSupervisorView ? quyuAccess?.effectiveRole : undefined}
                         emptyTitle={
                           isQuyuSupervisorView && quyuAccess?.effectiveRole === 'supervisor'
                             ? '暂无分配给本人的门店'
@@ -1424,7 +1465,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
                   <div className="peixun-gantt-stage-wrap">
                     <PeixunGanttBoard
-                      preparingStores={ganttPreparingStores}
+                      preparingStores={
+                        isQuyuSupervisorView
+                          ? [...ganttPreparingStores, ...operatingStores]
+                          : ganttPreparingStores
+                      }
                       selectedStoreId={selectedPeixunStoreId}
                       items={ganttVisibleItems}
                       trainingStores={ganttVisibleLanes}

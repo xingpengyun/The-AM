@@ -259,6 +259,10 @@ export interface InspectionRecord {
   storeName: string
   inspectorName: string
   inspectedAt: string
+  /** 进店签到时间（YYYY-MM-DD HH:mm） */
+  checkInAt?: string
+  /** 离店签离时间（YYYY-MM-DD HH:mm） */
+  checkOutAt?: string
   checkInMode: 'gps' | 'manual'
   checkInLat: number
   checkInLng: number

@@ -79,7 +79,7 @@ export function buildSyncedQuyuLanes(
     return {
       id: existing?.id ?? (isManager ? `sup-mgr-${acc.username}` : `sup-${acc.username}`),
       name: acc.displayName.trim(),
-      capacity: existing?.capacity ?? (isManager ? 3 : 1),
+      capacity: 2,
       tone: existing?.tone ?? SYNC_LANE_TONES[idx % SYNC_LANE_TONES.length],
       managerName: managerName || undefined,
       supervisorUsername: acc.username
@@ -185,15 +185,49 @@ export function resolveQuyuAccessContext(params: {
     return ma.localeCompare(mb, 'zh-CN')
   })
 
-  // 1. 区域督导登录：严格只读，仅看自己被排期的门店与本人排期
+  // 1. 区域督导登录：可查看自己所在区域（所属区域管理本人 + 同组全部区域督导）的时间轴与排期
   if (actualRole === 'supervisor') {
-    const myLanes = orderedLanes.filter((lane) =>
+    const myAccount =
+      (session?.username ? accountByUsername.get(session.username) : undefined) ??
+      (session?.displayName ? accountByName.get(session.displayName.trim()) : undefined)
+    const myManagerAcc = myAccount?.managerUsername
+      ? accountByUsername.get(myAccount.managerUsername)
+      : undefined
+    const myManagerName = normalizeName(myManagerAcc?.displayName)
+
+    const myOwnLanes = orderedLanes.filter((lane) =>
       laneMatchesSupervisorAccount(lane, session?.username, session?.displayName)
     )
-    const myLaneIds = new Set(myLanes.map((l) => l.id))
-    const visibleItems = allItems.filter((it) => myLaneIds.has(it.trainingStoreId))
-    const assignedStoreIds = new Set(visibleItems.map((it) => it.storeId).filter(Boolean))
-    const visiblePreparingStores = preparingStores.filter((s) => assignedStoreIds.has(s.id))
+    const regionLanes = myManagerName
+      ? orderedLanes.filter((lane) => {
+          if (laneMatchesSupervisorAccount(lane, session?.username, session?.displayName)) {
+            return true
+          }
+          if (myManagerAcc?.username && lane.supervisorUsername === myManagerAcc.username) {
+            return true
+          }
+          if (lane.name.trim() === myManagerName) return true
+          const resolved = resolveLaneManagerName(lane, accountByUsername, accountByName)
+          if (resolved && resolved === myManagerName) return true
+          const supAcc = lane.supervisorUsername
+            ? accountByUsername.get(lane.supervisorUsername)
+            : accountByName.get(lane.name.trim())
+          return Boolean(
+            supAcc?.managerUsername &&
+              myManagerAcc?.username &&
+              supAcc.managerUsername === myManagerAcc.username
+          )
+        })
+      : myOwnLanes
+
+    const visibleLanes = regionLanes.length > 0 ? regionLanes : myOwnLanes
+    const visibleLaneIds = new Set(visibleLanes.map((l) => l.id))
+    const visibleItems = allItems.filter((it) => visibleLaneIds.has(it.trainingStoreId))
+    const visiblePreparingStores = myManagerName
+      ? preparingStores.filter((s) => normalizeName(s.regionalManager) === myManagerName)
+      : preparingStores.filter((s) =>
+          visibleItems.some((it) => it.storeId && it.storeId === s.id)
+        )
 
     return {
       actualRole,
@@ -201,15 +235,17 @@ export function resolveQuyuAccessContext(params: {
       canSwitchPerspective: false,
       isPreviewingSubordinate: false,
       activeLabel: `区域督导 · ${session?.displayName ?? '未命名'}`,
-      scopeDescription: '仅展示区域管理安排给本人的门店与排期（只读）',
+      scopeDescription: myManagerName
+        ? `可查看「${myManagerName}」区域全部成员排期`
+        : '可查看本区域排期',
       readOnly: true,
       canManageLanes: false,
       showLaneManager: false,
       managerAccounts,
       managerOptions,
-      supervisorLanes: myLanes,
+      supervisorLanes: visibleLanes,
       visiblePreparingStores,
-      visibleLanes: myLanes,
+      visibleLanes,
       visibleItems
     }
   }
@@ -243,7 +279,7 @@ export function resolveQuyuAccessContext(params: {
     const visibleItems = allItems.filter(
       (it) =>
         visibleLaneIds.has(it.trainingStoreId) &&
-        (!it.storeId || ownedStoreIds.has(it.storeId))
+        (it.taskKind === 'inspection' || !it.storeId || ownedStoreIds.has(it.storeId))
     )
 
     return {
@@ -287,7 +323,7 @@ export function resolveQuyuAccessContext(params: {
     const visibleItems = allItems.filter(
       (it) =>
         ownedLaneIds.has(it.trainingStoreId) &&
-        (!it.storeId || ownedStoreIds.has(it.storeId))
+        (it.taskKind === 'inspection' || !it.storeId || ownedStoreIds.has(it.storeId))
     )
 
     return {

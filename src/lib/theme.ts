@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom'
  * 返回登录页时恢复登录页自身主题。两套令牌都定义在 CSS 里。
  */
 export type Theme = 'light' | 'dark'
+export type ThemePreference = 'light' | 'dark' | 'system'
 
 const STORAGE_KEY = 'bonbon.theme.v1'
 const WORKSPACE_STORAGE_KEY = 'bonbon.workspace-theme.v1'
@@ -13,9 +14,19 @@ const WORKSPACE_STORAGE_KEY = 'bonbon.workspace-theme.v1'
 const listeners = new Set<() => void>()
 const workspaceListeners = new Set<() => void>()
 let current: Theme = 'light'
+let workspacePref: ThemePreference = 'light'
 let workspaceCurrent: Theme = 'light'
 let workspaceActive = false
 let initialized = false
+
+function getSystemTheme(): Theme {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'light'
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function resolveWorkspacePref(pref: ThemePreference): Theme {
+  return pref === 'system' ? getSystemTheme() : pref
+}
 
 function readSaved(key: string): Theme | null {
   try {
@@ -26,9 +37,18 @@ function readSaved(key: string): Theme | null {
   }
 }
 
-function persist(key: string, theme: Theme): void {
+function readSavedPref(key: string): ThemePreference | null {
   try {
-    localStorage.setItem(key, theme)
+    const saved = localStorage.getItem(key)
+    return saved === 'dark' || saved === 'light' || saved === 'system' ? saved : null
+  } catch {
+    return null
+  }
+}
+
+function persist(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
   } catch {
     /* 隐私模式下忽略写入失败 */
   }
@@ -61,16 +81,34 @@ export function initTheme(): void {
       return
     }
     if (event.key !== WORKSPACE_STORAGE_KEY) return
-    const next = event.newValue === 'light' ? 'light' : 'dark'
-    if (next === workspaceCurrent) return
-    workspaceCurrent = next
-    if (workspaceActive) apply(next)
+    const nextPref: ThemePreference =
+      event.newValue === 'dark' || event.newValue === 'system' ? event.newValue : 'light'
+    const nextResolved = resolveWorkspacePref(nextPref)
+    if (nextPref === workspacePref && nextResolved === workspaceCurrent) return
+    workspacePref = nextPref
+    workspaceCurrent = nextResolved
+    if (workspaceActive) apply(nextResolved)
     emit(workspaceListeners)
   })
+
+  /* 监听操作系统深浅色切换，偏好为「跟随系统」时实时生效 */
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mql = window.matchMedia('(prefers-color-scheme: dark)')
+    const onSystemChange = () => {
+      if (workspacePref !== 'system') return
+      const nextResolved = getSystemTheme()
+      if (nextResolved === workspaceCurrent) return
+      workspaceCurrent = nextResolved
+      if (workspaceActive) apply(nextResolved)
+      emit(workspaceListeners)
+    }
+    mql.addEventListener('change', onSystemChange)
+  }
 }
 
 export function activateWorkspaceTheme(): void {
-  workspaceCurrent = readSaved(WORKSPACE_STORAGE_KEY) ?? 'light'
+  workspacePref = readSavedPref(WORKSPACE_STORAGE_KEY) ?? 'light'
+  workspaceCurrent = resolveWorkspacePref(workspacePref)
   workspaceActive = true
   document.body.classList.add('workspace-active')
   apply(workspaceCurrent)
@@ -139,12 +177,22 @@ export function getWorkspaceTheme(): Theme {
   return workspaceCurrent
 }
 
-export function setWorkspaceTheme(next: Theme): void {
-  if (next === workspaceCurrent) return
-  workspaceCurrent = next
-  apply(next)
-  persist(WORKSPACE_STORAGE_KEY, next)
+export function getWorkspaceThemePreference(): ThemePreference {
+  return workspacePref
+}
+
+export function setWorkspaceThemePreference(nextPref: ThemePreference): void {
+  const nextResolved = resolveWorkspacePref(nextPref)
+  if (nextPref === workspacePref && nextResolved === workspaceCurrent) return
+  workspacePref = nextPref
+  workspaceCurrent = nextResolved
+  apply(nextResolved)
+  persist(WORKSPACE_STORAGE_KEY, nextPref)
   emit(workspaceListeners)
+}
+
+export function setWorkspaceTheme(next: Theme): void {
+  setWorkspaceThemePreference(next)
 }
 
 export function toggleWorkspaceTheme(): void {
@@ -168,4 +216,8 @@ export function useTheme(): Theme {
 
 export function useWorkspaceTheme(): Theme {
   return useSyncExternalStore(subscribeWorkspace, getWorkspaceTheme, () => 'light')
+}
+
+export function useWorkspaceThemePreference(): ThemePreference {
+  return useSyncExternalStore(subscribeWorkspace, getWorkspaceThemePreference, () => 'light')
 }
