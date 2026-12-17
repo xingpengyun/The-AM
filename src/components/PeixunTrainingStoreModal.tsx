@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { SelectField } from '@/components/ui/SelectField'
 import {
   BACKDROP_TRANSITION,
   BACKDROP_VARIANTS,
@@ -193,21 +194,18 @@ export function PeixunTrainingStoreModal({
                   />
 
                   {!lockedManagerName && managerOptions.length > 0 ? (
-                    <select
+                    <SelectField
                       aria-label={`${ts.name}归属区域管理`}
                       className="pxg-ts-manager-select"
                       value={ts.managerName ?? ''}
-                      onChange={(e) =>
-                        scheduleStore.updateLane(ts.id, { managerName: e.target.value })
+                      options={[
+                        { value: '', label: '未分区域管理' },
+                        ...managerOptions.map((m) => ({ value: m, label: m }))
+                      ]}
+                      onChange={(next) =>
+                        scheduleStore.updateLane(ts.id, { managerName: next })
                       }
-                    >
-                      <option value="">未分区域管理</option>
-                      {managerOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   ) : lockedManagerName ? (
                     <span className="pxg-ts-manager-pill">{lockedManagerName}</span>
                   ) : null}
@@ -300,19 +298,16 @@ export function PeixunTrainingStoreModal({
                 }}
               />
               {!lockedManagerName && managerOptions.length > 0 ? (
-                <select
+                <SelectField
                   aria-label="新督导归属区域管理"
                   className="pxg-ts-manager-select"
                   value={newManagerName}
-                  onChange={(e) => setNewManagerName(e.target.value)}
-                >
-                  <option value="">未分区域管理</option>
-                  {managerOptions.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: '未分区域管理' },
+                    ...managerOptions.map((m) => ({ value: m, label: m }))
+                  ]}
+                  onChange={(next) => setNewManagerName(next)}
+                />
               ) : null}
               <div className="pxg-ts-cap">
                 <span className="pxg-ts-cap-label">{labels.laneLimitPrefix}</span>

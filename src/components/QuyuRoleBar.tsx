@@ -1,6 +1,8 @@
-import { motion } from 'motion/react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
-import { SPRING_PILL } from '@/lib/motion'
+import { SPRING_PANEL, SPRING_PILL } from '@/lib/motion'
 import type { QuyuAccessContext, QuyuPerspective } from '@/lib/quyu-access'
 import './QuyuRoleBar.css'
 
@@ -18,6 +20,14 @@ export interface QuyuRoleBarProps {
   scheduledStoreCount: number
 }
 
+type OpenMenuKind = 'manager' | 'supervisor' | null
+
+interface PickerItem {
+  value: string
+  label: string
+  hint?: string
+}
+
 export function QuyuRoleBar({
   access,
   perspective,
@@ -33,6 +43,127 @@ export function QuyuRoleBar({
 }: QuyuRoleBarProps) {
   const totalStores = access.visiblePreparingStores.length
   const pendingCount = Math.max(0, totalStores - scheduledStoreCount)
+
+  const [openMenu, setOpenMenu] = useState<OpenMenuKind>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
+
+  const managerBtnRef = useRef<HTMLButtonElement | null>(null)
+  const supervisorBtnRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  const activeItems = useMemo<PickerItem[]>(() => {
+    if (openMenu === 'manager') {
+      return access.managerOptions.map((name) => ({
+        value: name,
+        label: name
+      }))
+    }
+    if (openMenu === 'supervisor') {
+      return allLanesForPicker.map((lane) => ({
+        value: lane.id,
+        label: lane.name,
+        hint: lane.managerName ? `${lane.managerName}组` : undefined
+      }))
+    }
+    return []
+  }, [access.managerOptions, allLanesForPicker, openMenu])
+
+  const enableSearch = activeItems.length >= 8
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!enableSearch || !q) return activeItems
+    return activeItems.filter(
+      (it) =>
+        it.label.toLowerCase().includes(q) ||
+        (it.hint && it.hint.toLowerCase().includes(q))
+    )
+  }, [activeItems, enableSearch, searchQuery])
+
+  const updateMenuPosition = () => {
+    const anchor =
+      openMenu === 'manager'
+        ? managerBtnRef.current
+        : openMenu === 'supervisor'
+          ? supervisorBtnRef.current
+          : null
+    if (!anchor) return
+    const rect = anchor.getBoundingClientRect()
+    const width = 200
+    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
+    setMenuPos({
+      top: rect.bottom + 8,
+      left,
+      width
+    })
+  }
+
+  useLayoutEffect(() => {
+    if (!openMenu) {
+      setMenuPos(null)
+      setSearchQuery('')
+      return
+    }
+    updateMenuPosition()
+    const onReflow = () => updateMenuPosition()
+    window.addEventListener('resize', onReflow)
+    window.addEventListener('scroll', onReflow, true)
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+    }
+  }, [openMenu])
+
+  useEffect(() => {
+    if (!openMenu) return
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        menuRef.current?.contains(target) ||
+        managerBtnRef.current?.contains(target) ||
+        supervisorBtnRef.current?.contains(target)
+      ) {
+        return
+      }
+      setOpenMenu(null)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null)
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [openMenu])
+
+  const handleTabClick = (tabId: QuyuPerspective) => {
+    if (tabId === 'gm_all') {
+      setOpenMenu(null)
+      onPerspectiveChange('gm_all')
+      return
+    }
+    const hasOptions =
+      tabId === 'manager'
+        ? access.managerOptions.length > 0
+        : allLanesForPicker.length > 0
+
+    if (perspective !== tabId) {
+      onPerspectiveChange(tabId)
+      setOpenMenu(hasOptions ? tabId : null)
+    } else {
+      setOpenMenu((prev) => (prev === tabId ? null : hasOptions ? tabId : null))
+    }
+  }
+
+  const currentSelectedValue =
+    openMenu === 'manager'
+      ? selectedManagerName || access.managerOptions[0] || ''
+      : openMenu === 'supervisor'
+        ? selectedSupervisorLaneId || allLanesForPicker[0]?.id || ''
+        : ''
 
   return (
     <div className="quyu-role-bar" role="region" aria-label="区域运营三级权限控制栏">
@@ -63,26 +194,44 @@ export function QuyuRoleBar({
           </span>
         </div>
 
-        {/* 部门管理专属：三级视角切换与具体人员筛选 */}
+        {/* 部门管理专属：三级视角切换（下拉弹层浮起，不改变顶栏布局宽度） */}
         {access.canSwitchPerspective ? (
           <div className="quyu-gm-controls">
             <div className="quyu-seg-switch" role="tablist" aria-label="部门管理视角切换">
               {(
                 [
-                  { id: 'gm_all', label: '全部权限' },
-                  { id: 'manager', label: '区域管理' },
-                  { id: 'supervisor', label: '区域督导' }
+                  { id: 'gm_all', label: '全部权限', hasMenu: false },
+                  {
+                    id: 'manager',
+                    label: '区域管理',
+                    hasMenu: access.managerOptions.length > 0
+                  },
+                  {
+                    id: 'supervisor',
+                    label: '区域督导',
+                    hasMenu: allLanesForPicker.length > 0
+                  }
                 ] as const
               ).map((tab) => {
                 const active = perspective === tab.id
+                const isMenuOpen = openMenu === tab.id
                 return (
                   <button
                     key={tab.id}
+                    ref={
+                      tab.id === 'manager'
+                        ? managerBtnRef
+                        : tab.id === 'supervisor'
+                          ? supervisorBtnRef
+                          : undefined
+                    }
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    aria-expanded={tab.hasMenu ? isMenuOpen : undefined}
+                    aria-haspopup={tab.hasMenu ? 'listbox' : undefined}
                     className={`quyu-seg-btn${active ? ' is-active' : ''}`}
-                    onClick={() => onPerspectiveChange(tab.id)}
+                    onClick={() => handleTabClick(tab.id)}
                   >
                     {active ? (
                       <motion.span
@@ -92,42 +241,29 @@ export function QuyuRoleBar({
                         aria-hidden="true"
                       />
                     ) : null}
-                    <span className="quyu-seg-label">{tab.label}</span>
+                    <span className="quyu-seg-label inline-flex items-center gap-1">
+                      <span>{tab.label}</span>
+                      {tab.hasMenu ? (
+                        <svg
+                          className={`h-3 w-3 opacity-75 transition-transform duration-150${
+                            isMenuOpen ? ' rotate-180' : ''
+                          }`}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      ) : null}
+                    </span>
                   </button>
                 )
               })}
             </div>
-
-            {perspective === 'manager' && access.managerOptions.length > 0 ? (
-              <select
-                aria-label="选择要查看的区域管理"
-                className="quyu-role-select"
-                value={selectedManagerName || access.managerOptions[0] || ''}
-                onChange={(e) => onSelectManagerName(e.target.value)}
-              >
-                {access.managerOptions.map((name) => (
-                  <option key={name} value={name}>
-                    区域管理 · {name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-
-            {perspective === 'supervisor' && allLanesForPicker.length > 0 ? (
-              <select
-                aria-label="选择要查看的区域督导"
-                className="quyu-role-select"
-                value={selectedSupervisorLaneId || allLanesForPicker[0]?.id || ''}
-                onChange={(e) => onSelectSupervisorLaneId(e.target.value)}
-              >
-                {allLanesForPicker.map((lane) => (
-                  <option key={lane.id} value={lane.id}>
-                    区域督导 · {lane.name}
-                    {lane.managerName ? `（${lane.managerName}组）` : ''}
-                  </option>
-                ))}
-              </select>
-            ) : null}
           </div>
         ) : null}
 
@@ -166,6 +302,107 @@ export function QuyuRoleBar({
           </span>
         ) : null}
       </div>
+
+      {/* Portal 悬浮下拉选择器：不挤压、不改变顶栏任何布局 */}
+      {createPortal(
+        <AnimatePresence>
+          {openMenu && menuPos ? (
+            <motion.div
+              ref={menuRef}
+              role="listbox"
+              aria-label={openMenu === 'manager' ? '选择区域管理' : '选择区域督导'}
+              initial={{ opacity: 0, scale: 0.97, y: -4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: -3 }}
+              transition={SPRING_PANEL}
+              style={{
+                position: 'fixed',
+                top: menuPos.top,
+                left: menuPos.left,
+                width: menuPos.width,
+                transformOrigin: 'top right'
+              }}
+              className="ui-select-popover"
+            >
+              {enableSearch ? (
+                <div className="ui-select-search">
+                  <svg
+                    className="ui-select-search-ico"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    placeholder="搜索姓名…"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+              ) : null}
+
+              <div className="ui-select-list">
+                {filteredItems.length === 0 ? (
+                  <div className="ui-select-empty">无匹配成员</div>
+                ) : (
+                  filteredItems.map((item) => {
+                    const isSelected = item.value === currentSelectedValue
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          if (openMenu === 'manager') {
+                            onSelectManagerName(item.value)
+                          } else {
+                            onSelectSupervisorLaneId(item.value)
+                          }
+                          setOpenMenu(null)
+                        }}
+                        className={`ui-select-option${isSelected ? ' is-selected' : ''}`}
+                      >
+                        <span className="ui-select-option-label">{item.label}</span>
+                        {item.hint ? (
+                          <span className="ui-select-option-hint">{item.hint}</span>
+                        ) : null}
+                        {isSelected ? (
+                          <svg
+                            className="ui-select-check"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        ) : null}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   )
 }

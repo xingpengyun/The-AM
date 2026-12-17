@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { SPRING_PILL } from '@/lib/motion'
 import {
   departmentByKey,
@@ -88,30 +89,18 @@ export default function OverviewView() {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode('departments')}
-            className={`rounded-[6px] px-4 py-1.5 text-[12px] font-semibold transition-all ${
-              viewMode === 'departments'
-                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-            }`}
-          >
-            部门矩阵
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('pipeline')}
-            className={`rounded-[6px] px-4 py-1.5 text-[12px] font-semibold transition-all ${
-              viewMode === 'pipeline'
-                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-            }`}
-          >
-            阶段流水线
-          </button>
-        </div>
+        <SegmentedControl
+          aria-label="总览视图切换"
+          layoutId="overview-view-mode-pill"
+          variant="brand"
+          size="md"
+          value={viewMode}
+          options={[
+            { value: 'departments', label: '部门矩阵' },
+            { value: 'pipeline', label: '阶段流水线' }
+          ]}
+          onChange={(next) => setViewMode(next)}
+        />
       </header>
 
       {/* 核心总览卡：平直顶栏阶段切换 + 4 枚指标仓 */}

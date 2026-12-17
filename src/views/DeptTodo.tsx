@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { departmentOfParam, displayStageOf, formatStageLabel, stages } from '@/data/org'
 import { getAllTaskRecords, saveTaskRecord, type TaskRecord } from '@/data/task-records'
 import { taskTriggerLabels, tasksOfDepartment, triggerTypeOf } from '@/data/tasks'
@@ -129,7 +130,7 @@ export default function DeptTodo() {
             type="button"
             onClick={() => setTab('todo')}
             className={`min-pod flex items-center justify-between p-5 text-left transition-all ${
-              tab === 'todo' ? 'ring-2 ring-[var(--min-black)]' : 'min-pod-hover'
+              tab === 'todo' ? 'ring-2 ring-[var(--primary)]' : 'min-pod-hover'
             }`}
           >
             <div>
@@ -147,7 +148,7 @@ export default function DeptTodo() {
             type="button"
             onClick={() => setTab('active')}
             className={`min-pod flex items-center justify-between p-5 text-left transition-all ${
-              tab === 'active' ? 'ring-2 ring-[var(--min-black)]' : 'min-pod-hover'
+              tab === 'active' ? 'ring-2 ring-[var(--primary)]' : 'min-pod-hover'
             }`}
           >
             <div>
@@ -165,7 +166,7 @@ export default function DeptTodo() {
             type="button"
             onClick={() => setTab('done')}
             className={`min-pod flex items-center justify-between p-5 text-left transition-all ${
-              tab === 'done' ? 'ring-2 ring-[var(--min-black)]' : 'min-pod-hover'
+              tab === 'done' ? 'ring-2 ring-[var(--primary)]' : 'min-pod-hover'
             }`}
           >
             <div>
@@ -183,29 +184,20 @@ export default function DeptTodo() {
 
       <section className="min-frosted-card p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-[8px] bg-[var(--min-pod)] p-1">
-            {(
-              [
-                { key: 'todo', label: '待办理', count: counts.todo },
-                { key: 'active', label: '推进中', count: counts.active },
-                { key: 'done', label: '已完成', count: counts.done },
-                { key: 'all', label: '全部', count: counts.total }
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={`rounded-[6px] px-3.5 py-1 text-[11.5px] font-semibold transition-all ${
-                  tab === item.key
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                    : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                }`}
-              >
-                {item.label} <span className="opacity-70">{item.count}</span>
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            aria-label="待办状态筛选"
+            layoutId="dept-todo-tab-pill"
+            variant="brand"
+            size="sm"
+            value={tab}
+            options={[
+              { value: 'todo', label: `待办理 ${counts.todo}` },
+              { value: 'active', label: `推进中 ${counts.active}` },
+              { value: 'done', label: `已完成 ${counts.done}` },
+              { value: 'all', label: `全部 ${counts.total}` }
+            ]}
+            onChange={(next) => setTab(next)}
+          />
 
           <div className="flex flex-wrap items-center gap-2.5">
             <HandoverSelect

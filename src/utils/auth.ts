@@ -85,6 +85,91 @@ export const QUYU_ROLE_LABELS: Record<QuyuRole, string> = {
 export const DEFAULT_PASSWORD = '123'
 export const DEMO_MEMBER_PASSWORD = '123456'
 
+interface BuiltinTestAccountSpec {
+  username: string
+  displayName: string
+  role: 'dept_admin' | 'region_admin' | 'staff'
+  department: DepartmentKey
+  gender: Gender
+  quyuRole?: QuyuRole
+  managerUsername?: string
+  managedProvinces?: string[]
+}
+
+/* 内置各部门固定测试账号（共 28 个，统一密码 123456，覆盖 9 个部门：每部门 1 部门管理 + 至少 2 名一线员工 + 区域管理） */
+export const BUILTIN_TEST_ACCOUNTS: ReadonlyArray<BuiltinTestAccountSpec> = [
+  // 1. 招商中心（1 管理 + 2 员工）
+  { username: 'zs_mgr', displayName: '陈招商', role: 'dept_admin', department: 'zhaoshang', gender: 'male' },
+  { username: 'zs_01', displayName: '林拓客', role: 'staff', department: 'zhaoshang', gender: 'female' },
+  { username: 'zs_02', displayName: '谢拓展', role: 'staff', department: 'zhaoshang', gender: 'male' },
+  // 2. 营建空间设计部（1 管理 + 2 员工）
+  { username: 'yj_mgr', displayName: '周营建', role: 'dept_admin', department: 'yingjian', gender: 'male' },
+  { username: 'yj_01', displayName: '吴空间', role: 'staff', department: 'yingjian', gender: 'female' },
+  { username: 'yj_02', displayName: '唐施工', role: 'staff', department: 'yingjian', gender: 'male' },
+  // 3. 总部市场部（1 管理 + 2 员工）
+  { username: 'sc_mgr', displayName: '郑市场', role: 'dept_admin', department: 'shichang', gender: 'female' },
+  { username: 'sc_01', displayName: '王品牌', role: 'staff', department: 'shichang', gender: 'male' },
+  { username: 'sc_02', displayName: '黄策划', role: 'staff', department: 'shichang', gender: 'female' },
+  // 4. 运营中心客服部（1 管理 + 2 员工）
+  { username: 'kf_mgr', displayName: '孙客服', role: 'dept_admin', department: 'kefu', gender: 'female' },
+  { username: 'kf_01', displayName: '赵建群', role: 'staff', department: 'kefu', gender: 'female' },
+  { username: 'kf_02', displayName: '徐跟进', role: 'staff', department: 'kefu', gender: 'male' },
+  // 5. 运营中心培训部（1 管理 + 2 员工）
+  { username: 'px_mgr', displayName: '钱培训', role: 'dept_admin', department: 'peixun', gender: 'female' },
+  { username: 'px_01', displayName: '冯讲师', role: 'staff', department: 'peixun', gender: 'male' },
+  { username: 'px_02', displayName: '宋助教', role: 'staff', department: 'peixun', gender: 'female' },
+  // 6. 运营中心区域运营部（1 部门管理 + 1 区域管理 + 2 区域督导）
+  {
+    username: 'qy_mgr',
+    displayName: '卫运营',
+    role: 'dept_admin',
+    department: 'quyu',
+    gender: 'male',
+    quyuRole: 'gm'
+  },
+  {
+    username: 'qy_reg1',
+    displayName: '沈区域',
+    role: 'region_admin',
+    department: 'quyu',
+    gender: 'male',
+    quyuRole: 'regional_manager',
+    managedProvinces: ['云南省', '四川省']
+  },
+  {
+    username: 'qy_sup1',
+    displayName: '韩督导',
+    role: 'staff',
+    department: 'quyu',
+    gender: 'male',
+    quyuRole: 'supervisor',
+    managerUsername: 'qy_reg1',
+    managedProvinces: ['云南省', '四川省']
+  },
+  {
+    username: 'qy_sup2',
+    displayName: '杨督导',
+    role: 'staff',
+    department: 'quyu',
+    gender: 'female',
+    quyuRole: 'supervisor',
+    managerUsername: 'qy_reg1',
+    managedProvinces: ['云南省', '四川省']
+  },
+  // 7. 云南线上运营部（1 管理 + 2 员工）
+  { username: 'ol_mgr', displayName: '朱线上', role: 'dept_admin', department: 'yunnan-online', gender: 'male' },
+  { username: 'ol_01', displayName: '秦投流', role: 'staff', department: 'yunnan-online', gender: 'female' },
+  { username: 'ol_02', displayName: '高运营', role: 'staff', department: 'yunnan-online', gender: 'male' },
+  // 8. 云南系统运维部（1 管理 + 2 员工）
+  { username: 'op_mgr', displayName: '尤运维', role: 'dept_admin', department: 'yunnan-sysops', gender: 'male' },
+  { username: 'op_01', displayName: '许系统', role: 'staff', department: 'yunnan-sysops', gender: 'male' },
+  { username: 'op_02', displayName: '罗维护', role: 'staff', department: 'yunnan-sysops', gender: 'male' },
+  // 9. 运营中心合规管理部（1 管理 + 2 员工）
+  { username: 'hg_mgr', displayName: '何合规', role: 'dept_admin', department: 'compliance', gender: 'female' },
+  { username: 'hg_01', displayName: '吕稽核', role: 'staff', department: 'compliance', gender: 'male' },
+  { username: 'hg_02', displayName: '邓巡查', role: 'staff', department: 'compliance', gender: 'female' }
+]
+
 export interface StoredAccount {
   username: string
   displayName: string
@@ -1230,6 +1315,18 @@ export function listRegionAdminAccounts(): AccountSummary[] {
     .map(toSummary)
 }
 
+/* 返回指定部门的已开通一线成员账号（严格排除管理员、部门主管与区域主管） */
+export function listDepartmentStaffAccounts(deptKey: DepartmentKey): AccountSummary[] {
+  return readAccounts()
+    .filter((a) => {
+      if (a.role !== 'staff') return false
+      if (permissionOf(a) !== 'active') return false
+      const depts = resolveAccountDepartments(a) ?? []
+      return depts.includes(deptKey) || a.department === deptKey
+    })
+    .map(toSummary)
+}
+
 export function subscribeAccountsChanged(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {}
   const onStorage = (e: StorageEvent) => {
@@ -1247,6 +1344,8 @@ export function subscribeAccountsChanged(listener: () => void): () => void {
 export async function ensureSeeded(): Promise<void> {
   let accounts = readAccounts()
   const now = new Date().toISOString()
+  let dirty = false
+  let displayNameChanged = false
 
   if (accounts.length === 0) {
     const saltBytes = new Uint8Array(SALT_BYTES)
@@ -1263,17 +1362,63 @@ export async function ensureSeeded(): Promise<void> {
       createdAt: now,
       updatedAt: now
     }
-    writeAccounts([adminAccount])
-    return
+    accounts = [adminAccount]
+    dirty = true
   }
-
-  let dirty = false
-  let displayNameChanged = false
 
   // 自动移除历史默认播种的虚假演示账号，保留原始管理员与所有真实创建账号
   const withoutDemos = accounts.filter((a) => !SEEDED_DEMO_USERNAMES.has(a.username))
   if (withoutDemos.length !== accounts.length) {
     accounts = withoutDemos
+    dirty = true
+  }
+
+  // 幂等补种 20 个内置固定测试账号（共用一次 PBKDF2 派生，启动无卡顿，不覆盖已存在账号）
+  const existingUsernames = new Set(accounts.map((a) => a.username.toLowerCase()))
+  const missingSpecs = BUILTIN_TEST_ACCOUNTS.filter(
+    (spec) => !existingUsernames.has(spec.username.toLowerCase())
+  )
+  if (missingSpecs.length > 0) {
+    const sharedSaltBytes = new Uint8Array(SALT_BYTES)
+    crypto.getRandomValues(sharedSaltBytes)
+    const sharedSalt = toBase64(sharedSaltBytes)
+    const sharedHash = await deriveHash(DEMO_MEMBER_PASSWORD, sharedSalt, DEFAULT_ITERATIONS)
+
+    for (const spec of missingSpecs) {
+      let taskIds: string[] | undefined
+      if (spec.role === 'staff') {
+        const rawIds = standardTasks
+          .filter((t) => t.dept === spec.department && !isAdminOnlyTask(t.id))
+          .map((t) => t.id)
+        taskIds =
+          spec.department === 'zhaoshang'
+            ? rawIds.filter((id) => !id.startsWith('zhaoshang:s1:') && !id.startsWith('zhaoshang:s2:'))
+            : rawIds
+      }
+      accounts.push({
+        username: spec.username,
+        displayName: spec.displayName,
+        role: spec.role,
+        department: spec.department,
+        departments: [spec.department],
+        gender: spec.gender,
+        salt: sharedSalt,
+        hash: sharedHash,
+        iterations: DEFAULT_ITERATIONS,
+        permission: 'active',
+        taskIds,
+        modules: defaultModulesFor({
+          role: spec.role,
+          department: spec.department,
+          departments: [spec.department]
+        }),
+        quyuRole: spec.quyuRole,
+        managerUsername: spec.managerUsername,
+        managedProvinces: spec.managedProvinces,
+        createdAt: now,
+        updatedAt: now
+      })
+    }
     dirty = true
   }
 

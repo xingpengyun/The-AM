@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
+import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS } from '@/lib/motion'
 import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
@@ -159,7 +161,14 @@ export default function AppLayout() {
           <StageAxis />
         ) : null}
         <main className="content">
-          <Outlet />
+          <motion.div
+            key={location.pathname}
+            initial={PAGE_TRANSITION_VARIANTS.initial}
+            animate={PAGE_TRANSITION_VARIANTS.animate}
+            transition={PAGE_TRANSITION}
+          >
+            <Outlet />
+          </motion.div>
           <footer className="foot">云阿蛮 管理后台</footer>
         </main>
       </div>

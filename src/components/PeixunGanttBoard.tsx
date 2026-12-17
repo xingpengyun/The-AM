@@ -10,6 +10,8 @@ import {
   SPRING_PILL
 } from '@/lib/motion'
 import { HandoverDateRangePicker } from '@/components/HandoverPickers'
+import { SelectField } from '@/components/ui/SelectField'
+import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { PeixunAssessmentModal } from '@/components/PeixunAssessmentModal'
 import { PeixunTrainingStoreModal } from '@/components/PeixunTrainingStoreModal'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
@@ -111,6 +113,7 @@ interface ModalDraft {
   startDate: string
   endDate: string
   tone?: PeixunGanttTone
+  assignees?: string[]
 }
 
 const TONE_LABELS: Record<PeixunGanttTone, string> = {
@@ -821,7 +824,10 @@ export function PeixunGanttBoard({
       endDate,
       tone: modal.tone,
       tags: existingItem?.tags ?? [],
-      assignees: existingItem?.assignees ?? []
+      assignees:
+        modal.assignees && modal.assignees.length > 0
+          ? modal.assignees
+          : (existingItem?.assignees ?? [])
     }
 
     if (targetId) {
@@ -853,9 +859,65 @@ export function PeixunGanttBoard({
     }
   }
 
+  const cleanupTeachingSupportTags = (deletedItem?: PeixunGanttItem | null) => {
+    if (
+      !deletedItem ||
+      scheduleStore !== quyuSupervisorStore ||
+      deletedItem.taskKind !== 'teaching'
+    ) {
+      return
+    }
+    const laneName = trainingStoreMap.get(deletedItem.trainingStoreId)?.name?.trim()
+    const namesToCheck = Array.from(
+      new Set(
+        [
+          ...(deletedItem.assignees ?? []).map((n) => n.trim()),
+          laneName ?? ''
+        ].filter(Boolean)
+      )
+    )
+    if (namesToCheck.length === 0) return
+
+    const remainingItems = scheduleStore
+      .getItems()
+      .filter((it) => it.id !== deletedItem.id && it.taskKind === 'teaching')
+
+    const peixunList = peixunScheduleStore.getItems()
+    for (const pxItem of peixunList) {
+      const sameStore =
+        (deletedItem.storeId && pxItem.storeId === deletedItem.storeId) ||
+        (deletedItem.storeName && pxItem.storeName === deletedItem.storeName)
+      if (!sameStore || !pxItem.tags?.length) continue
+
+      const nextTags = pxItem.tags.filter((tag) => {
+        if (!tag.startsWith('带教:')) return true
+        const personName = tag.slice(3).trim()
+        if (!namesToCheck.includes(personName)) return true
+        const stillTeachingSameStore = remainingItems.some((rem) => {
+          const remSameStore =
+            (pxItem.storeId && rem.storeId === pxItem.storeId) ||
+            (pxItem.storeName && rem.storeName === pxItem.storeName)
+          if (!remSameStore) return false
+          const remLaneName = trainingStoreMap.get(rem.trainingStoreId)?.name?.trim()
+          return (
+            (rem.assignees ?? []).some((a) => a.trim() === personName) ||
+            remLaneName === personName
+          )
+        })
+        return stillTeachingSameStore
+      })
+
+      if (nextTags.length !== pxItem.tags.length) {
+        peixunScheduleStore.updateItem(pxItem.id, { tags: nextTags })
+      }
+    }
+  }
+
   const handleDeleteModal = () => {
     if (!modal?.id) return
+    const deletedItem = items.find((it) => it.id === modal.id)
     scheduleStore.deleteItem(modal.id)
+    cleanupTeachingSupportTags(deletedItem)
     setModal(null)
     toast(`已删除该条${labels.scheduleNoun}`, 'info')
   }
@@ -870,6 +932,7 @@ export function PeixunGanttBoard({
     const operatorName = (session?.displayName || lane?.name || '督导').trim()
 
     scheduleStore.deleteItem(modal.id)
+    cleanupTeachingSupportTags(targetItem)
     setModal(null)
 
     const leaderName = (
@@ -918,10 +981,43 @@ export function PeixunGanttBoard({
     )
   }
 
+  const isQuyuSupervisorBoard = scheduleStore === quyuSupervisorStore
+
   const isLockedOpeningItem = (
     item?: Pick<PeixunGanttItem, 'taskKind'> | null
   ): boolean =>
-    scheduleStore === quyuSupervisorStore && item?.taskKind !== 'inspection'
+    isQuyuSupervisorBoard &&
+    item?.taskKind !== 'inspection' &&
+    item?.taskKind !== 'teaching'
+
+  const resolveItemToneClass = (
+    item: Pick<PeixunGanttItem, 'tone' | 'taskKind'>
+  ): string => {
+    if (item.tone) return `is-tone-${item.tone}`
+    if (isQuyuSupervisorBoard) {
+      if (item.taskKind === 'inspection') return 'is-tone-emerald'
+      if (item.taskKind === 'teaching') return 'is-tone-violet'
+      return 'is-tone-sky'
+    }
+    return 'is-tone-none'
+  }
+
+  const resolveItemKindClass = (
+    item: Pick<PeixunGanttItem, 'taskKind'>
+  ): string => {
+    if (!isQuyuSupervisorBoard) return ''
+    if (item.taskKind === 'inspection') return ' is-kind-inspection'
+    if (item.taskKind === 'teaching') return ' is-kind-teaching'
+    return ' is-kind-opening'
+  }
+
+  const resolveKindPillMeta = (
+    item: Pick<PeixunGanttItem, 'taskKind'>
+  ): { cls: string; label: string } => {
+    if (item.taskKind === 'inspection') return { cls: 'is-inspection', label: '巡检' }
+    if (item.taskKind === 'teaching') return { cls: 'is-teaching', label: '教学' }
+    return { cls: 'is-opening', label: '开店' }
+  }
 
   const startBarDrag = (
     e: React.PointerEvent<HTMLElement>,
@@ -1092,6 +1188,23 @@ export function PeixunGanttBoard({
         </div>
 
         <div className="pxg-topbar-right">
+          {isQuyuSupervisorBoard ? (
+            <div className="pxg-kind-legend" aria-label="任务类型图例">
+              <span className="pxg-kind-legend-item is-opening">
+                <i className="pxg-kind-legend-dot" aria-hidden="true" />
+                开店
+              </span>
+              <span className="pxg-kind-legend-item is-inspection">
+                <i className="pxg-kind-legend-dot" aria-hidden="true" />
+                巡检
+              </span>
+              <span className="pxg-kind-legend-item is-teaching">
+                <i className="pxg-kind-legend-dot" aria-hidden="true" />
+                教学
+              </span>
+            </div>
+          ) : null}
+
           {overloadSummary.overloadedDateCount > 0 && overloadSummary.firstOverloadedDate && (
             <button
               type="button"
@@ -1231,7 +1344,11 @@ export function PeixunGanttBoard({
           onDragOver={(e) => {
             const types = Array.from(e.dataTransfer.types)
             const isInspectionDrag = types.includes('application/x-peixun-inspection')
-            if ((readOnly && !isInspectionDrag) || !types.includes('application/x-peixun-store')) {
+            const isIdleStaffDrag = types.includes('application/x-quyu-idle-staff')
+            const isStoreDrag = types.includes('application/x-peixun-store')
+            if (isIdleStaffDrag) {
+              if (readOnly) return
+            } else if ((readOnly && !isInspectionDrag) || !isStoreDrag) {
               return
             }
             e.preventDefault()
@@ -1383,7 +1500,11 @@ export function PeixunGanttBoard({
                     onDragOver={(e) => {
                       const types = Array.from(e.dataTransfer.types)
                       const isInspectionDrag = types.includes('application/x-peixun-inspection')
-                      if ((readOnly && !isInspectionDrag) || !types.includes('application/x-peixun-store')) {
+                      const isIdleStaffDrag = types.includes('application/x-quyu-idle-staff')
+                      const isStoreDrag = types.includes('application/x-peixun-store')
+                      if (isIdleStaffDrag) {
+                        if (readOnly) return
+                      } else if ((readOnly && !isInspectionDrag) || !isStoreDrag) {
                         return
                       }
                       e.preventDefault()
@@ -1394,14 +1515,20 @@ export function PeixunGanttBoard({
                       const row = resolveDropRow(e.clientY, e.currentTarget)
                       const dateIso =
                         timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
-                      const previewSpan = isInspectionDrag ? 1 : 7
+                      const previewSpan = isIdleStaffDrag ? 3 : isInspectionDrag ? 1 : 7
+                      const previewText = isIdleStaffDrag
+                        ? '松手安排排期'
+                        : isInspectionDrag
+                          ? '松手排入巡检'
+                          : '松手排入此位置'
                       setExternalDrop((prev) => {
                         if (
                           prev &&
                           prev.trainingStoreId === ts.id &&
                           prev.dayIdx === dayIdx &&
                           prev.row === row &&
-                          prev.spanDays === previewSpan
+                          prev.spanDays === previewSpan &&
+                          prev.storeName === previewText
                         ) {
                           return prev
                         }
@@ -1411,7 +1538,7 @@ export function PeixunGanttBoard({
                           dayIdx,
                           row,
                           spanDays: previewSpan,
-                          storeName: isInspectionDrag ? '松手排入巡检' : '松手排入此位置'
+                          storeName: previewText
                         }
                       })
                     }}
@@ -1423,6 +1550,56 @@ export function PeixunGanttBoard({
                       }
                     }}
                     onDrop={(e) => {
+                      const idleStaffRaw = e.dataTransfer.getData('application/x-quyu-idle-staff')
+                      if (idleStaffRaw) {
+                        if (readOnly) return
+                        e.preventDefault()
+                        externalPointerRef.current = null
+                        setExternalDragActive(false)
+                        setExternalDrop(null)
+                        try {
+                          const staffPayload = JSON.parse(idleStaffRaw) as {
+                            name?: string
+                            dept?: 'quyu' | 'peixun'
+                            deptLabel?: string
+                            laneId?: string
+                          }
+                          if (!staffPayload.name) return
+                          const dayIdx = resolveDropDayIdx(e.clientX, e.currentTarget)
+                          const startDate =
+                            timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
+                          if (startDate < todayIso) {
+                            toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
+                            return
+                          }
+                          const matchedLane =
+                            staffPayload.dept === 'quyu' && staffPayload.laneId
+                              ? trainingStores.find((lane) => lane.id === staffPayload.laneId)
+                              : undefined
+                          const targetLaneId = matchedLane?.id ?? ts.id
+                          const defaultStoreId =
+                            selectedStoreId ??
+                            stores.find((s) => !items.some((it) => it.storeId === s.id))?.id ??
+                            stores[0]?.id ??
+                            ''
+                          setModal({
+                            storeId: defaultStoreId,
+                            trainingStoreId: targetLaneId,
+                            description:
+                              staffPayload.dept === 'peixun'
+                                ? `培训部支援：${staffPayload.name}`
+                                : '',
+                            startDate,
+                            endDate: addDaysISO(startDate, 2),
+                            tone: staffPayload.dept === 'peixun' ? 'violet' : undefined,
+                            assignees: [staffPayload.name]
+                          })
+                        } catch {
+                          // ignore malformed drag payload
+                        }
+                        return
+                      }
+
                       const raw = e.dataTransfer.getData('application/x-peixun-store')
                       if (!raw) return
                       const isInspectionDrag =
@@ -1667,12 +1844,19 @@ export function PeixunGanttBoard({
                           const matchedCheckIn = findMatchedCheckInForSchedule(item, inspections)
                           const isDone = Boolean(item.completed || matchedCheckIn)
                           const isLockedOpening = isLockedOpeningItem(item)
-                          const toneClass = item.tone ? `is-tone-${item.tone}` : 'is-tone-none'
+                          const toneClass = resolveItemToneClass(item)
+                          const kindClass = resolveItemKindClass(item)
+                          const visibleTags = (item.tags ?? []).filter(
+                            (tag) =>
+                              !isQuyuSupervisorBoard ||
+                              (tag !== '巡检' && tag !== '开店' && tag !== '教学')
+                          )
+                          const kindPill = resolveKindPillMeta(item)
 
                           return (
                             <div
                               key={item.id}
-                              className={`pxg-bar ${toneClass}${
+                              className={`pxg-bar ${toneClass}${kindClass}${
                                 isDragging ? ' is-dragging' : ''
                               }${isDone ? ' is-completed' : ''}${
                                 overload.isOverloaded ? ' is-over-capacity' : ''
@@ -1723,16 +1907,20 @@ export function PeixunGanttBoard({
 
                               <div className="pxg-bar-body">
                                 <div className="pxg-bar-title-row">
+                                  {isQuyuSupervisorBoard ? (
+                                    <span className={`pxg-kind-pill ${kindPill.cls}`}>
+                                      {kindPill.label}
+                                    </span>
+                                  ) : null}
                                   <span className="pxg-bar-title">{labelText}</span>
-                                  {item.tags &&
-                                    item.tags.slice(0, 2).map((tag) => (
-                                      <span key={tag} className="pxg-bar-tag">
-                                        {tag}
-                                      </span>
-                                    ))}
-                                  {item.tags && item.tags.length > 2 && (
+                                  {visibleTags.slice(0, 2).map((tag) => (
+                                    <span key={tag} className="pxg-bar-tag">
+                                      {tag}
+                                    </span>
+                                  ))}
+                                  {visibleTags.length > 2 && (
                                     <span className="pxg-bar-tag">
-                                      +{item.tags.length - 2}
+                                      +{visibleTags.length - 2}
                                     </span>
                                   )}
                                   {overload.isOverloaded && (
@@ -1837,12 +2025,13 @@ export function PeixunGanttBoard({
                       item.storeId,
                       item.storeName
                     )
-                    const cardToneClass = item.tone ? `is-tone-${item.tone}` : 'is-tone-none'
+                    const cardToneClass = resolveItemToneClass(item)
+                    const cardKindClass = resolveItemKindClass(item)
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        className={`pxg-board-card ${cardToneClass}${
+                        className={`pxg-board-card ${cardToneClass}${cardKindClass}${
                           overload.isOverloaded ? ' is-over-capacity' : ''
                         }`}
                         onClick={() => openEditModal(item)}
@@ -1851,6 +2040,11 @@ export function PeixunGanttBoard({
                           {item.tone && (
                             <span className="pxg-bar-accent" aria-hidden="true" />
                           )}
+                          {isQuyuSupervisorBoard ? (
+                            <span className={`pxg-kind-pill ${resolveKindPillMeta(item).cls}`}>
+                              {resolveKindPillMeta(item).label}
+                            </span>
+                          ) : null}
                           <span className="pxg-bar-title" style={{ fontSize: 12.5 }}>
                             {item.storeName || item.title}
                           </span>
@@ -1902,12 +2096,13 @@ export function PeixunGanttBoard({
                 item.storeId,
                 item.storeName
               )
-              const listToneClass = item.tone ? `is-tone-${item.tone}` : 'is-tone-none'
+              const listToneClass = resolveItemToneClass(item)
+              const listKindClass = resolveItemKindClass(item)
               return (
                 <button
                   key={item.id}
                   type="button"
-                  className={`pxg-list-row ${listToneClass}${
+                  className={`pxg-list-row ${listToneClass}${listKindClass}${
                     overload.isOverloaded ? ' is-over-capacity' : ''
                   }`}
                   onClick={() => openEditModal(item)}
@@ -1916,6 +2111,11 @@ export function PeixunGanttBoard({
                   <span className="pxg-list-ts-tag">{ts?.name ?? labels.laneNoun}</span>
                   <div className="pxg-bar-body">
                     <div className="pxg-bar-title-row">
+                      {isQuyuSupervisorBoard ? (
+                        <span className={`pxg-kind-pill ${resolveKindPillMeta(item).cls}`}>
+                          {resolveKindPillMeta(item).label}
+                        </span>
+                      ) : null}
                       <span className="pxg-bar-title">
                         {item.storeName || item.title}
                       </span>
@@ -1946,50 +2146,14 @@ export function PeixunGanttBoard({
 
       {/* 新增 / 编辑排期弹窗 */}
       <AnimatePresence>
-        {modal ? (
-          <motion.div
-            key="pxg-edit-backdrop"
-            {...BACKDROP_VARIANTS}
-            transition={BACKDROP_TRANSITION}
-            className="pxg-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={modal.id ? labels.editScheduleTitle : labels.newScheduleTitle}
-            onClick={() => setModal(null)}
-          >
-            <motion.div
-              key="pxg-edit-card"
-              {...MODAL_VARIANTS}
-              transition={SPRING_PANEL}
-              className="pxg-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-            <div className="pxg-modal-head">
-              <span>
-                {readOnly
-                  ? `查看${labels.scheduleNoun}详情`
-                  : modal.id
-                    ? labels.editScheduleTitle
-                    : labels.newScheduleTitle}
-              </span>
-              <button
-                type="button"
-                className="pxg-bar-more"
-                onClick={() => setModal(null)}
-                aria-label="关闭"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="pxg-modal-body">
-              {modal.id ? (
-                (() => {
-                  const modalStoreName =
-                    stores.find((s) => s.id === modal.storeId)?.name ??
-                    items.find((it) => it.id === modal.id)?.storeName ??
-                    ''
-                  const checkIn = findMatchedCheckInForSchedule(
+        {modal
+          ? (() => {
+              const modalStoreName =
+                stores.find((s) => s.id === modal.storeId)?.name ??
+                items.find((it) => it.id === modal.id)?.storeName ??
+                ''
+              const modalCheckIn = modal.id
+                ? findMatchedCheckInForSchedule(
                     {
                       storeId: modal.storeId,
                       storeName: modalStoreName,
@@ -1997,328 +2161,386 @@ export function PeixunGanttBoard({
                     },
                     inspections
                   )
-                  return (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line-soft)] pb-3 text-[12.5px]">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[var(--ink-2)]">打卡状态</span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium ${
-                            checkIn
-                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                              : 'bg-[var(--neutral-3)] text-[var(--ink-3)]'
-                          }`}
+                : null
+
+              return (
+                <motion.div
+                  key="pxg-edit-backdrop"
+                  {...BACKDROP_VARIANTS}
+                  transition={BACKDROP_TRANSITION}
+                  className="pxg-modal-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={modal.id ? labels.editScheduleTitle : labels.newScheduleTitle}
+                  onClick={() => setModal(null)}
+                >
+                  <motion.div
+                    key="pxg-edit-card"
+                    {...MODAL_VARIANTS}
+                    transition={SPRING_PANEL}
+                    className="pxg-modal pxg-modal--tray"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="pxg-modal-head">
+                      <span className="pxg-modal-title">
+                        {readOnly
+                          ? `查看${labels.scheduleNoun}详情`
+                          : modal.id
+                            ? labels.editScheduleTitle
+                            : labels.newScheduleTitle}
+                      </span>
+                      <div className="pxg-modal-head-right">
+                        {modal.id ? (
+                          <span
+                            className={`pxg-tray-status-pill${
+                              modalCheckIn ? ' is-checked' : ''
+                            }`}
+                          >
+                            {modalCheckIn ? '✓ 已打卡' : '待打卡'}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="pxg-bar-more"
+                          onClick={() => setModal(null)}
+                          aria-label="关闭"
                         >
-                          {checkIn ? '✓ 已打卡' : '待打卡'}
-                        </span>
+                          ×
+                        </button>
                       </div>
-                      {checkIn ? (
-                        <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--ink-2)]">
+                    </div>
+
+                    <div className="pxg-modal-body">
+                      {modal.id && modalCheckIn ? (
+                        <div className="pxg-tray-checkin-strip">
                           <span>
-                            签到 <b className="font-mono text-[var(--ink)]">{checkIn.checkInAt}</b>
+                            签到 <b className="font-mono">{modalCheckIn.checkInAt}</b>
                           </span>
                           <span>
-                            签离 <b className="font-mono text-[var(--ink)]">{checkIn.checkOutAt}</b>
+                            签离 <b className="font-mono">{modalCheckIn.checkOutAt}</b>
                           </span>
-                          <span className="text-[var(--ink-3)]">{checkIn.record.inspectorName}</span>
+                          <span className="pxg-tray-checkin-person">
+                            {modalCheckIn.record.inspectorName}
+                          </span>
                         </div>
                       ) : null}
-                    </div>
-                  )
-                })()
-              ) : null}
 
-              <div className="pxg-field-row">
-                <div className="pxg-field">
-                  <label htmlFor="pxg-training-store">{labels.laneFieldLabel}</label>
-                  <select
-                    id="pxg-training-store"
-                    disabled={readOnly}
-                    value={modal.trainingStoreId}
-                    onChange={(e) =>
-                      setModal({ ...modal, trainingStoreId: e.target.value })
-                    }
-                  >
-                    {trainingStores.map((ts) => (
-                      <option key={ts.id} value={ts.id}>
-                        {ts.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                      <div className="pxg-field-row">
+                        <div className="pxg-field">
+                          <label htmlFor="pxg-training-store">{labels.laneFieldLabel}</label>
+                          <SelectField
+                            id="pxg-training-store"
+                            disabled={readOnly}
+                            value={modal.trainingStoreId}
+                            placeholder={`选择${labels.laneNoun}`}
+                            searchPlaceholder={`搜索${labels.laneNoun}…`}
+                            options={trainingStores.map((ts) => ({
+                              value: ts.id,
+                              label: ts.name
+                            }))}
+                            onChange={(next) =>
+                              setModal({ ...modal, trainingStoreId: next })
+                            }
+                          />
+                        </div>
 
-                <div className="pxg-field">
-                  <label htmlFor="pxg-store">筹备中门店</label>
-                  <select
-                    id="pxg-store"
-                    disabled={readOnly}
-                    value={modal.storeId}
-                    onChange={(e) => {
-                      setModal({
-                        ...modal,
-                        storeId: e.target.value
-                      })
-                    }}
-                  >
-                    <option value="">通用排期（不绑定单店）</option>
-                    {stores.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {(() => {
-                const editingItem = modal.id ? items.find((it) => it.id === modal.id) : null
-                const isLockedOpeningModal = Boolean(
-                  modal.id && isLockedOpeningItem(editingItem)
-                )
-                const currentSpanDays = Math.max(
-                  1,
-                  diffDaysISO(modal.startDate, modal.endDate) + 1
-                )
-
-                if (isLockedOpeningModal) {
-                  return (
-                    <div className="pxg-field-row">
-                      <div className="pxg-field">
-                        <label>开业开始日期</label>
-                        <div className="rounded-[9px] border border-[var(--line)] bg-[var(--neutral-2)] px-3 py-2 font-mono text-[13px] text-[var(--ink-2)]">
-                          {modal.startDate}
+                        <div className="pxg-field">
+                          <label htmlFor="pxg-store">筹备中门店</label>
+                          <SelectField
+                            id="pxg-store"
+                            disabled={readOnly}
+                            value={modal.storeId}
+                            placeholder="选择筹备中门店"
+                            searchPlaceholder="搜索门店名称…"
+                            options={[
+                              { value: '', label: '通用排期（不绑定单店）' },
+                              ...stores.map((s) => ({
+                                value: s.id,
+                                label: s.name
+                              }))
+                            ]}
+                            onChange={(next) =>
+                              setModal({
+                                ...modal,
+                                storeId: next
+                              })
+                            }
+                          />
                         </div>
                       </div>
-                      <div className="pxg-field">
-                        <label htmlFor="pxg-opening-days">驻店天数（天）</label>
-                        <input
-                          id="pxg-opening-days"
-                          type="number"
-                          min={1}
-                          max={30}
-                          disabled={readOnly}
-                          value={currentSpanDays}
-                          onChange={(e) => {
-                            const parsed = Number.parseInt(e.target.value, 10)
-                            if (!Number.isFinite(parsed)) return
-                            const days = Math.max(1, Math.min(30, parsed))
+
+                      {(() => {
+                        const editingItem = modal.id ? items.find((it) => it.id === modal.id) : null
+                        const isLockedOpeningModal = Boolean(
+                          modal.id && isLockedOpeningItem(editingItem)
+                        )
+                        const currentSpanDays = Math.max(
+                          1,
+                          diffDaysISO(modal.startDate, modal.endDate) + 1
+                        )
+
+                        if (isLockedOpeningModal) {
+                          const quickDays = [1, 3, 5, 7]
+                          const updateSpanDays = (nextDays: number) => {
+                            const clamped = Math.max(1, Math.min(30, nextDays))
                             setModal({
                               ...modal,
-                              endDate: addDaysISO(modal.startDate, days - 1)
+                              endDate: addDaysISO(modal.startDate, clamped - 1)
                             })
-                          }}
+                          }
+
+                          return (
+                            <div className="pxg-field-row">
+                              <div className="pxg-field">
+                                <label>开业开始日期</label>
+                                <div className="pxg-tray-readonly-box">
+                                  {modal.startDate}
+                                </div>
+                              </div>
+                              <div className="pxg-field">
+                                <label htmlFor="pxg-opening-days">驻店天数</label>
+                                <div className="pxg-tray-days-control">
+                                  <SegmentedControl
+                                    aria-label="常用驻店天数"
+                                    layoutId="pxg-tray-opening-days"
+                                    variant="brand"
+                                    size="md"
+                                    disabled={readOnly}
+                                    value={quickDays.includes(currentSpanDays) ? currentSpanDays : null}
+                                    options={quickDays.map((d) => ({
+                                      value: d,
+                                      label: `${d}天`
+                                    }))}
+                                    onChange={(d) => updateSpanDays(d)}
+                                    className="flex-1"
+                                  />
+                                  <div className="pxg-tray-days-custom">
+                                    <input
+                                      id="pxg-opening-days"
+                                      type="number"
+                                      min={1}
+                                      max={30}
+                                      disabled={readOnly}
+                                      aria-label="自定义驻店天数"
+                                      value={currentSpanDays}
+                                      onChange={(e) => {
+                                        const parsed = Number.parseInt(e.target.value, 10)
+                                        if (!Number.isFinite(parsed)) return
+                                        updateSpanDays(parsed)
+                                      }}
+                                    />
+                                    <span className="pxg-tray-days-unit">天</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        }
+
+                        return (
+                          <div className="pxg-field">
+                            <label>排期日期</label>
+                            {readOnly ? (
+                              <div className="pxg-tray-readonly-box">
+                                {modal.startDate === modal.endDate
+                                  ? modal.startDate
+                                  : `${modal.startDate} 至 ${modal.endDate}`}
+                              </div>
+                            ) : (
+                              <HandoverDateRangePicker
+                                value={
+                                  modal.startDate && modal.endDate
+                                    ? `${modal.startDate.replace(/-/g, '.')}-${modal.endDate.replace(/-/g, '.')}`
+                                    : ''
+                                }
+                                placeholder="选择排期起止日期"
+                                onChange={(next) => {
+                                  const parts = next.split('-').map((p) => p.trim().replace(/\./g, '-'))
+                                  const nextStart = parts[0] || modal.startDate
+                                  const nextEnd = parts[1] || nextStart
+                                  setModal({
+                                    ...modal,
+                                    startDate: nextStart,
+                                    endDate: nextEnd < nextStart ? nextStart : nextEnd
+                                  })
+                                }}
+                              />
+                            )}
+                          </div>
+                        )
+                      })()}
+
+                      {modalConflict && modalConflict.overloadedDays.length > 0 && (
+                        <div className="pxg-conflict-banner is-danger">
+                          容量超限预警：
+                          {modalConflict.overloadedDays
+                            .slice(0, 4)
+                            .map((d) => formatMMDD(d.date))
+                            .join('、')}
+                          {modalConflict.overloadedDays.length > 4
+                            ? ` 等共 ${modalConflict.overloadedDays.length} 天`
+                            : ` 共 ${modalConflict.overloadedDays.length} 天`}
+                          将达到 {modalConflict.maxCount}/{modalConflict.capacity}{' '}
+                          {labels.capacityUnit}（保存后对应日期与任务条将标红显示）
+                        </div>
+                      )}
+
+                      {scheduleStore === peixunScheduleStore ? (
+                        <div className="pxg-field">
+                          <label>培训人员</label>
+                          {(() => {
+                            const selectedStoreObj = stores.find((s) => s.id === modal.storeId)
+                            const modalTrainees = modal.storeId
+                              ? matchStoreStaffAccounts(
+                                  staffAccounts,
+                                  modal.storeId,
+                                  selectedStoreObj?.name ?? ''
+                                )
+                              : []
+                            if (!modal.storeId) {
+                              return <div className="pxg-trainees-empty">未绑定单店</div>
+                            }
+                            if (modalTrainees.length === 0) {
+                              return <div className="pxg-trainees-empty">暂无已创建员工账号</div>
+                            }
+                            return (
+                              <div className="pxg-trainees-box">
+                                {modalTrainees.map((acc) => (
+                                  <span key={acc.id} className="pxg-trainee-chip">
+                                    <span className="pxg-trainee-name">{acc.name}</span>
+                                    <span className="pxg-trainee-role">{acc.role}</span>
+                                    {acc.status === 'pending' && (
+                                      <span className="pxg-trainee-pending">待开通</span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            )
+                          })()}
+                        </div>
+                      ) : null}
+
+                      {!readOnly ? (
+                        <div className="pxg-field">
+                          <label>颜色标记</label>
+                          <div className="pxg-tone-picker">
+                            <button
+                              type="button"
+                              className={`pxg-tone-dot-btn is-none${
+                                !modal.tone ? ' is-active' : ''
+                              }`}
+                              title="无颜色"
+                              aria-label="无颜色标记"
+                              aria-pressed={!modal.tone}
+                              onClick={() => setModal({ ...modal, tone: undefined })}
+                            />
+                            {TONE_ORDER.map((tone) => (
+                              <button
+                                key={tone}
+                                type="button"
+                                className={`pxg-tone-dot-btn is-${tone}${
+                                  modal.tone === tone ? ' is-active' : ''
+                                }`}
+                                title={TONE_LABELS[tone]}
+                                aria-label={`选择${TONE_LABELS[tone]}`}
+                                aria-pressed={modal.tone === tone}
+                                onClick={() =>
+                                  setModal({
+                                    ...modal,
+                                    tone: modal.tone === tone ? undefined : tone
+                                  })
+                                }
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="pxg-field">
+                        <label htmlFor="pxg-desc">排期备注</label>
+                        <textarea
+                          id="pxg-desc"
+                          rows={2}
+                          disabled={readOnly}
+                          placeholder={readOnly ? '无备注说明' : labels.notesPlaceholder}
+                          value={modal.description}
+                          onChange={(e) =>
+                            setModal({ ...modal, description: e.target.value })
+                          }
                         />
                       </div>
                     </div>
-                  )
-                }
 
-                return (
-                  <div className="pxg-field">
-                    <label>排期日期</label>
-                    {readOnly ? (
-                      <div className="rounded-[9px] border border-[var(--line)] bg-[var(--neutral-2)] px-3 py-2 font-mono text-[13px] text-[var(--ink)]">
-                        {modal.startDate === modal.endDate
-                          ? modal.startDate
-                          : `${modal.startDate} 至 ${modal.endDate}`}
+                    <div className="pxg-modal-foot">
+                      <div className="pxg-modal-foot-left">
+                        {modal.id && modal.storeId ? (
+                          <button
+                            type="button"
+                            className="pxg-tool-btn"
+                            onClick={handleReleaseToTaskPool}
+                          >
+                            放回任务
+                          </button>
+                        ) : null}
+                        {!readOnly && modal.id && (
+                          <>
+                            <button
+                              type="button"
+                              className="pxg-danger-btn"
+                              onClick={handleDeleteModal}
+                            >
+                              删除排期
+                            </button>
+                            {scheduleStore === peixunScheduleStore ? (
+                              <button
+                                type="button"
+                                className="pxg-tool-btn"
+                                onClick={() => {
+                                  const target = items.find((it) => it.id === modal.id)
+                                  setModal(null)
+                                  if (target) setAssessmentItem(target)
+                                }}
+                              >
+                                考核结业归档
+                              </button>
+                            ) : null}
+                          </>
+                        )}
                       </div>
-                    ) : (
-                      <HandoverDateRangePicker
-                        value={
-                          modal.startDate && modal.endDate
-                            ? `${modal.startDate.replace(/-/g, '.')}-${modal.endDate.replace(/-/g, '.')}`
-                            : ''
-                        }
-                        placeholder="选择排期起止日期"
-                        onChange={(next) => {
-                          const parts = next.split('-').map((p) => p.trim().replace(/\./g, '-'))
-                          const nextStart = parts[0] || modal.startDate
-                          const nextEnd = parts[1] || nextStart
-                          setModal({
-                            ...modal,
-                            startDate: nextStart,
-                            endDate: nextEnd < nextStart ? nextStart : nextEnd
-                          })
-                        }}
-                      />
-                    )}
-                  </div>
-                )
-              })()}
-
-              {modalConflict && modalConflict.overloadedDays.length > 0 && (
-                <div className="pxg-conflict-banner is-danger">
-                  容量超限预警：
-                  {modalConflict.overloadedDays
-                    .slice(0, 4)
-                    .map((d) => formatMMDD(d.date))
-                    .join('、')}
-                  {modalConflict.overloadedDays.length > 4
-                    ? ` 等共 ${modalConflict.overloadedDays.length} 天`
-                    : ` 共 ${modalConflict.overloadedDays.length} 天`}
-                  将达到 {modalConflict.maxCount}/{modalConflict.capacity}{' '}
-                  {labels.capacityUnit}（保存后对应日期与任务条将标红显示）
-                </div>
-              )}
-
-              {scheduleStore === peixunScheduleStore ? (
-                <div className="pxg-field">
-                  <label>培训人员</label>
-                  {(() => {
-                    const selectedStoreObj = stores.find((s) => s.id === modal.storeId)
-                    const modalTrainees = modal.storeId
-                      ? matchStoreStaffAccounts(
-                          staffAccounts,
-                          modal.storeId,
-                          selectedStoreObj?.name ?? ''
-                        )
-                      : []
-                    if (!modal.storeId) {
-                      return <div className="pxg-trainees-empty">未绑定单店</div>
-                    }
-                    if (modalTrainees.length === 0) {
-                      return <div className="pxg-trainees-empty">暂无已创建员工账号</div>
-                    }
-                    return (
-                      <div className="pxg-trainees-box">
-                        {modalTrainees.map((acc) => (
-                          <span key={acc.id} className="pxg-trainee-chip">
-                            <span className="pxg-trainee-name">{acc.name}</span>
-                            <span className="pxg-trainee-role">{acc.role}</span>
-                            {acc.status === 'pending' && (
-                              <span className="pxg-trainee-pending">待开通</span>
-                            )}
-                          </span>
-                        ))}
+                      <div className="pxg-modal-actions">
+                        {readOnly ? (
+                          <button
+                            type="button"
+                            className="pxg-tool-btn is-primary"
+                            onClick={() => setModal(null)}
+                          >
+                            关闭
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="pxg-tool-btn"
+                              onClick={() => setModal(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              className="pxg-tool-btn is-primary"
+                              onClick={handleSaveModal}
+                            >
+                              保存
+                            </button>
+                          </>
+                        )}
                       </div>
-                    )
-                  })()}
-                </div>
-              ) : null}
-
-              {!readOnly ? (
-                <div className="pxg-field">
-                  <label>
-                    颜色标记
-                    <span className="pxg-field-sub">
-                      （{modal.tone ? TONE_LABELS[modal.tone] : '无（默认）'}）
-                    </span>
-                  </label>
-                  <div className="pxg-tone-picker">
-                    <button
-                      type="button"
-                      className={`pxg-tone-dot-btn is-none${
-                        !modal.tone ? ' is-active' : ''
-                      }`}
-                      title="无颜色（默认）"
-                      aria-label="无颜色标记"
-                      aria-pressed={!modal.tone}
-                      onClick={() => setModal({ ...modal, tone: undefined })}
-                    />
-                    {TONE_ORDER.map((tone) => (
-                      <button
-                        key={tone}
-                        type="button"
-                        className={`pxg-tone-dot-btn is-${tone}${
-                          modal.tone === tone ? ' is-active' : ''
-                        }`}
-                        title={TONE_LABELS[tone]}
-                        aria-label={`选择${TONE_LABELS[tone]}`}
-                        aria-pressed={modal.tone === tone}
-                        onClick={() =>
-                          setModal({
-                            ...modal,
-                            tone: modal.tone === tone ? undefined : tone
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="pxg-field">
-                <label htmlFor="pxg-desc">排期备注</label>
-                <textarea
-                  id="pxg-desc"
-                  rows={2}
-                  disabled={readOnly}
-                  placeholder={readOnly ? '无备注说明' : labels.notesPlaceholder}
-                  value={modal.description}
-                  onChange={(e) =>
-                    setModal({ ...modal, description: e.target.value })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="pxg-modal-foot">
-              <div className="pxg-modal-foot-left">
-                {modal.id && modal.storeId ? (
-                  <button
-                    type="button"
-                    className="pxg-tool-btn"
-                    onClick={handleReleaseToTaskPool}
-                  >
-                    放回任务
-                  </button>
-                ) : null}
-                {!readOnly && modal.id && (
-                  <>
-                    <button
-                      type="button"
-                      className="pxg-danger-btn"
-                      onClick={handleDeleteModal}
-                    >
-                      删除排期
-                    </button>
-                    {scheduleStore === peixunScheduleStore ? (
-                      <button
-                        type="button"
-                        className="pxg-tool-btn"
-                        onClick={() => {
-                          const target = items.find((it) => it.id === modal.id)
-                          setModal(null)
-                          if (target) setAssessmentItem(target)
-                        }}
-                      >
-                        考核结业归档
-                      </button>
-                    ) : null}
-                  </>
-                )}
-              </div>
-              <div className="pxg-modal-actions">
-                {readOnly ? (
-                  <button
-                    type="button"
-                    className="pxg-tool-btn is-primary"
-                    onClick={() => setModal(null)}
-                  >
-                    关闭
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="pxg-tool-btn"
-                      onClick={() => setModal(null)}
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      className="pxg-tool-btn is-primary"
-                      onClick={handleSaveModal}
-                    >
-                      保存
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-            </motion.div>
-          </motion.div>
-        ) : null}
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )
+            })()
+          : null}
       </AnimatePresence>
 
       {/* 拖拽实时日期与目标泳道提示 */}

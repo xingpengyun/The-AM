@@ -3006,3 +3006,98 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* ============================================================
+   督导时间线：开店任务（天蓝）与巡检任务（翠绿）双色模块区分
+   ============================================================ */
+.pxg-kind-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--neutral-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .pxg-kind-legend {
+  background: var(--neutral-5);
+}
+
+.pxg-kind-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pxg-kind-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.pxg-kind-legend-item.is-opening .pxg-kind-legend-dot {
+  background: var(--pxg-tone-sky, #2563eb);
+}
+
+.pxg-kind-legend-item.is-inspection .pxg-kind-legend-dot {
+  background: var(--pxg-tone-emerald, #10b981);
+}
+
+.pxg-kind-legend-item.is-teaching .pxg-kind-legend-dot {
+  background: var(--pxg-tone-violet, #7c5cfc);
+}
+
+.pxg-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pxg-kind-pill.is-opening {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.pxg-kind-pill.is-inspection {
+  background: rgba(16, 185, 129, 0.16);
+  color: #047857;
+}
+
+.pxg-kind-pill.is-teaching {
+  background: rgba(124, 92, 252, 0.15);
+  color: #6d28d9;
+}
+
+[data-theme='dark'] .pxg-kind-pill.is-opening {
+  background: rgba(96, 165, 250, 0.22);
+  color: #bfdbfe;
+}
+
+[data-theme='dark'] .pxg-kind-pill.is-inspection {
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+}
+
+[data-theme='dark'] .pxg-kind-pill.is-teaching {
+  background: rgba(167, 139, 250, 0.24);
+  color: #ddd6fe;
+}
+
+.px-store-sort-bar.is-inspection-theme .px-store-sort-btn.is-active {
+  color: var(--green-deep) !important;
+}

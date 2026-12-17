@@ -246,12 +246,7 @@ export function PeixunAssessmentModal({
 
               <div className="pxg-field">
                 <div className="pxg-assess-label-row">
-                  <label>
-                    参训人员考核成绩
-                    <span className="pxg-field-sub">
-                      （默认同步「加盟商管理」员工账号，可调整分数或增补）
-                    </span>
-                  </label>
+                  <label>参训人员考核成绩</label>
                   <button
                     type="button"
                     className="pxg-assess-add-btn"
@@ -261,11 +256,7 @@ export function PeixunAssessmentModal({
                   </button>
                 </div>
 
-                {rows.length === 0 ? (
-                  <div className="pxg-trainees-empty">
-                    该门店暂无员工账号，可点击右上角「+ 添加参训人」录入考核成绩，或直接提交门店整体结果。
-                  </div>
-                ) : (
+                {rows.length > 0 ? (
                   <div className="pxg-assess-rows">
                     {rows.map((row) => (
                       <div key={row.key} className="pxg-assess-row">
@@ -329,11 +320,11 @@ export function PeixunAssessmentModal({
                       </div>
                     ))}
                   </div>
-                )}
+                ) : null}
               </div>
 
               <div className="pxg-field">
-                <label htmlFor="pxg-assess-summary">培训总结与交接备注（选填）</label>
+                <label htmlFor="pxg-assess-summary">培训总结与交接备注</label>
                 <textarea
                   id="pxg-assess-summary"
                   rows={2}
@@ -345,10 +336,7 @@ export function PeixunAssessmentModal({
             </div>
 
             <div className="pxg-modal-foot">
-              <span className="pxg-field-sub">
-                提交后将归档至「全门店管理 → 门店培训信息」并移出排期表
-              </span>
-              <div className="pxg-modal-actions">
+              <div className="pxg-modal-actions ml-auto">
                 <button type="button" className="pxg-tool-btn" onClick={onClose}>
                   取消
                 </button>

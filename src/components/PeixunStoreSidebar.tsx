@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { SelectField } from '@/components/ui/SelectField'
 import { QuyuInspectionTaskPanel } from '@/components/QuyuInspectionTaskPanel'
 import { SPRING_PILL } from '@/lib/motion'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
@@ -430,6 +431,7 @@ export function PeixunStoreSidebar({
             ] as const
           ).map((sec) => {
             const active = sectionTab === sec.key
+            const isInspection = sec.key === 'inspection'
             return (
               <button
                 key={sec.key}
@@ -450,10 +452,24 @@ export function PeixunStoreSidebar({
                   <motion.span
                     layoutId="quyu-sidebar-section-pill"
                     transition={SPRING_PILL}
-                    className="absolute inset-0 rounded-[8px] bg-[var(--primary)]"
+                    className={`absolute inset-0 rounded-[8px] ${
+                      isInspection
+                        ? 'bg-[var(--green)] shadow-[0_4px_12px_-4px_rgba(16,185,129,0.55)]'
+                        : 'bg-[var(--primary)] shadow-[0_4px_12px_-4px_rgba(37,99,235,0.5)]'
+                    }`}
                     aria-hidden="true"
                   />
                 ) : null}
+                <span
+                  className={`relative z-10 h-1.5 w-1.5 rounded-full transition-colors ${
+                    active
+                      ? 'bg-white/90'
+                      : isInspection
+                        ? 'bg-[var(--green)]'
+                        : 'bg-[var(--primary)]'
+                  }`}
+                  aria-hidden="true"
+                />
                 <span className="relative z-10">{sec.label}</span>
                 <span
                   className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10.5px] leading-none ${
@@ -857,31 +873,30 @@ export function PeixunStoreSidebar({
                     <label htmlFor={`px-ts-${store.id}`}>
                       {labels.laneFieldLabel}
                     </label>
-                    <select
-                      id={`px-ts-${store.id}`}
-                      value={draft.trainingStoreId}
-                      onChange={(e) =>
-                        setDraft({ ...draft, trainingStoreId: e.target.value })
-                      }
-                    >
-                      {(() => {
-                        const eligible = eligibleLanesForStore(store)
-                        if (eligible.length === 0) {
-                          return (
-                            <option value="">
-                              暂无可安排人员（请先在人员权限添加）
-                            </option>
-                          )
-                        }
-                        return eligible.map((ts) => (
-                          <option key={ts.id} value={ts.id}>
-                            {openingScheduleMode
-                              ? ts.name
-                              : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`}
-                          </option>
-                        ))
-                      })()}
-                    </select>
+                    {(() => {
+                      const eligible = eligibleLanesForStore(store)
+                      return (
+                        <SelectField
+                          id={`px-ts-${store.id}`}
+                          value={draft.trainingStoreId}
+                          disabled={eligible.length === 0}
+                          placeholder="暂无可安排人员"
+                          options={
+                            eligible.length === 0
+                              ? [{ value: '', label: '暂无可安排人员（请先在人员权限添加）', disabled: true }]
+                              : eligible.map((ts) => ({
+                                  value: ts.id,
+                                  label: openingScheduleMode
+                                    ? ts.name
+                                    : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`
+                                }))
+                          }
+                          onChange={(next) =>
+                            setDraft({ ...draft, trainingStoreId: next })
+                          }
+                        />
+                      )
+                    })()}
                   </div>
 
                   {openingScheduleMode ? null : (

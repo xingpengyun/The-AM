@@ -9,6 +9,7 @@ import YunamanLineBanner from '@/components/YunamanLineBanner'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
+import { QuyuIdleStaffSection } from '@/components/QuyuIdleStaffSection'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
 import { PeixunStoreSidebar } from '@/components/PeixunStoreSidebar'
 import { QuyuRoleBar } from '@/components/QuyuRoleBar'
@@ -1488,12 +1489,26 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     />
                   </div>
 
-                  <PeixunAssessmentListSection
-                    items={ganttVisibleItems}
-                    trainingStores={ganttVisibleLanes}
-                    scheduleStore={activeGanttStore}
-                    labels={activeGanttLabels}
-                  />
+                  {isQuyuSupervisorView && quyuAccess ? (
+                    <QuyuIdleStaffSection
+                      access={quyuAccess}
+                      quyuItems={quyuSupervisorItems}
+                      quyuLanes={quyuSupervisors}
+                      onFocusDate={(dateIso) =>
+                        setPeixunFocusReq((prev) => ({
+                          date: dateIso,
+                          seq: (prev?.seq ?? 0) + 1
+                        }))
+                      }
+                    />
+                  ) : (
+                    <PeixunAssessmentListSection
+                      items={ganttVisibleItems}
+                      trainingStores={ganttVisibleLanes}
+                      scheduleStore={activeGanttStore}
+                      labels={activeGanttLabels}
+                    />
+                  )}
                 </>
               ) : (
                 <>

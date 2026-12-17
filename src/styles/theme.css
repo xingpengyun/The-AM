@@ -1914,15 +1914,15 @@ body.workspace-active {
 }
 
 /* ============================================================
-   全站弹窗精密视觉重塑（Linear / Stripe / Vercel 极简商务风格）
-   收紧大圆角、统一三段式结构、替换原生粗糙下拉箭头、去玩具感色球
+   全站弹窗精密视觉重塑（1+2+3 融合：Linear 效率 + Stripe 清透 + Apple 温润托盘）
+   外灰无边框托盘 + 内嵌纯白主卡 + 轻量化填充控件 + 全圆角胶囊按钮
    ============================================================ */
 .pxg-modal-backdrop,
 .scope-mask,
 .min-modal-overlay {
-  background: rgba(9, 12, 20, 0.44) !important;
-  backdrop-filter: blur(6px) saturate(120%) !important;
-  -webkit-backdrop-filter: blur(6px) saturate(120%) !important;
+  background: rgba(9, 12, 20, 0.42) !important;
+  backdrop-filter: blur(8px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(125%) !important;
 }
 
 [data-theme='dark'] .pxg-modal-backdrop,
@@ -1932,36 +1932,54 @@ body.workspace-active {
 }
 
 .pxg-modal,
-.scope-modal,
+.scope-modal {
+  padding: 10px !important;
+  border-radius: 22px !important;
+  border: 0 !important;
+  background: var(--neutral-1) !important;
+  box-shadow:
+    0 24px 64px -16px rgba(15, 23, 42, 0.24),
+    0 8px 24px -8px rgba(15, 23, 42, 0.10) !important;
+  overflow: hidden;
+}
+
 .min-modal-overlay > div[role='dialog'],
 .min-modal-overlay > div {
-  border-radius: 12px !important;
-  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  border-radius: 20px !important;
+  border: 0 !important;
   box-shadow:
-    0 0 0 1px rgba(15, 23, 42, 0.04),
-    0 24px 60px -16px rgba(15, 23, 42, 0.24),
-    0 8px 20px -8px rgba(15, 23, 42, 0.10) !important;
+    0 24px 64px -16px rgba(15, 23, 42, 0.24),
+    0 8px 24px -8px rgba(15, 23, 42, 0.10) !important;
   overflow: hidden;
 }
 
 [data-theme='dark'] .pxg-modal,
-[data-theme='dark'] .scope-modal,
-[data-theme='dark'] .min-modal-overlay > div[role='dialog'],
-[data-theme='dark'] .min-modal-overlay > div {
-  background: rgba(8, 10, 14, 0.88) !important;
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+[data-theme='dark'] .scope-modal {
+  background: var(--neutral-3) !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 28px 72px -16px rgba(0, 0, 0, 0.94) !important;
+    0 28px 72px -16px rgba(0, 0, 0, 0.92),
+    0 10px 28px -8px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* Header：紧凑利落 + 1px 极细发丝分割 */
+[data-theme='dark'] .min-modal-overlay > div[role='dialog'],
+[data-theme='dark'] .min-modal-overlay > div {
+  background: var(--neutral-3) !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow:
+    0 28px 72px -16px rgba(0, 0, 0, 0.92),
+    0 10px 28px -8px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* Header：自然落在浅灰外托盘顶部，无硬分割线 */
 .pxg-modal-head,
 .scope-modal-head {
-  padding: 15px 20px !important;
-  border-bottom: 1px solid var(--line-soft) !important;
+  padding: 6px 8px 12px !important;
+  border-bottom: 0 !important;
   background: transparent !important;
 }
 
@@ -1969,37 +1987,77 @@ body.workspace-active {
 .scope-modal-head strong {
   font-size: 15px !important;
   font-weight: 600 !important;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--ink) !important;
 }
 
-/* Body：紧致有序，不臃肿 */
-.pxg-modal-body {
+/* Body：内嵌纯白浮起主卡（无边框、靠底色与微阴影立起） */
+.pxg-modal-body,
+.scope-body {
   padding: 18px 20px !important;
-  gap: 14px !important;
+  gap: 15px !important;
+  border-radius: 16px !important;
+  border: 0 !important;
+  background: var(--surface) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 6px 18px -6px rgba(15, 23, 42, 0.07) !important;
+}
+
+[data-theme='dark'] .pxg-modal-body,
+[data-theme='dark'] .scope-body {
+  background: var(--neutral-4) !important;
+  box-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.55) !important;
 }
 
 .pxg-field label,
 .perm-field > span {
   font-size: 12px !important;
   font-weight: 500 !important;
-  color: var(--ink-2) !important;
-  margin-bottom: 5px;
+  color: var(--ink-3) !important;
+  margin-bottom: 6px;
 }
 
-/* 输入框与下拉框：统一 36px 高度、8px 锐利圆角、自定义细线箭头 */
+/* 输入框与下拉框：轻量化浅灰填充底、无硬边框、10px 温润圆角 */
 .pxg-field input:not([type='checkbox']):not([type='radio']),
 .pxg-field select,
 .pxg-field textarea,
 .scope-modal input:not([type='checkbox']):not([type='radio']),
 .scope-modal select,
 .scope-modal textarea {
-  border-radius: 8px !important;
-  border: 1px solid var(--line) !important;
-  background-color: var(--neutral-2) !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background-color: var(--neutral-3) !important;
   font-size: 13.5px !important;
   color: var(--ink) !important;
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease !important;
+}
+
+[data-theme='dark'] .pxg-field input:not([type='checkbox']):not([type='radio']),
+[data-theme='dark'] .pxg-field select,
+[data-theme='dark'] .pxg-field textarea,
+[data-theme='dark'] .scope-modal input:not([type='checkbox']):not([type='radio']),
+[data-theme='dark'] .scope-modal select,
+[data-theme='dark'] .scope-modal textarea {
+  background-color: var(--neutral-5) !important;
+}
+
+.pxg-field input:not([type='checkbox']):not([type='radio']):hover,
+.pxg-field select:hover,
+.pxg-field textarea:hover,
+.scope-modal input:not([type='checkbox']):not([type='radio']):hover,
+.scope-modal select:hover,
+.scope-modal textarea:hover {
+  background-color: var(--neutral-4) !important;
+}
+
+[data-theme='dark'] .pxg-field input:not([type='checkbox']):not([type='radio']):hover,
+[data-theme='dark'] .pxg-field select:hover,
+[data-theme='dark'] .pxg-field textarea:hover,
+[data-theme='dark'] .scope-modal input:not([type='checkbox']):not([type='radio']):hover,
+[data-theme='dark'] .scope-modal select:hover,
+[data-theme='dark'] .scope-modal textarea:hover {
+  background-color: #24242b !important;
 }
 
 .pxg-field input:not([type='checkbox']):not([type='radio']),
@@ -2007,12 +2065,12 @@ body.workspace-active {
 .scope-modal input:not([type='checkbox']):not([type='radio']),
 .scope-modal select {
   height: 36px !important;
-  padding: 0 11px !important;
+  padding: 0 12px !important;
 }
 
 .pxg-field textarea,
 .scope-modal textarea {
-  padding: 9px 11px !important;
+  padding: 9px 12px !important;
   line-height: 1.5 !important;
 }
 
@@ -2029,7 +2087,6 @@ body.workspace-active {
 
 [data-theme='dark'] .pxg-field select,
 [data-theme='dark'] .scope-modal select {
-  background-color: #09090C !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
 }
 
@@ -2040,11 +2097,22 @@ body.workspace-active {
 .scope-modal select:focus,
 .scope-modal textarea:focus {
   outline: none !important;
+  background-color: var(--surface) !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
 }
 
-/* 颜色标记点：从 28px 玩具大球缩为 18px 精密色点 */
+[data-theme='dark'] .pxg-field input:focus,
+[data-theme='dark'] .pxg-field select:focus,
+[data-theme='dark'] .pxg-field textarea:focus,
+[data-theme='dark'] .scope-modal input:focus,
+[data-theme='dark'] .scope-modal select:focus,
+[data-theme='dark'] .scope-modal textarea:focus {
+  background-color: var(--neutral-4) !important;
+  box-shadow: 0 0 0 3px rgba(94, 120, 255, 0.22) !important;
+}
+
+/* 颜色标记点：精密色点 + 清晰选中环 */
 .pxg-tone-picker {
   gap: 8px !important;
 }
@@ -2059,44 +2127,92 @@ body.workspace-active {
 
 .pxg-tone-dot-btn.is-active {
   transform: scale(1.06) !important;
-  box-shadow: 0 0 0 2px var(--neutral-2), 0 0 0 3.5px var(--primary) !important;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--primary) !important;
 }
 
-/* Footer：微灰结构托底 + 1px 发丝线 + 克制按钮 */
+[data-theme='dark'] .pxg-tone-dot-btn.is-active {
+  box-shadow: 0 0 0 2px var(--neutral-4), 0 0 0 3.5px var(--primary) !important;
+}
+
+/* Footer：自然落在外托盘底部 + 全圆角胶囊按钮 */
 .pxg-modal-foot,
 .scope-foot {
   margin-top: 0 !important;
-  padding: 12px 20px !important;
-  border-top: 1px solid var(--line-soft) !important;
-  background: var(--neutral-1) !important;
-}
-
-[data-theme='dark'] .pxg-modal-foot,
-[data-theme='dark'] .scope-foot {
-  background: rgba(255, 255, 255, 0.03) !important;
+  padding: 12px 6px 4px !important;
+  border-top: 0 !important;
+  background: transparent !important;
 }
 
 .pxg-modal-foot .pxg-tool-btn,
 .pxg-modal-foot .pxg-danger-btn,
 .pxg-modal-foot .pxg-primary-btn,
-.pxg-modal-foot button {
-  height: 34px !important;
-  border-radius: 8px !important;
-  padding: 0 13px !important;
+.pxg-modal-foot button,
+.scope-foot button {
+  height: 36px !important;
+  border-radius: 999px !important;
+  padding: 0 16px !important;
   font-size: 13px !important;
   font-weight: 500 !important;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 120ms ease !important;
+}
+
+.pxg-modal-foot button:active,
+.scope-foot button:active {
+  transform: scale(0.985);
+}
+
+.pxg-modal-foot .pxg-tool-btn:not(.is-primary) {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border: 0 !important;
+  color: var(--ink-2) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+.pxg-modal-foot .pxg-tool-btn:not(.is-primary):hover {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+
+[data-theme='dark'] .pxg-modal-foot .pxg-tool-btn:not(.is-primary) {
+  background: var(--neutral-4) !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .pxg-modal-foot .pxg-tool-btn:not(.is-primary):hover {
+  background: var(--neutral-5) !important;
+  color: var(--ink) !important;
+}
+
+.pxg-modal-foot .pxg-tool-btn.is-primary,
+.pxg-modal-foot .pxg-primary-btn {
+  padding: 0 22px !important;
+  border: 0 !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55) !important;
+}
+
+.pxg-modal-foot .pxg-tool-btn.is-primary:hover,
+.pxg-modal-foot .pxg-primary-btn:hover {
+  background: var(--primary-hover) !important;
+}
+
+[data-theme='dark'] .pxg-modal-foot .pxg-tool-btn.is-primary,
+[data-theme='dark'] .pxg-modal-foot .pxg-primary-btn {
+  box-shadow: 0 6px 18px -6px rgba(94, 120, 255, 0.55) !important;
 }
 
 /* 危险按钮去掉扎眼的粉红框，改为克制的文字/轻悬停红 */
 .pxg-modal-foot .pxg-danger-btn {
   background: transparent !important;
-  border: 1px solid transparent !important;
+  border: 0 !important;
+  padding: 0 12px !important;
   color: #dc2626 !important;
 }
 
 .pxg-modal-foot .pxg-danger-btn:hover {
   background: rgba(220, 38, 38, 0.08) !important;
-  border-color: rgba(220, 38, 38, 0.20) !important;
 }
 
 [data-theme='dark'] .pxg-modal-foot .pxg-danger-btn {
@@ -2105,5 +2221,843 @@ body.workspace-active {
 
 [data-theme='dark'] .pxg-modal-foot .pxg-danger-btn:hover {
   background: rgba(244, 63, 94, 0.14) !important;
-  border-color: rgba(244, 63, 94, 0.28) !important;
+}
+
+/* ============================================================
+   督导排期弹窗：外灰托盘 + 内嵌纯白主卡（Tray Card Style）
+   仅作用于 .pxg-modal--tray，不影响其他弹窗
+   ============================================================ */
+.pxg-modal.pxg-modal--tray {
+  width: min(560px, calc(100vw - 32px)) !important;
+  padding: 10px !important;
+  border-radius: 22px !important;
+  border: 0 !important;
+  background: var(--neutral-1) !important;
+  box-shadow:
+    0 24px 64px -16px rgba(15, 23, 42, 0.24),
+    0 8px 24px -8px rgba(15, 23, 42, 0.10) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray {
+  background: var(--neutral-3) !important;
+  border: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow:
+    0 28px 72px -16px rgba(0, 0, 0, 0.92),
+    0 10px 28px -8px rgba(0, 0, 0, 0.65) !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-head {
+  padding: 6px 8px 12px !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--ink-3);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-status-pill {
+  background: var(--neutral-5);
+  color: var(--ink-3);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-status-pill.is-checked {
+  background: var(--min-mint-soft);
+  color: var(--min-mint-ink);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-head .pxg-bar-more {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-3);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-head .pxg-bar-more:hover {
+  background: rgba(15, 23, 42, 0.07);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-modal-head .pxg-bar-more:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-head .pxg-bar-more:active {
+  transform: scale(0.94);
+}
+
+/* 内嵌纯白主卡 */
+.pxg-modal.pxg-modal--tray .pxg-modal-body {
+  padding: 18px 20px !important;
+  gap: 16px !important;
+  border-radius: 16px;
+  border: 0;
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 6px 18px -6px rgba(15, 23, 42, 0.07);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-modal-body {
+  background: var(--neutral-4);
+  box-shadow: 0 4px 18px -4px rgba(0, 0, 0, 0.55);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-checkin-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--min-mint-soft);
+  color: var(--min-mint-ink);
+  font-size: 12px;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-checkin-person {
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-field label {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--ink-3) !important;
+  margin-bottom: 6px;
+}
+
+/* 轻量化填充底表单控件（无硬边框） */
+.pxg-modal.pxg-modal--tray .pxg-field input:not([type='checkbox']):not([type='radio']),
+.pxg-modal.pxg-modal--tray .pxg-field select,
+.pxg-modal.pxg-modal--tray .pxg-field textarea,
+.pxg-modal.pxg-modal--tray .pxg-tray-readonly-box {
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  background-color: var(--neutral-3) !important;
+  color: var(--ink) !important;
+  font-size: 13.5px !important;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-readonly-box {
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--ink-2) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field input:not([type='checkbox']):not([type='radio']),
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field select,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field textarea,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-readonly-box {
+  background-color: var(--neutral-5) !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-field input:not([type='checkbox']):not([type='radio']):hover,
+.pxg-modal.pxg-modal--tray .pxg-field select:hover,
+.pxg-modal.pxg-modal--tray .pxg-field textarea:hover {
+  background-color: var(--neutral-4) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field input:not([type='checkbox']):not([type='radio']):hover,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field select:hover,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field textarea:hover {
+  background-color: #24242b !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-field input:focus,
+.pxg-modal.pxg-modal--tray .pxg-field select:focus,
+.pxg-modal.pxg-modal--tray .pxg-field textarea:focus {
+  background-color: var(--surface) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field input:focus,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field select:focus,
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field textarea:focus {
+  background-color: var(--neutral-4) !important;
+  box-shadow: 0 0 0 3px rgba(94, 120, 255, 0.22) !important;
+}
+
+/* 驻店天数分段胶囊 + 自定义数字 */
+.pxg-modal.pxg-modal--tray .pxg-tray-days-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--neutral-3);
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-seg {
+  background: var(--neutral-5);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:hover:not(.is-active):not(:disabled) {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:hover:not(.is-active):not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn.is-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.48);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-custom {
+  position: relative;
+  flex: 0 0 62px;
+  display: flex;
+  align-items: center;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-custom input {
+  width: 100%;
+  padding: 0 22px 0 10px !important;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-custom input::-webkit-inner-spin-button,
+.pxg-modal.pxg-modal--tray .pxg-tray-days-custom input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-unit {
+  position: absolute;
+  right: 8px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+/* 颜色标记点在纯白内卡上的外环 */
+.pxg-modal.pxg-modal--tray .pxg-tone-dot-btn.is-active {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--primary) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tone-dot-btn.is-active {
+  box-shadow: 0 0 0 2px var(--neutral-4), 0 0 0 3.5px var(--primary) !important;
+}
+
+/* 底部操作栏：自然落在外层灰底托盘上，全圆角胶囊按钮 */
+.pxg-modal.pxg-modal--tray .pxg-modal-foot {
+  padding: 12px 6px 4px !important;
+  border-top: 0 !important;
+  background: transparent !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn,
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-danger-btn,
+.pxg-modal.pxg-modal--tray .pxg-modal-foot button {
+  height: 36px !important;
+  border-radius: 999px !important;
+  padding: 0 16px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 120ms ease !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot button:active {
+  transform: scale(0.985);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn:not(.is-primary) {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border: 0 !important;
+  color: var(--ink-2) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn:not(.is-primary):hover {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn:not(.is-primary) {
+  background: var(--neutral-4) !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn:not(.is-primary):hover {
+  background: var(--neutral-5) !important;
+  color: var(--ink) !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-danger-btn {
+  padding: 0 12px !important;
+  border: 0 !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn.is-primary {
+  padding: 0 22px !important;
+  border: 0 !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55) !important;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn.is-primary:hover {
+  background: var(--primary-hover) !important;
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-modal-foot .pxg-tool-btn.is-primary {
+  box-shadow: 0 6px 18px -6px rgba(94, 120, 255, 0.55) !important;
+}
+
+/* ============================================================
+   公共基础交互组件（1+2+3 融合风格：Linear 效率 + Stripe 清透 + Apple 温润）
+   SelectField / SegmentedControl
+   ============================================================ */
+.ui-select-trigger {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background-color: var(--neutral-3);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+[data-theme='dark'] .ui-select-trigger {
+  background-color: var(--neutral-5);
+}
+
+.ui-select-trigger:hover:not(:disabled) {
+  background-color: var(--neutral-4);
+}
+
+[data-theme='dark'] .ui-select-trigger:hover:not(:disabled) {
+  background-color: #24242b;
+}
+
+.ui-select-trigger:active:not(:disabled) {
+  transform: scale(0.992);
+}
+
+.ui-select-trigger.is-open,
+.ui-select-trigger:focus-visible {
+  outline: none;
+  background-color: var(--surface);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+[data-theme='dark'] .ui-select-trigger.is-open,
+[data-theme='dark'] .ui-select-trigger:focus-visible {
+  background-color: var(--neutral-4);
+  box-shadow: 0 0 0 3px rgba(94, 120, 255, 0.22);
+}
+
+.ui-select-trigger.is-placeholder {
+  color: var(--ink-3);
+}
+
+.ui-select-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ui-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-chevron {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  transition: transform 180ms var(--ease-crisp), color 140ms ease;
+}
+
+.ui-select-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--primary);
+}
+
+.ui-select-popover {
+  z-index: 2000;
+  padding: 5px;
+  border-radius: 14px;
+  border: 0;
+  background: var(--surface);
+  box-shadow:
+    0 20px 44px -12px rgba(15, 23, 42, 0.20),
+    0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-theme='dark'] .ui-select-popover {
+  background: var(--neutral-4);
+  box-shadow:
+    0 24px 56px -12px rgba(0, 0, 0, 0.85),
+    0 8px 20px -4px rgba(0, 0, 0, 0.55);
+}
+
+.ui-select-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2px 2px 4px;
+}
+
+.ui-select-search-ico {
+  position: absolute;
+  left: 11px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.ui-select-search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--neutral-3);
+  color: var(--ink);
+  font-size: 12.5px;
+  outline: none;
+  transition: background-color 140ms ease;
+}
+
+[data-theme='dark'] .ui-select-search input {
+  background: var(--neutral-5);
+}
+
+.ui-select-search input::placeholder {
+  color: var(--ink-3);
+}
+
+.ui-select-list {
+  max-height: 232px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-select-option {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ui-select-option.is-active {
+  background: var(--neutral-3);
+}
+
+[data-theme='dark'] .ui-select-option.is-active {
+  background: var(--neutral-5);
+}
+
+.ui-select-option.is-selected {
+  background: var(--brand-soft);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.ui-select-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-select-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-option-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.ui-select-check {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.ui-select-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+/* SegmentedControl（motion layoutId 物理滑动胶囊） */
+.ui-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--neutral-3);
+  border: 0;
+  user-select: none;
+}
+
+[data-theme='dark'] .ui-segmented {
+  background: var(--neutral-5);
+}
+
+.ui-segmented--md {
+  height: 36px;
+}
+
+.ui-segmented--sm {
+  height: 30px;
+}
+
+.ui-segmented.is-disabled {
+  opacity: 0.6;
+}
+
+.ui-segmented-btn {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 140ms ease, transform 120ms ease;
+}
+
+.ui-segmented-btn:hover:not(.is-active):not(:disabled) {
+  color: var(--ink);
+}
+
+.ui-segmented-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ui-segmented-btn:disabled {
+  cursor: not-allowed;
+}
+
+.ui-segmented-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  z-index: 0;
+}
+
+.ui-segmented--brand .ui-segmented-pill {
+  background: var(--primary);
+  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.48);
+}
+
+.ui-segmented--brand .ui-segmented-btn.is-active {
+  color: var(--primary-foreground);
+}
+
+.ui-segmented--surface .ui-segmented-pill {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] .ui-segmented--surface .ui-segmented-pill {
+  background: var(--neutral-4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.ui-segmented--surface .ui-segmented-btn.is-active {
+  color: var(--ink);
+}
+
+.ui-segmented-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* ============================================================
+   全站 1+2+3 融合质感精修基线（不改布局，仅提纯层次、排版与手感）
+   ============================================================ */
+/* Stripe 精准等宽数字排版：全站数据指标、表格数值与日期对齐 */
+body.workspace-active table,
+body.workspace-active [class*='kpi'],
+body.workspace-active [class*='stat'],
+body.workspace-active [class*='count'],
+body.workspace-active [class*='num'],
+body.workspace-active [class*='metric'] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Linear 高效表格微交互：细腻行悬停、柔和表头与发丝分割 */
+body.workspace-active table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+body.workspace-active table tbody tr:hover {
+  background-color: rgba(15, 23, 42, 0.028);
+}
+
+[data-theme='dark'] body.workspace-active table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.035);
+}
+
+/* 全局次级工具按钮与胶囊按压微反馈（Apple 物理阻尼） */
+body.workspace-active button:not(:disabled):active {
+  transition-duration: 90ms;
+}
+
+/* 全局细腻滚动条（浅/深主题无违和） */
+body.workspace-active ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+body.workspace-active ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+body.workspace-active ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.14);
+}
+
+body.workspace-active ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.26);
+}
+
+[data-theme='dark'] body.workspace-active ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='dark'] body.workspace-active ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* 全站独立输入框/搜索框统一轻量化无硬边框质感（不覆盖已有专用组件） */
+body.workspace-active .search-input,
+body.workspace-active .min-search input,
+body.workspace-active .pxg-search input,
+body.workspace-active .perm-search input {
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background-color: var(--neutral-3) !important;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease !important;
+}
+
+[data-theme='dark'] body.workspace-active .search-input,
+[data-theme='dark'] body.workspace-active .min-search input,
+[data-theme='dark'] body.workspace-active .pxg-search input,
+[data-theme='dark'] body.workspace-active .perm-search input {
+  background-color: var(--neutral-5) !important;
+}
+
+body.workspace-active .search-input:focus,
+body.workspace-active .min-search input:focus,
+body.workspace-active .pxg-search input:focus,
+body.workspace-active .perm-search input:focus {
+  background-color: var(--surface) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+}
+
+[data-theme='dark'] body.workspace-active .search-input:focus,
+[data-theme='dark'] body.workspace-active .min-search input:focus,
+[data-theme='dark'] body.workspace-active .pxg-search input:focus,
+[data-theme='dark'] body.workspace-active .perm-search input:focus {
+  background-color: var(--neutral-4) !important;
+  box-shadow: 0 0 0 3px rgba(94, 120, 255, 0.22) !important;
+}
+
+/* ============================================================
+   迪士尼 6 原则物理微交互（按压回弹 / 预备抬升 / 次级呼应 / 舞台聚焦）
+   ============================================================ */
+/* 1. 甘特任务条与看板卡片：悬停微抬升 + 拖拽真实抓起悬空感（Anticipation & Follow Through） */
+body.workspace-active .pxg-bar {
+  transition: transform 160ms var(--ease-crisp), box-shadow 180ms var(--ease-crisp), filter 150ms ease;
+}
+
+body.workspace-active .pxg-bar:hover:not(.is-dragging) {
+  transform: translateY(-1px);
+}
+
+body.workspace-active .pxg-bar:active:not(.is-dragging) {
+  transform: scale(0.988);
+  transition-duration: 90ms;
+}
+
+body.workspace-active .pxg-bar.is-dragging {
+  transform: scale(1.022) translateY(-2px);
+  box-shadow:
+    0 16px 32px -8px rgba(15, 23, 42, 0.26),
+    0 6px 14px -4px rgba(15, 23, 42, 0.14) !important;
+  z-index: 40;
+}
+
+body.workspace-active .pxg-board-card,
+body.workspace-active .min-pod-hover {
+  transition: transform 160ms var(--ease-crisp), box-shadow 180ms var(--ease-crisp), background-color 150ms ease;
+}
+
+body.workspace-active .pxg-board-card:hover,
+body.workspace-active .min-pod-hover:hover {
+  transform: translateY(-1.5px);
+}
+
+body.workspace-active .pxg-board-card:active,
+body.workspace-active .min-pod-hover:active {
+  transform: scale(0.988);
+  transition-duration: 90ms;
+}
+
+/* 2. 侧栏导航次级呼应（Secondary Action）：悬停时图标极轻微缩放与偏移 */
+body.workspace-active .side-link svg,
+body.workspace-active .nav-item svg {
+  transition: transform 180ms var(--ease-crisp);
+}
+
+body.workspace-active .side-link:hover svg,
+body.workspace-active .nav-item:hover svg {
+  transform: scale(1.08);
+}
+
+body.workspace-active .side-link:active,
+body.workspace-active .nav-item:active {
+  transform: scale(0.985);
+}
+
+/* 3. 全站高频按钮统一物理按压回弹（Squash & Stretch） */
+body.workspace-active .pxg-tool-btn,
+body.workspace-active .pxg-tab,
+body.workspace-active .pxg-step-btn,
+body.workspace-active .px-store-assign-btn {
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 160ms ease, transform 120ms var(--ease-crisp);
+}
+
+body.workspace-active .pxg-tool-btn:active:not(:disabled),
+body.workspace-active .pxg-tab:active:not(:disabled),
+body.workspace-active .pxg-step-btn:active:not(:disabled),
+body.workspace-active .px-store-assign-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* 4. 严格尊重系统减弱动态偏好 */
+@media (prefers-reduced-motion: reduce) {
+  body.workspace-active .pxg-bar:hover,
+  body.workspace-active .pxg-bar:active,
+  body.workspace-active .pxg-bar.is-dragging,
+  body.workspace-active .pxg-board-card:hover,
+  body.workspace-active .pxg-board-card:active,
+  body.workspace-active .min-pod-hover:hover,
+  body.workspace-active .min-pod-hover:active,
+  body.workspace-active .side-link:hover svg,
+  body.workspace-active .nav-item:hover svg,
+  body.workspace-active .pxg-tool-btn:active,
+  body.workspace-active .pxg-tab:active,
+  body.workspace-active .pxg-step-btn:active {
+    transform: none !important;
+  }
 }

@@ -34,8 +34,8 @@ export interface PeixunGanttItem {
   row?: number
   assignees: string[]
   completed?: boolean
-  /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务 */
-  taskKind?: 'opening' | 'inspection'
+  /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务，teaching=空闲督导支援门店教学 */
+  taskKind?: 'opening' | 'inspection' | 'teaching'
 }
 
 function normalizeRow(raw: unknown): number | undefined {
@@ -210,6 +210,7 @@ export interface GanttScheduleStore {
   ) => void
   deleteLane: (id: string) => boolean
   syncLanes: (nextLanes: PeixunTrainingStore[]) => void
+  getItems: () => PeixunGanttItem[]
   addItem: (input: Omit<PeixunGanttItem, 'id'>) => PeixunGanttItem
   updateItem: (id: string, patch: Partial<Omit<PeixunGanttItem, 'id'>>) => void
   deleteItem: (id: string) => void
@@ -227,7 +228,7 @@ export interface GanttScheduleStore {
     tags?: string[]
     row?: number
     assignees?: string[]
-    taskKind?: 'opening' | 'inspection'
+    taskKind?: 'opening' | 'inspection' | 'teaching'
   }) => PeixunGanttItem
 }
 
@@ -399,7 +400,10 @@ export function createGanttScheduleStore(
           row: normalizeRow(it.row),
           assignees: Array.isArray(it.assignees) ? it.assignees : [],
           completed: Boolean(it.completed),
-          taskKind: it.taskKind === 'inspection' ? 'inspection' : 'opening'
+          taskKind:
+            it.taskKind === 'inspection' || it.taskKind === 'teaching'
+              ? it.taskKind
+              : 'opening'
         }
       })
     } catch {
@@ -588,7 +592,7 @@ export function createGanttScheduleStore(
     const nextStart = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
     let changed = false
     const next = cachedItems.map((it) => {
-      if (it.storeId !== storeId || it.taskKind === 'inspection') return it
+      if (it.storeId !== storeId || it.taskKind === 'inspection' || it.taskKind === 'teaching') return it
       if (it.startDate === nextStart) return it
       changed = true
       const spanDays = Math.max(1, diffDaysISO(it.startDate, it.endDate) + 1)
@@ -666,6 +670,7 @@ export function createGanttScheduleStore(
     updateLane,
     deleteLane,
     syncLanes,
+    getItems: getItemsSnapshot,
     addItem,
     updateItem,
     deleteItem,

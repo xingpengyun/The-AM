@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { SelectField } from '@/components/ui/SelectField'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
   formatDateISO,
@@ -195,7 +196,7 @@ export function QuyuInspectionTaskPanel({
     <div className="space-y-2">
       {/* 巡检任务二级分支：全部待巡检 / 本区域（已排期任务直接显示在时间轴） */}
       <div
-        className="px-store-sort-bar"
+        className="px-store-sort-bar is-inspection-theme"
         style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}
         role="tablist"
         aria-label="巡检任务范围筛选"
@@ -336,22 +337,22 @@ export function QuyuInspectionTaskPanel({
                 >
                   {canAssignOthers ? (
                     <div className="px-inline-field">
-                      <label htmlFor={`insp-lane-${store.id}`}>指派巡检人员（本区域）</label>
-                      <select
+                      <label htmlFor={`insp-lane-${store.id}`}>指派巡检人员</label>
+                      <SelectField
                         id={`insp-lane-${store.id}`}
                         value={draft.laneId}
-                        onChange={(e) => setDraft({ ...draft, laneId: e.target.value })}
-                      >
-                        {assignableLanes.length === 0 ? (
-                          <option value="">暂无可分配成员</option>
-                        ) : (
-                          assignableLanes.map((lane) => (
-                            <option key={lane.id} value={lane.id}>
-                              {lane.name}
-                            </option>
-                          ))
-                        )}
-                      </select>
+                        disabled={assignableLanes.length === 0}
+                        placeholder="暂无可分配成员"
+                        options={
+                          assignableLanes.length === 0
+                            ? [{ value: '', label: '暂无可分配成员', disabled: true }]
+                            : assignableLanes.map((lane) => ({
+                                value: lane.id,
+                                label: lane.name
+                              }))
+                        }
+                        onChange={(next) => setDraft({ ...draft, laneId: next })}
+                      />
                     </div>
                   ) : null}
 
