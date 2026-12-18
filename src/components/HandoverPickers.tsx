@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Ico from '@/components/Ico'
 import { CHINA_REGIONS, pinyinInitialOf } from '@/data/china-regions'
 
@@ -139,25 +140,32 @@ export function HandoverSelect({
   )
 }
 
-/* 2. 自定义单日历选择器 */
+/* 2. 自定义单日历选择器（Portal 定位，避免被侧栏/抽屉裁切） */
 export function HandoverDatePicker({
   value,
   placeholder = '选择签约日期',
   format = 'dot',
   size = 'md',
+  minDate,
+  allowClear = true,
   className = '',
+  triggerClassName = '',
   onChange
 }: {
   value: string
   placeholder?: string
   format?: 'dot' | 'iso'
   size?: 'sm' | 'md'
+  minDate?: string
+  allowClear?: boolean
   className?: string
+  triggerClassName?: string
   onChange: (next: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement | null>(null)
-  useClickOutside(wrapRef, open, () => setOpen(false))
+  const popRef = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   const parsed = useMemo(() => parseDotDate(value), [value])
   const [cursor, setCursor] = useState<Date>(() => parsed ?? new Date())
@@ -166,10 +174,59 @@ export function HandoverDatePicker({
     if (open && parsed) setCursor(parsed)
   }, [open, parsed])
 
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) {
+        return
+      }
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    const update = () => {
+      const rect = wrapRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const popW = 264
+      const popH = 292
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12))
+      const spaceBelow = window.innerHeight - rect.bottom
+      const top =
+        spaceBelow < popH + 10 && rect.top > popH + 10
+          ? rect.top - popH - 6
+          : rect.bottom + 6
+      setPos({ top: Math.max(12, top), left })
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update, true)
+    }
+  }, [open])
+
   const year = cursor.getFullYear()
   const month = cursor.getMonth()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const offset = (new Date(year, month, 1).getDay() + 6) % 7
+  const todayDate = new Date()
+  const todayIsoStr = fmtIsoDate(todayDate)
   const dateSizeCls =
     size === 'sm'
       ? 'h-8 rounded-[8px] px-2.5 text-[12px]'
@@ -179,7 +236,10 @@ export function HandoverDatePicker({
     <div ref={wrapRef} className={`relative ${className}`}>
       <button
         type="button"
-        className={`flex w-full items-center justify-between gap-2 border border-[var(--line-strong)] bg-[var(--min-pod)] text-left text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)] ${dateSizeCls}`}
+        className={
+          triggerClassName ||
+          `flex w-full items-center justify-between gap-2 border border-[var(--line-strong)] bg-[var(--min-pod)] text-left text-[var(--min-ink)] outline-none transition hover:border-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)] ${dateSizeCls}`
+        }
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -189,78 +249,109 @@ export function HandoverDatePicker({
         <Ico name="calendar" size={13} className="shrink-0 text-[var(--min-ink-3)]" />
       </button>
 
-      {open ? (
-        <div className={`${popoverCls} w-[256px]`}>
-          <div className="mb-2 flex items-center justify-between px-1">
-            <button
-              type="button"
-              className="grid h-6 w-6 place-items-center rounded-md text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]"
-              onClick={() => setCursor(new Date(year, month - 1, 1))}
+      {open && pos
+        ? createPortal(
+            <div
+              ref={popRef}
+              style={{ top: pos.top, left: pos.left }}
+              className="min-pop-in fixed z-[1400] w-[264px] max-w-[calc(100vw-24px)] rounded-2xl border-0 bg-[var(--surface)] p-3 shadow-[0_16px_38px_-10px_rgba(15,23,42,0.22),0_4px_12px_-4px_rgba(15,23,42,0.08)] dark:bg-[var(--neutral-3)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.68)]"
             >
-              <Ico name="chevron-left" size={13} />
-            </button>
-            <span className="text-[12.5px] font-bold text-[var(--min-ink)]">
-              {year}年{month + 1}月
-            </span>
-            <button
-              type="button"
-              className="grid h-6 w-6 place-items-center rounded-md text-[var(--min-ink-2)] hover:bg-[var(--min-pod-soft)]"
-              onClick={() => setCursor(new Date(year, month + 1, 1))}
-            >
-              <Ico name="chevron-right" size={13} />
-            </button>
-          </div>
-
-          <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[var(--min-ink-3)]">
-            {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-              <span key={w}>{w}</span>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1">
-            {Array.from({ length: offset }).map((_, i) => (
-              <span key={`e-${i}`} />
-            ))}
-            {Array.from({ length: daysInMonth }).map((_, idx) => {
-              const d = new Date(year, month, idx + 1)
-              const formatted = format === 'iso' ? fmtIsoDate(d) : fmtDotDate(d)
-              const selected = formatted === value
-              return (
+              <div className="mb-2 flex items-center justify-between px-1">
                 <button
-                  key={idx}
                   type="button"
-                  onClick={() => {
-                    onChange(formatted)
-                    setOpen(false)
-                  }}
-                  className={`grid h-7 place-items-center rounded-lg text-[11.5px] font-medium transition ${
-                    selected
-                      ? 'bg-[var(--min-blue)] font-bold text-white'
-                      : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
-                  }`}
+                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--ink-2)] transition hover:bg-[var(--neutral-3)] dark:hover:bg-[var(--neutral-4)]"
+                  onClick={() => setCursor(new Date(year, month - 1, 1))}
+                  aria-label="上个月"
                 >
-                  {idx + 1}
+                  <Ico name="chevron-left" size={13} />
                 </button>
-              )
-            })}
-          </div>
+                <span className="text-[13px] font-semibold text-[var(--ink)]">
+                  {year}年{month + 1}月
+                </span>
+                <button
+                  type="button"
+                  className="grid h-7 w-7 place-items-center rounded-full text-[var(--ink-2)] transition hover:bg-[var(--neutral-3)] dark:hover:bg-[var(--neutral-4)]"
+                  onClick={() => setCursor(new Date(year, month + 1, 1))}
+                  aria-label="下个月"
+                >
+                  <Ico name="chevron-right" size={13} />
+                </button>
+              </div>
 
-          {value ? (
-            <div className="mt-2 flex justify-end border-t border-[var(--line-soft)] pt-1.5">
-              <button
-                type="button"
-                className="text-[11px] font-medium text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
-                onClick={() => {
-                  onChange('')
-                  setOpen(false)
-                }}
-              >
-                清除日期
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+              <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[var(--ink-3)]">
+                {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: offset }).map((_, i) => (
+                  <span key={`e-${i}`} />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, idx) => {
+                  const d = new Date(year, month, idx + 1)
+                  const isoStr = fmtIsoDate(d)
+                  const formatted = format === 'iso' ? isoStr : fmtDotDate(d)
+                  const selected = formatted === value
+                  const isToday = isoStr === todayIsoStr
+                  const isDisabled = Boolean(minDate && isoStr < minDate)
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => {
+                        onChange(formatted)
+                        setOpen(false)
+                      }}
+                      className={`grid h-7 place-items-center rounded-lg font-mono text-[11.5px] tabular-nums transition active:scale-95 ${
+                        selected
+                          ? 'bg-[var(--primary)] font-bold text-[var(--primary-foreground)] shadow-[0_4px_10px_-3px_rgba(79,70,229,0.5)]'
+                          : isDisabled
+                            ? 'cursor-not-allowed text-[var(--ink-3)]/35'
+                            : isToday
+                              ? 'bg-[var(--brand-soft)] font-semibold text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]'
+                              : 'text-[var(--ink)] hover:bg-[var(--neutral-3)] dark:hover:bg-[var(--neutral-4)]'
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between pt-1.5">
+                {allowClear && value ? (
+                  <button
+                    type="button"
+                    className="rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--ink-3)] transition hover:bg-[var(--neutral-3)] hover:text-[var(--ink)]"
+                    onClick={() => {
+                      onChange('')
+                      setOpen(false)
+                    }}
+                  >
+                    清除
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {!minDate || todayIsoStr >= minDate ? (
+                  <button
+                    type="button"
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)] transition hover:bg-[var(--brand-soft)]"
+                    onClick={() => {
+                      onChange(format === 'iso' ? todayIsoStr : fmtDotDate(todayDate))
+                      setOpen(false)
+                    }}
+                  >
+                    今天
+                  </button>
+                ) : null}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   )
 }

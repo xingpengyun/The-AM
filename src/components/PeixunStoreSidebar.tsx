@@ -1,8 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { HandoverDatePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
 import { QuyuInspectionTaskPanel } from '@/components/QuyuInspectionTaskPanel'
+import { QuyuTaskDeck } from '@/components/QuyuTaskDeck'
+import {
+  QuyuTeachingTaskPanel,
+  computeLearningCoverage
+} from '@/components/QuyuTeachingTaskPanel'
 import { SPRING_PILL } from '@/lib/motion'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
@@ -114,7 +120,6 @@ export function PeixunStoreSidebar({
   selfLaneId,
   effectiveRole
 }: PeixunStoreSidebarProps) {
-  const [sectionTab, setSectionTab] = useState<'opening' | 'inspection'>('opening')
   const [openingScopeTab, setOpeningScopeTab] = useState<'all' | 'region'>('all')
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
@@ -382,126 +387,19 @@ export function PeixunStoreSidebar({
     toast(`已移除「${storeName}」的该段${labels.scheduleNoun}`, 'info')
   }
 
-  return (
-    <div className="px-store-list">
-      {(preparingStores.length > 0 || (openingScheduleMode && operatingStores.length > 0)) && (
-        <div className="px-store-toolbar">
-          <div className="px-store-search-wrap">
-            <Ico name="search" size={13} className="px-store-search-ico" />
-            <input
-              type="text"
-              className="px-store-search-input"
-              placeholder="搜索门店 / 城市 / 加盟商..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                className="px-store-search-clear"
-                aria-label="清空搜索"
-                onClick={() => setSearchQuery('')}
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className={`px-store-compact-btn${compactMode ? ' is-active' : ''}`}
-            aria-pressed={compactMode}
-            title={compactMode ? '切换回完整详情卡片' : '切换简洁版（仅显示门店名称）'}
-            onClick={() => setCompactMode((v) => !v)}
-          >
-            简
-          </button>
-        </div>
-      )}
+  const peixunLearningItems = peixunScheduleStore.useItems()
+  const unassignedTeachingCount = useMemo(() => {
+    if (!openingScheduleMode) return 0
+    const allQ = allScheduleItems ?? items
+    return peixunLearningItems.filter(
+      (it) =>
+        it.endDate >= todayIso &&
+        computeLearningCoverage(it, allQ, todayIso).needsTeacher
+    ).length
+  }, [allScheduleItems, items, openingScheduleMode, peixunLearningItems, todayIso])
 
-      {openingScheduleMode ? (
-        <div
-          className="mb-1 grid grid-cols-2 gap-1 rounded-[11px] bg-[var(--neutral-3)] p-1"
-          role="tablist"
-          aria-label="开店与巡检任务板块切换"
-        >
-          {(
-            [
-              { key: 'opening', label: '开店任务', count: unscheduledCount },
-              { key: 'inspection', label: '巡检任务', count: pendingInspectionCount }
-            ] as const
-          ).map((sec) => {
-            const active = sectionTab === sec.key
-            const isInspection = sec.key === 'inspection'
-            return (
-              <button
-                key={sec.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setSectionTab(sec.key)
-                  setDraft(null)
-                }}
-                className={`relative flex items-center justify-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                  active
-                    ? 'text-[var(--primary-foreground)]'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId="quyu-sidebar-section-pill"
-                    transition={SPRING_PILL}
-                    className={`absolute inset-0 rounded-[8px] ${
-                      isInspection
-                        ? 'bg-[var(--green)] shadow-[0_4px_12px_-4px_rgba(16,185,129,0.55)]'
-                        : 'bg-[var(--primary)] shadow-[0_4px_12px_-4px_rgba(37,99,235,0.5)]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <span
-                  className={`relative z-10 h-1.5 w-1.5 rounded-full transition-colors ${
-                    active
-                      ? 'bg-white/90'
-                      : isInspection
-                        ? 'bg-[var(--green)]'
-                        : 'bg-[var(--primary)]'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="relative z-10">{sec.label}</span>
-                <span
-                  className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10.5px] leading-none ${
-                    active
-                      ? 'bg-white/20 text-[var(--primary-foreground)]'
-                      : 'bg-[var(--neutral-2)] text-[var(--ink-3)]'
-                  }`}
-                >
-                  {sec.count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
-
-      {openingScheduleMode && sectionTab === 'inspection' ? (
-        <QuyuInspectionTaskPanel
-          operatingStores={operatingStores}
-          allItems={allScheduleItems ?? items}
-          assignableLanes={trainingStores}
-          allLanes={allLanes ?? trainingStores}
-          selfLaneId={selfLaneId}
-          effectiveRole={effectiveRole}
-          searchQuery={searchQuery}
-          selectedStoreId={selectedStoreId}
-          onSelectStore={onSelectStore}
-          onFocusDate={onFocusDate}
-          scheduleStore={scheduleStore}
-        />
-      ) : (
-        <>
+  const openingStoreListSection = (
+    <>
       {openingScheduleMode ? (
         <div
           className="px-store-sort-bar"
@@ -902,14 +800,16 @@ export function PeixunStoreSidebar({
                   {openingScheduleMode ? null : (
                     <div className="px-inline-dates">
                       <div className="px-inline-field">
-                        <label htmlFor={`px-start-${store.id}`}>开始日期</label>
-                        <input
-                          id={`px-start-${store.id}`}
-                          type="date"
-                          min={todayIso}
+                        <label>开始日期</label>
+                        <HandoverDatePicker
                           value={draft.startDate}
-                          onChange={(e) => {
-                            const nextStart = e.target.value
+                          format="iso"
+                          size="sm"
+                          minDate={todayIso}
+                          allowClear={false}
+                          placeholder="选择开始日期"
+                          onChange={(nextStart) => {
+                            if (!nextStart) return
                             setDraft({
                               ...draft,
                               startDate: nextStart,
@@ -922,15 +822,18 @@ export function PeixunStoreSidebar({
                         />
                       </div>
                       <div className="px-inline-field">
-                        <label htmlFor={`px-end-${store.id}`}>结束日期</label>
-                        <input
-                          id={`px-end-${store.id}`}
-                          type="date"
+                        <label>结束日期</label>
+                        <HandoverDatePicker
                           value={draft.endDate}
-                          min={draft.startDate}
-                          onChange={(e) =>
-                            setDraft({ ...draft, endDate: e.target.value })
-                          }
+                          format="iso"
+                          size="sm"
+                          minDate={draft.startDate || todayIso}
+                          allowClear={false}
+                          placeholder="选择结束日期"
+                          onChange={(nextEnd) => {
+                            if (!nextEnd) return
+                            setDraft({ ...draft, endDate: nextEnd })
+                          }}
                         />
                       </div>
                     </div>
@@ -1001,7 +904,114 @@ export function PeixunStoreSidebar({
           )
         })
       )}
-        </>
+    </>
+  )
+
+  return (
+    <div className="px-store-list">
+      {(preparingStores.length > 0 || (openingScheduleMode && operatingStores.length > 0)) && (
+        <div className="px-store-toolbar">
+          <div className="px-store-search-wrap">
+            <Ico name="search" size={13} className="px-store-search-ico" />
+            <input
+              type="text"
+              className="px-store-search-input"
+              placeholder="搜索门店 / 城市 / 加盟商..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="px-store-search-clear"
+                aria-label="清空搜索"
+                onClick={() => setSearchQuery('')}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className={`px-store-compact-btn${compactMode ? ' is-active' : ''}`}
+            aria-pressed={compactMode}
+            title={compactMode ? '切换回完整详情卡片' : '切换简洁版（仅显示门店名称）'}
+            onClick={() => setCompactMode((v) => !v)}
+          >
+            简
+          </button>
+        </div>
+      )}
+
+      {openingScheduleMode ? (
+        <QuyuTaskDeck
+          compactMode={compactMode}
+          keepOpenKey={draft ? 'opening' : null}
+          onActiveChange={(next) => {
+            if (next !== 'opening') setDraft(null)
+          }}
+          cards={[
+            {
+              key: 'opening',
+              label: '开店任务',
+              count: unscheduledCount,
+              tone: 'blue',
+              content: openingStoreListSection
+            },
+            {
+              key: 'inspection',
+              label: '巡店任务',
+              count: pendingInspectionCount,
+              tone: 'mint',
+              content: (
+                <QuyuInspectionTaskPanel
+                  operatingStores={operatingStores}
+                  allItems={allScheduleItems ?? items}
+                  assignableLanes={trainingStores}
+                  allLanes={allLanes ?? trainingStores}
+                  selfLaneId={selfLaneId}
+                  effectiveRole={effectiveRole}
+                  searchQuery={searchQuery}
+                  compactMode={compactMode}
+                  selectedStoreId={selectedStoreId}
+                  onSelectStore={onSelectStore}
+                  onFocusDate={onFocusDate}
+                  scheduleStore={scheduleStore}
+                />
+              )
+            },
+            {
+              key: 'teaching',
+              label: '带教任务',
+              count: unassignedTeachingCount,
+              tone: 'violet',
+              content: (
+                <QuyuTeachingTaskPanel
+                  allQuyuItems={allScheduleItems ?? items}
+                  assignableLanes={trainingStores}
+                  effectiveRole={effectiveRole}
+                  searchQuery={searchQuery}
+                  compactMode={compactMode}
+                  onFocusDate={onFocusDate}
+                />
+              )
+            },
+            {
+              key: 'special',
+              label: '专项任务',
+              count: 0,
+              tone: 'coral',
+              content: (
+                <div className="quyu-special-empty">
+                  <Ico name="shield" size={20} className="quyu-special-empty-ico" />
+                  <p className="quyu-special-empty-title">暂无专项巡检门店</p>
+                </div>
+              )
+            }
+          ]}
+        />
+      ) : (
+        openingStoreListSection
       )}
     </div>
   )

@@ -2377,8 +2377,10 @@ body.workspace-active {
   padding: 0 12px;
   display: flex;
   align-items: center;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: var(--ink-2) !important;
+  font-family: inherit;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink) !important;
 }
 
 [data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-field input:not([type='checkbox']):not([type='radio']),
@@ -2415,74 +2417,28 @@ body.workspace-active {
   box-shadow: 0 0 0 3px rgba(94, 120, 255, 0.22) !important;
 }
 
-/* 驻店天数分段胶囊 + 自定义数字 */
+/* 驻店天数步进控件（默认 3 天，支持 -1 / +1 延长） */
 .pxg-modal.pxg-modal--tray .pxg-tray-days-control {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.pxg-modal.pxg-modal--tray .pxg-tray-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 36px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--neutral-3);
-  flex: 1 1 auto;
-  justify-content: space-between;
-}
-
-[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-seg {
-  background: var(--neutral-5);
-}
-
-.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn {
-  flex: 1 1 0;
-  height: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease, box-shadow 140ms ease;
-}
-
-.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:hover:not(.is-active):not(:disabled) {
-  background: rgba(15, 23, 42, 0.05);
-  color: var(--ink);
-}
-
-[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:hover:not(.is-active):not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn.is-active {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.48);
-}
-
-.pxg-modal.pxg-modal--tray .pxg-tray-seg-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  width: 100%;
+  min-width: 0;
 }
 
 .pxg-modal.pxg-modal--tray .pxg-tray-days-custom {
   position: relative;
-  flex: 0 0 62px;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
 }
 
 .pxg-modal.pxg-modal--tray .pxg-tray-days-custom input {
   width: 100%;
-  padding: 0 22px 0 10px !important;
-  text-align: center;
+  height: 36px;
+  padding: 0 28px 0 12px !important;
+  text-align: left;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
@@ -2496,10 +2452,75 @@ body.workspace-active {
 
 .pxg-modal.pxg-modal--tray .pxg-tray-days-unit {
   position: absolute;
-  right: 8px;
-  font-size: 11.5px;
+  right: 10px;
+  font-size: 12px;
   color: var(--ink-3);
   pointer-events: none;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step {
+  height: 36px;
+  min-width: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--neutral-3);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step:hover:not(:disabled) {
+  background: var(--neutral-4);
+  color: var(--ink);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step.is-plus {
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--primary);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step.is-plus:hover:not(:disabled) {
+  background: rgba(79, 70, 229, 0.16);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-days-step {
+  background: var(--neutral-5);
+  color: var(--ink-2);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-days-step:hover:not(:disabled) {
+  background: var(--neutral-4);
+  color: var(--ink);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-days-step.is-plus {
+  background: rgba(124, 147, 255, 0.16);
+  color: var(--neutral-9);
+}
+
+[data-theme='dark'] .pxg-modal.pxg-modal--tray .pxg-tray-days-step.is-plus:hover:not(:disabled) {
+  background: rgba(124, 147, 255, 0.24);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.pxg-modal.pxg-modal--tray .pxg-tray-days-step:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* 颜色标记点在纯白内卡上的外环 */
@@ -3057,7 +3078,582 @@ body.workspace-active .px-store-assign-btn:active:not(:disabled) {
   body.workspace-active .nav-item:hover svg,
   body.workspace-active .pxg-tool-btn:active,
   body.workspace-active .pxg-tab:active,
-  body.workspace-active .pxg-step-btn:active {
+  body.workspace-active .pxg-step-btn:active,
+  .quyu-deck-card:hover,
+  .quyu-deck-pin-btn:active {
     transform: none !important;
   }
+}
+
+/* ============================================================================
+   运营部左侧任务卡片横向抽屉堆叠（开店任务 / 巡店任务 / 专项任务）
+   ============================================================================ */
+.quyu-task-deck {
+  display: flex;
+  flex-direction: column;
+  padding-top: 2px;
+}
+
+.quyu-deck-row {
+  position: relative;
+  width: 100%;
+  height: 78px;
+  perspective: 760px;
+  transform-style: preserve-3d;
+}
+
+.quyu-deck-card {
+  position: absolute;
+  top: 5px;
+  height: 64px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--neutral-2);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  overflow: hidden;
+  backface-visibility: hidden;
+  transform-origin: center center;
+  transition:
+    background-color 180ms ease,
+    box-shadow 220ms ease,
+    color 160ms ease;
+}
+
+.quyu-deck-main-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  width: 100%;
+  padding: 10px 12px;
+}
+
+/* 叠加态露出在右侧的标签区：右对齐，绝不被前一张卡压住字 */
+.quyu-deck-peek-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  width: 100%;
+  padding: 8px 10px 8px 0;
+}
+
+/* 默认叠加态：陶瓷质感四层 3D 阶梯 + 顶部微反光 */
+.quyu-task-deck.is-stacked .quyu-deck-card.is-depth-0 {
+  background: linear-gradient(160deg, var(--neutral-2) 0%, var(--sidebar-bg) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    8px 0 22px -6px rgba(15, 23, 42, 0.2),
+    0 12px 26px -8px rgba(15, 23, 42, 0.16);
+}
+
+.quyu-task-deck.is-stacked .quyu-deck-card.is-depth-1 {
+  background: linear-gradient(160deg, var(--sidebar-bg) 0%, var(--neutral-3) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    7px 0 18px -6px rgba(15, 23, 42, 0.16),
+    0 8px 18px -8px rgba(15, 23, 42, 0.12);
+}
+
+.quyu-task-deck.is-stacked .quyu-deck-card.is-depth-2 {
+  background: var(--neutral-3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    6px 0 14px -6px rgba(15, 23, 42, 0.13),
+    0 6px 14px -8px rgba(15, 23, 42, 0.1);
+}
+
+.quyu-task-deck.is-stacked .quyu-deck-card.is-depth-3 {
+  background: var(--neutral-4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 4px 12px -8px rgba(15, 23, 42, 0.09);
+}
+
+/* 抽屉展开态：左右 3D 侧身叠放卡片 */
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked {
+  background: linear-gradient(165deg, var(--sidebar-bg) 0%, var(--neutral-3) 100%);
+}
+
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked-left {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    -6px 0 16px -6px rgba(15, 23, 42, 0.16),
+    0 8px 18px -6px rgba(15, 23, 42, 0.14);
+}
+
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked-right {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    6px 0 16px -6px rgba(15, 23, 42, 0.16),
+    0 8px 18px -6px rgba(15, 23, 42, 0.14);
+}
+
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked.is-depth-0,
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked.is-depth-3 {
+  background: linear-gradient(165deg, var(--neutral-3) 0%, var(--neutral-4) 100%);
+}
+
+.quyu-task-deck.is-expanded .quyu-deck-card.is-tucked:hover {
+  background: var(--neutral-2);
+}
+
+/* 展开主卡的丝绸微光 + 高浮起环境投影 */
+.quyu-deck-card.is-open.is-tone-blue {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--primary) 88%, #ffffff) 0%, var(--primary) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 16px 32px -10px rgba(79, 70, 229, 0.52),
+    0 4px 12px -2px rgba(79, 70, 229, 0.24);
+}
+
+.quyu-deck-card.is-open.is-tone-mint {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--green) 88%, #ffffff) 0%, var(--green) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 16px 32px -10px rgba(16, 185, 129, 0.48),
+    0 4px 12px -2px rgba(16, 185, 129, 0.22);
+}
+
+.quyu-deck-card.is-open.is-tone-violet {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--purple) 88%, #ffffff) 0%, var(--purple) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 16px 32px -10px rgba(139, 92, 246, 0.48),
+    0 4px 12px -2px rgba(139, 92, 246, 0.22);
+}
+
+.quyu-deck-card.is-open.is-tone-coral {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--min-coral) 88%, #ffffff) 0%, var(--min-coral) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 16px 32px -10px rgba(239, 68, 68, 0.48),
+    0 4px 12px -2px rgba(239, 68, 68, 0.22);
+}
+
+/* 深色主题（曜石棚拍顶光：提亮表面阶梯 + 顶部微光沿，深色下轮廓极清晰） */
+[data-theme='dark'] .quyu-task-deck.is-stacked .quyu-deck-card.is-depth-0 {
+  background: linear-gradient(160deg, var(--neutral-5) 0%, var(--neutral-4) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    10px 0 24px -4px rgba(0, 0, 0, 0.78),
+    0 12px 26px -8px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-stacked .quyu-deck-card.is-depth-1 {
+  background: linear-gradient(160deg, var(--neutral-4) 0%, var(--neutral-3) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    8px 0 20px -4px rgba(0, 0, 0, 0.7),
+    0 8px 18px -8px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-stacked .quyu-deck-card.is-depth-2 {
+  background: var(--neutral-4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 6px 14px -6px rgba(0, 0, 0, 0.56);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-stacked .quyu-deck-card.is-depth-3 {
+  background: var(--neutral-3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 12px -6px rgba(0, 0, 0, 0.48);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-expanded .quyu-deck-card.is-tucked {
+  background: linear-gradient(165deg, var(--neutral-5) 0%, var(--neutral-4) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 10px 22px -6px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-expanded .quyu-deck-card.is-tucked.is-depth-0,
+[data-theme='dark'] .quyu-task-deck.is-expanded .quyu-deck-card.is-tucked.is-depth-3 {
+  background: linear-gradient(165deg, var(--neutral-4) 0%, var(--neutral-3) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 8px 18px -6px rgba(0, 0, 0, 0.64);
+}
+
+[data-theme='dark'] .quyu-task-deck.is-expanded .quyu-deck-card.is-tucked:hover {
+  background: var(--neutral-5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 24px -6px rgba(0, 0, 0, 0.76);
+}
+
+[data-theme='dark'] .quyu-deck-card.is-open.is-tone-blue {
+  background: var(--primary);
+  box-shadow:
+    0 14px 30px -8px rgba(99, 123, 255, 0.52),
+    0 4px 12px -2px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='dark'] .quyu-deck-card.is-open.is-tone-mint {
+  background: var(--green);
+  box-shadow:
+    0 14px 30px -8px rgba(16, 185, 129, 0.45),
+    0 4px 12px -2px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='dark'] .quyu-deck-card.is-open.is-tone-violet {
+  background: var(--purple);
+  box-shadow:
+    0 14px 30px -8px rgba(139, 92, 246, 0.48),
+    0 4px 12px -2px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='dark'] .quyu-deck-card.is-open.is-tone-coral {
+  background: var(--min-coral);
+  box-shadow:
+    0 14px 30px -8px rgba(239, 68, 68, 0.45),
+    0 4px 12px -2px rgba(0, 0, 0, 0.45);
+}
+
+/* 展开/前景卡内部排版 */
+.quyu-deck-card-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.quyu-deck-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  transition: background-color 160ms ease;
+}
+
+.quyu-deck-card.is-tone-blue .quyu-deck-dot {
+  background: var(--primary);
+}
+
+.quyu-deck-card.is-tone-mint .quyu-deck-dot {
+  background: var(--green);
+}
+
+.quyu-deck-card.is-tone-violet .quyu-deck-dot {
+  background: var(--purple);
+}
+
+.quyu-deck-card.is-tone-coral .quyu-deck-dot {
+  background: var(--min-coral);
+}
+
+.quyu-deck-card.is-open .quyu-deck-dot {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.quyu-deck-count {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition: color 160ms ease;
+}
+
+.quyu-deck-card.is-open .quyu-deck-count {
+  color: var(--primary-foreground);
+}
+
+.quyu-deck-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 160ms ease;
+}
+
+.quyu-deck-card.is-open .quyu-deck-label {
+  color: var(--primary-foreground);
+  font-size: 13px;
+}
+
+/* 靠边抽屉侧签内部排版：左叠卡文字贴左露边，右叠卡文字贴右露边 */
+.quyu-deck-tucked-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  width: 100%;
+}
+
+.quyu-deck-tucked-inner.is-align-left {
+  align-items: flex-start;
+  padding: 6px 0 6px 8px;
+}
+
+.quyu-deck-tucked-inner.is-align-right {
+  align-items: flex-end;
+  padding: 6px 8px 6px 0;
+}
+
+.quyu-deck-tucked-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.quyu-deck-tucked-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* 置顶图钉图标按钮（仅展开态非首卡显示） */
+.quyu-deck-pin-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--primary-foreground);
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.quyu-deck-pin-btn svg {
+  transform: rotate(35deg);
+  transition: transform 160ms var(--ease-crisp);
+}
+
+.quyu-deck-pin-btn:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.quyu-deck-pin-btn:hover svg {
+  transform: rotate(0deg);
+}
+
+.quyu-deck-pin-btn:active {
+  transform: scale(0.92);
+}
+
+/* 底部展开的完整任务页容器（去除卡片套娃，极简通透平铺） */
+.quyu-deck-panel {
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme='dark'] .quyu-deck-panel {
+  background: transparent;
+  box-shadow: none;
+}
+
+.quyu-deck-panel-inner {
+  padding: 2px 0 4px;
+}
+
+.quyu-deck-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quyu-special-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 26px 12px;
+  border-radius: 10px;
+  background: var(--neutral-1);
+  color: var(--ink-3);
+}
+
+[data-theme='dark'] .quyu-special-empty {
+  background: var(--neutral-2);
+}
+
+.quyu-special-empty-ico {
+  color: var(--min-coral);
+  opacity: 0.72;
+}
+
+.quyu-special-empty-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* 甘特图选中单店时仅柔化其他门店排期条，不隐藏（避免上方显示 1/4 下方空白） */
+.pxg-bar.is-store-dimmed {
+  opacity: 0.45;
+  transition: opacity 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.pxg-bar.is-store-dimmed:hover {
+  opacity: 0.96;
+}
+
+/* ============================================================================
+   甘特图泳道极简中性分隔 + 悬停/点击整行品牌蓝突出高亮
+   ============================================================================ */
+.pxg-lane {
+  position: relative;
+  border-bottom: 6px solid var(--neutral-1) !important;
+  transition: box-shadow 160ms ease;
+}
+
+.pxg-lane:last-child {
+  border-bottom-width: 0 !important;
+}
+
+.pxg-lane-idx {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  background: var(--neutral-3);
+}
+
+.pxg-lane .pxg-lane-label {
+  background: var(--surface) !important;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.pxg-lane .pxg-lane-load-cells {
+  background: var(--sidebar-bg) !important;
+  transition: background-color 160ms ease;
+}
+
+.pxg-lane .pxg-lane-canvas {
+  background: var(--surface) !important;
+  transition: background-color 160ms ease;
+}
+
+.pxg-lane.is-lane-odd .pxg-lane-label,
+.pxg-lane.is-lane-odd .pxg-lane-canvas {
+  background: var(--sidebar-bg) !important;
+}
+
+/* 鼠标悬停任意行：清透品牌冰蓝整行引导 */
+.pxg-lane:hover {
+  z-index: 4;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--primary) 26%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.pxg-lane:hover .pxg-lane-label {
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface)) !important;
+}
+
+.pxg-lane:hover .pxg-lane-load-cells {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface)) !important;
+}
+
+.pxg-lane:hover .pxg-lane-canvas {
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface)) !important;
+}
+
+/* 点击选中某一行：整行品牌蓝突出高亮 */
+.pxg-lane.is-lane-focused {
+  z-index: 6;
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, var(--primary) 52%, transparent),
+    inset 0 -1.5px 0 color-mix(in srgb, var(--primary) 52%, transparent),
+    0 6px 18px -8px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.pxg-lane.is-lane-focused .pxg-lane-label {
+  background: color-mix(in srgb, var(--primary) 13%, var(--surface)) !important;
+}
+
+.pxg-lane.is-lane-focused .pxg-lane-name {
+  color: var(--primary) !important;
+}
+
+.pxg-lane.is-lane-focused .pxg-lane-load-cells {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface)) !important;
+}
+
+.pxg-lane.is-lane-focused .pxg-lane-canvas {
+  background: color-mix(in srgb, var(--primary) 7.5%, var(--surface)) !important;
+}
+
+/* 深色模式适配 */
+[data-theme='dark'] .pxg-lane {
+  border-bottom: 6px solid var(--neutral-1) !important;
+}
+
+[data-theme='dark'] .pxg-lane .pxg-lane-label,
+[data-theme='dark'] .pxg-lane .pxg-lane-canvas {
+  background: var(--neutral-2) !important;
+}
+
+[data-theme='dark'] .pxg-lane .pxg-lane-load-cells,
+[data-theme='dark'] .pxg-lane.is-lane-odd .pxg-lane-label,
+[data-theme='dark'] .pxg-lane.is-lane-odd .pxg-lane-canvas {
+  background: var(--neutral-3) !important;
+}
+
+[data-theme='dark'] .pxg-lane:hover .pxg-lane-label {
+  background: color-mix(in srgb, var(--primary) 14%, var(--neutral-3)) !important;
+}
+
+[data-theme='dark'] .pxg-lane:hover .pxg-lane-load-cells {
+  background: color-mix(in srgb, var(--primary) 11%, var(--neutral-3)) !important;
+}
+
+[data-theme='dark'] .pxg-lane:hover .pxg-lane-canvas {
+  background: color-mix(in srgb, var(--primary) 8%, var(--neutral-2)) !important;
+}
+
+[data-theme='dark'] .pxg-lane.is-lane-focused .pxg-lane-label {
+  background: color-mix(in srgb, var(--primary) 20%, var(--neutral-3)) !important;
+}
+
+[data-theme='dark'] .pxg-lane.is-lane-focused .pxg-lane-load-cells {
+  background: color-mix(in srgb, var(--primary) 15%, var(--neutral-3)) !important;
+}
+
+[data-theme='dark'] .pxg-lane.is-lane-focused .pxg-lane-canvas {
+  background: color-mix(in srgb, var(--primary) 11%, var(--neutral-2)) !important;
+}
+
+.pxg-lane.is-drop-target .pxg-lane-canvas {
+  background: var(--pxg-accent-soft) !important;
+}
+
+/* 甘特时间轴禁止拖拽时误选中文字 */
+.pxg-timeline-scroll {
+  user-select: none;
+  -webkit-user-select: none;
 }

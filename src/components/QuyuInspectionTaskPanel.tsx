@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { HandoverDatePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
@@ -27,6 +28,7 @@ export interface QuyuInspectionTaskPanelProps {
   selfLaneId?: string
   effectiveRole?: QuyuRole
   searchQuery: string
+  compactMode?: boolean
   selectedStoreId: string | null
   onSelectStore: (storeId: string | null) => void
   onFocusDate: (isoDate: string) => void
@@ -53,6 +55,7 @@ export function QuyuInspectionTaskPanel({
   selfLaneId,
   effectiveRole = 'supervisor',
   searchQuery,
+  compactMode = false,
   selectedStoreId: _selectedStoreId,
   onSelectStore,
   onFocusDate,
@@ -299,36 +302,40 @@ export function QuyuInspectionTaskPanel({
                 <span className="px-store-badge">待巡检</span>
               </div>
 
-              <div className="px-store-meta">
-                <span>{areaText || '未填地区'}</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
-                    {cycleMonths === 2 ? '每 2 月 1 次' : '每月 1 次'}
-                  </span>
-                  <span>
-                    {lastInspectedAt
-                      ? `上次巡店 ${lastInspectedAt.slice(0, 10)}`
-                      : '本周期未巡店'}
-                  </span>
-                </span>
-              </div>
+              {!compactMode ? (
+                <>
+                  <div className="px-store-meta">
+                    <span>{areaText || '未填地区'}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
+                        {cycleMonths === 2 ? '每 2 月 1 次' : '每月 1 次'}
+                      </span>
+                      <span>
+                        {lastInspectedAt
+                          ? `上次巡店 ${lastInspectedAt.slice(0, 10)}`
+                          : '本周期未巡店'}
+                      </span>
+                    </span>
+                  </div>
 
-              <div className="px-store-actions" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="px-inline-btn inline-flex items-center gap-1 whitespace-nowrap"
-                  onClick={() => openEditor(store)}
-                >
-                  <Ico name="calendar" size={12} />
-                  <span>
-                    {isEditingThis
-                      ? '收起'
-                      : canAssignOthers
-                        ? '分配 / 接取巡检'
-                        : '接取巡检任务'}
-                  </span>
-                </button>
-              </div>
+                  <div className="px-store-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="px-inline-btn inline-flex items-center gap-1 whitespace-nowrap"
+                      onClick={() => openEditor(store)}
+                    >
+                      <Ico name="calendar" size={12} />
+                      <span>
+                        {isEditingThis
+                          ? '收起'
+                          : canAssignOthers
+                            ? '分配 / 接取巡检'
+                            : '接取巡检任务'}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              ) : null}
 
               {isEditingThis && draft ? (
                 <div
@@ -357,13 +364,17 @@ export function QuyuInspectionTaskPanel({
                   ) : null}
 
                   <div className="px-inline-field">
-                    <label htmlFor={`insp-date-${store.id}`}>计划巡检日期</label>
-                    <input
-                      id={`insp-date-${store.id}`}
-                      type="date"
-                      min={todayIso}
+                    <label>计划巡检日期</label>
+                    <HandoverDatePicker
                       value={draft.date}
-                      onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                      format="iso"
+                      size="sm"
+                      minDate={todayIso}
+                      allowClear={false}
+                      placeholder="选择巡检日期"
+                      onChange={(next) => {
+                        if (next) setDraft({ ...draft, date: next })
+                      }}
                     />
                   </div>
 

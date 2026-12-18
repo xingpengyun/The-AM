@@ -11,7 +11,6 @@ import {
 } from '@/lib/motion'
 import { HandoverDateRangePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
-import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { PeixunAssessmentModal } from '@/components/PeixunAssessmentModal'
 import { PeixunTrainingStoreModal } from '@/components/PeixunTrainingStoreModal'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
@@ -172,6 +171,7 @@ export function PeixunGanttBoard({
   const [modal, setModal] = useState<ModalDraft | null>(null)
   const [assessmentItem, setAssessmentItem] = useState<PeixunGanttItem | null>(null)
   const [tsModalOpen, setTsModalOpen] = useState(false)
+  const [focusedLaneId, setFocusedLaneId] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
@@ -292,7 +292,26 @@ export function PeixunGanttBoard({
     return [...filtered].sort((a, b) => a.startDate.localeCompare(b.startDate))
   }, [liveAllItems, selectedStoreId])
 
-  const displayedLanes = trainingStores
+  const isQuyuBoard = scheduleStore === quyuSupervisorStore
+
+  /* 运营部：默认当前登录账号对应的泳道排在第一位 */
+  const displayedLanes = useMemo(() => {
+    if (!isQuyuBoard) return trainingStores
+    const session = getSession()
+    if (!session) return trainingStores
+    const selfName = session.displayName.trim()
+    const selfIdx = trainingStores.findIndex(
+      (lane) =>
+        (lane.supervisorUsername && lane.supervisorUsername === session.username) ||
+        (selfName && lane.name.trim() === selfName)
+    )
+    if (selfIdx <= 0) return trainingStores
+    return [
+      trainingStores[selfIdx],
+      ...trainingStores.slice(0, selfIdx),
+      ...trainingStores.slice(selfIdx + 1)
+    ]
+  }, [isQuyuBoard, trainingStores])
 
   const liveLoadMap = useMemo(
     () => computeDailyLoadMap(liveAllItems, trainingStores),
@@ -328,8 +347,6 @@ export function PeixunGanttBoard({
       lanePeakMap
     }
   }, [liveLoadMap, trainingStores])
-
-  const isQuyuBoard = scheduleStore === quyuSupervisorStore
 
   // 运营部默认第一列为今天；培训部保留前 10 天与中轴视野
   const timelineRange = useMemo(() => {
@@ -796,7 +813,11 @@ export function PeixunGanttBoard({
   const handleSaveModal = () => {
     if (!modal) return
     const store = stores.find((s) => s.id === modal.storeId)
-    const storeName = store?.name ?? '通用排期'
+    if (!store) {
+      toast('请选择筹备中门店', 'warning')
+      return
+    }
+    const storeName = store.name
     const startDate = modal.startDate || todayIso
     if (startDate < todayIso) {
       toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
@@ -1091,6 +1112,8 @@ export function PeixunGanttBoard({
     }
     const scrollEl = scrollRef.current
     if (!scrollEl) return
+    e.preventDefault()
+    window.getSelection()?.removeAllRanges()
     panRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -1180,10 +1203,10 @@ export function PeixunGanttBoard({
             className={`pxg-tab pxg-fullscreen-btn${isFullscreen ? ' is-fullscreen' : ''}`}
             onClick={toggleFullscreen}
             title={isFullscreen ? '退出全屏（Esc）' : '全屏展示排期表'}
+            aria-label={isFullscreen ? '退出全屏' : '全屏展示'}
             aria-pressed={isFullscreen}
           >
             <Ico name={isFullscreen ? 'minimize' : 'maximize'} size={14} />
-            <span>{isFullscreen ? '退出全屏' : '全屏展示'}</span>
           </button>
         </div>
 
@@ -1219,12 +1242,11 @@ export function PeixunGanttBoard({
             </button>
           )}
 
-          <span
-            className="pxg-scope-badge"
-            title={selectedStore ? selectedStore.name : '全部筹备门店'}
-          >
-            {selectedStore ? selectedStore.name : '全部筹备门店'} · {liveVisibleItems.length}
-          </span>
+          {selectedStore ? (
+            <span className="pxg-scope-badge" title={selectedStore.name}>
+              {selectedStore.name} · {liveVisibleItems.length}
+            </span>
+          ) : null}
 
           {viewMode === 'timeline' && (
             <>
@@ -1445,13 +1467,15 @@ export function PeixunGanttBoard({
                   </span>
                 </div>
               ) : (
-                displayedLanes.map((ts) => {
-                const fallbackId = displayedLanes[0]?.id
-                const laneItems = liveVisibleItems.filter(
-                  (it) =>
-                    it.trainingStoreId === ts.id ||
-                    (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
-                )
+                displayedLanes.map((ts, laneIdx) => {
+                const fallbackId = trainingStores[0]?.id
+                const laneItems = [...liveAllItems]
+                  .filter(
+                    (it) =>
+                      it.trainingStoreId === ts.id ||
+                      (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
+                  )
+                  .sort((a, b) => a.startDate.localeCompare(b.startDate))
                 const laneDayMap = liveLoadMap.get(ts.id) ?? new Map<string, number>()
                 const lanePeak = overloadSummary.lanePeakMap.get(ts.id) ?? 0
                 const laneIsOverloaded = lanePeak > ts.capacity
@@ -1490,13 +1514,17 @@ export function PeixunGanttBoard({
                   return Math.max(0, Math.min(maxRow, Math.floor(relY / TRACK_HEIGHT)))
                 }
 
+                const isFocusedLane = focusedLaneId === ts.id
                 return (
                   <section
                     key={ts.id}
                     data-training-store-id={ts.id}
-                    className={`pxg-lane${laneIsOverloaded ? ' is-lane-overload' : ''}${
-                      isDropTarget ? ' is-drop-target' : ''
-                    }`}
+                    className={`pxg-lane${
+                      laneIdx % 2 === 1 ? ' is-lane-odd' : ''
+                    }${isFocusedLane ? ' is-lane-focused' : ''}${
+                      laneIsOverloaded ? ' is-lane-overload' : ''
+                    }${isDropTarget ? ' is-drop-target' : ''}`}
+                    onPointerDown={() => setFocusedLaneId(ts.id)}
                     onDragOver={(e) => {
                       const types = Array.from(e.dataTransfer.types)
                       const isInspectionDrag = types.includes('application/x-peixun-inspection')
@@ -1679,6 +1707,11 @@ export function PeixunGanttBoard({
                       className="pxg-lane-label"
                       style={{ width: `${laneColWidth}px` }}
                     >
+                      {!isQuyuBoard ? (
+                        <span className="pxg-lane-idx" aria-hidden="true">
+                          {String(laneIdx + 1).padStart(2, '0')}
+                        </span>
+                      ) : null}
                       <div className="pxg-lane-title-row">
                         <span className={`pxg-tone-swatch is-${ts.tone}`} />
                         <span className="pxg-lane-name" title={ts.name}>
@@ -1853,6 +1886,9 @@ export function PeixunGanttBoard({
                           )
                           const kindPill = resolveKindPillMeta(item)
 
+                          const isStoreDimmed = Boolean(
+                            selectedStoreId && item.storeId !== selectedStoreId
+                          )
                           return (
                             <div
                               key={item.id}
@@ -1860,7 +1896,7 @@ export function PeixunGanttBoard({
                                 isDragging ? ' is-dragging' : ''
                               }${isDone ? ' is-completed' : ''}${
                                 overload.isOverloaded ? ' is-over-capacity' : ''
-                              }`}
+                              }${isStoreDimmed ? ' is-store-dimmed' : ''}`}
                               style={{
                                 left: `${leftPx}px`,
                                 width: `${widthPx}px`,
@@ -2246,26 +2282,31 @@ export function PeixunGanttBoard({
 
                         <div className="pxg-field">
                           <label htmlFor="pxg-store">筹备中门店</label>
-                          <SelectField
-                            id="pxg-store"
-                            disabled={readOnly}
-                            value={modal.storeId}
-                            placeholder="选择筹备中门店"
-                            searchPlaceholder="搜索门店名称…"
-                            options={[
-                              { value: '', label: '通用排期（不绑定单店）' },
-                              ...stores.map((s) => ({
+                          {modal.id ? (
+                            <div className="pxg-tray-readonly-box">
+                              {stores.find((s) => s.id === modal.storeId)?.name ??
+                                items.find((it) => it.id === modal.id)?.storeName ??
+                                '未绑定门店'}
+                            </div>
+                          ) : (
+                            <SelectField
+                              id="pxg-store"
+                              disabled={readOnly}
+                              value={modal.storeId}
+                              placeholder="选择筹备中门店"
+                              searchPlaceholder="搜索门店名称…"
+                              options={stores.map((s) => ({
                                 value: s.id,
                                 label: s.name
-                              }))
-                            ]}
-                            onChange={(next) =>
-                              setModal({
-                                ...modal,
-                                storeId: next
-                              })
-                            }
-                          />
+                              }))}
+                              onChange={(next) =>
+                                setModal({
+                                  ...modal,
+                                  storeId: next
+                                })
+                              }
+                            />
+                          )}
                         </div>
                       </div>
 
@@ -2280,9 +2321,8 @@ export function PeixunGanttBoard({
                         )
 
                         if (isLockedOpeningModal) {
-                          const quickDays = [1, 3, 5, 7]
                           const updateSpanDays = (nextDays: number) => {
-                            const clamped = Math.max(1, Math.min(30, nextDays))
+                            const clamped = Math.max(3, Math.min(30, nextDays))
                             setModal({
                               ...modal,
                               endDate: addDaysISO(modal.startDate, clamped - 1)
@@ -2300,29 +2340,15 @@ export function PeixunGanttBoard({
                               <div className="pxg-field">
                                 <label htmlFor="pxg-opening-days">驻店天数</label>
                                 <div className="pxg-tray-days-control">
-                                  <SegmentedControl
-                                    aria-label="常用驻店天数"
-                                    layoutId="pxg-tray-opening-days"
-                                    variant="brand"
-                                    size="md"
-                                    disabled={readOnly}
-                                    value={quickDays.includes(currentSpanDays) ? currentSpanDays : null}
-                                    options={quickDays.map((d) => ({
-                                      value: d,
-                                      label: `${d}天`
-                                    }))}
-                                    onChange={(d) => updateSpanDays(d)}
-                                    className="flex-1"
-                                  />
                                   <div className="pxg-tray-days-custom">
                                     <input
                                       id="pxg-opening-days"
                                       type="number"
-                                      min={1}
+                                      min={3}
                                       max={30}
                                       disabled={readOnly}
-                                      aria-label="自定义驻店天数"
-                                      value={currentSpanDays}
+                                      aria-label="驻店天数"
+                                      value={Math.max(3, currentSpanDays)}
                                       onChange={(e) => {
                                         const parsed = Number.parseInt(e.target.value, 10)
                                         if (!Number.isFinite(parsed)) return
@@ -2331,6 +2357,17 @@ export function PeixunGanttBoard({
                                     />
                                     <span className="pxg-tray-days-unit">天</span>
                                   </div>
+                                  {!readOnly ? (
+                                    <button
+                                      type="button"
+                                      className="pxg-tray-days-step is-plus"
+                                      aria-label="延长1天"
+                                      disabled={currentSpanDays >= 30}
+                                      onClick={() => updateSpanDays(Math.max(3, currentSpanDays) + 1)}
+                                    >
+                                      +1
+                                    </button>
+                                  ) : null}
                                 </div>
                               </div>
                             </div>
