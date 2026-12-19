@@ -109,7 +109,7 @@ function StageTaskRow({
               onClick={onToggleExpand}
               className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                 expanded
-                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                   : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
@@ -332,9 +332,9 @@ export default function StageBoard() {
                   key={tab.key}
                   type="button"
                   onClick={() => setFilter(tab.key)}
-                  className={`rounded-[6px] px-3.5 py-1 text-[11.5px] font-semibold transition-all ${
+                  className={`rounded-full px-3.5 py-1 text-[11.5px] font-semibold transition-all ${
                     filter === tab.key
-                      ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                       : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                   }`}
                 >

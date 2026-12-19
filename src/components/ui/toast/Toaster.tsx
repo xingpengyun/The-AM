@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { SPRING_PANEL } from '@/lib/motion'
+import { springBouncy } from '@/lib/motion'
 import { useToast, type ToastType } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -46,16 +46,16 @@ export function Toaster() {
   const { toasts, dismissToast } = useToast()
 
   return (
-    <div className="pointer-events-none fixed right-5 top-5 z-[2200] flex w-[min(360px,calc(100vw-32px))] flex-col gap-2">
+    <div className="pointer-events-none fixed right-4 top-[max(16px,env(safe-area-inset-top))] z-[2200] flex w-[min(360px,calc(100vw-32px))] flex-col gap-2">
       <AnimatePresence initial={false}>
         {toasts.map((item) => (
           <motion.div
             key={item.id}
             layout
-            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.96 }}
-            transition={SPRING_PANEL}
+            exit={{ opacity: 0, y: -8, scale: 0.94 }}
+            transition={springBouncy}
             className="pointer-events-auto flex items-center gap-2.5 rounded-[14px] border-0 bg-[var(--surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--ink)] shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22),0_4px_12px_-4px_rgba(15,23,42,0.08)] dark:bg-[var(--neutral-4)] dark:shadow-[0_18px_40px_-10px_rgba(0,0,0,0.8)]"
             role="status"
           >

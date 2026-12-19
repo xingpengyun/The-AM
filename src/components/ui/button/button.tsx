@@ -1,28 +1,30 @@
 import type { ComponentProps } from 'react'
+import { motion } from 'motion/react'
+import { springSnappy } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'link'
 export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon'
 
 const base =
-  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-55'
+  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#165DFF]/25 disabled:pointer-events-none disabled:opacity-55 touch-manipulation'
 
 const variants: Record<ButtonVariant, string> = {
   default:
-    'bg-primary text-primary-foreground shadow-[0_6px_16px_-6px_rgba(37,99,235,0.5)] hover:bg-primary-hover active:bg-primary-active',
+    'border border-[var(--luminous-blue-border)] [background:var(--luminous-blue-bg)] text-white [box-shadow:var(--luminous-blue-shadow)] hover:brightness-105',
   secondary:
-    'bg-[var(--neutral-3)] text-foreground hover:bg-[var(--neutral-4)] dark:bg-[var(--neutral-5)] dark:hover:bg-[#26262e]',
+    'border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-none hover:bg-[var(--bg-surface-hover)]',
   outline:
-    'bg-[var(--surface)] text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:bg-[var(--neutral-3)] dark:bg-[var(--neutral-4)] dark:hover:bg-[var(--neutral-5)]',
-  ghost: 'text-foreground hover:bg-[var(--neutral-3)] dark:hover:bg-[var(--neutral-5)]',
-  link: 'text-primary underline-offset-4 hover:underline'
+    'border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-none hover:bg-[var(--bg-surface-hover)]',
+  ghost: 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]',
+  link: 'text-[var(--accent)] underline-offset-4 hover:underline'
 }
 
 const sizes: Record<ButtonSize, string> = {
-  default: 'h-[36px] rounded-full px-4 text-[13px]',
-  sm: 'h-8 rounded-full px-3 text-xs',
-  lg: 'h-10 rounded-full px-6 text-[13.5px]',
-  icon: 'h-9 w-9 rounded-full'
+  default: 'min-h-[40px] md:min-h-0 h-[36px] rounded-md px-4 text-[13px]',
+  sm: 'min-h-[40px] md:min-h-0 h-8 rounded-md px-3 text-xs',
+  lg: 'h-10 rounded-md px-6 text-[13.5px]',
+  icon: 'min-h-[40px] min-w-[40px] md:min-h-0 md:min-w-0 h-9 w-9 rounded-md'
 }
 
 /* 无组件库：variant / size 用普通映射组合类名 */
@@ -30,7 +32,7 @@ export function buttonVariants(options?: { variant?: ButtonVariant; size?: Butto
   return cn(base, variants[options?.variant ?? 'default'], sizes[options?.size ?? 'default'])
 }
 
-export interface ButtonProps extends ComponentProps<'button'> {
+export interface ButtonProps extends Omit<ComponentProps<'button'>, 'onAnimationStart' | 'onDrag' | 'onDragStart' | 'onDragEnd'> {
   variant?: ButtonVariant
   size?: ButtonSize
   block?: boolean
@@ -48,10 +50,14 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
+  const isDisabled = disabled || loading
+
   return (
-    <button
+    <motion.button
       type={type}
-      disabled={disabled || loading}
+      disabled={isDisabled}
+      whileTap={isDisabled ? undefined : { scale: 0.96 }}
+      transition={springSnappy}
       className={cn(buttonVariants({ variant, size }), block && 'w-full', className)}
       {...props}
     >
@@ -62,6 +68,6 @@ export function Button({
         </svg>
       ) : null}
       {children}
-    </button>
+    </motion.button>
   )
 }

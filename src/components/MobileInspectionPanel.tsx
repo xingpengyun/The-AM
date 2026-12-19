@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import MobileCheckInMap, { wgs84ToGcj02 } from '@/components/MobileCheckInMap'
 import MobileGlassDateTimePicker from '@/components/MobileGlassDateTimePicker'
+import { OpeningPreForm } from '@/components/OpeningPreForm'
 import { useStoresStore } from '@/data/stores'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
@@ -122,6 +123,8 @@ export default function MobileInspectionPanel({
   const [inspectingTask, setInspectingTask] = useState<MobileInspectionTask | null>(null)
   const [draftChecklist, setDraftChecklist] = useState<MobileInspectionCheckItem[]>([])
   const [draftSummary, setDraftSummary] = useState('')
+  const [inspectFormType, setInspectFormType] = useState<'daily' | 'opening'>('daily')
+  const [openingDay, setOpeningDay] = useState<'pre' | 'day1' | 'day2' | 'day3' | 'wrap'>('pre')
   const [expandedReportId, setExpandedReportId] = useState<string | null>(null)
 
   /* 合并系统全门店与演示门店 */
@@ -350,6 +353,8 @@ export default function MobileInspectionPanel({
     setInspectingTask(task)
     setDraftChecklist(task.checklist.map((item) => ({ ...item })))
     setDraftSummary(task.summary ?? '')
+    setInspectFormType('daily')
+    setOpeningDay('pre')
   }
 
   const handleSaveInspect = () => {
@@ -1093,7 +1098,7 @@ export default function MobileInspectionPanel({
               exit="exit"
               transition={SPRING_PANEL}
               onClick={(e) => e.stopPropagation()}
-              className="ios-card flex max-h-[82%] w-full max-w-[336px] flex-col rounded-[26px] border border-[var(--ios-border)] p-4 text-left text-[var(--ios-ink)] shadow-2xl backdrop-blur-2xl"
+              className="ios-card flex max-h-[88%] w-full max-w-[440px] flex-col rounded-[26px] border border-[var(--ios-border)] p-4 text-left text-[var(--ios-ink)] shadow-2xl backdrop-blur-2xl"
             >
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1114,46 +1119,119 @@ export default function MobileInspectionPanel({
                 </button>
               </div>
 
-              <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
-                {draftChecklist.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() =>
-                      setDraftChecklist((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, passed: !c.passed } : c))
-                      )
-                    }
-                    className="flex w-full items-center justify-between gap-2 rounded-2xl bg-[var(--ios-surface-2)]/75 px-3 py-2.5 text-left transition active:scale-[0.985]"
-                  >
-                    <span className="text-[12px] leading-snug text-[var(--ios-ink)]">
-                      <b className="mr-1 text-[var(--ios-orange)]">{item.category}</b>
-                      {item.title}
-                    </span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        item.passed
-                          ? 'bg-emerald-500/15 text-emerald-400'
-                          : 'bg-rose-500/15 text-rose-400'
+              <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--ios-surface-2)]/80 p-1">
+                {(
+                  [
+                    { key: 'daily', label: '巡店日报' },
+                    { key: 'opening', label: '开业日报' }
+                  ] as const
+                ).map((item) => {
+                  const active = inspectFormType === item.key
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setInspectFormType(item.key)}
+                      className={`rounded-xl py-2 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+                        active
+                          ? 'bg-[var(--ios-surface)] text-[var(--ios-ink)] shadow-sm'
+                          : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
                       }`}
                     >
-                      {item.passed ? '达标' : '待整改'}
-                    </span>
-                  </button>
-                ))}
+                      {item.label}
+                    </button>
+                  )
+                })}
+              </div>
 
-                <label className="block pt-1 space-y-1">
-                  <span className="text-[11px] font-semibold text-[var(--ios-ink-2)]">
-                    巡店备注 / 整改建议
-                  </span>
-                  <textarea
-                    rows={3}
-                    value={draftSummary}
-                    onChange={(e) => setDraftSummary(e.target.value)}
-                    placeholder="填写现场发现的问题或亮点..."
-                    className="w-full resize-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-surface-2)]/75 px-3 py-2 text-[12px] text-[var(--ios-ink)] placeholder:text-[var(--ios-ink-3)] focus:outline-none"
-                  />
-                </label>
+              <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                {inspectFormType === 'daily' ? (
+                  <>
+                    {(
+                      [
+                        { key: 'qsc', title: 'QSC 检查项' },
+                        { key: 'opportunity', title: '经营机会点' },
+                        { key: 'issues', title: '问题清单' }
+                      ] as const
+                    ).map((sec) => (
+                      <section
+                        key={sec.key}
+                        className="rounded-2xl bg-[var(--ios-surface-2)]/75 px-3.5 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-[12.5px] font-semibold text-[var(--ios-ink)]">
+                            {sec.title}
+                          </h4>
+                          <span className="rounded-full bg-[var(--ios-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-ink-3)]">
+                            待补充
+                          </span>
+                        </div>
+                        <div className="mt-2.5 flex min-h-[64px] items-center justify-center rounded-xl border border-dashed border-[var(--ios-border)] text-[11px] text-[var(--ios-ink-3)]">
+                          表单内容暂空
+                        </div>
+                      </section>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                      {(
+                        [
+                          { key: 'pre', label: '前置' },
+                          { key: 'day1', label: '第1天' },
+                          { key: 'day2', label: '第2天' },
+                          { key: 'day3', label: '第3天' },
+                          { key: 'wrap', label: '收尾' }
+                        ] as const
+                      ).map((d) => {
+                        const active = openingDay === d.key
+                        return (
+                          <button
+                            key={d.key}
+                            type="button"
+                            onClick={() => setOpeningDay(d.key)}
+                            className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition active:scale-[0.97] ${
+                              active
+                                ? 'bg-[var(--min-blue-soft,#EAF3FC)] text-[var(--min-blue-ink,#2270C4)]'
+                                : 'bg-[var(--ios-surface-2)]/75 text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {openingDay === 'pre' ? (
+                      <OpeningPreForm
+                        storeName={inspectingTask.storeName}
+                        inspectorName={inspectingTask.inspectorName}
+                        defaultDate={inspectingTask.scheduledDate}
+                      />
+                    ) : (
+                      <section className="rounded-2xl bg-[var(--ios-surface-2)]/75 px-3.5 py-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-[12.5px] font-semibold text-[var(--ios-ink)]">
+                            开业日报 ·{' '}
+                            {openingDay === 'day1'
+                              ? '第 1 天'
+                              : openingDay === 'day2'
+                                ? '第 2 天'
+                                : openingDay === 'day3'
+                                  ? '第 3 天'
+                                  : '收尾'}
+                          </h4>
+                          <span className="rounded-full bg-[var(--ios-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-ink-3)]">
+                            待补充
+                          </span>
+                        </div>
+                        <div className="mt-2.5 flex min-h-[168px] items-center justify-center rounded-xl border border-dashed border-[var(--ios-border)] text-[11px] text-[var(--ios-ink-3)]">
+                          表单内容暂空
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-2.5">

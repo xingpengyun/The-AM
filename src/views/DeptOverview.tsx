@@ -332,6 +332,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [focusedStageKey, setFocusedStageKey] = useState<string | null>(() =>
     resolveDeptStageKey(dept?.key, stageQuery, deptStages)
   )
+  const [hoveredStageKey, setHoveredStageKey] = useState<string | null>(null)
+  const [stageLineActivated, setStageLineActivated] = useState(false)
+
+  useEffect(() => {
+    setStageLineActivated(false)
+    setHoveredStageKey(null)
+  }, [dept?.key])
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [recordVersion] = useState(0)
   const [customerCases, setCustomerCases] = useState<CustomerCase[]>(() =>
@@ -1289,11 +1296,21 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
           {/* 主视觉区域：顶部阶段切换栏 + 下方工作台主体 */}
           <section className="min-flow-shell">
-            <div className="min-flow-top-band">
-              <div className="min-stage-dock-inner" role="tablist" aria-label="阶段快速筛选">
-                {deptStages.map((st) => {
+            <div className={`min-flow-top-band${dept?.key === 'quyu' && quyuAccess ? ' has-quyu-bar' : ''}`}>
+              <div
+                className="min-stage-dock-inner"
+                role="tablist"
+                aria-label="阶段快速筛选"
+                onMouseLeave={() => setHoveredStageKey(null)}
+              >
+                {deptStages.map((st, idx) => {
                   const count = dept ? tasksOf(dept.key, st.key).length : 0
                   const active = focusedStageKey === st.key
+                  const lineKey = hoveredStageKey ?? focusedStageKey
+                  const hasRail = lineKey === st.key
+                  const isFirstTab = idx === 0
+                  const showSolidLine = !isFirstTab || stageLineActivated || hoveredStageKey === st.key
+                  const dotAtEnd = showSolidLine
                   const customDisplay = customStageDisplayOf(dept?.key, st.key)
                   const labelText = customDisplay ? customDisplay.name : st.no
                   const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
@@ -1304,7 +1321,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       role="tab"
                       aria-selected={active}
                       className={`min-dock-node${active ? ' is-on' : ''}${customDisplay ? ' is-named' : ''}`}
+                      onMouseEnter={() => {
+                        setHoveredStageKey(st.key)
+                      }}
                       onClick={() => {
+                        setStageLineActivated(true)
                         setActiveCaseId(null)
                         setFocusedStageKey(st.key)
                         setSearchParams(
@@ -1314,56 +1335,54 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       }}
                       title={`${titleText} · ${count} 项任务`}
                     >
-                      {active ? (
+                      <span className="min-dock-code">{labelText}</span>
+                      {hasRail ? (
                         <motion.span
-                          layoutId={`dept-stage-spotlight-${dept?.key ?? 'global'}`}
-                          className="min-dock-spotlight"
+                          layoutId={`dept-stage-rail-${dept?.key ?? 'global'}`}
+                          className={`min-dock-rail${showSolidLine ? '' : ' is-bare'}`}
                           transition={SPRING_PILL}
                           aria-hidden="true"
                         >
-                          <span className="min-dock-beam-wrap">
-                            <span className="min-dock-beam" />
-                          </span>
+                          <span className={`min-dock-rail-dot${dotAtEnd ? ' is-end' : ''}`} />
                         </motion.span>
                       ) : null}
-                      <span className="min-dock-code">{labelText}</span>
                     </button>
                   )
                 })}
               </div>
-            </div>
 
-            {/* 运营中心区域运营部三级权限控制栏（部门管理 > 区域管理 > 区域督导） */}
-            {dept?.key === 'quyu' && quyuAccess ? (
-              <QuyuRoleBar
-                access={quyuAccess}
-                perspective={quyuPerspective}
-                onPerspectiveChange={(next) => {
-                  setQuyuPerspective(next)
-                  setSelectedPeixunStoreId(null)
-                  if (next === 'manager' && !quyuManagerName && quyuAccess.managerOptions[0]) {
-                    setQuyuManagerName(quyuAccess.managerOptions[0])
-                  }
-                  if (next === 'supervisor' && !quyuSupervisorLaneId && quyuSupervisors[0]) {
-                    setQuyuSupervisorLaneId(quyuSupervisors[0].id)
-                  }
-                }}
-                selectedManagerName={quyuManagerName}
-                onSelectManagerName={(name) => {
-                  setQuyuManagerName(name)
-                  setSelectedPeixunStoreId(null)
-                }}
-                selectedSupervisorLaneId={quyuSupervisorLaneId}
-                onSelectSupervisorLaneId={(laneId) => {
-                  setQuyuSupervisorLaneId(laneId)
-                  setSelectedPeixunStoreId(null)
-                }}
-                managerFilterLaneId={quyuManagerFilterLaneId}
-                onManagerFilterLaneIdChange={setQuyuManagerFilterLaneId}
-                allLanesForPicker={quyuSupervisors}
-                scheduledStoreCount={quyuScheduledStoreCount}
-              />
-            ) : null}
+              {/* 运营中心区域运营部三级权限控制栏（并入首行：中=身份，右=统计+切换） */}
+              {dept?.key === 'quyu' && quyuAccess ? (
+                <QuyuRoleBar
+                  access={quyuAccess}
+                  perspective={quyuPerspective}
+                  onPerspectiveChange={(next) => {
+                    setQuyuPerspective(next)
+                    setSelectedPeixunStoreId(null)
+                    if (next === 'manager' && !quyuManagerName && quyuAccess.managerOptions[0]) {
+                      setQuyuManagerName(quyuAccess.managerOptions[0])
+                    }
+                    if (next === 'supervisor' && !quyuSupervisorLaneId && quyuSupervisors[0]) {
+                      setQuyuSupervisorLaneId(quyuSupervisors[0].id)
+                    }
+                  }}
+                  selectedManagerName={quyuManagerName}
+                  onSelectManagerName={(name) => {
+                    setQuyuManagerName(name)
+                    setSelectedPeixunStoreId(null)
+                  }}
+                  selectedSupervisorLaneId={quyuSupervisorLaneId}
+                  onSelectSupervisorLaneId={(laneId) => {
+                    setQuyuSupervisorLaneId(laneId)
+                    setSelectedPeixunStoreId(null)
+                  }}
+                  managerFilterLaneId={quyuManagerFilterLaneId}
+                  onManagerFilterLaneIdChange={setQuyuManagerFilterLaneId}
+                  allLanesForPicker={quyuSupervisors}
+                  scheduledStoreCount={quyuScheduledStoreCount}
+                />
+              ) : null}
+            </div>
 
             {/* 下方大卡片主体：加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
             <div

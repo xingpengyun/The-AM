@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { CaretUpDown } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
 import { toast } from '@/lib/toast'
@@ -20,6 +22,23 @@ function parseDeptKey(pathname: string): DepartmentKey | null {
   return isDepartmentKey(key) ? key : null
 }
 
+const ACTIVE_PILL_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 32
+}
+
+function ActivePill() {
+  return (
+    <motion.span
+      layoutId="sidebar-active-pill"
+      transition={ACTIVE_PILL_SPRING}
+      className="side-active-pill-bg"
+      aria-hidden="true"
+    />
+  )
+}
+
 export interface SideNavProps {
   collapsed: boolean
   onNavigateMobile?: () => void
@@ -38,6 +57,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const currentDeptKey = parseDeptKey(location.pathname)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
+  const touchStartXRef = useRef<number | null>(null)
+  const touchStartYRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!userMenuOpen) return
@@ -56,44 +77,6 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
       window.removeEventListener('keydown', onKey)
     }
   }, [userMenuOpen])
-
-  const navRef = useRef<HTMLElement | null>(null)
-  const [pill, setPill] = useState<{ top: number; height: number; visible: boolean; animate: boolean }>({
-    top: 0,
-    height: 36,
-    visible: false,
-    animate: false
-  })
-  const hasMeasuredRef = useRef(false)
-
-  const measurePill = useCallback(() => {
-    const navEl = navRef.current
-    if (!navEl) return
-    const activeBtn = navEl.querySelector<HTMLElement>('.side-item.active')
-    if (!activeBtn) {
-      setPill((prev) => (prev.visible ? { ...prev, visible: false } : prev))
-      return
-    }
-    const navRect = navEl.getBoundingClientRect()
-    const btnRect = activeBtn.getBoundingClientRect()
-    const top = btnRect.top - navRect.top + navEl.scrollTop
-    const height = btnRect.height
-    const animate = hasMeasuredRef.current
-    hasMeasuredRef.current = true
-    setPill({ top, height, visible: true, animate })
-  }, [])
-
-  useLayoutEffect(() => {
-    measurePill()
-  }, [location.pathname, collapsed, measurePill])
-
-  useLayoutEffect(() => {
-    const navEl = navRef.current
-    if (!navEl || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => measurePill())
-    ro.observe(navEl)
-    return () => ro.disconnect()
-  }, [measurePill])
 
   /* 侧栏全量展示：仅原始管理员 allowedKeys 为 null（全开放）；其余账号非授权项置灰禁点；外部员工仅可见培训课程 */
   const session = getSession()
@@ -119,11 +102,30 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     <aside
       className={`aside${collapsed ? ' is-collapsed' : ''}`}
       aria-hidden={collapsed || undefined}
+      onTouchStart={(e) => {
+        if (collapsed || window.innerWidth > 860) return
+        const t = e.touches[0]
+        touchStartXRef.current = t.clientX
+        touchStartYRef.current = t.clientY
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null || touchStartYRef.current === null) return
+        const t = e.changedTouches[0]
+        const dx = t.clientX - touchStartXRef.current
+        const dy = Math.abs(t.clientY - touchStartYRef.current)
+        touchStartXRef.current = null
+        touchStartYRef.current = null
+        if (dx < -56 && dy < 72) {
+          onNavigateMobile?.()
+        }
+      }}
     >
       <div className="side-inner">
         <div className="side-brand">
           <span className="side-brand-wordmark">云阿蛮</span>
-          <GraphiteClock size={42} />
+          <div className="shrink-0 overflow-hidden rounded-[10px] shadow-sm ring-1 ring-black/10 dark:ring-white/10">
+            <GraphiteClock size={36} />
+          </div>
           <button
             type="button"
             className="side-mobile-close"
@@ -134,20 +136,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
           </button>
         </div>
 
-        <nav ref={navRef} className="side-nav" aria-label="主导航">
-          <span
-            aria-hidden="true"
-            className={`side-active-pill${pill.visible ? ' is-visible' : ''}${pill.animate ? ' is-animated' : ''}`}
-            style={
-              {
-                height: `${pill.height}px`,
-                transform: `translate3d(0, ${pill.top}px, 0)`,
-                /* 仅当选中胶囊处于顶部斜向光束覆盖区间（top < 250px）内时触发反光，光束外反光归零 */
-                '--pill-glare': Math.max(0, Math.min(1, 1 - Math.max(0, pill.top - 48) / 200)).toFixed(2),
-                '--pill-glare-x': `${Math.min(86, Math.max(38, 42 + (pill.top / 230) * 44)).toFixed(0)}%`
-              } as CSSProperties
-            }
-          />
+        <nav className="side-nav" aria-label="主导航">
           {!isExternal ? (
             <div className="side-group side-group--global">
               <button
@@ -158,7 +147,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isHome ? 'page' : undefined}
                 onClick={() => goTo('/home', isHome, !canSeeGlobal)}
               >
-                <Ico name="grid" size={18} />
+                {isHome ? <ActivePill /> : null}
+                <Ico name="grid" size={17} weight={isHome ? 'bold' : 'regular'} />
                 <span className="side-item-label">首页看板</span>
                 {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -170,7 +160,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isOverview ? 'page' : undefined}
                 onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
               >
-                <Ico name="layers" size={18} />
+                {isOverview ? <ActivePill /> : null}
+                <Ico name="layers" size={17} weight={isOverview ? 'bold' : 'regular'} />
                 <span className="side-item-label">全周期总览</span>
                 {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -182,7 +173,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 aria-current={isStores ? 'page' : undefined}
                 onClick={() => goTo('/stores', isStores, !canSeeStores)}
               >
-                <Ico name="store" size={18} />
+                {isStores ? <ActivePill /> : null}
+                <Ico name="store" size={17} weight={isStores ? 'bold' : 'regular'} />
                 <span className="side-item-label">全门店管理</span>
                 {!canSeeStores ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
@@ -205,7 +197,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
                   >
-                    <Ico name={d.icon} size={18} />
+                    {active ? <ActivePill /> : null}
+                    <Ico name={d.icon} size={17} weight={active ? 'bold' : 'regular'} />
                     <span className="side-item-label">{d.name}</span>
                     {!allowed ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                   </button>
@@ -213,6 +206,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               })}
             </div>
           ) : null}
+
           <div className="side-group side-group--apps">
             <div className="side-group-title">{isExternal ? '门店学习' : '专项应用'}</div>
             {!isExternal ? (
@@ -225,7 +219,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   aria-current={isInspection ? 'page' : undefined}
                   onClick={() => goTo('/inspection', isInspection, !canInspection)}
                 >
-                  <Ico name="clipboard" size={18} />
+                  {isInspection ? <ActivePill /> : null}
+                  <Ico name="clipboard" size={16} weight={isInspection ? 'bold' : 'regular'} />
                   <span className="side-item-label">督导巡店</span>
                   {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                 </button>
@@ -237,7 +232,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   aria-current={isTraining ? 'page' : undefined}
                   onClick={() => goTo('/training', isTraining, !canTraining)}
                 >
-                  <Ico name="book" size={18} />
+                  {isTraining ? <ActivePill /> : null}
+                  <Ico name="book" size={16} weight={isTraining ? 'bold' : 'regular'} />
                   <span className="side-item-label">加盟商管理</span>
                   {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
                 </button>
@@ -251,7 +247,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               aria-current={isCourseManage ? 'page' : undefined}
               onClick={() => goTo('/course-manage', isCourseManage, !canCourseManage)}
             >
-              <Ico name="video" size={18} />
+              {isCourseManage ? <ActivePill /> : null}
+              <Ico name="video" size={16} weight={isCourseManage ? 'bold' : 'regular'} />
               <span className="side-item-label">{isExternal ? '课程预览' : '培训管理'}</span>
               {!canCourseManage ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
@@ -263,7 +260,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <div
               role="menu"
               aria-label="账号菜单"
-              className="min-pop-in absolute bottom-[calc(100%+8px)] left-2 right-2 z-50 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-1.5 shadow-[var(--elevation-pop)]"
+              className="min-pop-in absolute bottom-[calc(100%+8px)] left-2.5 right-2.5 z-50 rounded-xl border border-[var(--sb-border)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--elevation-pop)]"
             >
               {!isExternal ? (
                 <>
@@ -275,9 +272,9 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                       navigate('/settings')
                       onNavigateMobile?.()
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-ink)] transition hover:bg-[var(--min-pod-soft)]"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--sb-text-active)] transition hover:bg-[var(--sb-hover-bg)]"
                   >
-                    <Ico name="user" size={14} className="text-[var(--min-ink-3)]" />
+                    <Ico name="user" size={14} className="text-[var(--sb-icon)]" />
                     <span className="truncate">{session?.displayName ?? '邢鹏昀'} · 个人资料</span>
                   </button>
                   {session?.role === 'admin' ? (
@@ -289,13 +286,13 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                         navigate('/settings/permissions')
                         onNavigateMobile?.()
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-ink)] transition hover:bg-[var(--min-pod-soft)]"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--sb-text-active)] transition hover:bg-[var(--sb-hover-bg)]"
                     >
-                      <Ico name="users" size={14} className="text-[var(--min-ink-3)]" />
+                      <Ico name="users" size={14} className="text-[var(--sb-icon)]" />
                       <span>人员权限</span>
                     </button>
                   ) : null}
-                  <div className="my-1 h-px bg-[var(--line-soft)]" />
+                  <div className="my-1 h-px bg-[var(--sb-border)]" />
                 </>
               ) : null}
               <button
@@ -320,21 +317,17 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             aria-expanded={userMenuOpen}
             aria-label={`账号：${session?.displayName ?? '邢鹏昀'}`}
             onClick={() => setUserMenuOpen((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[14px] border border-[var(--sidebar-border)] bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-2 text-left shadow-[0_4px_12px_-4px_rgba(15,23,42,0.08)] transition hover:border-[var(--line-strong)] active:scale-[0.98]"
+            className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border border-[var(--sb-border)] bg-[var(--sb-hover-bg)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--sb-active-bg)] active:scale-[0.98]"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--min-lavender-soft)] text-[13.5px] font-bold text-[var(--min-lavender-ink)] ring-1 ring-[var(--line-soft)]">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#111827] text-[12.5px] font-semibold text-white dark:bg-white dark:text-[#111827]">
                 {(session?.displayName ?? '邢鹏昀').slice(0, 1)}
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[var(--min-flow-surface,#fff)] bg-emerald-500"
-                />
               </span>
               <div className="min-w-0">
-                <div className="truncate text-[12.5px] font-semibold leading-tight text-[var(--min-ink)]">
+                <div className="truncate text-[12.5px] font-semibold leading-tight text-[var(--sb-text-active)]">
                   {session?.displayName ?? '邢鹏昀'}
                 </div>
-                <div className="mt-0.5 truncate text-[10.5px] leading-tight text-[var(--min-ink-3)]">
+                <div className="mt-0.5 truncate text-[10.5px] leading-tight text-[var(--sb-group)]">
                   {session?.role === 'admin'
                     ? '总管理员'
                     : session?.role === 'dept_admin'
@@ -349,10 +342,11 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 </div>
               </div>
             </div>
-            <Ico
-              name="chevron-down"
+            <CaretUpDown
               size={14}
-              className={`shrink-0 text-[var(--min-ink-3)] transition-transform duration-150 ${userMenuOpen ? 'rotate-180' : ''}`}
+              weight="bold"
+              className="shrink-0 text-[var(--sb-icon)] opacity-75"
+              aria-hidden="true"
             />
           </button>
         </div>

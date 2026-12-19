@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { motion } from 'motion/react'
-import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS } from '@/lib/motion'
+import { AnimatePresence, motion } from 'motion/react'
+import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS, springSmooth } from '@/lib/motion'
 import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
@@ -148,19 +148,26 @@ export default function AppLayout() {
           if (window.innerWidth <= 860) setSidebarCollapsed(true)
         }}
       />
-      {!sidebarCollapsed ? (
-        <div
-          className="side-mobile-backdrop"
-          aria-hidden="true"
-          onClick={() => setSidebarCollapsed(true)}
-        />
-      ) : null}
+      <AnimatePresence>
+        {!sidebarCollapsed ? (
+          <motion.div
+            key="side-mobile-backdrop"
+            className="side-mobile-backdrop"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={springSmooth}
+            onClick={() => setSidebarCollapsed(true)}
+          />
+        ) : null}
+      </AnimatePresence>
       <div className="main">
         <TopBar sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />
         {!isHome && !isOverview && !isSettings && !isDeptOverview && !isStandaloneModule ? (
           <StageAxis />
         ) : null}
-        <main className="content">
+        <main className="content pb-[env(safe-area-inset-bottom)]">
           <motion.div
             key={location.pathname}
             initial={PAGE_TRANSITION_VARIANTS.initial}

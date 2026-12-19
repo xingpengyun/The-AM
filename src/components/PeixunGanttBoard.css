@@ -13,7 +13,7 @@
   --pxg-card-shadow-hover: 0 8px 20px -6px rgba(24, 24, 27, 0.13);
   --pxg-grid-line: rgba(24, 24, 27, 0.065);
   --pxg-month-line: rgba(24, 24, 27, 0.16);
-  --pxg-weekend-bg: transparent;
+  --pxg-weekend-bg: #F8FAFC;
   --pxg-ink-1: #0f172a;
   --pxg-ink-2: #475569;
   --pxg-ink-3: #64748b;
@@ -64,23 +64,23 @@
 
 [data-theme="dark"] .pxg-root,
 [data-theme="dark"] .pxg-modal-backdrop {
-  --pxg-bg: #000000;
-  --pxg-surface: #000000;
-  --pxg-card-bg: #000000;
-  --pxg-card-hover: #0B0B0F;
-  --pxg-card-border: rgba(255, 255, 255, 0.18);
-  --pxg-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --pxg-card-shadow-hover: 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --pxg-grid-line: rgba(255, 255, 255, 0.08);
-  --pxg-month-line: rgba(255, 255, 255, 0.20);
-  --pxg-weekend-bg: transparent;
-  --pxg-ink-1: #FFFFFF;
-  --pxg-ink-2: #E2E8F0;
-  --pxg-ink-3: #B8C4D6;
-  --pxg-accent: #C6C7F8;
-  --pxg-accent-soft: rgba(198, 199, 248, 0.16);
-  --pxg-accent-line: rgba(198, 199, 248, 0.68);
-  --pxg-accent-glow: rgba(198, 199, 248, 0.24);
+  --pxg-bg: #1E232B;
+  --pxg-surface: #252B36;
+  --pxg-card-bg: #252B36;
+  --pxg-card-hover: #2D3542;
+  --pxg-card-border: rgba(216, 224, 236, 0.09);
+  --pxg-card-shadow: none;
+  --pxg-card-shadow-hover: none;
+  --pxg-grid-line: rgba(216, 224, 236, 0.08);
+  --pxg-month-line: rgba(216, 224, 236, 0.16);
+  --pxg-weekend-bg: rgba(255, 255, 255, 0.025);
+  --pxg-ink-1: #D8E0EA;
+  --pxg-ink-2: #94A1B2;
+  --pxg-ink-3: #687485;
+  --pxg-accent: #5B95F0;
+  --pxg-accent-soft: rgba(91, 149, 240, 0.14);
+  --pxg-accent-line: rgba(91, 149, 240, 0.45);
+  --pxg-accent-glow: rgba(91, 149, 240, 0.18);
   --pxg-tone-coral: #FF9E9E;
   --pxg-tone-amber: #FFE999;
   --pxg-tone-emerald: #BAEDBD;
@@ -108,6 +108,8 @@
   border-bottom: 1px solid var(--pxg-card-border);
   background: var(--pxg-surface);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 
@@ -364,15 +366,15 @@
   flex-direction: column;
 }
 
-/* 吸顶双层表头 */
+/* 吸顶双层表头（双模式语义变量自适应） */
 .pxg-sticky-head {
   position: sticky;
   top: 0;
   z-index: 18;
   display: flex;
   align-items: stretch;
-  background: #1e293b;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  background: var(--bg-surface-subtle);
+  border-bottom: 1px solid var(--border-default);
 }
 
 .pxg-corner-cell {
@@ -384,34 +386,27 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  padding: 6px 5px;
-  background:
-    linear-gradient(
-      to top right,
-      transparent calc(50% - 0.5px),
-      rgba(255, 255, 255, 0.14) 50%,
-      transparent calc(50% + 0.5px)
-    ),
-    linear-gradient(180deg, #1e293b 0%, #24344d 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.10);
-  color: #ffffff;
+  padding: 6px 10px;
+  background: var(--bg-surface-subtle);
+  border-right: 1px solid var(--border-default);
+  color: var(--text-secondary);
 }
 
 .pxg-corner-top {
   align-self: flex-end;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 500;
   line-height: 1.1;
-  color: rgba(226, 232, 240, 0.72);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
 .pxg-corner-bottom {
   align-self: flex-start;
-  font-size: 10px;
-  font-weight: 650;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1.1;
-  color: #ffffff;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -423,8 +418,8 @@
 .pxg-months-row {
   display: flex;
   height: 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: #1e293b;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-surface-subtle);
 }
 
 .pxg-month-cell {
@@ -433,9 +428,9 @@
   align-items: center;
   padding: 0 10px;
   font-size: 11px;
-  font-weight: 650;
-  color: rgba(241, 245, 249, 0.92);
-  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-right: 1px solid var(--border-default);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -454,7 +449,8 @@
   display: flex;
   align-items: center;
   height: 38px;
-  background: #24344d;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-default);
 }
 
 .pxg-day-cell {
@@ -464,9 +460,10 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid var(--border-default);
   font-size: 11px;
-  color: rgba(203, 213, 225, 0.78);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
 .pxg-day-cell.is-month-start {
@@ -619,14 +616,14 @@
   z-index: 12;
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 112px;
-  padding: 10px 4px;
-  background: var(--pxg-bg);
-  border-right: 1px solid var(--pxg-card-border);
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 12px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-default);
 }
 
 .pxg-lane-main {
@@ -638,28 +635,29 @@
 
 .pxg-lane-title-row {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
 .pxg-lane-name {
   display: block;
-  width: 1.35em;
-  margin: 0 auto;
-  white-space: normal;
-  word-break: break-all;
-  text-align: center;
-  line-height: 1.28;
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  text-overflow: ellipsis;
+  text-align: left;
+  line-height: 1.3;
   letter-spacing: 0;
   padding-top: 0;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--pxg-ink-1);
-  overflow: visible;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
 }
 
 .pxg-lane-badges {
@@ -768,63 +766,44 @@
   box-shadow: inset 0 0 0 1px rgba(225, 29, 72, 0.18);
 }
 
-/* 今日竖线 */
+/* 今日竖线：统一使用 --accent 语义变量 */
 .pxg-today-line {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
-  transform: translateX(-1px);
-  background: linear-gradient(
-    180deg,
-    var(--pxg-accent) 0%,
-    var(--pxg-accent-line) 75%,
-    transparent 100%
-  );
+  width: 1.5px;
+  transform: translateX(-0.75px);
+  background: var(--accent);
+  opacity: 0.85;
   pointer-events: none;
   z-index: 6;
 }
 
-/* 任务条卡片：无边框立体玻璃浮卡（高透光泽 + 上下明暗 bevel + 柔和抬升阴影） */
+/* 任务条卡片：双模式语义自适应 */
 .pxg-bar {
   position: absolute;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px 0 11px;
-  border-radius: 10px;
-  border: 0;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 14%, rgba(255, 255, 255, 0.90)) 0%,
-    color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 24%, rgba(248, 250, 252, 0.84)) 100%
-  );
-  backdrop-filter: blur(10px) saturate(150%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  color: var(--pxg-ink-1);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.90),
-    inset 0 -2px 3px color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 18%, rgba(15, 23, 42, 0.08)),
-    0 4px 10px -2px rgba(15, 23, 42, 0.12),
-    0 10px 20px -6px color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 26%, rgba(15, 23, 42, 0.10));
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--text-primary);
+  box-shadow: none;
   cursor: grab;
   z-index: 4;
-  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
   overflow: hidden;
 }
 
 .pxg-bar:hover {
-  transform: translateY(-1px);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 18%, rgba(255, 255, 255, 0.94)) 0%,
-    color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 30%, rgba(248, 250, 252, 0.88)) 100%
-  );
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-    inset 0 -2px 3px color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 22%, rgba(15, 23, 42, 0.10)),
-    0 8px 16px -3px rgba(15, 23, 42, 0.16),
-    0 14px 26px -6px color-mix(in srgb, var(--pxg-bar-tone, var(--pxg-accent)) 32%, rgba(15, 23, 42, 0.12));
+  transform: none;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
   z-index: 8;
 }
 
@@ -2544,6 +2523,8 @@
   align-items: stretch;
   gap: 10px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;
 }
 .pxg-assessment-card {

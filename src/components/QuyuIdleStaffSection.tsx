@@ -820,7 +820,6 @@ export function QuyuIdleStaffSection({
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           <AnimatePresence mode="popLayout" initial={false}>
             {visibleCards.map((person, index) => {
-              const isPeixun = person.dept === 'peixun'
               const canDragToTimeline = !access.readOnly
               return (
                 <motion.div
@@ -859,11 +858,7 @@ export function QuyuIdleStaffSection({
                   >
                     <div className="flex items-center gap-2.5">
                       <span
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12.5px] font-semibold ${
-                          isPeixun
-                            ? 'bg-[var(--neutral-4)] text-[var(--ink)] dark:bg-[var(--neutral-4)]'
-                            : 'bg-[var(--brand-soft)] text-[var(--primary)]'
-                        }`}
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--neutral-3)] text-[12.5px] font-semibold text-[var(--ink-2)] dark:bg-[var(--neutral-4)]"
                       >
                         {person.name.slice(0, 1)}
                       </span>
@@ -875,11 +870,7 @@ export function QuyuIdleStaffSection({
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none ${
-                              isPeixun
-                                ? 'bg-[var(--neutral-4)]/80 text-[var(--ink-2)]'
-                                : 'bg-[var(--brand-soft)] text-[var(--primary)]'
-                            }`}
+                            className="inline-flex items-center rounded-full bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--ink-2)] dark:bg-[var(--neutral-4)]"
                           >
                             {person.deptLabel}
                           </span>
@@ -919,97 +910,41 @@ export function QuyuIdleStaffSection({
                         </span>
                         <span className="font-medium text-[var(--primary)]">空闲</span>
                       </div>
-                    ) : rangeMode === 'week' ? (
+                    ) : (
                       <div
-                        className="rounded-[9px] bg-[var(--surface)]/90 p-1.5 dark:bg-[var(--neutral-4)]/75"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[var(--bg-surface-subtle)] px-2.5 py-2 text-[11.5px]"
                         title={`空闲日期：${person.freeDateFullLabel}`}
                       >
-                        <div className="grid grid-cols-7 gap-1">
-                          {periodDates.map((d) => {
-                            const isFree = person.freeDateSet.has(d)
-                            const isToday = d === todayIso
-                            return (
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          {person.freeRanges.length === 0 ? (
+                            <span className="text-[var(--text-muted)]">暂无空闲</span>
+                          ) : (
+                            person.freeRanges.slice(0, 3).map((span) => (
                               <button
-                                key={d}
+                                key={`${span.start}-${span.end}`}
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  onFocusDate?.(d)
+                                  onFocusDate?.(span.start)
                                 }}
-                                title={`${d}（周${getWeekdayShort(d)}）${isFree ? '空闲' : '已排期'}`}
-                                className={`flex flex-col items-center justify-center rounded-[6px] py-1 leading-none transition-all active:scale-95 ${
-                                  isFree
-                                    ? isToday
-                                      ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-[0_2px_6px_-2px_rgba(79,70,229,0.45)]'
-                                      : 'bg-[var(--brand-soft)] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/18'
-                                    : 'bg-[var(--neutral-3)]/65 text-[var(--ink-3)]/40 dark:bg-[var(--neutral-5)]/55'
-                                }`}
+                                className="inline-flex items-center rounded-[4px] bg-[#8B5CF6]/12 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#6D28D9] transition-colors hover:bg-[#8B5CF6]/22 dark:bg-[#A78BFA]/18 dark:text-[#DDD6FE]"
                               >
-                                <span className="text-[9px] opacity-80">
-                                  {getWeekdayShort(d)}
-                                </span>
-                                <span className="mt-0.5 font-mono text-[10.5px] tabular-nums">
-                                  {getDayNumber(d)}
-                                </span>
+                                {span.start === span.end
+                                  ? formatShortMMDD(span.start)
+                                  : `${formatShortMMDD(span.start)}–${formatShortMMDD(span.end)}`}
                               </button>
-                            )
-                          })}
+                            ))
+                          )}
+                          {person.freeRanges.length > 3 ? (
+                            <span className="text-[10.5px] text-[var(--text-muted)]">
+                              +{person.freeRanges.length - 3}段
+                            </span>
+                          ) : null}
                         </div>
+                        <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+                          {person.freeDates.length}/{periodDates.length}天
+                        </span>
                       </div>
-                    ) : (
-                      (() => {
-                        const firstOffset =
-                          (parseIsoDateLocal(periodRange.start).getDay() + 6) % 7
-                        return (
-                          <div
-                            className="rounded-[9px] bg-[var(--surface)]/90 p-1.5 dark:bg-[var(--neutral-4)]/75"
-                            title={`空闲日期：${person.freeDateFullLabel}`}
-                          >
-                            <div className="mb-1 flex items-center justify-between px-0.5 text-[10px]">
-                              <span className="font-mono font-medium tabular-nums text-[var(--ink-2)]">
-                                {periodLabel}
-                              </span>
-                              <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
-                                空闲 {person.freeDates.length}/{periodDates.length}天
-                              </span>
-                            </div>
-                            <div className="mb-0.5 grid grid-cols-7 gap-[2px] text-center text-[8.5px] text-[var(--ink-3)]">
-                              {WEEKDAY_SHORT.map((w) => (
-                                <span key={w}>{w}</span>
-                              ))}
-                            </div>
-                            <div className="grid grid-cols-7 gap-[2px]">
-                              {Array.from({ length: firstOffset }).map((_, idx) => (
-                                <span key={`pad-${idx}`} className="h-[17px]" />
-                              ))}
-                              {periodDates.map((d) => {
-                                const isFree = person.freeDateSet.has(d)
-                                const isToday = d === todayIso
-                                return (
-                                  <button
-                                    key={d}
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      onFocusDate?.(d)
-                                    }}
-                                    title={`${d}（周${getWeekdayShort(d)}）${isFree ? '空闲' : '已排期'}`}
-                                    className={`grid h-[17px] place-items-center rounded-[4px] font-mono text-[9.5px] leading-none tabular-nums transition-all active:scale-90 ${
-                                      isFree
-                                        ? isToday
-                                          ? 'bg-[var(--primary)] font-bold text-[var(--primary-foreground)]'
-                                          : 'bg-[var(--brand-soft)] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/20'
-                                        : 'bg-[var(--neutral-3)]/65 text-[var(--ink-3)]/40 dark:bg-[var(--neutral-5)]/50'
-                                    }`}
-                                  >
-                                    {getDayNumber(d)}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )
-                      })()
                     )}
                   </div>
                 </motion.div>

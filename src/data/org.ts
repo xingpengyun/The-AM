@@ -132,7 +132,6 @@ export const processes: Process[] = [
   { id: 'p-s8-4', stage: 's8', name: '设备巡检', owner: 'yunnan-sysops', co: [] },
 
   { id: 'p-s9-1', stage: 's9', name: '活动策划', owner: 'shichang', co: [] },
-  { id: 'p-s9-2', stage: 's9', name: '线上投放', owner: 'yunnan-online', co: ['shichang'] },
   { id: 'p-s9-3', stage: 's9', name: '策略下发', owner: 'quyu', co: ['shichang'] },
 
   { id: 'p-s10-1', stage: 's10', name: '续约评估', owner: 'zhaoshang', co: ['quyu'] },
@@ -222,6 +221,10 @@ const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey,
   },
   quyu: {
     s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '培训交付' }
+  },
+  'yunnan-online': {
+    s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '美团建档' },
+    s7: { routeKey: 'tab2', legacyRouteKey: 's7', no: '', name: '营运推广前知' }
   }
 }
 

@@ -286,13 +286,13 @@ export default function InspectionView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+          <div className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
             <button
               type="button"
               onClick={() => setViewMode('supervisor')}
-              className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+              className={`rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all ${
                 viewMode === 'supervisor'
-                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
@@ -304,9 +304,9 @@ export default function InspectionView() {
                 setViewMode('store')
                 setTab('rectify')
               }}
-              className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+              className={`rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all ${
                 viewMode === 'store'
-                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
@@ -404,9 +404,9 @@ export default function InspectionView() {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-[12px] font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-semibold transition-all ${
                   active
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                     : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                 }`}
               >
@@ -834,7 +834,7 @@ export default function InspectionView() {
               </p>
             </div>
 
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
               {(
                 [
                   { key: 'all', label: '全部' },
@@ -847,9 +847,9 @@ export default function InspectionView() {
                   key={f.key}
                   type="button"
                   onClick={() => setRectFilter(f.key)}
-                  className={`rounded-[6px] px-3 py-1 text-[11.5px] font-semibold transition-all ${
+                  className={`rounded-full px-3.5 py-1 text-[11.5px] font-semibold transition-all ${
                     rectFilter === f.key
-                      ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                       : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                   }`}
                 >

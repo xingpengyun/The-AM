@@ -38,7 +38,7 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
   const palette = isDay
     ? {
         shell:
-          'border-slate-300/80 bg-[#f4f6fa] shadow-[0_4px_12px_-4px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)]',
+          'border-slate-300/70 bg-[#f4f6fa] ring-1 ring-slate-900/10 shadow-sm',
         pillBg: 'rgba(15,23,42,0.07)',
         digit: '#1e293b',
         dot: '#ea580c',
@@ -54,7 +54,7 @@ export default function GraphiteClock({ size = 44 }: { size?: number }) {
       }
     : {
         shell:
-          'border-white/15 bg-[#1b1d22] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.1)]',
+          'border-white/10 bg-[#1E293B] ring-1 ring-slate-900/10 shadow-sm',
         pillBg: 'rgba(255,255,255,0.08)',
         digit: '#d4d7de',
         dot: '#f59e0b',

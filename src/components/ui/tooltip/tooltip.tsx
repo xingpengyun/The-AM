@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { springBouncy } from '@/lib/motion'
 
 export interface TooltipProps {
   content: string
@@ -102,19 +104,26 @@ export function Tooltip({ content, side = 'top', delay = 200, children }: Toolti
       onClick={handleTouchClick}
     >
       {children}
-      {pos
-        ? createPortal(
-            <span
+      {createPortal(
+        <AnimatePresence>
+          {pos ? (
+            <motion.span
+              key={id}
               id={id}
               role="tooltip"
               className="min-tip"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={springBouncy}
               style={{ top: pos.top, left: pos.left, transform: pos.transform }}
             >
               {content}
-            </span>,
-            document.body
-          )
-        : null}
+            </motion.span>
+          ) : null}
+        </AnimatePresence>,
+        document.body
+      )}
     </span>
   )
 }

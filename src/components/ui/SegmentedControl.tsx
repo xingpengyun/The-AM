@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { motion } from 'motion/react'
-import { SPRING_PILL } from '@/lib/motion'
+import { springBouncy, springSnappy } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export interface SegmentedOption<T extends string | number> {
@@ -51,24 +51,26 @@ export function SegmentedControl<T extends string | number>({
         const isSelected = value === opt.value
         const isBtnDisabled = disabled || opt.disabled
         return (
-          <button
+          <motion.button
             key={String(opt.value)}
             type="button"
             disabled={isBtnDisabled}
             aria-pressed={isSelected}
+            whileTap={isBtnDisabled ? undefined : { scale: 0.96 }}
+            transition={springSnappy}
             onClick={() => !isBtnDisabled && onChange(opt.value)}
             className={cn('ui-segmented-btn', isSelected && 'is-active')}
           >
             {isSelected ? (
               <motion.span
                 layoutId={pillId}
-                transition={SPRING_PILL}
+                transition={springBouncy}
                 className="ui-segmented-pill"
                 aria-hidden="true"
               />
             ) : null}
             <span className="ui-segmented-label">{opt.label}</span>
-          </button>
+          </motion.button>
         )
       })}
     </div>

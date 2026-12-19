@@ -27,13 +27,6 @@ export interface QuyuTaskDeckProps {
 const DEFAULT_ORDER: QuyuTaskCardKey[] = ['opening', 'inspection', 'teaching', 'special']
 const ORDER_STORAGE_KEY = 'bonbon.quyu.taskDeckOrder.v2'
 
-const SLIDE_SPRING = {
-  type: 'spring' as const,
-  stiffness: 360,
-  damping: 32,
-  mass: 0.85
-}
-
 function readSavedOrder(): QuyuTaskCardKey[] {
   try {
     const raw = window.localStorage.getItem(ORDER_STORAGE_KEY)
@@ -57,91 +50,6 @@ function getShortLabel(card: QuyuTaskDeckItem): string {
   return card.label.replace(/任务$/, '')
 }
 
-/** 计算每张卡片在横向 3D 透视轨道上的精确几何位置与旋转角度 */
-function computeCardGeometry(
-  index: number,
-  total: number,
-  activeIndex: number
-): {
-  left: string
-  width: string
-  y: number
-  scale: number
-  rotateY: number
-  zIndex: number
-} {
-  /* 1. 默认未展开：横向 3D 层叠卡片堆叠态 */
-  if (activeIndex < 0) {
-    if (total === 4) {
-      const stacked = [
-        { left: 0, width: 46, y: 0, scale: 1, rotateY: 0, zIndex: 40 },
-        { left: 20, width: 44, y: 2, scale: 0.96, rotateY: -10, zIndex: 30 },
-        { left: 38, width: 44, y: 4, scale: 0.92, rotateY: -15, zIndex: 20 },
-        { left: 56, width: 44, y: 6, scale: 0.88, rotateY: -20, zIndex: 10 }
-      ]
-      const slot = stacked[index] ?? stacked[stacked.length - 1]
-      return {
-        left: `${slot.left}%`,
-        width: `${slot.width}%`,
-        y: slot.y,
-        scale: slot.scale,
-        rotateY: slot.rotateY,
-        zIndex: slot.zIndex
-      }
-    }
-    const step = total > 1 ? 54 / (total - 1) : 0
-    return {
-      left: `${index * step}%`,
-      width: '46%',
-      y: index * 2,
-      scale: 1 - index * 0.04,
-      rotateY: index === 0 ? 0 : -(8 + index * 4),
-      zIndex: 40 - index * 10
-    }
-  }
-
-  /* 2. 抽屉展开态：激活卡正面拉出，左右卡片 3D 侧身透视叠收 */
-  const step = total >= 4 ? 13.5 : 16.5
-  const stackCardW = 28
-  const activeW = 100 - (total - 1) * step
-  const activeLeft = activeIndex * step
-
-  if (index === activeIndex) {
-    return {
-      left: `${activeLeft}%`,
-      width: `${activeW}%`,
-      y: -2,
-      scale: 1,
-      rotateY: 0,
-      zIndex: 40
-    }
-  }
-
-  const dist = Math.abs(index - activeIndex)
-  const angle = Math.min(22, 10 + (dist - 1) * 5)
-
-  if (index < activeIndex) {
-    return {
-      left: `${index * step}%`,
-      width: `${stackCardW}%`,
-      y: dist * 2,
-      scale: Math.max(0.87, 1 - dist * 0.04),
-      rotateY: angle,
-      zIndex: 34 - dist * 8
-    }
-  }
-
-  const rightEdge = activeLeft + activeW + dist * step
-  return {
-    left: `${rightEdge - stackCardW}%`,
-    width: `${stackCardW}%`,
-    y: dist * 2,
-    scale: Math.max(0.87, 1 - dist * 0.04),
-    rotateY: -angle,
-    zIndex: 34 - dist * 8
-  }
-}
-
 export function QuyuTaskDeck({
   cards,
   compactMode = false,
@@ -150,6 +58,7 @@ export function QuyuTaskDeck({
 }: QuyuTaskDeckProps) {
   const [order, setOrder] = useState<QuyuTaskCardKey[]>(readSavedOrder)
   const [selectedKey, setSelectedKey] = useState<QuyuTaskCardKey | null>(null)
+  const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
 
   /* 切换到简洁模式（点亮「简」）时自动收起恢复叠放 */
   useEffect(() => {
@@ -176,9 +85,6 @@ export function QuyuTaskDeck({
   }, [expandedKey, onActiveChange])
 
   const activeCard = expandedKey ? cardMap.get(expandedKey) ?? null : null
-  const activeIndex = expandedKey
-    ? orderedCards.findIndex((c) => c.key === expandedKey)
-    : -1
 
   const handlePinToFront = (key: QuyuTaskCardKey) => {
     setOrder((prev) => {
@@ -201,98 +107,156 @@ export function QuyuTaskDeck({
   }
 
   const isStacked = expandedKey === null
+  const activeSlotKey = expandedKey ?? orderedCards[0]?.key ?? 'opening'
+
+  const orderedBySlot = (() => {
+    const active = orderedCards.find((c) => c.key === activeSlotKey)
+    const rest = orderedCards.filter((c) => c.key !== activeSlotKey)
+    return active ? [active, ...rest] : orderedCards
+  })()
+
+  /* 50% 真透视亚克力毛玻璃（backdrop-blur-sm 4px 短半径模糊）：
+     - 重叠区域如实透出后卡真实位置的模糊色块
+     - 弹起高出后卡的区域仅透出页面底色，不再因 24px 大半径模糊把后卡颜色涂到前卡顶边 */
+  const GLASS_TONE: Record<QuyuTaskDeckItem['tone'], string> = {
+    blue: 'from-[#2563EB]/54 to-[#1D4ED8]/46 dark:from-[#3B82F6]/52 dark:to-[#1E40AF]/42',
+    mint: 'from-[#059669]/54 to-[#047857]/46 dark:from-[#10B981]/50 dark:to-[#047857]/40',
+    violet: 'from-[#0891B2]/54 to-[#0E7490]/46 dark:from-[#06B6D4]/50 dark:to-[#155E75]/40',
+    coral: 'from-[#E11D48]/54 to-[#BE123C]/46 dark:from-[#F43F5E]/50 dark:to-[#9F1239]/40'
+  }
 
   return (
     <div
       className={`quyu-task-deck${isStacked ? ' is-stacked' : ' is-expanded'}`}
       aria-label="任务卡片堆叠区"
     >
-      {/* 绝对定位物理滑动轨道：仅点击切换，切换时所有卡片丝滑左右滑动 */}
-      <div className="quyu-deck-row" role="tablist" aria-label="任务类型卡片">
-        {orderedCards.map((card, index) => {
+      {/* 等宽绝对定位 + 50% 透视毛玻璃弹起叠层 */}
+      <div
+        className="relative h-[86px] w-full select-none"
+        role="tablist"
+        aria-label="任务类型卡片"
+        onMouseLeave={() => setHoveredSlot(null)}
+      >
+        {orderedCards.map((card) => {
+          const slotIndex = Math.max(
+            0,
+            orderedBySlot.findIndex((c) => c.key === card.key)
+          )
+          const isActive = slotIndex === 0
           const isOpen = expandedKey === card.key
-          const isFirst = index === 0
-          const isTucked = !isStacked && !isOpen
-          const isTuckedLeft = isTucked && index < activeIndex
-          const isTuckedRight = isTucked && index > activeIndex
-          const isPeeking = isStacked && !isFirst
-          const geom = computeCardGeometry(index, orderedCards.length, activeIndex)
+          const isFirstPinned = orderedCards[0]?.key === card.key
+          const baseScale = 1 - slotIndex * 0.04
+          const isHoveredBack = hoveredSlot !== null && hoveredSlot > 0 && slotIndex === hoveredSlot
+          const targetX = slotIndex * 24
+          const targetScale = isHoveredBack ? Math.min(1, baseScale + 0.03) : baseScale
+          const targetY = isHoveredBack ? -8 : 0
 
           return (
-            <motion.div
+            <motion.button
               key={card.key}
+              type="button"
+              role="tab"
+              aria-selected={isOpen}
               initial={false}
               animate={{
-                left: geom.left,
-                width: geom.width,
-                y: geom.y,
-                scale: geom.scale,
-                rotateY: geom.rotateY
+                x: `${targetX}%`,
+                scale: targetScale,
+                y: targetY
               }}
-              transition={SLIDE_SPRING}
-              role="tab"
-              tabIndex={0}
-              aria-selected={isOpen}
+              whileTap={{ scale: isActive ? 0.985 : Math.max(0.84, targetScale - 0.025) }}
+              transition={{
+                type: 'spring',
+                stiffness: 320,
+                damping: 24,
+                mass: 0.8
+              }}
+              onMouseEnter={() => {
+                if (!isActive) setHoveredSlot(slotIndex)
+                else setHoveredSlot(null)
+              }}
               onClick={() => handleCardClick(card.key)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  handleCardClick(card.key)
-                }
+              style={{
+                transformOrigin: 'right center',
+                zIndex: 40 - slotIndex * 10
               }}
-              className={`quyu-deck-card is-tone-${card.tone} is-depth-${index}${
-                isOpen ? ' is-open' : ''
-              }${isFirst ? ' is-first' : ''}${isTucked ? ' is-tucked' : ''}${
-                isTuckedLeft ? ' is-tucked-left' : ''
-              }${isTuckedRight ? ' is-tucked-right' : ''}${
-                isPeeking ? ' is-peeking' : ''
+              className={`absolute bottom-0 left-0 top-0 w-[58%] cursor-pointer overflow-hidden rounded-xl border border-white/55 bg-gradient-to-br text-left text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 dark:border-white/28 dark:text-slate-50 ${
+                GLASS_TONE[card.tone]
+              } ${
+                isActive
+                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.68),inset_0_-1px_0_rgba(0,0,0,0.08),0_10px_20px_-8px_rgba(15,23,42,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.34),inset_0_-1px_0_rgba(0,0,0,0.24),0_12px_24px_-8px_rgba(0,0,0,0.56)]'
+                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1px_0_rgba(0,0,0,0.08),0_8px_16px_-8px_rgba(15,23,42,0.2)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_10px_20px_-8px_rgba(0,0,0,0.5)]'
               }`}
-              style={{ zIndex: geom.zIndex }}
             >
-              {isTucked ? (
-                <div
-                  className={`quyu-deck-tucked-inner${
-                    isTuckedLeft ? ' is-align-left' : ' is-align-right'
-                  }`}
-                >
-                  <span className="quyu-deck-dot" aria-hidden="true" />
-                  <span className="quyu-deck-tucked-label">
-                    {getShortLabel(card)}
+              {/* 斜向玻璃反光层 */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/5 via-white/15 to-white/30"
+              />
+
+              {/* 切换为激活态时单次斜向高光扫过（0.55s，仅播放一次） */}
+              {isActive ? (
+                <motion.span
+                  key={`sweep-${card.key}-${activeSlotKey}`}
+                  aria-hidden="true"
+                  initial={{ x: '-130%' }}
+                  animate={{ x: '220%' }}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-20 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                />
+              ) : null}
+
+              {/* 左侧激活态完整信息区：标题左置、超大数字右置，填满整张卡片 */}
+              <motion.div
+                initial={false}
+                animate={{ opacity: isActive ? 1 : 0 }}
+                transition={{ duration: 0.2 }}
+                className="relative z-10 flex h-full w-full items-center justify-between gap-2 px-4 py-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
+              >
+                <div className="min-w-0 truncate text-[19px] font-bold tracking-wide text-white">
+                  {card.label}
+                </div>
+                <span className="shrink-0 text-[42px] font-bold leading-none tracking-tight tabular-nums text-white">
+                  {card.count}
+                </span>
+                {!isFirstPinned && isOpen ? (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded bg-white/18 text-white transition-colors hover:bg-white/30"
+                    title={`置顶「${card.label}」到最前`}
+                    aria-label={`置顶${card.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handlePinToFront(card.key)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.stopPropagation()
+                        handlePinToFront(card.key)
+                      }
+                    }}
+                  >
+                    <Ico name="thumbtack" size={11} />
                   </span>
-                  <span className="quyu-deck-tucked-count">{card.count}</span>
-                </div>
-              ) : isPeeking ? (
-                <div className="quyu-deck-peek-inner">
-                  <span className="quyu-deck-dot" aria-hidden="true" />
-                  <span className="quyu-deck-tucked-label">
-                    {getShortLabel(card)}
-                  </span>
-                  <span className="quyu-deck-tucked-count">{card.count}</span>
-                </div>
-              ) : (
-                <div className="quyu-deck-main-inner">
-                  <div className="quyu-deck-card-top">
-                    <span className="quyu-deck-dot" aria-hidden="true" />
-                    <span className="quyu-deck-count">{card.count}</span>
-                    {!isFirst && isOpen ? (
-                      <button
-                        type="button"
-                        className="quyu-deck-pin-btn"
-                        title={`置顶「${card.label}」到最前`}
-                        aria-label={`置顶${card.label}`}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handlePinToFront(card.key)
-                        }}
-                      >
-                        <Ico name="thumbtack" size={12} />
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="quyu-deck-label">{card.label}</div>
-                </div>
-              )}
-            </motion.div>
+                ) : null}
+              </motion.div>
+
+              {/* 右侧窄条露出区（后排严格右对齐，绝不遮字） */}
+              <motion.div
+                initial={false}
+                animate={{ opacity: isActive ? 0 : 1 }}
+                transition={{ duration: 0.2 }}
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[46px] flex-col items-center justify-center gap-1.5 pr-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+              >
+                <span className="h-2 w-2 rounded-full bg-white/90" />
+                <span className="whitespace-nowrap text-[11.5px] font-semibold leading-tight text-white/95">
+                  {getShortLabel(card)}
+                </span>
+                <span className="text-[13px] font-bold leading-none tabular-nums text-white">
+                  {card.count}
+                </span>
+              </motion.div>
+            </motion.button>
           )
         })}
       </div>

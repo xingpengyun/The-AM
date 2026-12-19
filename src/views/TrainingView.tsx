@@ -396,20 +396,20 @@ export default function TrainingView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+          <div className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
             <button
               type="button"
               onClick={() => setSection('roles')}
-              className={`inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition-all ${
                 section === 'roles'
-                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
               <Ico name="shield" size={13} />
               角色维护
               {roleStats.pending > 0 ? (
-                <span className="rounded-full bg-[var(--min-coral-soft)] px-1.5 py-0.2 text-[10px] font-bold text-[var(--min-coral-ink)]">
+                <span className="rounded-full bg-[var(--min-coral-soft)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--min-coral-ink)]">
                   {roleStats.pending}
                 </span>
               ) : null}
@@ -417,14 +417,14 @@ export default function TrainingView() {
             <button
               type="button"
               onClick={() => setSection('training')}
-              className={`inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition-all ${
                 section === 'training'
-                  ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
               }`}
             >
               <Ico name="book" size={13} />
-              加盟商培训（SOP）
+              加盟商培训
             </button>
           </div>
         </div>
@@ -433,54 +433,61 @@ export default function TrainingView() {
       {/* ==================== 板块一：角色维护 ==================== */}
       {section === 'roles' ? (
         <>
-          <section className="min-frosted-card p-6">
-            <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">全门店员工账号</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {roleStats.total}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                    覆盖 {stores.length} 家门店
-                  </span>
-                </div>
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                全门店员工账号
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {roleStats.total}
+                </b>
+                <span className="text-[12px] text-[var(--min-ink-3)]">
+                  {stores.length} 家门店
+                </span>
               </div>
+            </div>
 
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已开通账号</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {roleStats.active}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
-                    正常使用
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                已开通账号
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {roleStats.active}
+                </b>
+                {roleStats.total > 0 ? (
+                  <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
+                    {Math.round((roleStats.active / roleStats.total) * 100)}%
                   </span>
-                </div>
+                ) : null}
               </div>
+            </div>
 
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已授权查看 SOP</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {roleStats.sopEnabled}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
-                    可进加盟商培训
-                  </span>
-                </div>
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                已授权查看 SOP
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {roleStats.sopEnabled}
+                </b>
               </div>
+            </div>
 
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">待总部管理员开通</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {roleStats.pending}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
-                    外区提报手机号
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                待总部管理员开通
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {roleStats.pending}
+                </b>
+                {roleStats.pending > 0 ? (
+                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
+                    待处理
                   </span>
-                </div>
+                ) : null}
               </div>
             </div>
           </section>
@@ -489,14 +496,9 @@ export default function TrainingView() {
             {/* 左侧：全门店员工账号与 SOP 权限列表 */}
             <section className="min-frosted-card p-6 xl:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
-                    全门店员工账号与 SOP 权限名录
-                  </h2>
-                  <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                    门店员工或公司员工提交手机号后，由总部管理员在此核验开通，开通后即可用手机号登录查看「培训管理」课程（默认密码为手机号后 4 位，可在「我的」中修改）
-                  </p>
-                </div>
+                <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                  全门店员工账号与 SOP 权限名录
+                </h2>
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -526,7 +528,7 @@ export default function TrainingView() {
                   onChange={setStaffStoreFilter}
                 />
 
-                <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+                <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--min-pod-soft)] p-1">
                   {(
                     [
                       { key: 'all', label: '全部' },
@@ -539,9 +541,9 @@ export default function TrainingView() {
                       key={f.key}
                       type="button"
                       onClick={() => setStaffStatusFilter(f.key)}
-                      className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ${
+                      className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-all ${
                         staffStatusFilter === f.key
-                          ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                          ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                           : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                       }`}
                     >
@@ -831,147 +833,145 @@ export default function TrainingView() {
       ) : (
         /* ==================== 板块二：加盟商培训（SOP 主阵地） ==================== */
         <>
-          <section className="min-frosted-card p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--min-frosted-border)] pb-4">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setMode('hq')}
-                    className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
-                      mode === 'hq'
-                        ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                        : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                    }`}
-                  >
-                    总部培训管理视角
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode('learner')}
-                    className={`rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold transition-all ${
-                      mode === 'learner'
-                        ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                        : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                    }`}
-                  >
-                    门店员工 / 加盟商视角
-                  </button>
-                </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setMode('hq')}
+                  className={`rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all ${
+                    mode === 'hq'
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                      : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  总部培训管理视角
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('learner')}
+                  className={`rounded-full px-4 py-1.5 text-[12px] font-semibold transition-all ${
+                    mode === 'learner'
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                      : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  门店员工 / 加盟商视角
+                </button>
+              </div>
 
-                {mode === 'learner' ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <HandoverSelect
-                      size="sm"
-                      className="min-w-[210px]"
-                      ariaLabel="切换学员视角"
-                      value={selectedStaff?.id ?? ''}
-                      options={staffAccounts.map((s) => ({
-                        value: s.id,
-                        label: `${s.storeName} · ${s.name}（${s.phone}）`
-                      }))}
-                      onChange={setSelectedStaffId}
-                    />
-                    {learnerHasSopAccess ? (
-                      <Badge variant="mint">已开通 SOP 查看权限</Badge>
-                    ) : (
-                      <Badge variant="sakura">未开通 SOP 权限</Badge>
-                    )}
-                  </div>
+              {mode === 'learner' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <HandoverSelect
+                    size="sm"
+                    className="min-w-[210px]"
+                    ariaLabel="切换学员视角"
+                    value={selectedStaff?.id ?? ''}
+                    options={staffAccounts.map((s) => ({
+                      value: s.id,
+                      label: `${s.storeName} · ${s.name}（${s.phone}）`
+                    }))}
+                    onChange={setSelectedStaffId}
+                  />
+                  {learnerHasSopAccess ? (
+                    <Badge variant="mint">已开通 SOP</Badge>
+                  ) : (
+                    <Badge variant="sakura">未开通 SOP</Badge>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                标准 SOP 课程库
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {trainingStats.courseCount}
+                </b>
+              </div>
+            </div>
+
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                累计培训任务
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {trainingStats.totalTasks}
+                </b>
+              </div>
+            </div>
+
+            <div className="min-pod p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                  已考核拿证
+                </span>
+                <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
+                  {trainingStats.passRate}%
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {trainingStats.passed}
+                </b>
+                <span className="text-[12px] tabular-nums text-[var(--min-ink-3)]">/ {trainingStats.totalTasks} 人次</span>
+              </div>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+                <div
+                  className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
+                  style={{ width: `${trainingStats.passRate}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                巡店触发补训
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2.5">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {trainingStats.retrain}
+                </b>
+                {trainingStats.retrain > 0 ? (
+                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
+                    需跟进
+                  </span>
                 ) : null}
               </div>
-
-              <span className="text-[11.5px] text-[var(--min-ink-3)]">
-                SOP 课程与考核资料集中托管于本板块，门店员工需在「角色维护」开通后方可查看
-              </span>
-            </div>
-
-            <div className="mt-4 grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准 SOP 课程库</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {trainingStats.courseCount}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
-                    含配套题库
-                  </span>
-                </div>
-              </div>
-
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">累计培训任务</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {trainingStats.totalTasks}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                    门店指派
-                  </span>
-                </div>
-              </div>
-
-              <div className="min-pod p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已考核拿证</span>
-                  <span className="text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
-                    {trainingStats.passRate}%
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {trainingStats.passed}
-                  </b>
-                  <span className="text-[12px] text-[var(--min-ink-3)]">/ {trainingStats.totalTasks} 人次</span>
-                </div>
-                <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
-                    style={{ width: `${trainingStats.passRate}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="min-pod p-4">
-                <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">巡店触发补训</span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                    {trainingStats.retrain}
-                  </b>
-                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
-                    以考代训
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-[var(--min-frosted-border)] pt-4">
-              {(
-                [
-                  { key: 'courses', label: `SOP 课程与题库目录 (${trainingStats.courseCount})`, icon: 'book' },
-                  { key: 'tasks', label: `培训任务与认证追踪 (${trainingStats.pending} 待完成)`, icon: 'users' },
-                  { key: 'learn', label: '在线学习与考试端', icon: 'play' }
-                ] as const
-              ).map((item) => {
-                const active = tab === item.key
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setTab(item.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-[12px] font-semibold transition-all ${
-                      active
-                        ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                        : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                    }`}
-                  >
-                    <Ico name={item.icon} size={14} />
-                    {item.label}
-                  </button>
-                )
-              })}
             </div>
           </section>
+
+          <div className="flex flex-wrap items-center gap-1.5 px-1">
+            {(
+              [
+                { key: 'courses', label: `SOP 课程与题库 (${trainingStats.courseCount})`, icon: 'book' },
+                { key: 'tasks', label: `培训任务与认证 (${trainingStats.pending})`, icon: 'users' },
+                { key: 'learn', label: '在线学习与考试', icon: 'play' }
+              ] as const
+            ).map((item) => {
+              const active = tab === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setTab(item.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold transition-all ${
+                    active
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                      : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] shadow-[var(--min-shadow-pod)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  <Ico name={item.icon} size={14} />
+                  {item.label}
+                </button>
+              )
+            })}
+          </div>
 
           {/* 门店员工视角未开通 SOP 权限时的拦截提示 */}
           {!learnerHasSopAccess ? (

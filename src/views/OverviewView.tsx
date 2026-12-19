@@ -2,8 +2,14 @@ import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import { Card, type CardAccent } from '@/components/ui/card'
 import { SegmentedControl } from '@/components/ui/SegmentedControl'
-import { SPRING_PILL } from '@/lib/motion'
+import {
+  CARD_LAYOUT_TRANSITION,
+  SPRING_PILL,
+  cardGridVariants,
+  cardItemVariants
+} from '@/lib/motion'
 import {
   departmentByKey,
   departments,
@@ -282,12 +288,35 @@ export default function OverviewView() {
               </button>
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {deptCards.map(({ dept, tasks, done, stageList, pct }) => (
-                <article
+            <motion.div
+              className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+              variants={cardGridVariants}
+              initial="hidden"
+              animate="visible"
+            >
+              {deptCards.map(({ dept, tasks, done, stageList, pct }, index) => {
+                const accents: CardAccent[] = ['primary', 'info', 'success', 'warning', 'accent']
+                const accent = accents[index % accents.length]
+                return (
+                <motion.div
                   key={dept.key}
-                  className="min-pod min-pod-hover group flex flex-col p-5"
+                  custom={index}
+                  variants={cardItemVariants}
+                  layout="position"
+                  transition={CARD_LAYOUT_TRANSITION}
                 >
+                  <Card
+                    interactive
+                    accent={accent}
+                    className="flex h-full flex-col p-5"
+                    onClick={() =>
+                      navigate(
+                        selectedStage
+                          ? `/dept/${dept.key}/stage/${selectedStage}`
+                          : `/dept/${dept.key}`
+                      )
+                    }
+                  >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--min-pod-soft)] text-[var(--min-ink)] transition-colors group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]">
@@ -320,7 +349,7 @@ export default function OverviewView() {
                         onClick={() => navigate(`/dept/${dept.key}/stage/${st.key}`)}
                         className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
                           selectedStage === st.key
-                            ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                            ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                             : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]'
                         }`}
                       >
@@ -344,30 +373,41 @@ export default function OverviewView() {
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={() => navigate(`/dept/${dept.key}/todo`)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          navigate(`/dept/${dept.key}/todo`)
+                        }}
                         className="text-[11.5px] font-semibold text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
                       >
                         待办队列
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation()
                           navigate(
                             selectedStage
                               ? `/dept/${dept.key}/stage/${selectedStage}`
                               : `/dept/${dept.key}`
                           )
-                        }
-                        className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-all group-hover:bg-[var(--min-black)] group-hover:text-[var(--min-black-ink)]"
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-all group-hover:bg-[var(--primary)] group-hover:text-[var(--primary-foreground)]"
                       >
                         <span>进入工作台</span>
-                        <span aria-hidden="true">→</span>
+                        <span
+                          aria-hidden="true"
+                          className="inline-block transition-transform duration-200 group-hover:translate-x-0.5"
+                        >
+                          →
+                        </span>
                       </button>
                     </div>
                   </div>
-                </article>
-              ))}
-            </div>
+                  </Card>
+                </motion.div>
+                )
+              })}
+            </motion.div>
           )}
         </section>
       ) : (

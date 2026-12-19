@@ -460,48 +460,6 @@ export const standardTasks: StandardTask[] = [
     parent: null
   },
   {
-    id: "yunnan-online:s8:D7-N5",
-    code: "D7-N5",
-    stage: "s8",
-    dept: "yunnan-online",
-    name: "活动线上执行（品牌/单店）",
-    action: "接收品牌与单店活动 → 平台配置上线 → 回传执行与数据",
-    iface: "",
-    trigger: "T2 确认通过后触发",
-    deliverable: "",
-    partner: "",
-    note: "",
-    parent: null
-  },
-  {
-    id: "yunnan-online:s9:N7",
-    code: "N7",
-    stage: "s9",
-    dept: "yunnan-online",
-    name: "营销投放效果追踪",
-    action: "数据回流 → 算 ROI → 补结论归档",
-    iface: "市场部 → 区域运营",
-    trigger: "T3 定时倒计时｜对接节点 20 落地计划，形成投放闭环",
-    deliverable: "投放金额、带来客流与营业额、ROI、复盘结论",
-    partner: "区域运营部",
-    note: "投放效果追踪",
-    parent: null
-  },
-  {
-    id: "yunnan-online:s10:D7-N4",
-    code: "D7-N4",
-    stage: "s10",
-    dept: "yunnan-online",
-    name: "储值退款 · 会员迁移执行",
-    action: "接收客服退储值名单 → 执行储值退款与会员迁移 → 回传凭证归档",
-    iface: "",
-    trigger: "T2 确认通过后触发",
-    deliverable: "",
-    partner: "",
-    note: "",
-    parent: null
-  },
-  {
     id: "yunnan-sysops:s5:D8-N1",
     code: "D8-N1",
     stage: "s5",

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { springSmooth, springSnappy } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import type { MenuItem } from './types'
 
@@ -72,13 +74,18 @@ export function DropdownMenu({ items, align = 'end', className, onSelect, childr
   return (
     <span ref={triggerRef} className="inline-flex" onClick={toggle}>
       {children}
-      {pos
-        ? createPortal(
-            <div
+      {createPortal(
+        <AnimatePresence>
+          {pos ? (
+            <motion.div
               ref={menuRef}
               role="menu"
+              initial={{ opacity: 0, scale: 0.95, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 4 }}
+              transition={springSmooth}
               className={cn(
-                'min-pop-in fixed z-[120] min-w-[196px] rounded-[10px] border border-[var(--border)] bg-[var(--popover)] p-1.5 text-[var(--popover-foreground)] shadow-[var(--elevation-pop)]',
+                'fixed z-[120] min-w-[196px] rounded-[10px] border border-[var(--border)] bg-[var(--popover)] p-1.5 text-[var(--popover-foreground)] shadow-[var(--elevation-pop)]',
                 className
               )}
               style={{ top: pos.top, left: pos.left, right: pos.right, transform: pos.transform }}
@@ -88,10 +95,12 @@ export function DropdownMenu({ items, align = 'end', className, onSelect, childr
                 item.separator ? (
                   <div key={item.key} className="-mx-1 my-1 h-px bg-[var(--border)]" />
                 ) : (
-                  <button
+                  <motion.button
                     key={item.key}
                     type="button"
                     role="menuitem"
+                    whileTap={{ scale: 0.97 }}
+                    transition={springSnappy}
                     className="flex min-h-[44px] w-full cursor-pointer select-none items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--foreground)] outline-none transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)] md:min-h-0"
                     onClick={() => {
                       onSelect?.(item.key)
@@ -102,13 +111,14 @@ export function DropdownMenu({ items, align = 'end', className, onSelect, childr
                       <Ico name={item.icon} size={16} className="text-[var(--muted-foreground)]" />
                     ) : null}
                     <span>{item.label}</span>
-                  </button>
+                  </motion.button>
                 )
               )}
-            </div>,
-            document.body
-          )
-        : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body
+      )}
     </span>
   )
 }

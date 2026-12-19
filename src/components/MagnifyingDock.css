@@ -1,0 +1,289 @@
+/* ── glass navigation ──────────────────────────────────────
+   Same recipe as .gcard: 50% translucent glass, frost, refraction,
+   lit inner edge. Shapes differ, the material does not.
+   Token mapping is scoped locally to .gdock so nothing leaks out. */
+
+/* Local mapping of Bencho tokens to Bonbon Admin's design tokens
+   (keeps background 50% see-through frosted glass as requested). */
+.gdock-host {
+  --fill-on: rgba(15, 23, 30, 0.82);
+  --fill-slab: #ffffff;
+  --font-ui: 'PingFang SC', 'Microsoft YaHei UI', 'Inter', system-ui, -apple-system, sans-serif;
+  --g-blur: 4px;
+  --g-bright: 102%;
+  --g-edge-far: 0.30;
+  --g-edge-hi: 0.52;
+  --g-edge-lo: 0.10;
+  --g-lift: 0.22;
+  --g-sat: 140%;
+  --g-spec: 0.42;
+  --ink: #ffffff;
+  --ink-rgb: 255, 255, 255;
+  --on-ink: #0b1112;
+  --pane: rgba(15, 23, 30, 0.20);
+  --pane-edge: rgba(255, 255, 255, 0.22);
+  --shadow-rgb: 0, 0, 0;
+  --try-edge: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme='dark'] .gdock-host,
+.ios-neon-host .gdock-host {
+  --fill-on: rgba(15, 23, 30, 0.88);
+  --fill-slab: #f4f7f6;
+  --g-edge-far: 0.26;
+  --g-edge-hi: 0.48;
+  --g-edge-lo: 0.08;
+  --g-lift: 0.36;
+  --g-spec: 0.30;
+  --ink: #ffffff;
+  --ink-rgb: 255, 255, 255;
+  --on-ink: #0b1112;
+  --pane: rgba(15, 23, 30, 0.22);
+  --pane-edge: rgba(255, 255, 255, 0.20);
+  --shadow-rgb: 0, 0, 0;
+  --try-edge: rgba(255, 255, 255, 0.20);
+}
+
+/* The bare pane. Same recipe as .gnav and .gdock, with no
+   layout of its own — for components that are just a surface
+   and want to arrange themselves. A card with a title in one
+   corner and a chip in the other is a house style, not a
+   requirement, and most things do not need either. */
+.gpane, .gnav, .gdock {
+  position: relative;
+  background: var(--pane);
+  -webkit-backdrop-filter:
+    blur(var(--g-blur, 2px)) saturate(var(--g-sat, 150%)) brightness(var(--g-bright, 100%));
+  backdrop-filter:
+    blur(var(--g-blur, 2px)) saturate(var(--g-sat, 150%)) brightness(var(--g-bright, 100%));
+  isolation: isolate;
+  color: var(--ink);
+}
+
+.gpane::before, .gnav::before, .gdock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* transparent unless Stroke says otherwise — see the
+     stroke block below */
+  border: 1px solid transparent;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* dock */
+.gdock {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 28px;
+  /* sideways is the dock's, up and down stays the page's — a
+     finger passing over this on the way down the wall is
+     scrolling, not picking. See .tick-row. */
+  touch-action: pan-y;
+}
+
+/* no tile behind the icon: scaling a translucent rectangle over
+   glass is what made this look cheap. The glyph scales instead,
+   and SVG scales cleanly at any size. */
+.gdock-item {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.62);
+  opacity: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 200ms ease, opacity 220ms ease;
+}
+
+/* the magnification lives here, so the dot and the label keep
+   their own size and their own distance from the bar */
+.gdock-glyph {
+  display: grid;
+  place-items: center;
+  transform-origin: center bottom;
+  transition: transform 420ms cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+
+.gdock-item[data-near="1"] { color: rgba(255, 255, 255, 0.84); }
+
+.gdock-item[data-near="0"] { color: #ffffff; }
+
+.gdock-item[data-active="true"] { color: #ffffff; }
+
+.gdock-item:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
+
+/* the running dot, the only persistent mark in the dock */
+.gdock-dot {
+  position: absolute;
+  /* inside the item, not slung underneath it. The glyph is
+     20px in a 44px box, so anything hung off the bottom edge
+     lands 17px from the mark it belongs to. */
+  left: 50%;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: #5eead4;
+  box-shadow: 0 0 6px rgba(94, 234, 212, 0.72);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 220ms ease, transform 420ms cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+
+.gdock-dot[data-on="true"] { opacity: 1; transform: scale(1); }
+
+/* ONE tip for the whole dock (after transitions.dev's avatar
+   tooltip): a dark pill above the bar that slides to the icon under
+   the pointer and grows or shrinks to the word, both on the same
+   160ms curve, and fades in 120ms. The word is centred in a box
+   whose width animates, and the box clips it, so a longer word is
+   uncovered rather than squeezed. */
+.gdock-tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-on, var(--ink));
+  color: var(--fill-slab, var(--on-ink));
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 32px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  letter-spacing: 0em;
+}
+
+.gdock-tip > span { flex: none; }
+
+.gdock-tip:not([data-ready]) { transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.gdock-tip[data-on="true"] { opacity: 1; }
+
+/* ══ stroke ═════════════════════════════════════════════════
+   Whether a component draws a hairline round itself. OFF by
+   default, which is the change: every glass surface carried
+   one unconditionally, and a grey line round everything makes
+   a wall of components look like a wall of boxes rather than
+   a wall of things.
+
+   The line is not load-bearing. A flat pane is a fill against
+   a different fill and reads on its own; the ring was there
+   to sharpen an edge that was already there.
+
+   Placed ABOVE the glass rules on purpose. Glass draws its
+   own lit rim, and that rim is the material rather than a
+   stroke — it is what gives a pane thickness. So glass wins
+   the border wherever the two meet, and Stroke governs the
+   drawn line that flat surfaces would otherwise have. */
+[data-stroke="on"] .gpane::before,
+[data-stroke="on"] .gnav::before,
+[data-stroke="on"] .gdock::before {
+  border-color: var(--pane-edge);
+}
+
+/* ── the rim ─────────────────────────────────────────────────
+   Every glass surface already drew a 1px ring in one flat
+   colour. A flat rim is the single clearest tell that a thing
+   is a rectangle with a border rather than a pane with
+   thickness: real edges are lit unevenly, and evenly lit ones
+   read as ink.
+
+   So the ring becomes a gradient — bright at the corner
+   facing the light, almost nothing along the sides that run
+   edge-on to it, and a second weaker catch at the far corner
+   where the light has come through the pane and out again.
+
+   Painting a gradient in a border needs the border box filled
+   and the padding box punched out of it, which is what the
+   two masks do: one covers the whole element, one covers only
+   the inside, and compositing them apart leaves the rim. It
+   is the only way to get a gradient into a border without a
+   second element to draw it on.
+
+   Only under glass. Flat keeps its honest hairline, which is
+   what a solid pane should have. */
+[data-surface="glass"] .gpane::before,
+[data-surface="glass"] .gnav::before,
+[data-surface="glass"] .gdock::before {
+  border-color: transparent;
+  background:
+    linear-gradient(
+      142deg,
+      rgba(255, 255, 255, var(--g-edge-hi, 0)) 0%,
+      rgba(255, 255, 255, var(--g-edge-lo, 0)) 26%,
+      rgba(255, 255, 255, var(--g-edge-lo, 0)) 62%,
+      rgba(255, 255, 255, var(--g-edge-far, 0)) 100%
+    ) border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* ── thickness ───────────────────────────────────────────────
+   Three marks, and between them they are the difference
+   between a pane and a wash.
+
+   The lit line along the top is where light enters the edge of
+   a real sheet. The ring is the sheet's own thickness seen
+   from straight on. The shadow underneath says the pane is
+   ABOVE the page rather than painted onto it — which is the
+   one thing a backdrop-filter alone can never say, because a
+   filter has no depth.
+
+   All three ride on --glass and are gone at zero, where the
+   fallbacks take over and the surface is flat. */
+[data-surface="glass"] .gpane,
+[data-surface="glass"] .gnav,
+[data-surface="glass"] .gdock {
+  box-shadow: var(--g-shadow,
+    /* the top face, catching light through the thickness of
+       the pane — inside the rim, not on it */
+    inset 0 1px 0 rgba(255, 255, 255, var(--g-spec, 0)),
+    /* And what it casts on the page below — wide and soft
+       rather than tight and close. It is a different claim
+       about how far the pane floats, and the softer one is
+       what reads as a sheet resting above the page instead of
+       a card stuck to it. */
+    0 10px 40px rgba(var(--shadow-rgb), var(--g-lift, 0)));
+}
+
+[data-surface="flat"] .gnav,
+[data-surface="flat"] .gdock {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ── a flat rim, for comparison ────────────────────────────── */
+.gtry[data-rim="flat"] .gpane::before,
+.gtry[data-rim="flat"] .gnav::before,
+.gtry[data-rim="flat"] .gdock::before {
+  border-color: var(--try-edge, transparent);
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}

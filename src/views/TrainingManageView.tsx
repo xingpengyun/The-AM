@@ -17,15 +17,7 @@ import {
 } from '@/data/course-manage'
 import { toast } from '@/lib/toast'
 import { getSession, isExternalSession, logout } from '@/utils/auth'
-import type { CourseAttachment, CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
-
-const TONE_PILL: Record<CourseTone, string> = {
-  blue: 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]',
-  mint: 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]',
-  lavender: 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]',
-  coral: 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]',
-  lemon: 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-}
+import type { CourseAttachment, CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
 function renderCloudUploadBadge(progress: MediaUploadProgress | null, prefix: string) {
   if (!progress) return null
@@ -558,22 +550,20 @@ export default function TrainingManageView() {
   return (
     <div className="space-y-5">
       {/* 页头 */}
-      <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
-              培训管理
-            </h1>
-            {dirty ? (
-              <span className="rounded-full bg-[var(--min-amber-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-amber-ink)]">
-                有未保存修改
-              </span>
-            ) : (
-              <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
-                预览已同步 · {saved.lastSavedAt}
-              </span>
-            )}
-          </div>
+      <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
+            培训管理
+          </h1>
+          {dirty ? (
+            <span className="rounded-full bg-[var(--min-amber-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-amber-ink)]">
+              未保存
+            </span>
+          ) : (
+            <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-[var(--min-ink-3)]">
+              已同步 · {saved.lastSavedAt}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -606,13 +596,13 @@ export default function TrainingManageView() {
               <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">课程预览</h2>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
+            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
               <button
                 type="button"
                 onClick={() => setPreviewMode('phone')}
-                className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                   previewMode === 'phone'
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                     : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                 }`}
               >
@@ -622,9 +612,9 @@ export default function TrainingManageView() {
               <button
                 type="button"
                 onClick={() => setPreviewMode('responsive')}
-                className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
                   previewMode === 'responsive'
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                     : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                 }`}
               >
@@ -647,23 +637,25 @@ export default function TrainingManageView() {
         {/* ==================== 右侧：课程设置（直接在卡片内修改名称、简介与上传绑定） ==================== */}
         <section className="min-frosted-card space-y-4 p-5 sm:p-6 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">课程设置</h2>
-              <span className="rounded-full bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)]">
-                共 {draftCourses.length} 个课件分类
-              </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                课程设置
+                <span className="ml-1.5 text-[13px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                  {draftCourses.length}
+                </span>
+              </h2>
               <button
                 type="button"
                 onClick={() => setStudyTimeOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                   studyTimeOpen
-                    ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                    : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                    : 'bg-[var(--neutral-3)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                 }`}
                 title="设置纯文件课程达到 100% 进度所需的学习时长"
               >
                 <Ico name="history" size={12} />
-                学习时长：{studySeconds >= 60 && studySeconds % 60 === 0 ? `${studySeconds / 60} 分钟` : `${studySeconds} 秒`}
+                时长 {studySeconds >= 60 && studySeconds % 60 === 0 ? `${studySeconds / 60}m` : `${studySeconds}s`}
               </button>
             </div>
             <Button type="button" size="sm" onClick={handleAddCategoryCard}>
@@ -696,7 +688,7 @@ export default function TrainingManageView() {
                       onClick={() => updateStudySeconds(opt.val)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         studySeconds === opt.val
-                          ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
+                          ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                           : 'bg-[var(--min-flow-surface,var(--surface))] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                       }`}
                     >
@@ -818,7 +810,6 @@ export default function TrainingManageView() {
                 const isExpanded = expandedId === course.id
                 const isDragging = draggingId === course.id
                 const isDragOver = dragOverId === course.id && draggingId !== course.id
-                const toneClass = TONE_PILL[course.tone]
                 const fileCount =
                   course.attachments && course.attachments.length > 0
                     ? course.attachments.length
@@ -834,16 +825,16 @@ export default function TrainingManageView() {
                     onDragOver={(e) => handleCardDragOver(e, course.id)}
                     onDrop={(e) => handleCardDrop(e, course.id)}
                     onDragEnd={handleCardDragEnd}
-                    className={`rounded-2xl border bg-[var(--min-flow-surface,var(--surface))] p-4 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                    className={`rounded-2xl p-4 transition-all duration-200 ${
                       isDragging
-                        ? 'scale-[1.02] border-[var(--min-blue)] opacity-60 shadow-lg'
+                        ? 'scale-[1.01] bg-[var(--min-flow-surface,var(--surface))] opacity-60 shadow-lg'
                         : isDragOver
-                          ? '-translate-y-1 border-[var(--min-blue)] ring-2 ring-[var(--min-blue)]/25 shadow-md'
+                          ? '-translate-y-0.5 bg-[var(--min-blue-soft)]/50 shadow-sm'
                           : isExpanded
-                            ? 'relative z-10 border-[var(--min-blue)]/70 ring-2 ring-[var(--min-blue)]/35 shadow-[0_14px_36px_-12px_rgba(37,99,235,0.24),0_4px_14px_-4px_rgba(15,23,42,0.08)]'
+                            ? 'relative z-10 bg-[var(--min-flow-surface,var(--surface))] shadow-[0_10px_28px_-10px_rgba(15,23,42,0.12),0_2px_8px_-2px_rgba(15,23,42,0.05)]'
                             : expandedId
-                              ? 'border-[var(--line-soft)] opacity-75 hover:-translate-y-0.5 hover:opacity-100 hover:shadow-sm'
-                              : 'border-[var(--line-soft)] hover:-translate-y-0.5 hover:shadow-sm'
+                              ? 'bg-[var(--neutral-3)]/55 opacity-75 hover:bg-[var(--neutral-3)]/85 hover:opacity-100'
+                              : 'bg-[var(--neutral-3)]/55 hover:bg-[var(--neutral-3)]/90'
                     }`}
                   >
                     {/* 卡片头部摘要行 */}
@@ -895,14 +886,11 @@ export default function TrainingManageView() {
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {isExpanded ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--min-blue)] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                                正在编辑
-                              </span>
-                            ) : null}
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneClass}`}>
+                          <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--min-ink)]">
+                            {course.title}
+                          </h3>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] tabular-nums text-[var(--min-ink-3)]">
                               {fileCount} 份资料
                             </span>
                             {course.pinned ? (
@@ -912,47 +900,49 @@ export default function TrainingManageView() {
                             ) : null}
                             {fileCount === 0 ? (
                               <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-coral-ink)]">
-                                待上传文件
+                                待上传
+                              </span>
+                            ) : null}
+                            {isExpanded ? (
+                              <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
+                                编辑中
                               </span>
                             ) : null}
                           </div>
-                          <h3 className="mt-1 truncate text-[13.5px] font-bold text-[var(--min-ink)]">
-                            {course.title}
-                          </h3>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setExpandedId(isExpanded ? null : course.id)}
-                          className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition-all active:scale-95 ${
+                          className={`rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-all active:scale-95 ${
                             isExpanded
-                              ? 'bg-[var(--min-blue)] text-white shadow-sm hover:opacity-90'
-                              : 'bg-[var(--min-pod)] text-[var(--min-ink)] hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]'
+                              ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                              : 'bg-[var(--surface)] text-[var(--min-ink-2)] shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:text-[var(--min-ink)]'
                           }`}
                         >
-                          {isExpanded ? '收起' : '上传与编辑'}
+                          {isExpanded ? '收起' : '编辑'}
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteCourse(course.id)}
                           title="删除分类"
-                          className="grid h-7 w-7 place-items-center rounded-lg text-[var(--min-ink-3)] transition-colors hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)]"
+                          className="grid h-7 w-7 place-items-center rounded-full text-[var(--min-ink-3)] transition-colors hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)]"
                         >
                           <Ico name="trash" size={13} />
                         </button>
                       </div>
                     </div>
 
-                    {/* 弹性展开编辑区 */}
+                    {/* 展开编辑区 */}
                     <div
-                      className={`grid transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                      className={`grid transition-all duration-200 ease-out ${
                         isExpanded ? 'mt-3.5 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="space-y-3 rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod)] p-3.5">
+                        <div className="space-y-3 rounded-2xl bg-[var(--neutral-3)]/55 p-4">
                           <div className="flex flex-wrap items-end justify-between gap-3">
                             <label className="min-w-[200px] flex-1 space-y-1">
                               <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
@@ -962,21 +952,31 @@ export default function TrainingManageView() {
                                 type="text"
                                 value={course.title}
                                 onChange={(e) => updateCourse(course.id, { title: e.target.value })}
-                                className="w-full rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-1.5 text-[12.5px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
+                                className="w-full rounded-xl bg-[var(--min-flow-surface,var(--surface))] px-3 py-2 text-[12.5px] text-[var(--min-ink)] outline-none focus:ring-2 focus:ring-[var(--primary)]/25"
                               />
                             </label>
 
-                            <label className="inline-flex cursor-pointer items-center gap-2 pb-1.5 text-[12px] font-semibold text-[var(--min-ink)]">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(course.pinned)}
-                                onChange={(e) =>
-                                  updateCourse(course.id, { pinned: e.target.checked })
-                                }
-                                className="h-4 w-4 accent-[var(--min-blue)]"
-                              />
-                              设为置顶（亮橙高亮）
-                            </label>
+                            <button
+                              type="button"
+                              onClick={() => updateCourse(course.id, { pinned: !course.pinned })}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-semibold transition active:scale-95 ${
+                                course.pinned
+                                  ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                                  : 'bg-[var(--surface)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`grid h-4 w-4 place-items-center rounded-md text-[10px] font-bold transition ${
+                                  course.pinned
+                                    ? 'bg-[var(--min-amber-ink)] text-white'
+                                    : 'bg-[var(--neutral-3)] text-transparent'
+                                }`}
+                              >
+                                ✓
+                              </span>
+                              置顶
+                            </button>
                           </div>
 
                           <label className="block space-y-1">

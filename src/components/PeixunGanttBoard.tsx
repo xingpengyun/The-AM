@@ -62,9 +62,9 @@ type ZoomMode = 'month' | 'week'
 
 const DAY_WIDTH_MONTH = 42
 const DAY_WIDTH_WEEK = 78
-const LANE_COL_WIDTH_DESKTOP = 56
-const LANE_COL_WIDTH_MOBILE = 46
-const TRACK_HEIGHT = 58
+const LANE_COL_WIDTH_DESKTOP = 168
+const LANE_COL_WIDTH_MOBILE = 128
+const TRACK_HEIGHT = 50
 const LANE_PAD = 10
 const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六']
 const TONE_ORDER: PeixunGanttTone[] = ['coral', 'amber', 'emerald', 'violet', 'sky']

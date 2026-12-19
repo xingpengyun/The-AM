@@ -11,16 +11,16 @@ export type BadgeVariant =
   | 'sky'
 
 const base =
-  'inline-flex items-center gap-1 whitespace-nowrap rounded-[7px] border px-2 py-0.5 text-[10.5px] font-semibold'
+  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2 py-0.5 text-[11px] font-medium leading-4 transition-colors'
 
 const variants: Record<BadgeVariant, string> = {
-  default: 'border-border bg-muted text-muted-foreground',
-  mint: 'border-transparent bg-candy-mint text-candy-mint-ink',
-  peach: 'border-transparent bg-candy-peach text-candy-peach-ink',
-  lemon: 'border-transparent bg-candy-lemon text-candy-lemon-ink',
-  sakura: 'border-transparent bg-candy-sakura text-candy-sakura-ink',
-  lavender: 'border-transparent bg-candy-lavender text-candy-lavender-ink',
-  sky: 'border-transparent bg-candy-sky text-candy-sky-ink'
+  default: 'border-[#DCE1E9] bg-[#F5F7FA] text-[#5E6B80] dark:border-white/15 dark:bg-white/8 dark:text-slate-300',
+  mint: 'border-[#B5E5D2] bg-[#E8F7F1] text-[#008A5E] dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300',
+  peach: 'border-[#F8D8AE] bg-[#FEF4E6] text-[#C96A00] dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300',
+  lemon: 'border-[#F8D8AE] bg-[#FEF4E6] text-[#C96A00] dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300',
+  sakura: 'border-[#F7C2C7] bg-[#FDECEE] text-[#CB2634] dark:border-rose-400/25 dark:bg-rose-500/15 dark:text-rose-300',
+  lavender: 'border-[#BEDAFF] bg-[#EBF2FF] text-[#165DFF] dark:border-blue-400/25 dark:bg-blue-500/15 dark:text-blue-300',
+  sky: 'border-[#B6DCFA] bg-[#E8F4FD] text-[#0277BD] dark:border-sky-400/25 dark:bg-sky-500/15 dark:text-sky-300'
 }
 
 /* 无组件库：variant 用普通映射组合类名 */

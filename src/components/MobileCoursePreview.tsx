@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
+import { MagnifyingDock } from '@/components/MagnifyingDock'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import MobileInspectionPanel, {
   type MobileInspectionRole
@@ -3168,135 +3169,31 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 底部暗色烟熏毛玻璃霓虹波浪胶囊栏 */}
+      {/* 底部放大镜毛玻璃 Dock 导航（50% 透视磨砂） */}
       <div
         className={`pointer-events-none inset-x-0 z-30 flex justify-center px-4 ${
           mode === 'responsive' ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]' : 'absolute bottom-4'
         }`}
       >
-        <nav
-          aria-label="底部主导航"
-          className={`ios-neon-dock pointer-events-auto relative grid h-[60px] w-full items-center overflow-hidden rounded-full ${
-            inspectionRole ? 'max-w-[356px] grid-cols-5' : 'max-w-[326px] grid-cols-4'
-          }`}
-        >
-          {(() => {
-            const dockTabs: Array<{
-              key: DockTab
-              icon: 'home' | 'shield' | 'book' | 'clipboard' | 'user'
-              label: string
-            }> = [
-              { key: 'home', icon: 'home', label: '首页' },
-              { key: 'exam', icon: 'shield', label: '考试' },
-              { key: 'explore', icon: 'book', label: '探索' },
-              ...(inspectionRole
-                ? [{ key: 'inspection' as const, icon: 'clipboard' as const, label: '巡店' }]
-                : []),
-              { key: 'settings', icon: 'user', label: '我的' }
-            ]
-            const activeIndex = dockTabs.findIndex((t) => t.key === dockTab)
-            const showIndicator = !openedCourse && activeIndex >= 0
-            const shiftPct =
-              ((Math.max(0, activeIndex) + 0.5) / dockTabs.length - 0.5) * 50
-            return (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="ios-neon-dock-wave-wrap pointer-events-none absolute inset-0 overflow-hidden rounded-full"
-                  style={{ opacity: showIndicator ? 1 : 0 }}
-                >
-                  <div
-                    className="ios-neon-dock-wave-track"
-                    style={{ transform: `translate3d(${shiftPct}%, 0, 0)` }}
-                  >
-                    <svg
-                      viewBox="0 0 800 60"
-                      preserveAspectRatio="none"
-                      className="block h-full w-full"
-                    >
-                      <defs>
-                        <linearGradient id="iosNeonWaveFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="rgba(124, 252, 227, 0.24)" />
-                          <stop offset="55%" stopColor="rgba(94, 234, 212, 0.10)" />
-                          <stop offset="100%" stopColor="rgba(94, 234, 212, 0.02)" />
-                        </linearGradient>
-                        <filter id="iosNeonWaveGlow" x="-15%" y="-35%" width="130%" height="170%">
-                          <feGaussianBlur stdDeviation="2.6" result="blur" />
-                        </filter>
-                      </defs>
-                      <path
-                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5 L 800 60 L 0 60 Z"
-                        fill="url(#iosNeonWaveFill)"
-                      />
-                      <path
-                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5"
-                        fill="none"
-                        stroke="#5EEAD4"
-                        strokeWidth={4}
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                        filter="url(#iosNeonWaveGlow)"
-                        opacity={0.78}
-                      />
-                      <path
-                        d="M 0 58.5 L 350 58.5 C 372 58.5, 372 7.5, 400 7.5 C 428 7.5, 428 58.5, 450 58.5 L 800 58.5"
-                        fill="none"
-                        stroke="#7CFCE3"
-                        strokeWidth={1.75}
-                        strokeLinecap="round"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </svg>
-                  </div>
-                </div>
-                {dockTabs.map((tab) => {
-                  const active = !openedCourse && dockTab === tab.key
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      aria-label={tab.label}
-                      title={tab.label}
-                      onClick={() => {
-                        setOpenedCourseId(null)
-                        setAddCourseOpen(false)
-                        setHistoryOpen(false)
-                        setDockTab(tab.key)
-                      }}
-                      className={`relative z-10 flex h-full flex-col items-center justify-center pt-0.5 transition-colors duration-200 active:scale-95 ${
-                        active
-                          ? 'text-white'
-                          : 'text-white/60 hover:text-white/90'
-                      }`}
-                    >
-                      <Ico
-                        name={tab.icon}
-                        size={17}
-                        strokeWidth={active ? 2.15 : 1.75}
-                        className={`shrink-0 transition-transform duration-300 ${
-                          active ? '-translate-y-px text-white' : ''
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`ios-neon-dock-dot mt-[2px] mb-[1px] ${
-                          active ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
-                        }`}
-                      />
-                      <span
-                        className={`text-[10px] leading-[1.1] tracking-wide transition-colors duration-200 ${
-                          active ? 'font-semibold text-white' : 'font-medium text-white/65'
-                        }`}
-                      >
-                        {tab.label}
-                      </span>
-                    </button>
-                  )
-                })}
-              </>
-            )
-          })()}
-        </nav>
+        <MagnifyingDock
+          ariaLabel="底部主导航"
+          activeKey={!openedCourse ? dockTab : null}
+          items={[
+            { key: 'home', icon: 'home', label: '首页' },
+            { key: 'exam', icon: 'shield', label: '考试' },
+            { key: 'explore', icon: 'book', label: '探索' },
+            ...(inspectionRole
+              ? [{ key: 'inspection', icon: 'clipboard' as const, label: '巡店' }]
+              : []),
+            { key: 'settings', icon: 'user', label: '我的' }
+          ]}
+          onSelect={(key) => {
+            setOpenedCourseId(null)
+            setAddCourseOpen(false)
+            setHistoryOpen(false)
+            setDockTab(key as DockTab)
+          }}
+        />
       </div>
 
       {/* 全屏文档浏览浮层（桌面预览内使用 absolute，真实手机端通过 Portal 挂载到 body，避免被任何容器或刘海遮挡） */}
