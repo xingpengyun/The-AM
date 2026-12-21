@@ -887,9 +887,13 @@ body.workspace-active {
   .shell.is-minimal .aside.is-collapsed .side-user-btn {
     width: 36px;
     height: 36px;
-    padding: 0 4px;
+    padding: 0;
     gap: 0;
+    justify-content: center;
     border-radius: 9px;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
   }
 }
 
