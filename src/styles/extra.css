@@ -543,7 +543,20 @@
   padding: 36px 38px 28px;
 }
 .auth-submit {
-  border-radius: 999px !important;
+  border-radius: 12px !important;
+  background: var(--cta-bg) !important;
+  color: var(--cta-text) !important;
+  border: 0 !important;
+  box-shadow: 0 2px 6px -2px rgba(59, 91, 219, 0.28) !important;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: opacity 0.15s ease, transform 0.12s ease !important;
+}
+.auth-submit:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.auth-submit:active:not(:disabled) {
+  transform: scale(0.985);
 }
 .auth-logo {
   background: var(--paper-2);
