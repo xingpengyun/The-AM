@@ -84,7 +84,7 @@ export default function LoginFlipStack() {
       const bladeHalfW = Math.min(width * 0.19, 118)
       const bladeLen = Math.min(height * 0.44, 300)
       const camDist = Math.max(height * 0.86, 480)
-      const hingeGap = 6 // 中轴真实镂空黑缝，靠上下叶片内沿透明过渡自然露底
+      const hingeGap = 4 // 中轴紧凑镂空黑缝，靠上下叶片内沿透明过渡自然露底
 
       // 收集所有叶片并按 z（距离镜头远近）排序
       const items: {
@@ -98,7 +98,10 @@ export default function LoginFlipStack() {
         // 向下滚动：随 phase 增大，叶片从顶部 (t=0) 经中轴 (t=0.5) 滑向底部 (t=1)
         const u = ((i + phase) % BLADE_COUNT + BLADE_COUNT) % BLADE_COUNT
         const t = u / BLADE_COUNT
-        const theta = 0.08 + t * (Math.PI - 0.16) // 0 = 正上方，π/2 = 正对镜头，π = 正下方
+        // 非线性向中轴聚拢：靠近中心更密集、向上下两端自然舒展
+        const c = (t - 0.5) * 2
+        const eased = Math.sign(c) * Math.pow(Math.abs(c), 1.32)
+        const theta = Math.PI * 0.5 + eased * (Math.PI * 0.5 - 0.08)
         const zOuter = bladeLen * Math.sin(theta)
         const pal = samplePalette((i / BLADE_COUNT) * PALETTES.length)
         items.push({ theta, zOuter, t, pal })
