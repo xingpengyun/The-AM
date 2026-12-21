@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
@@ -128,6 +128,18 @@ export function PeixunStoreSidebar({
   const [openingScopeTab, setOpeningScopeTab] = useState<'all' | 'region'>('all')
   const [draft, setDraft] = useState<InlineDraft | null>(null)
   const [draggingStoreId, setDraggingStoreId] = useState<string | null>(null)
+  /* 拖放到甘特图后会立刻触发重排/卸载源卡片，可能导致元素级 onDragEnd 未触发；
+     监听全局 drop / dragend 兜底复位，防止卡片被放回后卡在 is-dragging-card（半透明）状态 */
+  useEffect(() => {
+    if (!draggingStoreId) return
+    const clearDrag = () => setDraggingStoreId(null)
+    window.addEventListener('dragend', clearDrag)
+    window.addEventListener('drop', clearDrag)
+    return () => {
+      window.removeEventListener('dragend', clearDrag)
+      window.removeEventListener('drop', clearDrag)
+    }
+  }, [draggingStoreId])
   const [filterTab, setFilterTab] = useState<'all' | 'unscheduled' | 'scheduled'>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [compactMode, setCompactMode] = useState(false)
@@ -347,10 +359,6 @@ export function PeixunStoreSidebar({
     }
 
     const startDate = openingScheduleMode ? storeOpenedIso : draft.startDate || todayIso
-    if (startDate < todayIso) {
-      toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
-      return
-    }
     const endDate = openingScheduleMode
       ? addDaysISO(startDate, effectiveOpeningDays - 1)
       : draft.endDate && draft.endDate >= startDate
@@ -795,7 +803,7 @@ export function PeixunStoreSidebar({
                     {/* 适配窄栏与宽栏的紧凑核心信息卡（避免 3 列挤断文字） */}
                     <div className="flex flex-col gap-1.5">
                       <div className="grid grid-cols-2 gap-1.5">
-                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-white/45 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-sm dark:bg-white/[0.06]">
                           <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
                             预计开业
                           </span>
@@ -803,7 +811,7 @@ export function PeixunStoreSidebar({
                             {store.openedAt ? store.openedAt.slice(5) : '-'}
                           </span>
                         </div>
-                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-white/45 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-sm dark:bg-white/[0.06]">
                           <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
                             加盟商
                           </span>
@@ -816,7 +824,7 @@ export function PeixunStoreSidebar({
                         </div>
                       </div>
                       <div
-                        className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]"
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-white/45 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-sm dark:bg-white/[0.06]"
                         title={traineeSummary || '请前往「加盟商管理」为该门店开通员工账号'}
                       >
                         <span className="whitespace-nowrap text-[10.5px] text-[var(--ink-3)]">

@@ -170,12 +170,12 @@ export default function OverviewView() {
 
           <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">标准任务总量</span>
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">标准任务总量</span>
             <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
                 {summary.total}
               </b>
-              <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
                 10 有效阶段
               </span>
             </div>
@@ -183,44 +183,44 @@ export default function OverviewView() {
 
           <div className="min-pod p-4">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">已完成任务</span>
-              <span className="text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
+              <span className="text-[11px] font-semibold text-[var(--text-muted)]">已完成任务</span>
+              <span className="text-[12px] font-bold tabular-nums text-[var(--status-success)]">
                 {summary.pct}%
               </span>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
                 {summary.done}
               </b>
-              <span className="text-[12px] text-[var(--min-ink-3)]">/ {summary.total}</span>
+              <span className="text-[12px] text-[var(--text-muted)]">/ {summary.total}</span>
             </div>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-subtle)]">
               <div
-                className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
+                className="h-full rounded-full bg-[var(--status-success)] transition-all duration-300"
                 style={{ width: `${summary.pct}%` }}
               />
             </div>
           </div>
 
           <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">待启动办理</span>
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">待启动办理</span>
             <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
                 {summary.todo}
               </b>
-              <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+              <span className="rounded-full bg-[var(--status-warning-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--status-warning)]">
                 待推进
               </span>
             </div>
           </div>
 
           <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">进行与审核中</span>
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">进行与审核中</span>
             <div className="mt-2 flex items-baseline gap-2">
-              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+              <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--text-primary)]">
                 {summary.active}
               </b>
-              <span className="rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
                 协同处理
               </span>
             </div>
@@ -332,12 +332,12 @@ export default function OverviewView() {
                       </div>
                     </div>
 
-                    <span className="rounded-full bg-[var(--min-pod-soft)] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[var(--min-ink)]">
+                    <span className="rounded-full bg-[var(--bg-surface-subtle)] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[var(--text-primary)]">
                       {done}/{tasks.length}
                     </span>
                   </div>
 
-                  <p className="mt-3.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--min-ink-2)]">
+                  <p className="mt-3.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                     {dept.duty}
                   </p>
 
@@ -349,24 +349,24 @@ export default function OverviewView() {
                         onClick={() => navigate(`/dept/${dept.key}/stage/${st.key}`)}
                         className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
                           selectedStage === st.key
-                            ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                            : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:bg-[var(--min-blue-soft)] hover:text-[var(--min-blue-ink)]'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]'
                         }`}
                       >
                         {st.no} {st.name}
                       </button>
                     ))}
                     {stageList.length > 6 ? (
-                      <span className="px-1 text-[10.5px] text-[var(--min-ink-3)]">
+                      <span className="px-1 text-[10.5px] text-[var(--text-muted)]">
                         +{stageList.length - 6}
                       </span>
                     ) : null}
                   </div>
 
                   <div className="mt-auto pt-4">
-                    <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
+                    <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-subtle)]">
                       <div
-                        className="h-full rounded-full bg-[var(--min-blue)] transition-all duration-300"
+                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -377,7 +377,7 @@ export default function OverviewView() {
                           e.stopPropagation()
                           navigate(`/dept/${dept.key}/todo`)
                         }}
-                        className="text-[11.5px] font-semibold text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-ink)]"
+                        className="text-[11.5px] font-semibold text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
                       >
                         待办队列
                       </button>
@@ -391,7 +391,7 @@ export default function OverviewView() {
                               : `/dept/${dept.key}`
                           )
                         }}
-                        className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-all group-hover:bg-[var(--primary)] group-hover:text-[var(--primary-foreground)]"
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface-subtle)] px-3.5 py-1 text-[11.5px] font-semibold text-[var(--text-primary)] transition-all group-hover:bg-[var(--cta-bg)] group-hover:text-[var(--cta-text)]"
                       >
                         <span>进入工作台</span>
                         <span

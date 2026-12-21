@@ -115,14 +115,14 @@ export function QuyuTaskDeck({
     return active ? [active, ...rest] : orderedCards
   })()
 
-  /* 50% 真透视亚克力毛玻璃（backdrop-blur-sm 4px 短半径模糊）：
-     - 重叠区域如实透出后卡真实位置的模糊色块
-     - 弹起高出后卡的区域仅透出页面底色，不再因 24px 大半径模糊把后卡颜色涂到前卡顶边 */
+  /* 双主题差异化实体卡色板：
+     - 浅色模式：柔和瓷感冰透色卡 + 深色高对比字，契合纯白工作台，避免高饱和霓虹色刺眼
+     - 深色模式：深邃曜石烟熏色卡 + 亮色字与微光彩边，契合 #09090B 黑曜石基调 */
   const GLASS_TONE: Record<QuyuTaskDeckItem['tone'], string> = {
-    blue: 'from-[#2563EB]/84 to-[#1D4ED8]/74 dark:from-[#3B82F6]/80 dark:to-[#1E40AF]/68',
-    mint: 'from-[#059669]/84 to-[#047857]/74 dark:from-[#10B981]/78 dark:to-[#047857]/66',
-    violet: 'from-[#0891B2]/84 to-[#0E7490]/74 dark:from-[#06B6D4]/78 dark:to-[#155E75]/66',
-    coral: 'from-[#E11D48]/84 to-[#BE123C]/74 dark:from-[#F43F5E]/78 dark:to-[#9F1239]/66'
+    blue: 'from-[#E2ECFA] to-[#C8DBF4] text-[#3D4B61] border-[#4A78B8]/25 dark:from-[#1E2E4A] dark:to-[#131D30] dark:text-[#E2EEFC] dark:border-[#6B9FE6]/32',
+    mint: 'from-[#DAF0E6] to-[#BBE2D1] text-[#3B524A] border-[#388A6B]/25 dark:from-[#18352C] dark:to-[#0F211C] dark:text-[#D8F3E8] dark:border-[#4CC49A]/30',
+    violet: 'from-[#E4E7F8] to-[#CFD5F0] text-[#484D66] border-[#5D66B8]/25 dark:from-[#262B47] dark:to-[#171A2E] dark:text-[#E4E7FC] dark:border-[#8590E6]/30',
+    coral: 'from-[#F7E0E3] to-[#ECC4CA] text-[#63484E] border-[#B85C6C]/25 dark:from-[#3D212A] dark:to-[#241319] dark:text-[#FADCE2] dark:border-[#E07A8E]/30'
   }
 
   return (
@@ -179,18 +179,18 @@ export function QuyuTaskDeck({
                 transformOrigin: 'right center',
                 zIndex: 40 - slotIndex * 10
               }}
-              className={`absolute bottom-0 left-0 top-0 w-[58%] cursor-pointer overflow-hidden rounded-xl border border-white/55 bg-gradient-to-br text-left text-white backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 dark:border-white/28 dark:text-slate-50 ${
+              className={`absolute bottom-0 left-0 top-0 w-[58%] cursor-pointer overflow-hidden rounded-xl border bg-gradient-to-br text-left backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:focus-visible:ring-white/50 ${
                 GLASS_TONE[card.tone]
               } ${
                 isActive
-                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.68),inset_0_-1px_0_rgba(0,0,0,0.08),0_10px_20px_-8px_rgba(15,23,42,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.34),inset_0_-1px_0_rgba(0,0,0,0.24),0_12px_24px_-8px_rgba(0,0,0,0.56)]'
-                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.58),inset_0_-1px_0_rgba(0,0,0,0.08),0_8px_16px_-8px_rgba(15,23,42,0.2)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_10px_20px_-8px_rgba(0,0,0,0.5)]'
+                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.88),inset_0_-1px_0_rgba(15,23,42,0.06),0_10px_20px_-10px_rgba(15,23,42,0.22),0_2px_5px_-1px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.4),0_12px_24px_-8px_rgba(0,0,0,0.68)]'
+                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.78),inset_0_-1px_0_rgba(15,23,42,0.05),0_8px_16px_-10px_rgba(15,23,42,0.18),0_2px_4px_-1px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_20px_-8px_rgba(0,0,0,0.6)]'
               }`}
             >
               {/* 斜向玻璃反光层 */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/5 via-white/15 to-white/30"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/10 via-white/25 to-white/50 dark:from-white/[0.02] dark:via-white/[0.05] dark:to-white/[0.11]"
               />
 
               {/* 切换为激活态时单次斜向高光扫过（0.55s，仅播放一次） */}
@@ -201,7 +201,7 @@ export function QuyuTaskDeck({
                   initial={{ x: '-130%' }}
                   animate={{ x: '220%' }}
                   transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-20 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-20 bg-gradient-to-r from-transparent via-white/45 to-transparent dark:via-white/20"
                 />
               ) : null}
 
@@ -210,9 +210,9 @@ export function QuyuTaskDeck({
                 initial={false}
                 animate={{ opacity: isActive ? 1 : 0 }}
                 transition={{ duration: 0.2 }}
-                className="relative z-10 flex h-full w-full items-center justify-between gap-2 px-3 py-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
+                className="relative z-10 flex h-full w-full items-center justify-between gap-2 px-3 py-2 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
               >
-                <span className="min-w-0 truncate text-[clamp(14px,1.05vw,18px)] font-bold tracking-wide text-white">
+                <span className="min-w-0 truncate text-[clamp(14px,1.05vw,18px)] font-bold tracking-wide">
                   {card.label}
                 </span>
                 {!isFirstPinned && isOpen ? (
@@ -220,7 +220,7 @@ export function QuyuTaskDeck({
                     <span
                       role="button"
                       tabIndex={0}
-                      className="absolute right-2 top-1.5 grid h-[20px] w-[20px] place-items-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/35"
+                      className="absolute right-2 top-1.5 grid h-[20px] w-[20px] place-items-center rounded-full bg-black/[0.08] text-current transition-colors hover:bg-black/[0.14] dark:bg-white/[0.16] dark:hover:bg-white/[0.28]"
                       title={`置顶「${card.label}」到最前`}
                       aria-label={`置顶${card.label}`}
                       onClick={(e) => {
@@ -236,12 +236,12 @@ export function QuyuTaskDeck({
                     >
                       <Ico name="thumbtack" size={11} />
                     </span>
-                    <span className="shrink-0 self-end text-[clamp(24px,2vw,30px)] font-bold leading-none tracking-tight tabular-nums text-white">
+                    <span className="shrink-0 self-end text-[clamp(24px,2vw,30px)] font-bold leading-none tracking-tight tabular-nums">
                       {card.count}
                     </span>
                   </>
                 ) : (
-                  <span className="shrink-0 text-[clamp(26px,2.2vw,36px)] font-bold leading-none tracking-tight tabular-nums text-white">
+                  <span className="shrink-0 text-[clamp(26px,2.2vw,36px)] font-bold leading-none tracking-tight tabular-nums">
                     {card.count}
                   </span>
                 )}
@@ -252,12 +252,12 @@ export function QuyuTaskDeck({
                 initial={false}
                 animate={{ opacity: isActive ? 0 : 1 }}
                 transition={{ duration: 0.2 }}
-                className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[40px] flex-col items-center justify-center gap-1 pr-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[40px] flex-col items-center justify-center gap-1 pr-0.5 dark:drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
               >
-                <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight text-white/95">
+                <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight opacity-85">
                   {getShortLabel(card)}
                 </span>
-                <span className="text-[12px] font-bold leading-none tabular-nums text-white">
+                <span className="text-[12px] font-bold leading-none tabular-nums">
                   {card.count}
                 </span>
               </motion.div>

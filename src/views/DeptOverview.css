@@ -1,4 +1,11 @@
-.home-page { padding-top: 0; }
+.home-page {
+  padding-top: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
 
 /* ------------------------------ 页头 ------------------------------ */
 .home-title { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
@@ -37,11 +44,15 @@
 /* ------------------------------ 浅灰面板 + 白色卡片 ------------------------------ */
 .home-panel {
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-default);
   border-radius: 14px;
-  background: var(--min-card-bg);
+  background: var(--bg-surface);
   box-shadow: var(--elevation-card);
   overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .home-cards {
   display: grid;
@@ -56,10 +67,11 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  overflow: hidden;
 }
 .home-card + .home-card {
   border-left: 1px solid var(--line-soft);
@@ -165,9 +177,11 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--tone-violet), color-mix(in srgb, var(--tone-violet) 72%, var(--tone-sky)));
+  background: var(--accent);
 }
-.home-split-bar i.soft { background: linear-gradient(90deg, var(--tone-sky), color-mix(in srgb, var(--tone-sky) 68%, var(--tone-jade))); }
+.home-split-bar i.soft {
+  background: color-mix(in srgb, var(--accent) 44%, var(--bg-surface-subtle));
+}
 
 .home-chart-card { min-height: 196px; }
 .home-chart-value {
@@ -229,9 +243,12 @@
 /* ------------------------------ 区域分布 ------------------------------ */
 .home-region {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.8fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
   align-items: stretch;
   gap: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border-top: 0;
   border-bottom: 0;
 }
@@ -244,13 +261,13 @@
   flex-direction: column;
   gap: 0;
   min-width: 0;
-  padding-left: 16px;
-  border-left: 1px solid var(--line-soft);
+  padding: 0 18px;
+  border-left: 1px solid var(--border-default);
 }
 .home-page .home-map-wrap .map-card {
   height: 100%;
   margin: 0;
-  padding: 12px 16px 12px 0;
+  padding: 16px 18px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -326,7 +343,7 @@
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--tone-violet), color-mix(in srgb, var(--tone-violet) 70%, var(--tone-sky)));
+  background: var(--accent);
 }
 .home-rank-foot {
   display: flex;

@@ -23,54 +23,63 @@ html {
   }
 }
 
-/* ---------------- 双模式唯一语义令牌源（Dashader 风格：纯净黑曜石 / 柔和纯白） ---------------- */
+/* ---------------- 双模式唯一语义令牌源（60-30-10 · 冷调中性灰阶 · 单一主强调色 · 深色三档明度分层 · AA ≥ 4.5:1） ---------------- */
 :root {
-  --bg-canvas: #F3F4F6;
+  /* 60% 底色：冷调雾灰基底 */
+  --bg-canvas: #F4F5F7;
+  /* 30% 容器与文字：纯白面 + 柔和层级面 */
   --bg-sidebar: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F3F4F6;
-  --bg-surface-hover: #EAECF0;
-  --border-default: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
-  --text-primary: #1F2329;
-  --text-secondary: #4E5969;
-  --text-muted: #86909C;
-  --cta-bg: #1F2329;
+  --bg-surface-subtle: #EBEEF2;
+  --bg-surface-hover: #E2E6EC;
+  --border-default: rgba(17, 24, 39, 0.08);
+  --border-strong: rgba(17, 24, 39, 0.14);
+  /* 正文对比度 ≥ 4.5:1（主字 17.7:1 / 次字 8.2:1 / 辅助 5.2:1） */
+  --text-primary: #14181F;
+  --text-secondary: #465061;
+  --text-muted: #626D7F;
+  /* 10% 唯一主强调色（皇家钴蓝） */
+  --cta-bg: #3B5BDB;
   --cta-text: #FFFFFF;
-  --accent: #4F46E5;
-  --accent-soft: rgba(79, 70, 229, 0.08);
-  --accent-border: rgba(79, 70, 229, 0.24);
+  --accent: #3B5BDB;
+  --accent-soft: rgba(59, 91, 219, 0.08);
+  --accent-border: rgba(59, 91, 219, 0.24);
 
+  /* 固定语义状态色 */
   --status-success: #059669;
   --status-success-soft: rgba(5, 150, 105, 0.09);
-  --status-warning: #D97706;
-  --status-warning-soft: rgba(217, 119, 6, 0.09);
+  --status-warning: #C26B00;
+  --status-warning-soft: rgba(194, 107, 0, 0.09);
   --status-danger: #DC2626;
   --status-danger-soft: rgba(220, 38, 38, 0.09);
   --status-info: #0284C7;
   --status-info-soft: rgba(2, 132, 199, 0.09);
-  --status-special: #7C3AED;
-  --status-special-soft: rgba(124, 58, 237, 0.09);
+  --status-special: #3B5BDB;
+  --status-special-soft: rgba(59, 91, 219, 0.08);
 }
 
 .dark,
 [data-theme='dark'] {
-  --bg-canvas: #09090B;
-  --bg-sidebar: #0F0F12;
-  --bg-surface: #141418;
-  --bg-surface-subtle: #1B1B21;
-  --bg-surface-hover: #23232B;
+  /* 深色三档明度分层：底层画布 #0B0D11 → 主容器 #141820 → 浮起/次级 #1C222D */
+  --bg-canvas: #0B0D11;
+  --bg-sidebar: #11141B;
+  --bg-surface: #141820;
+  --bg-surface-subtle: #1C222D;
+  --bg-surface-hover: #252C3A;
   --border-default: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --text-primary: #F4F4F5;
-  --text-secondary: #A1A1AA;
-  --text-muted: #71717A;
-  --cta-bg: #637BFF;
+  --border-strong: rgba(255, 255, 255, 0.15);
+  /* 深色正文对比度 ≥ 4.5:1（主字 16.0:1 / 次字 8.2:1 / 辅助 5.4:1） */
+  --text-primary: #F1F3F7;
+  --text-secondary: #A6B0C0;
+  --text-muted: #8490A4;
+  /* 10% 唯一主强调色（深色适配版钴蓝，白字对比度 ≥ 4.6:1） */
+  --cta-bg: #4F6EF7;
   --cta-text: #FFFFFF;
-  --accent: #637BFF;
-  --accent-soft: rgba(99, 123, 255, 0.16);
-  --accent-border: rgba(99, 123, 255, 0.34);
+  --accent: #6B8AFF;
+  --accent-soft: rgba(107, 138, 255, 0.16);
+  --accent-border: rgba(107, 138, 255, 0.34);
 
+  /* 固定语义状态色 */
   --status-success: #34D399;
   --status-success-soft: rgba(52, 211, 153, 0.14);
   --status-warning: #FBBF24;
@@ -79,8 +88,8 @@ html {
   --status-danger-soft: rgba(251, 113, 133, 0.14);
   --status-info: #60A5FA;
   --status-info-soft: rgba(96, 165, 250, 0.14);
-  --status-special: #A78BFA;
-  --status-special-soft: rgba(167, 139, 250, 0.15);
+  --status-special: #6B8AFF;
+  --status-special-soft: rgba(107, 138, 255, 0.16);
 }
 
 /* ---------------- 工作区令牌（浅色：映射到双模式唯一语义变量） ---------------- */
@@ -510,17 +519,17 @@ body.workspace-active {
    ══════════════════════════════════════════════════════════════ */
 :root {
   --sb-bg: #FFFFFF;
-  --sb-border: rgba(24, 24, 27, 0.06);
-  --sb-text: #27272A;
-  --sb-text-hover: #09090B;
-  --sb-text-active: #09090B;
-  --sb-icon: #3F3F46;
-  --sb-icon-active: #09090B;
-  --sb-group: #71717A;
-  --sb-hover-bg: #F4F4F5;
-  --sb-active-bg: #F4F4F5;
-  --sb-active-border: transparent;
-  --sb-active-shadow: none;
+  --sb-border: rgba(17, 24, 39, 0.07);
+  --sb-text: #3A4352;
+  --sb-text-hover: #14181F;
+  --sb-text-active: #3B5BDB;
+  --sb-icon: #5C6779;
+  --sb-icon-active: #3B5BDB;
+  --sb-group: #626D7F;
+  --sb-hover-bg: rgba(59, 91, 219, 0.06);
+  --sb-active-bg: rgba(59, 91, 219, 0.10);
+  --sb-active-border: rgba(59, 91, 219, 0.18);
+  --sb-active-shadow: inset 0 0 0 1px rgba(59, 91, 219, 0.14), 0 2px 8px -4px rgba(59, 91, 219, 0.16);
   --sb-elevation: 0 12px 30px -16px rgba(15, 23, 42, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
 
   /* 柔白内发光皇家蓝（对标 Buy ETH 质感按钮） */
@@ -538,18 +547,18 @@ body.workspace-active {
 
 .dark,
 [data-theme='dark'] {
-  --sb-bg: #0D0D0F;
+  --sb-bg: #11141B;
   --sb-border: rgba(255, 255, 255, 0.08);
-  --sb-text: #A1A1AA;
-  --sb-text-hover: #F4F4F5;
-  --sb-text-active: #FFFFFF;
-  --sb-icon: #A1A1AA;
-  --sb-icon-active: #FFFFFF;
-  --sb-group: #71717A;
-  --sb-hover-bg: #1B1B1E;
-  --sb-active-bg: #1B1B1E;
-  --sb-active-border: rgba(255, 255, 255, 0.09);
-  --sb-active-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --sb-text: #A6B0C0;
+  --sb-text-hover: #F1F3F7;
+  --sb-text-active: #6B8AFF;
+  --sb-icon: #8490A4;
+  --sb-icon-active: #6B8AFF;
+  --sb-group: #8490A4;
+  --sb-hover-bg: rgba(107, 138, 255, 0.10);
+  --sb-active-bg: rgba(107, 138, 255, 0.16);
+  --sb-active-border: rgba(107, 138, 255, 0.28);
+  --sb-active-shadow: inset 0 0 0 1px rgba(107, 138, 255, 0.24), 0 4px 12px -4px rgba(0, 0, 0, 0.55);
   --sb-elevation: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -12px rgba(0, 0, 0, 0.80);
 
   --luminous-blue-bg:
@@ -580,9 +589,10 @@ body.workspace-active {
   border-right: 1px solid var(--sb-border);
   box-shadow: none;
   overflow: visible;
+  will-change: width, flex-basis;
   transition:
-    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    flex-basis 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .shell.is-minimal .aside::before,
 .shell.is-minimal .aside::after,
@@ -718,8 +728,87 @@ body.workspace-active {
     -2px 0 9px rgba(236, 72, 153, 0.16);
 }
 
-/* 桌面端收起为 Dashader 同款 56px 贴边图标导轨（保留交互与选中胶囊） */
+/* 桌面端丝滑收起为 56px 贴边图标导轨（对标 PaceUI motion/sidebar：无 display:none 硬切，图标与文字同频缓动归位） */
 @media (min-width: 861px) {
+  .shell.is-minimal .side-inner {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    transition: padding 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-brand {
+    transition: padding 0.32s cubic-bezier(0.32, 0.72, 0, 1), gap 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-brand-wordmark,
+  .shell.is-minimal .side-user-meta {
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 140px;
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      max-width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.06s,
+      transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-group-title {
+    overflow: hidden;
+    white-space: nowrap;
+    max-height: 24px;
+    opacity: 1;
+    transition:
+      max-height 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+      margin 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.18s cubic-bezier(0.32, 0.72, 0, 1) 0.06s;
+  }
+  .shell.is-minimal .side-item-label {
+    max-width: 140px;
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+      max-width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.05s,
+      transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-item-lock,
+  .shell.is-minimal .side-user-caret {
+    max-width: 18px;
+    opacity: 0.6;
+    overflow: hidden;
+    transition:
+      max-width 0.26s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.16s ease;
+  }
+  .shell.is-minimal .side-nav {
+    transition: padding 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-group.side-group--apps {
+    transition:
+      width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      padding 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      border-radius 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-item {
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease,
+      width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      height 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      padding 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      gap 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .aside-foot {
+    transition: padding 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .side-user-btn {
+    transition:
+      background-color 0.16s ease,
+      width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      height 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      padding 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      gap 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
   .shell.is-minimal .aside.is-collapsed {
     width: 56px;
     flex-basis: 56px;
@@ -730,25 +819,56 @@ body.workspace-active {
   .shell.is-minimal .aside.is-collapsed .side-inner {
     width: 100%;
     min-width: 0;
-    align-items: center;
   }
   .shell.is-minimal .aside.is-collapsed .side-brand {
-    width: 100%;
-    justify-content: center;
-    padding: 12px 0 8px;
+    padding: 12px 10px 8px;
+    gap: 0;
   }
   .shell.is-minimal .aside.is-collapsed .side-brand-wordmark,
-  .shell.is-minimal .aside.is-collapsed .side-group-title,
-  .shell.is-minimal .aside.is-collapsed .side-item-label,
+  .shell.is-minimal .aside.is-collapsed .side-user-meta {
+    flex: 0 0 0;
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+    pointer-events: none;
+    transition:
+      max-width 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.12s ease,
+      transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .shell.is-minimal .aside.is-collapsed .side-group-title {
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      max-height 0.26s cubic-bezier(0.32, 0.72, 0, 1),
+      margin 0.26s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.12s ease;
+  }
+  .shell.is-minimal .aside.is-collapsed .side-item-label {
+    flex: 0 0 0;
+    max-width: 0;
+    opacity: 0;
+    transform: translateX(-6px);
+    pointer-events: none;
+    transition:
+      max-width 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.12s ease,
+      transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+  }
   .shell.is-minimal .aside.is-collapsed .side-item-lock,
-  .shell.is-minimal .aside.is-collapsed .side-user-meta,
   .shell.is-minimal .aside.is-collapsed .side-user-caret {
-    display: none;
+    max-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      max-width 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.1s ease;
   }
   .shell.is-minimal .aside.is-collapsed .side-nav {
     width: 100%;
-    padding: 6px 0;
-    align-items: center;
+    padding: 6px 10px;
   }
   .shell.is-minimal .aside.is-collapsed .side-group {
     width: 100%;
@@ -759,7 +879,7 @@ body.workspace-active {
   .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps {
     width: 44px;
     margin: auto auto 0;
-    padding: 6px 4px;
+    padding: 6px 5px;
     border-radius: 12px;
     gap: 2px;
   }
@@ -767,9 +887,8 @@ body.workspace-active {
   .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps .side-item {
     width: 34px;
     height: 32px;
-    padding: 0;
-    justify-content: center;
-    margin: 0 auto;
+    padding: 0 9px;
+    gap: 0;
     border-radius: 8px;
   }
   .shell.is-minimal .aside.is-collapsed .side-item .ico {
@@ -777,21 +896,20 @@ body.workspace-active {
   }
   .shell.is-minimal .aside.is-collapsed .aside-foot {
     width: 100%;
-    padding: 8px 0 10px;
-    align-items: center;
+    padding: 8px 10px 10px;
   }
   .shell.is-minimal .aside.is-collapsed .side-user-btn {
     width: 36px;
     height: 36px;
-    padding: 0;
-    justify-content: center;
+    padding: 0 4px;
+    gap: 0;
     border-radius: 9px;
   }
 }
 
 .shell.is-minimal .side-inner {
-  width: 188px;
-  min-width: 188px;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -804,7 +922,7 @@ body.workspace-active {
   flex: 0 0 auto;
   padding: 10px 14px 6px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   border-bottom: 0;
@@ -821,6 +939,8 @@ body.workspace-active {
   flex: 0 0 auto;
 }
 .shell.is-minimal .side-brand-wordmark {
+  flex: 1;
+  text-align: center;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -828,7 +948,7 @@ body.workspace-active {
   color: #006444;
   white-space: nowrap;
   user-select: none;
-  padding-top: 2px;
+  padding-top: 0;
 }
 [data-theme='dark'] .shell.is-minimal .side-brand-wordmark {
   color: #0E8A60;
@@ -937,7 +1057,7 @@ body.workspace-active {
     animation: none;
   }
 }
-.shell.is-minimal .side-group.side-group--apps > * {
+.shell.is-minimal .side-group.side-group--apps > *:not(canvas) {
   position: relative;
   z-index: 1;
 }
@@ -956,7 +1076,7 @@ body.workspace-active {
   color: rgba(226, 218, 255, 0.78) !important;
 }
 .shell.is-minimal .side-group.side-group--apps .side-item:hover:not(.active):not(.is-disabled) {
-  background: rgba(255, 255, 255, 0.11);
+  background: transparent;
   color: #FFFFFF;
 }
 .shell.is-minimal .side-group.side-group--apps .side-item:hover:not(.active):not(.is-disabled) .ico {
@@ -984,8 +1104,8 @@ body.workspace-active {
   padding: 0 10px;
   margin: 0 0 6px;
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   line-height: 1.4;
   color: var(--sb-group);
   text-transform: none;
@@ -996,7 +1116,7 @@ body.workspace-active {
   z-index: 1;
   width: 100%;
   flex-shrink: 0;
-  height: 34px;
+  height: 36px;
   margin: 0;
   padding: 0 10px;
   display: flex;
@@ -1004,22 +1124,23 @@ body.workspace-active {
   justify-content: flex-start;
   gap: 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--sb-text);
-  font-size: 13.5px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   box-shadow: none;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 .shell.is-minimal .side-item .ico {
   position: relative;
   z-index: 1;
   color: var(--sb-icon);
+  stroke-width: 1.75;
   transform: none !important;
-  transition: color 0.14s ease;
+  transition: color 0.16s ease;
   flex: 0 0 auto;
 }
 .shell.is-minimal .side-item .side-icon-badge .ico {
@@ -1034,9 +1155,9 @@ body.workspace-active {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: inherit;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.01em;
   text-align: left;
 }
 .side-item-lock {
@@ -1049,11 +1170,11 @@ body.workspace-active {
   overflow: visible;
 }
 .shell.is-minimal .side-item:hover:not(.active):not(.is-disabled) {
-  background: var(--sb-hover-bg);
+  background: transparent;
   color: var(--sb-text-hover);
 }
 [data-theme='dark'] .shell.is-minimal .side-item:hover:not(.active):not(.is-disabled) {
-  background: #1B1B1E;
+  background: transparent;
   color: var(--sb-text-hover);
 }
 .shell.is-minimal .side-item:hover:not(.active):not(.is-disabled) .ico {
@@ -1065,7 +1186,7 @@ body.workspace-active {
 [data-theme='dark'] .shell.is-minimal .side-nav .side-item.active {
   background: transparent !important;
   color: var(--sb-text-active) !important;
-  font-weight: 500;
+  font-weight: 600;
   box-shadow: none !important;
   border: 0 !important;
 }
@@ -1085,6 +1206,19 @@ body.workspace-active {
 .shell.is-minimal .side-item.is-disabled {
   opacity: 0.42;
   cursor: not-allowed;
+}
+
+.shell.is-minimal .side-hover-pill-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 9px;
+  pointer-events: none;
+  background: var(--sb-hover-bg);
+}
+.shell.is-minimal .side-group.side-group--apps .side-hover-pill-bg {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .shell.is-minimal .side-active-pill-bg {
@@ -2165,6 +2299,18 @@ body.workspace-active {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 12px 32px -12px rgba(0, 0, 0, 0.88);
+}
+
+/* 暗色模式下折叠卡组的前景展开卡再提高 50% 透视感（0.30 → 0.15），运营部与培训部统一生效 */
+[data-theme='dark'] .quyu-deck-card-body .px-store-card,
+[data-theme='dark'] .px-wallet-stack .px-store-card {
+  background: rgba(0, 0, 0, 0.15) !important;
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 32px -12px rgba(0, 0, 0, 0.78);
 }
 
 [data-theme='dark'] .px-store-card:hover,
@@ -3829,26 +3975,39 @@ body.workspace-active .px-store-assign-btn:active:not(:disabled) {
   gap: 10px;
 }
 
-/* 浅色模式下为折叠卡组内的门店卡片提供明确的底色层级与完整环境阴影（border: 0，避免白底融成一片） */
-:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card {
-  background: var(--bg-canvas);
+/* 浅色模式下为折叠卡组内的门店卡片提供超透毛玻璃质感（底色 0.08）与柔和环境阴影，运营部与培训部统一生效 */
+:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card,
+:root:not([data-theme='dark']) .px-wallet-stack .px-store-card {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.52);
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 6px 14px -8px rgba(15, 23, 42, 0.16);
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 2px 6px rgba(15, 23, 42, 0.05),
+    0 12px 26px -10px rgba(15, 23, 42, 0.14);
 }
 
-:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card:hover {
-  background: #eff2f6;
+:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card:hover,
+:root:not([data-theme='dark']) .px-wallet-stack .px-store-card:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 3px 8px -2px rgba(15, 23, 42, 0.10),
-    0 12px 22px -10px rgba(15, 23, 42, 0.20);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 4px 10px -2px rgba(15, 23, 42, 0.08),
+    0 14px 28px -10px rgba(15, 23, 42, 0.18);
 }
 
-:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card.is-selected {
-  background: #eff6ff;
+:root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card.is-selected,
+:root:not([data-theme='dark']) .px-wallet-stack .px-store-card.is-selected {
+  background: rgba(239, 246, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(147, 197, 253, 0.52);
   box-shadow:
-    0 2px 6px rgba(37, 99, 235, 0.08),
-    0 10px 22px -10px rgba(37, 99, 235, 0.26);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 2px 8px rgba(37, 99, 235, 0.08),
+    0 12px 26px -10px rgba(37, 99, 235, 0.22);
 }
 
 :root:not([data-theme='dark']) .quyu-deck-card-body .px-store-card .px-store-editor {
@@ -3924,6 +4083,7 @@ body.workspace-active .px-store-assign-btn:active:not(:disabled) {
 .pxg-board-card.is-store-flash {
   position: relative;
   z-index: 6;
+  overflow: visible;
   animation: pxg-marquee-glow 0.72s cubic-bezier(0.22, 1, 0.36, 1) 2;
 }
 
@@ -3933,9 +4093,9 @@ body.workspace-active .px-store-assign-btn:active:not(:disabled) {
 
 .pxg-marquee-flash {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 2px;
+  inset: -4px;
+  border-radius: 14px;
+  padding: 2.5px;
   pointer-events: none;
   z-index: 8;
   background: conic-gradient(

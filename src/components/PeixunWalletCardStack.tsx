@@ -29,84 +29,81 @@ interface PickingState {
 }
 
 const PAGE_SIZE = 10
-const PULL_DURATION_MS = 560
-const PICK_HOLD_MS = 260
-const CARD_STEP_Y = 28
+const PULL_DURATION_MS = 360
+const PICK_HOLD_MS = 160
+const CARD_STEP_Y = 34
 const INSET_STEP_X = 3
 const MAX_INSET_STEPS = 2
 const DEFAULT_CARD_HEIGHT = 196
 
 const PULL_TRANSITION = {
-  duration: 0.56,
+  duration: 0.36,
   ease: [0.22, 1, 0.36, 1] as const
 }
 
 const PLACE_TRANSITION = {
-  duration: 0.85,
+  duration: 0.42,
   ease: [0.22, 1, 0.36, 1] as const
 }
 
-/* 10 套高端金属银行卡质感色板（Apple Wallet / 运通黑金 / 蓝宝石 / 钛金属银，深浅金属交替、一眼像真银行卡又不花哨） */
+/* 10 套双主题自适应实体卡色板：
+   - 浅色：清透瓷感低饱和彩卡，明度与色相拉开层次，契合白色工作台
+   - 深色：高对比黑曜石冷峻基底 + 精致微光彩边，干净高级不发灰发脏 */
+const LIGHT_CARD_SHADOW =
+  'shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(15,23,42,0.04),0_8px_18px_-8px_rgba(15,23,42,0.20),0_2px_4px_-1px_rgba(15,23,42,0.08)]'
+const DARK_CARD_SHADOW =
+  'dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(0,0,0,0.65),0_10px_24px_-8px_rgba(0,0,0,0.88),0_2px_6px_-1px_rgba(0,0,0,0.6)]'
+
 const CARD_PALETTES = [
   {
-    // 1. 运通黑金（Centurion Black）
-    surface:
-      'bg-gradient-to-br from-[#23252C] to-[#121318] text-[#F8FAFC] border border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(0,0,0,0.45)]',
-    dot: 'bg-[#E5C687]'
+    // 1. 纯白瓷面 / 拉丝黑钛
+    surface: `bg-gradient-to-br from-[#FFFFFF] to-[#EEF0F4] text-[#181B22] border border-slate-900/[0.09] dark:from-[#2C3038] dark:to-[#131519] dark:text-[#F1F5F9] dark:border-white/[0.22] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#475569] dark:bg-[#CBD5E1]'
   },
   {
-    // 2. 拉丝香槟金（Champagne Gold）
-    surface:
-      'bg-gradient-to-br from-[#EADAC0] to-[#D6BC93] text-[#3B2E1E] border border-[#C6A87A]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_14px_-6px_rgba(120,90,45,0.28)]',
-    dot: 'bg-[#7A5B32]'
+    // 2. 银灰金属 / 暗金黑曜（黑配流金）
+    surface: `bg-gradient-to-br from-[#E4E8EE] to-[#CFD6E0] text-[#1E2430] border border-slate-700/[0.18] dark:from-[#473B23] dark:to-[#1E180D] dark:text-[#F5E6B8] dark:border-[#D4AF37]/[0.42] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#475569] dark:bg-[#E5C158]'
   },
   {
-    // 3. 蓝宝石深蓝（Sapphire Navy）
-    surface:
-      'bg-gradient-to-br from-[#203B63] to-[#132440] text-[#F1F5F9] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_16px_-6px_rgba(19,36,64,0.45)]',
-    dot: 'bg-[#93C5FD]'
+    // 3. 暖雾米白 / 枪灰金属（Gunmetal）
+    surface: `bg-gradient-to-br from-[#F7F5F0] to-[#EAE5DC] text-[#2D2924] border border-[#9E9382]/[0.22] dark:from-[#525866] dark:to-[#2B2F38] dark:text-[#F8FAFC] dark:border-[#CBD5E1]/[0.34] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#6E6557] dark:bg-[#E2E8F0]'
   },
   {
-    // 4. 钛金属银（Titanium Silver）
-    surface:
-      'bg-gradient-to-br from-[#E7EAEF] to-[#D2D8E2] text-[#1E2430] border border-[#BCC4D1] shadow-[inset_0_1px_0_rgba(255,255,255,0.72),0_6px_14px_-6px_rgba(30,41,59,0.22)]',
-    dot: 'bg-[#475569]'
+    // 4. 冷石板灰 / 锻造红铜（Burnished Copper）
+    surface: `bg-gradient-to-br from-[#D6DCE5] to-[#C1CAD6] text-[#1A2230] border border-slate-700/[0.22] dark:from-[#593627] dark:to-[#29170F] dark:text-[#F7E1D4] dark:border-[#D4875E]/[0.42] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#3D4B5F] dark:bg-[#E09A73]'
   },
   {
-    // 5. 英伦墨绿（Racing Emerald）
-    surface:
-      'bg-gradient-to-br from-[#1D4738] to-[#112C23] text-[#ECFDF5] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(17,44,35,0.45)]',
-    dot: 'bg-[#6EE7B7]'
+    // 5. 珍珠白灰 / 哑光碳纤维黑
+    surface: `bg-gradient-to-br from-[#F3F5F8] to-[#E3E7ED] text-[#202530] border border-slate-800/[0.12] dark:from-[#21242B] dark:to-[#0D0E12] dark:text-[#E5E9F0] dark:border-[#94A3B8]/[0.24] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#4B5563] dark:bg-[#94A3B8]'
   },
   {
-    // 6. 玫瑰金属粉（Brushed Rose Gold）
-    surface:
-      'bg-gradient-to-br from-[#E9CCC5] to-[#D6AEA5] text-[#4A2521] border border-[#C4968C]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.52),0_6px_14px_-6px_rgba(110,55,48,0.25)]',
-    dot: 'bg-[#8F4B42]'
+    // 6. 深钛灰 / 镀铬液银（Brushed Chrome）
+    surface: `bg-gradient-to-br from-[#C9D0DC] to-[#B3BCCB] text-[#141923] border border-slate-800/[0.22] dark:from-[#6B7382] dark:to-[#3E444F] dark:text-[#FFFFFF] dark:border-white/[0.40] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#334155] dark:bg-[#F8FAFC]'
   },
   {
-    // 7. 勃艮第酒红（Executive Burgundy）
-    surface:
-      'bg-gradient-to-br from-[#5E2534] to-[#3B1520] text-[#FFF1F2] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(59,21,32,0.45)]',
-    dot: 'bg-[#FDA4AF]'
+    // 7. 香槟白金 / 曜黑青铜（Blackened Brass）
+    surface: `bg-gradient-to-br from-[#F4F0E8] to-[#E3DCCE] text-[#322B20] border border-[#A3967E]/[0.24] dark:from-[#403929] dark:to-[#1C1810] dark:text-[#F2E7C9] dark:border-[#C7A967]/[0.38] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#706452] dark:bg-[#D9BF82]'
   },
   {
-    // 8. 雾钢蓝银（Brushed Steel Blue）
-    surface:
-      'bg-gradient-to-br from-[#D2DFEE] to-[#B7C8DC] text-[#1D3552] border border-[#9FB5CE] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_14px_-6px_rgba(29,53,82,0.24)]',
-    dot: 'bg-[#335C87]'
+    // 8. 雾钢蓝灰 / 玄武钢蓝（Anodized Steel）
+    surface: `bg-gradient-to-br from-[#DDE4EE] to-[#C7D1DF] text-[#1C2A3D] border border-[#5A7294]/[0.20] dark:from-[#2D3847] dark:to-[#141A22] dark:text-[#E2ECF5] dark:border-[#8BA6C4]/[0.36] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#3B516E] dark:bg-[#A6BDD6]'
   },
   {
-    // 9. 午夜靛紫（Midnight Indigo）
-    surface:
-      'bg-gradient-to-br from-[#34307D] to-[#1F1C52] text-[#EEF2FF] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_16px_-6px_rgba(31,28,82,0.46)]',
-    dot: 'bg-[#A5B4FC]'
+    // 9. 暖灰砂岩 / 暗绯玫瑰钛（Rose Titanium）
+    surface: `bg-gradient-to-br from-[#E6E2DA] to-[#D4CEC3] text-[#2E2A23] border border-[#8F8575]/[0.22] dark:from-[#4A3031] dark:to-[#211516] dark:text-[#F7E2DF] dark:border-[#CF928A]/[0.38] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#635B4E] dark:bg-[#DFABA4]'
   },
   {
-    // 10. 胡桃深咖（Warm Espresso）
-    surface:
-      'bg-gradient-to-br from-[#48372D] to-[#2C201A] text-[#FAF5F0] border border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(44,32,26,0.45)]',
-    dot: 'bg-[#E6C7A3]'
+    // 10. 冷云灰 / 冷锡铅灰（Pewter Alloy）
+    surface: `bg-gradient-to-br from-[#ECEFF3] to-[#D8DEE7] text-[#1F242E] border border-slate-700/[0.16] dark:from-[#454A54] dark:to-[#22252B] dark:text-[#EEF1F6] dark:border-[#B5BDC9]/[0.30] ${LIGHT_CARD_SHADOW} ${DARK_CARD_SHADOW}`,
+    dot: 'bg-[#475569] dark:bg-[#CBD2DC]'
   }
 ] as const
 
@@ -323,12 +320,12 @@ export function PeixunWalletCardStack({
   }
 
   return (
-    <div className={cn('relative w-full', className)}>
+    <div className={cn('px-wallet-stack relative w-full', className)}>
       {/* 顶部抽出缓冲空间：卡片向上抽出时平滑让位 */}
       <motion.div
         initial={false}
-        animate={{ paddingTop: picking ? 92 : hasBackCards ? 8 : 0 }}
-        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+        animate={{ paddingTop: picking ? 94 : hasBackCards ? 8 : 0 }}
+        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
         className="w-full"
       >
         <motion.div
@@ -345,7 +342,8 @@ export function PeixunWalletCardStack({
             const isHovered = !isExpanded && !picking && hoveredId === card.id
             const palette = paletteById.get(card.id) ?? CARD_PALETTES[0]
 
-            /* 核心：抽出阶段保持原槽位 zIndex（从后排冒出），完成阶段跃升至 totalVisible + 5（跳到最前） */
+            /* 抽出阶段保持原槽位 zIndex，向上抽出 -90px 露出整张真实卡片的上半部信息；
+               外层垫实本卡主题色底，避免透出后面卡片的文字造成杂乱重叠 */
             const targetTop = isPulling ? slot.top - 90 : slot.top
             const targetLeft = isFront ? 0 : slot.left
             const targetRight = isFront ? 0 : slot.right
@@ -360,7 +358,8 @@ export function PeixunWalletCardStack({
                   top: targetTop,
                   left: targetLeft,
                   right: targetRight,
-                  y: isHovered ? -8 : 0
+                  y: isHovered ? -8 : 0,
+                  scale: isPulling ? 1.015 : 1
                 }}
                 onPointerEnter={() => {
                   if (!isExpanded && !picking) setHoveredId(card.id)
@@ -370,25 +369,29 @@ export function PeixunWalletCardStack({
                 }}
                 transition={{
                   ...(isPulling ? PULL_TRANSITION : PLACE_TRANSITION),
-                  y: { duration: 0.28, ease: 'easeOut' }
+                  y: { duration: 0.22, ease: 'easeOut' },
+                  scale: { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
                 }}
                 style={{ zIndex: targetZIndex }}
                 className={cn(
-                  'absolute rounded-2xl',
-                  isExpanded ? '' : cn('overflow-hidden', palette.surface)
+                  'absolute rounded-2xl will-change-transform',
+                  isFront
+                    ? ''
+                    : cn(
+                        'overflow-hidden',
+                        palette.surface,
+                        isPulling ? 'shadow-[0_14px_30px_-10px_rgba(15,23,42,0.28)]' : ''
+                      )
                 )}
               >
                 {isExpanded ? (
                   <motion.div
                     key={`expanded-${card.id}`}
                     ref={registerExpandedNode(card.id)}
-                    initial={isPulling ? { opacity: 0.85, scale: 0.98 } : false}
+                    initial={isPulling ? { opacity: 0.9, scale: 0.985 } : false}
                     animate={{ opacity: 1, scale: 1 }}
-                    transition={PULL_TRANSITION}
-                    className={cn(
-                      'w-full rounded-2xl',
-                      isPulling ? 'shadow-[0_18px_40px_-14px_rgba(15,23,42,0.32)]' : ''
-                    )}
+                    transition={isPulling ? PULL_TRANSITION : PLACE_TRANSITION}
+                    className="w-full rounded-2xl"
                   >
                     {card.renderFront()}
                   </motion.div>
@@ -400,14 +403,15 @@ export function PeixunWalletCardStack({
                     onDragEnd={card.onDragEnd}
                     onClick={() => bringToFront(card.id)}
                     title={card.draggable ? '点击抽出查看详情，或直接拖入右侧时间轴排期' : '点击抽出查看详情'}
+                    style={{ height: frontHeight }}
                     className={cn(
-                      'flex h-[74px] w-full items-start justify-between rounded-2xl px-4 pt-2 pb-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+                      'group flex w-full items-start justify-between rounded-2xl px-4 pt-2.5 pb-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:focus-visible:ring-white/50',
                       card.draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Ico name="store" size={12} className="shrink-0 opacity-85" />
-                      <span className="truncate text-[12px] font-semibold tracking-tight">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[#384252] transition-colors group-hover:text-[#14181F] dark:text-current">
+                      <Ico name="store" size={12} className="shrink-0 opacity-80 dark:opacity-85" />
+                      <span className="truncate text-[12px] font-medium tracking-tight dark:font-semibold">
                         {card.name}
                       </span>
                       {card.isScheduled ? (
@@ -418,7 +422,7 @@ export function PeixunWalletCardStack({
                         />
                       ) : null}
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums opacity-90">
+                    <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[#4B5565] transition-colors group-hover:text-[#14181F] dark:text-current dark:opacity-90">
                       {card.metaRight}
                     </span>
                   </button>

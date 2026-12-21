@@ -13,6 +13,10 @@ import { HandoverDateRangePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
 import { PeixunAssessmentModal } from '@/components/PeixunAssessmentModal'
 import { PeixunTrainingStoreModal } from '@/components/PeixunTrainingStoreModal'
+import GanttBarHoverCard, { type GanttBarHoverData } from '@/components/GanttBarHoverCard'
+import GanttBarMobileSheet, { type GanttBarSheetData } from '@/components/GanttBarMobileSheet'
+import MarqueeBarTitle from '@/components/MarqueeBarTitle'
+import AnimatedLockIcon from '@/components/AnimatedLockIcon'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import { pushLeadAssignNotification } from '@/data/notifications'
 import { findMatchedCheckInForSchedule } from '@/data/quyu-inspection-policy'
@@ -62,10 +66,10 @@ export interface PeixunGanttBoardProps {
 type ViewMode = 'timeline' | 'board' | 'list'
 type ZoomMode = 'month' | 'week'
 
-const DAY_WIDTH_MONTH = 42
-const DAY_WIDTH_WEEK = 78
+const DAY_WIDTH_MONTH = 54
+const DAY_WIDTH_WEEK = 88
 const LANE_COL_WIDTH_DESKTOP = 124
-const LANE_COL_WIDTH_MOBILE = 104
+const LANE_COL_WIDTH_MOBILE = 44
 const TRACK_HEIGHT = 68
 const LANE_PAD = 14
 const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六']
@@ -235,6 +239,15 @@ export function PeixunGanttBoard({
     if (!isFullscreen) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    // 移动端进入全屏时优先尝试原生横屏锁定（不支持的浏览器如 iOS Safari 由 CSS 旋转兜底）
+    const orientation = (window.screen as Screen & {
+      orientation?: { lock?: (mode: string) => Promise<void>; unlock?: () => void }
+    })?.orientation
+    if (isCompactViewport && orientation?.lock) {
+      orientation.lock('landscape').catch(() => {
+        /* iOS Safari 等环境不支持原生 lock，交由 CSS 旋转兜底 */
+      })
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !modal && !tsModalOpen && !assessmentItem) {
         e.preventDefault()
@@ -248,10 +261,25 @@ export function PeixunGanttBoard({
     window.addEventListener('keydown', onKeyDown)
     return () => {
       document.body.style.overflow = prevOverflow
+      if (isCompactViewport && orientation?.unlock) {
+        try {
+          orientation.unlock()
+        } catch {
+          /* ignore */
+        }
+      }
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [isFullscreen, modal, tsModalOpen, assessmentItem])
+  }, [isFullscreen, isCompactViewport, modal, tsModalOpen, assessmentItem])
   const panRef = useRef<PanState | null>(null)
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [hoverPreview, setHoverPreview] = useState<GanttBarHoverData | null>(null)
+  const [mobileSheetItemId, setMobileSheetItemId] = useState<string | null>(null)
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+    }
+  }, [])
   const hasAutoScrolled = useRef(false)
   const scrollSeqRef = useRef(0)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
@@ -617,10 +645,6 @@ export function PeixunGanttBoard({
         nextEnd = addDaysISO(finalDrag.origStart, nextSpan)
       }
 
-      if (nextStart < todayIso) {
-        toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
-        return
-      }
 
       const dateOrStoreChanged =
         nextStart !== finalDrag.origStart ||
@@ -848,10 +872,6 @@ export function PeixunGanttBoard({
     }
     const storeName = store.name
     const startDate = modal.startDate || todayIso
-    if (startDate < todayIso) {
-      toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
-      return
-    }
     const endDate =
       modal.endDate && modal.endDate >= startDate ? modal.endDate : startDate
 
@@ -1194,8 +1214,50 @@ export function PeixunGanttBoard({
   const timelineDaysWidth = timelineRange.totalDays * dayWidth
   const totalCanvasWidth = laneColWidth + timelineDaysWidth
 
+  const mobileSheetItem = useMemo(
+    () => (mobileSheetItemId ? items.find((it) => it.id === mobileSheetItemId) ?? null : null),
+    [mobileSheetItemId, items]
+  )
+
+  const mobileSheetData = useMemo<GanttBarSheetData | null>(() => {
+    if (!mobileSheetItem) return null
+    const span = Math.max(1, diffDaysISO(mobileSheetItem.startDate, mobileSheetItem.endDate) + 1)
+    const label =
+      mobileSheetItem.storeName && mobileSheetItem.storeName !== '通用排期'
+        ? mobileSheetItem.storeName
+        : mobileSheetItem.title
+    const badge = isQuyuSupervisorBoard ? resolveKindPillMeta(mobileSheetItem).label : ''
+    const trainees = matchStoreStaffAccounts(
+      staffAccounts,
+      mobileSheetItem.storeId,
+      mobileSheetItem.storeName
+    )
+      .map((t) => t.name)
+      .join('、')
+    const overload = getItemOverloadInfo(mobileSheetItem, liveLoadMap, trainingStores)
+    const notes = [
+      mobileSheetItem.locked ? '已锁定' : '',
+      overload.isOverloaded ? `超上限 ${overload.peakCount}/${overload.capacity}` : ''
+    ].filter(Boolean)
+    return {
+      id: mobileSheetItem.id,
+      title: label,
+      badge,
+      avatarText: (badge || label).slice(0, 2),
+      rangeText: `${formatShortRange(mobileSheetItem.startDate, mobileSheetItem.endDate)}（${span}天）`,
+      description: mobileSheetItem.description,
+      traineeText: trainees || undefined,
+      metaNote: notes.join(' · ') || undefined,
+      locked: Boolean(mobileSheetItem.locked)
+    }
+  }, [mobileSheetItem, isQuyuSupervisorBoard, staffAccounts, liveLoadMap, trainingStores])
+
   const content = (
-    <div className={`pxg-root${isFullscreen ? ' is-fullscreen' : ''}`}>
+    <div
+      className={`pxg-root${isFullscreen ? ' is-fullscreen' : ''}${
+        isFullscreen && isCompactViewport ? ' is-mobile-landscape' : ''
+      }`}
+    >
       {/* 顶部工具栏 */}
       <div className="pxg-topbar">
         <div className="pxg-tabs" role="tablist" aria-label={`${labels.scheduleNoun}视图`}>
@@ -1651,10 +1713,6 @@ export function PeixunGanttBoard({
                           const dayIdx = resolveDropDayIdx(e.clientX, e.currentTarget)
                           const startDate =
                             timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
-                          if (startDate < todayIso) {
-                            toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
-                            return
-                          }
                           const matchedLane =
                             staffPayload.dept === 'quyu' && staffPayload.laneId
                               ? trainingStores.find((lane) => lane.id === staffPayload.laneId)
@@ -1707,10 +1765,6 @@ export function PeixunGanttBoard({
                         const row = resolveDropRow(e.clientY, e.currentTarget)
                         const startDate =
                           timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
-                        if (startDate < todayIso) {
-                          toast('任务只可安排在今天及之后，不可排在过去日期', 'warning')
-                          return
-                        }
                         const span = Math.max(1, payload.spanDays ?? (isInspection ? 1 : 7))
                         const endDate = addDaysISO(startDate, span - 1)
                         const saved = scheduleStore.upsertStoreSchedule({
@@ -1940,8 +1994,11 @@ export function PeixunGanttBoard({
                           const isFlashingStore = Boolean(
                             flashState && item.storeId === flashState.storeId
                           )
-                          const isNarrowBar = widthPx < 64
-                          const isCompactBar = !isNarrowBar && widthPx < 140
+                          // 宽度不足以完整显示超过 2 个字的门店名（或 ≤ 1 天单格条）时统一走窄条形态，仅居中展示类型胶囊
+                          const isNarrowBar =
+                            spanDays <= 1 ||
+                            widthPx < (isQuyuSupervisorBoard ? 112 : 84)
+                          const isCompactBar = !isNarrowBar && widthPx < 156
                           return (
                             <div
                               key={item.id}
@@ -1961,16 +2018,45 @@ export function PeixunGanttBoard({
                                 top: `${topPx}px`,
                                 height: `${TRACK_HEIGHT - 10}px`
                               }}
-                              title={`${labelText} · ${rangeText}${
-                                isItemLocked ? ' · 已锁定（防误拖）' : ''
-                              }${
-                                traineeInline ? ` · 培训人员：${traineeInline}` : ''
-                              }${
-                                overload.isOverloaded
-                                  ? ` · 超出${labels.laneLimitPrefix}（峰值 ${overload.peakCount}/${overload.capacity} ${labels.capacityUnit}）`
-                                  : ''
-                              }${item.description ? ` · ${item.description}` : ''}`}
+                              onPointerEnter={(e) => {
+                                // 触摸屏不触发悬停浮卡，改为点击直接打开详情弹窗
+                                if (e.pointerType === 'touch') return
+                                const rect = e.currentTarget.getBoundingClientRect()
+                                if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current)
+                                const badgeText = isQuyuSupervisorBoard ? kindPill.label : ''
+                                const avatarSrc = (badgeText || labelText).slice(0, 2)
+                                const noteParts = [
+                                  isItemLocked ? '已锁定' : '',
+                                  overload.isOverloaded
+                                    ? `超上限 ${overload.peakCount}/${overload.capacity}`
+                                    : ''
+                                ].filter(Boolean)
+                                hoverTimerRef.current = setTimeout(() => {
+                                  setHoverPreview({
+                                    rect,
+                                    title: labelText,
+                                    badge: badgeText,
+                                    avatarText: avatarSrc,
+                                    rangeText,
+                                    description: item.description,
+                                    traineeText: traineeInline,
+                                    metaNote: noteParts.join(' · ')
+                                  })
+                                }, 140)
+                              }}
+                              onPointerLeave={() => {
+                                if (hoverTimerRef.current) {
+                                  clearTimeout(hoverTimerRef.current)
+                                  hoverTimerRef.current = null
+                                }
+                                setHoverPreview(null)
+                              }}
                               onPointerDown={(e) => {
+                                if (hoverTimerRef.current) {
+                                  clearTimeout(hoverTimerRef.current)
+                                  hoverTimerRef.current = null
+                                }
+                                setHoverPreview(null)
                                 if (
                                   readOnly ||
                                   isDragBlocked ||
@@ -1980,17 +2066,18 @@ export function PeixunGanttBoard({
                                 }
                                 startBarDrag(e, item, 'move', track)
                               }}
-                              onClick={
-                                isNarrowBar
-                                  ? () => {
-                                      if (suppressClickRef.current) {
-                                        suppressClickRef.current = false
-                                        return
-                                      }
-                                      openEditModal(item)
-                                    }
-                                  : undefined
-                              }
+                              onClick={(e) => {
+                                if ((e.target as HTMLElement).closest('button')) return
+                                if (suppressClickRef.current) {
+                                  suppressClickRef.current = false
+                                  return
+                                }
+                                if (isCompactViewport) {
+                                  setMobileSheetItemId(item.id)
+                                } else if (isNarrowBar) {
+                                  openEditModal(item)
+                                }
+                              }}
                             >
                               {!readOnly && !isDragBlocked ? (
                                 <div
@@ -2018,10 +2105,7 @@ export function PeixunGanttBoard({
                                       {kindPill.label}
                                     </span>
                                   ) : null}
-                                  {isItemLocked ? (
-                                    <Ico name="lock" size={11} className="pxg-bar-lock-ico" />
-                                  ) : null}
-                                  <span className="pxg-bar-title">{labelText}</span>
+                                  <MarqueeBarTitle text={labelText} disabled={isNarrowBar} />
                                   {item.tone ? (
                                     <Ico
                                       name="flag"
@@ -2045,19 +2129,51 @@ export function PeixunGanttBoard({
                                     </span>
                                   )}
                                 </div>
-                                <div className="pxg-bar-desc">
-                                  {rangeText}
-                                  {traineeInline ? ` · ${traineeInline}` : ''}
-                                  {zoomMode === 'week' && item.description
-                                    ? ` · ${item.description}`
-                                    : ''}
-                                </div>
+                                {traineeInline ||
+                                (zoomMode === 'week' && item.description) ? (
+                                  <div className="pxg-bar-desc">
+                                    {traineeInline}
+                                    {traineeInline &&
+                                    zoomMode === 'week' &&
+                                    item.description
+                                      ? ' · '
+                                      : ''}
+                                    {zoomMode === 'week' && item.description
+                                      ? item.description
+                                      : ''}
+                                  </div>
+                                ) : null}
                               </div>
+
+                              {!readOnly ? (
+                                <button
+                                  type="button"
+                                  className={`pxg-bar-lock-corner${isItemLocked ? ' is-locked-active' : ''}`}
+                                  title={isItemLocked ? '点击解锁该排期' : '点击锁定该排期（防误拖）'}
+                                  aria-label={isItemLocked ? '解锁排期' : '锁定排期'}
+                                  aria-pressed={isItemLocked}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    const nextLocked = !isItemLocked
+                                    scheduleStore.updateItem(item.id, { locked: nextLocked })
+                                    toast(
+                                      nextLocked
+                                        ? '已锁定该排期，禁止拖拽或拉伸改期'
+                                        : '已解锁该排期，可自由拖拽调整',
+                                      'info'
+                                    )
+                                  }}
+                                >
+                                  <AnimatedLockIcon locked={isItemLocked} size={11} />
+                                </button>
+                              ) : null}
 
                               <button
                                 type="button"
                                 className="pxg-bar-more"
                                 title={readOnly ? '查看排期详情' : '编辑排期'}
+                                onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   openEditModal(item)
@@ -2752,6 +2868,28 @@ export function PeixunGanttBoard({
         staffAccounts={staffAccounts}
         onClose={() => setAssessmentItem(null)}
         onSubmitted={handleSubmitAssessment}
+      />
+
+      {/* 甘特条悬停详情悬浮卡（PC HoverCard） */}
+      <GanttBarHoverCard data={hoverPreview} />
+
+      {/* 甘特条手机触屏详情半屏抽屉（Bottom Sheet） */}
+      <GanttBarMobileSheet
+        data={mobileSheetData}
+        readOnly={readOnly}
+        onClose={() => setMobileSheetItemId(null)}
+        onToggleLock={() => {
+          if (!mobileSheetItem) return
+          const nextLocked = !mobileSheetItem.locked
+          scheduleStore.updateItem(mobileSheetItem.id, { locked: nextLocked })
+          toast(
+            nextLocked ? '已锁定该排期，禁止拖拽或拉伸改期' : '已解锁该排期，可自由拖拽调整',
+            'info'
+          )
+        }}
+        onEdit={() => {
+          if (mobileSheetItem) openEditModal(mobileSheetItem)
+        }}
       />
     </div>
   )

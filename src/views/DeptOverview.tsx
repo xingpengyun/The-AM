@@ -81,9 +81,6 @@ const totalStores = provinceStoreTotal
 const provinceCount = provinceOrders.length
 const monthAmountTotal = provinceOrders.reduce((s, p) => s + p.amount, 0)
 
-const lastMonthNew = 26
-const monthGrowth = +((lastMonthNew / totalStores) * 100).toFixed(1)
-
 /* 直营 / 加盟拆分：项目暂无该字段，按演示口径占位 */
 const directShare = 63.4
 const directStores = Math.round((totalStores * directShare) / 100)
@@ -287,6 +284,58 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     () => allStores.filter((s) => s.status === '营业中'),
     [allStores]
   )
+  // 首页看板实时联动「全门店管理」台账数据
+  const liveHomeStats = useMemo(() => {
+    const total = allStores.length
+    if (total === 0) {
+      return {
+        total: totalStores,
+        provinceCount,
+        preparingCount: 0,
+        operatingCount: 0,
+        directStores,
+        franchiseStores,
+        directShare,
+        franchiseShare,
+        topRows,
+        topShare
+      }
+    }
+    const provMap = new Map<string, number>()
+    let direct = 0
+    for (const st of allStores) {
+      const prov = (st.province || '').replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '').trim()
+      if (prov) provMap.set(prov, (provMap.get(prov) ?? 0) + 1)
+      if (String(st.cooperationMode ?? '').includes('直营')) {
+        direct += 1
+      }
+    }
+    const franchise = total - direct
+    const dShare = +((direct / total) * 100).toFixed(1)
+    const fShare = +(100 - dShare).toFixed(1)
+    const sorted = Array.from(provMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+    const maxVal = sorted[0]?.[1] ?? 1
+    const rows = sorted.map(([name, stores]) => ({
+      name,
+      stores,
+      pct: Math.round((stores / maxVal) * 100)
+    }))
+    const topSum = rows.reduce((s, p) => s + p.stores, 0)
+    return {
+      total,
+      provinceCount: provMap.size || provinceCount,
+      preparingCount: preparingStores.length,
+      operatingCount: operatingStores.length,
+      directStores: direct,
+      franchiseStores: franchise,
+      directShare: dShare,
+      franchiseShare: fShare,
+      topRows: rows,
+      topShare: ((topSum / total) * 100).toFixed(1)
+    }
+  }, [allStores, preparingStores.length, operatingStores.length])
   const peixunGanttItems = peixunScheduleStore.useItems()
   const peixunTrainingStores = peixunScheduleStore.useLanes()
   const quyuSupervisorItems = quyuSupervisorStore.useItems()
@@ -970,7 +1019,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
             <div>
               <h1 className="home-title">全国门店分布看板</h1>
               <p className="home-meta">
-                跨部门 · 全局视图 · 覆盖 {provinceCount} 个省级区域 · 更新于 {today}
+                跨部门 · 全局视图 · 覆盖 {liveHomeStats.provinceCount} 个省级区域 · 更新于 {today}
               </p>
             </div>
           </header>
@@ -985,13 +1034,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 <article className="home-card home-kpi">
                   <div className="home-card-title">全国门店总数</div>
                   <div className="home-kpi-num">
-                    {fmtNum(totalStores)}
+                    {fmtNum(liveHomeStats.total)}
                     <small>家</small>
                   </div>
                   <div className="home-kpi-meta">
-                    <span className="home-delta">{monthGrowth}%</span>
+                    <span className="home-delta">营业中 {liveHomeStats.operatingCount}</span>
                     <span>
-                      较上月新增 {lastMonthNew} 家 · 覆盖 {provinceCount} 个省级区域
+                      筹备中 {liveHomeStats.preparingCount} 家 · 覆盖 {liveHomeStats.provinceCount} 个省级区域
                     </span>
                   </div>
                 </article>
@@ -1002,22 +1051,22 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     <div className="home-split-row">
                       <span className="home-split-name">直营门店</span>
                       <span className="home-split-val">
-                        {fmtNum(directStores)}
-                        <em>{directShare}%</em>
+                        {fmtNum(liveHomeStats.directStores)}
+                        <em>{liveHomeStats.directShare}%</em>
                       </span>
                     </div>
                     <div className="home-split-bar">
-                      <i style={{ width: `${directShare}%` }}></i>
+                      <i style={{ width: `${liveHomeStats.directShare}%` }}></i>
                     </div>
                     <div className="home-split-row">
                       <span className="home-split-name">加盟门店</span>
                       <span className="home-split-val">
-                        {fmtNum(franchiseStores)}
-                        <em>{franchiseShare}%</em>
+                        {fmtNum(liveHomeStats.franchiseStores)}
+                        <em>{liveHomeStats.franchiseShare}%</em>
                       </span>
                     </div>
                     <div className="home-split-bar">
-                      <i className="soft" style={{ width: `${franchiseShare}%` }}></i>
+                      <i className="soft" style={{ width: `${liveHomeStats.franchiseShare}%` }}></i>
                     </div>
                   </div>
                 </article>
@@ -1092,11 +1141,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     <div className="home-card-head">
                       <div>
                         <div className="home-card-title">门店 TOP 5 省份</div>
-                        <div className="home-card-sub">占全国门店总量 {topShare}%</div>
+                        <div className="home-card-sub">占全国门店总量 {liveHomeStats.topShare}%</div>
                       </div>
                     </div>
                     <ul className="home-rank-list">
-                      {topRows.map((p, i) => (
+                      {liveHomeStats.topRows.map((p, i) => (
                         <li key={p.name}>
                           <span className="home-rank-idx">{i + 1}</span>
                           <div className="home-rank-main">
@@ -1123,12 +1172,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           className="home-ring-dial"
                           style={
                             {
-                              '--pct': `${directShare}%`,
-                              '--ring-color': 'var(--brand)'
+                              '--pct': `${liveHomeStats.directShare}%`,
+                              '--ring-color': 'var(--accent)'
                             } as CSSProperties
                           }
                         ></div>
-                        <b>{directShare}%</b>
+                        <b>{liveHomeStats.directShare}%</b>
                       </div>
                       <span>直营占比</span>
                     </div>
@@ -1138,12 +1187,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           className="home-ring-dial"
                           style={
                             {
-                              '--pct': `${franchiseShare}%`,
-                              '--ring-color': 'var(--tone-sky)'
+                              '--pct': `${liveHomeStats.franchiseShare}%`,
+                              '--ring-color': 'color-mix(in srgb, var(--accent) 44%, var(--bg-surface-subtle))'
                             } as CSSProperties
                           }
                         ></div>
-                        <b>{franchiseShare}%</b>
+                        <b>{liveHomeStats.franchiseShare}%</b>
                       </div>
                       <span>加盟占比</span>
                     </div>

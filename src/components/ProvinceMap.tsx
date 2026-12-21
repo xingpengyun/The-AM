@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import Ico from '@/components/Ico'
 import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 import { fmtMoneyShort, fmtNum, provinceByShort, provinceStoreByShort } from '@/data/business'
+import { useStoresStore } from '@/data/stores'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import type { GeoCollection, MapState } from '@/types/domain'
 
@@ -436,9 +437,28 @@ export default function ProvinceMap() {
     }
   }, [theme])
 
+  const allStores = useStoresStore()
+  const { liveStoreCount, liveProvinceCount } = useMemo(() => {
+    if (allStores.length === 0) {
+      return {
+        liveStoreCount: nodes.reduce((s, n) => s + n.stores, 0),
+        liveProvinceCount: provinceCount
+      }
+    }
+    const provSet = new Set<string>()
+    for (const st of allStores) {
+      const prov = (st.province || '').replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '').trim()
+      if (prov) provSet.add(prov)
+    }
+    return {
+      liveStoreCount: allStores.length,
+      liveProvinceCount: provSet.size || provinceCount
+    }
+  }, [allStores])
+
   const metricTotalText =
     metric === 'stores'
-      ? `覆盖 ${fmtNum(nodes.reduce((s, n) => s + n.stores, 0))} 家`
+      ? `覆盖 ${fmtNum(liveStoreCount)} 家`
       : metric === 'orders'
         ? `覆盖 ${fmtNum(nodes.reduce((s, n) => s + n.orders, 0))} 单`
         : `覆盖 ¥${fmtNum(Math.round(nodes.reduce((s, n) => s + n.amount, 0) / 10000))} 万`
@@ -489,7 +509,7 @@ export default function ProvinceMap() {
           <div className="map-stats">
             <div>
               <span>覆盖省份</span>
-              <b>{provinceCount}</b>
+              <b>{liveProvinceCount}</b>
             </div>
             <div>
               <span>供应枢纽</span>

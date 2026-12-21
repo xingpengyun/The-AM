@@ -820,7 +820,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 8px 10px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 22%, rgba(15, 23, 42, 0.08));
   background: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 9%, var(--pxg-card-bg));
@@ -831,7 +831,7 @@
   cursor: grab;
   z-index: 4;
   transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
-  overflow: hidden;
+  overflow: visible;
 }
 
 /* 1 天超窄卡片：仅居中显示类型徽章或标题，避免与“…”重叠 */
@@ -847,17 +847,20 @@
 
 .pxg-bar.is-narrow .pxg-bar-title-row {
   justify-content: center;
+  flex-wrap: nowrap;
   gap: 0;
 }
 
 .pxg-bar.is-narrow .pxg-bar-desc,
 .pxg-bar.is-narrow .pxg-bar-more,
+.pxg-bar.is-narrow .pxg-bar-lock-ico,
+.pxg-bar.is-narrow .pxg-bar-flag-ico,
 .pxg-bar.is-narrow .pxg-bar-tag,
 .pxg-bar.is-narrow .pxg-overload-badge {
   display: none;
 }
 
-.pxg-bar.is-narrow .pxg-kind-pill + .pxg-bar-title {
+.pxg-bar.is-narrow .pxg-kind-pill ~ .pxg-bar-title {
   display: none;
 }
 
@@ -875,7 +878,8 @@
   opacity: 0;
   pointer-events: none;
   background: var(--pxg-card-bg);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+  transition: opacity 0.14s ease;
 }
 
 .pxg-bar.is-compact:hover .pxg-bar-more {
@@ -1045,24 +1049,72 @@
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pxg-bar-title-row {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
   min-width: 0;
 }
 
 .pxg-bar-title {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   color: var(--pxg-ink-1);
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pxg-bar-title-marquee.is-scrolling {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 12px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 12px), transparent 100%);
+}
+
+.pxg-bar-title-inner {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+@keyframes pxg-title-marquee {
+  0%, 16% {
+    transform: translateX(0);
+  }
+  58%, 74% {
+    transform: translateX(var(--pxg-marquee-shift, 0px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.pxg-bar-title-marquee.is-scrolling .pxg-bar-title-inner {
+  animation: pxg-title-marquee var(--pxg-marquee-duration, 6s) ease-in-out infinite;
+  will-change: transform;
+}
+
+.pxg-bar:hover .pxg-bar-title-marquee.is-scrolling .pxg-bar-title-inner {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxg-bar-title-marquee.is-scrolling {
+    text-overflow: ellipsis;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .pxg-bar-title-marquee.is-scrolling .pxg-bar-title-inner {
+    animation: none;
+    transform: none;
+  }
 }
 
 .pxg-bar.is-completed .pxg-bar-title {
@@ -1166,6 +1218,91 @@
 
 [data-theme="dark"] .pxg-root .pxg-bar-desc {
   color: var(--pxg-ink-2);
+}
+
+.pxg-bar-lock-corner {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--pxg-card-border);
+  background: var(--pxg-card-bg);
+  color: var(--pxg-ink-3);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.pxg-bar:hover .pxg-bar-lock-corner,
+.pxg-bar-lock-corner.is-locked-active {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.pxg-bar-lock-corner:hover {
+  background: color-mix(in srgb, var(--pxg-accent) 12%, var(--pxg-card-bg));
+  color: var(--pxg-accent);
+  border-color: var(--pxg-accent);
+}
+
+@keyframes pxg-lock-snap {
+  0% {
+    transform: scale(0.86) rotate(-14deg);
+  }
+  42% {
+    transform: scale(1.22) rotate(6deg);
+  }
+  72% {
+    transform: scale(0.95) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes pxg-lock-ripple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 11px rgba(217, 119, 6, 0);
+  }
+}
+
+.pxg-bar-lock-corner.is-locked-active {
+  background: #fffbeb;
+  color: #c26b00;
+  border-color: rgba(217, 119, 6, 0.45);
+  animation:
+    pxg-lock-snap 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    pxg-lock-ripple 0.52s ease-out;
+}
+
+.pxg-bar-lock-corner:active {
+  transform: scale(0.86);
+}
+
+[data-theme="dark"] .pxg-bar-lock-corner.is-locked-active {
+  background: #2b2110;
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxg-bar-lock-corner.is-locked-active {
+    animation: none;
+  }
 }
 
 .pxg-bar-more {
@@ -1796,6 +1933,7 @@
 .pxg-tag-input-row input {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pxg-tag-add-btn {
@@ -2875,18 +3013,55 @@
   .pxg-lane-label {
     min-height: 104px;
     padding: 8px 2px;
-    gap: 5px;
+    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
   }
   .pxg-lane-title-row {
-    gap: 4px;
+    gap: 2px;
+    justify-content: center;
   }
   .pxg-lane-name {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
     font-size: 11px;
-    line-height: 1.24;
+    line-height: 1.15;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
   }
-  .pxg-lane-cap {
-    padding: 1px 4px;
+  .pxg-lane-mgr-badge {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    padding: 4px 2px;
     font-size: 9px;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .pxg-lane-cap,
+  .pxg-lane-team,
+  .pxg-lane-sub-row {
+    display: none;
+  }
+}
+
+/* 手机端强制横屏全屏查看时间轴（iOS Safari 等不支持 screen.orientation.lock 时的 CSS 旋转兜底） */
+@media (max-width: 860px) and (orientation: portrait) {
+  .pxg-root.is-fullscreen.is-mobile-landscape {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100dvh !important;
+    height: 100dvw !important;
+    max-width: none !important;
+    max-height: none !important;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    z-index: 9500 !important;
+    border-radius: 0 !important;
   }
 }
 

@@ -4,6 +4,7 @@ import { CaretUpDown } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
+import AppsStarfieldOverlay from '@/components/AppsStarfieldOverlay'
 import ActiveNavGlow from '@/components/ActiveNavGlow'
 import { toast } from '@/lib/toast'
 import { departments, isDepartmentKey } from '@/data/org'
@@ -30,6 +31,13 @@ const ACTIVE_PILL_SPRING = {
   mass: 0.7
 }
 
+const HOVER_PILL_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 34,
+  mass: 0.55
+}
+
 function ActivePill() {
   const { pathname } = useLocation()
   return (
@@ -41,6 +49,17 @@ function ActivePill() {
     >
       <ActiveNavGlow triggerKey={pathname} />
     </motion.span>
+  )
+}
+
+function HoverPill({ scope = 'main' }: { scope?: 'main' | 'apps' }) {
+  return (
+    <motion.span
+      layoutId={scope === 'apps' ? 'sidebar-apps-hover-pill' : 'sidebar-hover-pill'}
+      transition={HOVER_PILL_SPRING}
+      className="side-hover-pill-bg"
+      aria-hidden="true"
+    />
   )
 }
 
@@ -62,6 +81,9 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const currentDeptKey = parseDeptKey(location.pathname)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [prismRun, setPrismRun] = useState(0)
+  const [appsWarp, setAppsWarp] = useState(false)
+  const [hoveredNav, setHoveredNav] = useState<string | null>(null)
+  const [hoveredApp, setHoveredApp] = useState<string | null>(null)
   const prevCollapsedRef = useRef(collapsed)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
 
@@ -158,7 +180,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
           </button>
         </div>
 
-        <nav className="side-nav" aria-label="主导航">
+        <nav className="side-nav" aria-label="主导航" onMouseLeave={() => setHoveredNav(null)}>
           {!isExternal ? (
             <div className="side-group side-group--global">
               <button
@@ -167,8 +189,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 title={!canSeeGlobal ? '仅原始管理员可查看全局首页' : undefined}
                 className={`side-item${isHome ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
                 aria-current={isHome ? 'page' : undefined}
+                onMouseEnter={() => canSeeGlobal && setHoveredNav('home')}
                 onClick={() => goTo('/home', isHome, !canSeeGlobal)}
               >
+                {hoveredNav === 'home' && !isHome ? <HoverPill /> : null}
                 {isHome ? <ActivePill /> : null}
                 <Ico name="grid" size={17} weight={isHome ? 'bold' : 'regular'} />
                 <span className="side-item-label">首页看板</span>
@@ -180,8 +204,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 title={!canSeeGlobal ? '仅原始管理员可查看全周期总览' : undefined}
                 className={`side-item${isOverview ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
                 aria-current={isOverview ? 'page' : undefined}
+                onMouseEnter={() => canSeeGlobal && setHoveredNav('overview')}
                 onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
               >
+                {hoveredNav === 'overview' && !isOverview ? <HoverPill /> : null}
                 {isOverview ? <ActivePill /> : null}
                 <Ico name="layers" size={17} weight={isOverview ? 'bold' : 'regular'} />
                 <span className="side-item-label">全周期总览</span>
@@ -193,8 +219,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 title={!canSeeStores ? '仅原始管理员或客服中心可查看全门店管理' : undefined}
                 className={`side-item${isStores ? ' active' : ''}${!canSeeStores ? ' is-disabled' : ''}`}
                 aria-current={isStores ? 'page' : undefined}
+                onMouseEnter={() => canSeeStores && setHoveredNav('stores')}
                 onClick={() => goTo('/stores', isStores, !canSeeStores)}
               >
+                {hoveredNav === 'stores' && !isStores ? <HoverPill /> : null}
                 {isStores ? <ActivePill /> : null}
                 <Ico name="store" size={17} weight={isStores ? 'bold' : 'regular'} />
                 <span className="side-item-label">全门店管理</span>
@@ -217,8 +245,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                     title={!allowed ? `无「${d.name}」访问权限` : d.name}
                     className={`side-item${active ? ' active' : ''}${!allowed ? ' is-disabled' : ''}`}
                     aria-current={active ? 'page' : undefined}
+                    onMouseEnter={() => allowed && setHoveredNav(`dept:${d.key}`)}
                     onClick={() => goTo(`/dept/${d.key}`, active, !allowed)}
                   >
+                    {hoveredNav === `dept:${d.key}` && !active ? <HoverPill /> : null}
                     {active ? <ActivePill /> : null}
                     <Ico name={d.icon} size={17} weight={active ? 'bold' : 'regular'} />
                     <span className="side-item-label">{d.name}</span>
@@ -229,7 +259,21 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             </div>
           ) : null}
 
-          <div className="side-group side-group--apps">
+          <div
+            className="side-group side-group--apps"
+            onPointerEnter={() => {
+              setAppsWarp(true)
+              setHoveredNav(null)
+            }}
+            onPointerLeave={() => {
+              setAppsWarp(false)
+              setHoveredApp(null)
+            }}
+            onTouchStart={() => setAppsWarp(true)}
+            onTouchEnd={() => setAppsWarp(false)}
+            onTouchCancel={() => setAppsWarp(false)}
+          >
+            <AppsStarfieldOverlay active={appsWarp} />
             <div className="side-group-title">{isExternal ? '门店学习' : '专项应用'}</div>
             {!isExternal ? (
               <>
@@ -239,8 +283,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   title={!canInspection ? '未开通「督导巡店」权限，请联系管理员' : '督导巡店'}
                   className={`side-item${isInspection ? ' active' : ''}${!canInspection ? ' is-disabled' : ''}`}
                   aria-current={isInspection ? 'page' : undefined}
+                  onMouseEnter={() => canInspection && setHoveredApp('inspection')}
                   onClick={() => goTo('/inspection', isInspection, !canInspection)}
                 >
+                  {hoveredApp === 'inspection' && !isInspection ? <HoverPill scope="apps" /> : null}
                   {isInspection ? <ActivePill /> : null}
                   <Ico name="clipboard" size={16} weight={isInspection ? 'bold' : 'regular'} />
                   <span className="side-item-label">督导巡店</span>
@@ -252,8 +298,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
                   className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
                   aria-current={isTraining ? 'page' : undefined}
+                  onMouseEnter={() => canTraining && setHoveredApp('training')}
                   onClick={() => goTo('/training', isTraining, !canTraining)}
                 >
+                  {hoveredApp === 'training' && !isTraining ? <HoverPill scope="apps" /> : null}
                   {isTraining ? <ActivePill /> : null}
                   <Ico name="book" size={16} weight={isTraining ? 'bold' : 'regular'} />
                   <span className="side-item-label">加盟商管理</span>
@@ -267,8 +315,10 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               title={!canCourseManage ? '未开通「培训管理」权限，请联系管理员' : isExternal ? '课程预览' : '培训管理'}
               className={`side-item${isCourseManage ? ' active' : ''}${!canCourseManage ? ' is-disabled' : ''}`}
               aria-current={isCourseManage ? 'page' : undefined}
+              onMouseEnter={() => canCourseManage && setHoveredApp('course-manage')}
               onClick={() => goTo('/course-manage', isCourseManage, !canCourseManage)}
             >
+              {hoveredApp === 'course-manage' && !isCourseManage ? <HoverPill scope="apps" /> : null}
               {isCourseManage ? <ActivePill /> : null}
               <Ico name="video" size={16} weight={isCourseManage ? 'bold' : 'regular'} />
               <span className="side-item-label">{isExternal ? '课程预览' : '培训管理'}</span>
