@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import EyeRobot from '@/components/EyeRobot'
-import LoginFlipStack from '@/components/LoginFlipStack'
+import LoginFluidShader from '@/components/LoginFluidShader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -286,7 +286,7 @@ export default function LoginView() {
         )}
       </div>
       ) : (
-        <LoginFlipStack />
+        <LoginFluidShader />
       )}
 
       {theme !== 'dark' ? <div className="auth-scrim"></div> : null}
