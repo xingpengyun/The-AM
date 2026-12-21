@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
+    "@paper-design/shaders-react": "^0.0.84",
     "@phosphor-icons/react": "^2.1.10",
     "@province-city-china/data": "^9.0.0",
     "@vercel/blob": "^2.9.0",
