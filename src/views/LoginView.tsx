@@ -241,28 +241,29 @@ export default function LoginView() {
 
   return (
     <div className="auth-page auth-login">
-      {/* 全屏全息背景层：马赛克铺满整个视口 */}
-      <div className="auth-holo">
-        {holoReady ? (
-          <Suspense fallback={null}>
-            <HoloMosaic
-              color="#000000"
-              metalColor="#C7CBD3"
-              spectrum="full"
-              tileSize={1.5}
-              gap={0.08}
-              scatter={0.3}
-              tilt={0.35}
-              saturation={0.1}
-              intensity={1.25}
-              ripple={0.6}
-              glitter={0.85}
-              sheen={0.8}
-              grain={0.08}
-              speed={0.5}
-              intro={true}
-              mouseInteraction={true}
-              flipOnClick={true}
+      {/* 全屏全息背景层：仅浅色模式启用，深色模式保持纯净哑光黑 #111111 */}
+      {theme !== 'dark' ? (
+        <div className="auth-holo">
+          {holoReady ? (
+            <Suspense fallback={null}>
+              <HoloMosaic
+                color="#000000"
+                metalColor="#C7CBD3"
+                spectrum="full"
+                tileSize={1.5}
+                gap={0.08}
+                scatter={0.3}
+                tilt={0.35}
+                saturation={0.1}
+                intensity={1.25}
+                ripple={0.6}
+                glitter={0.85}
+                sheen={0.8}
+                grain={0.08}
+                speed={0.5}
+                intro={true}
+                mouseInteraction={true}
+                flipOnClick={true}
               roundness={0.15}
               bevel={0.35}
               rotation={0}
@@ -283,8 +284,9 @@ export default function LoginView() {
           <div className="auth-holo-fallback"></div>
         )}
       </div>
+      ) : null}
 
-      <div className="auth-scrim"></div>
+      {theme !== 'dark' ? <div className="auth-scrim"></div> : null}
 
       {/* 品牌文案覆盖层：限制在左侧安全区，不压住居中的卡片 */}
       <section className="auth-copy">

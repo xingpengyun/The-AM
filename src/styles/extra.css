@@ -550,6 +550,23 @@
   -webkit-backdrop-filter: none !important;
   padding: 0 !important;
 }
+[data-theme='dark'] .auth-page,
+[data-theme='dark'] .auth-panel {
+  background: #111111 !important;
+}
+[data-theme='dark'] .auth-card input {
+  background: #1c1c1c !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 7px !important;
+  color: #f4f4f5 !important;
+  box-shadow: none !important;
+}
+[data-theme='dark'] .auth-card input::placeholder {
+  color: #71717a !important;
+}
+[data-theme='dark'] .auth-card input:focus {
+  border-color: rgba(15, 140, 233, 0.65) !important;
+}
 .auth-submit {
   height: 42px;
   border-radius: 7px !important;
