@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react'
    使用真实 3D 顶点透视投影 + 画家算法深度排序，14 片渐变玻璃色片绕水平中轴
    从上方稳健平滑翻折向下（约 1.35s 经过一次中轴），外沿自然透视张开成双扇梯形 */
 
-const BLADE_COUNT = 14
-const FLIP_SPEED_BLADES_PER_SEC = 0.72 // 约每 1.38 秒翻过 1 片
+const BLADE_COUNT = 12
+const FLIP_SPEED_BLADES_PER_SEC = 0.68 // 约每 1.45 秒翻过 1 片
 
 interface BladePalette {
   outer: [number, number, number]
@@ -80,9 +80,9 @@ export default function LoginFlipStack() {
 
       const cx = width * 0.5
       const cy = height * 0.5
-      const bladeHalfW = Math.min(width * 0.215, 96)
-      const bladeLen = Math.min(height * 0.42, 196)
-      const camDist = Math.max(height * 0.78, 360)
+      const bladeHalfW = Math.min(width * 0.275, 148)
+      const bladeLen = Math.min(height * 0.44, 248)
+      const camDist = Math.max(height * 0.82, 420)
 
       // 收集所有叶片并按 z（距离镜头远近）排序
       const items: {
@@ -185,7 +185,7 @@ export default function LoginFlipStack() {
         background: '#181818'
       }}
     >
-      <div className="h-full w-full py-12">
+      <div className="h-full w-full py-6">
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
     </div>
