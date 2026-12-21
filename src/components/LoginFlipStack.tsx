@@ -36,7 +36,8 @@ export default function LoginFlipStack() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden"
+      className="pointer-events-none fixed inset-y-0 left-0 z-0 hidden items-center justify-center overflow-hidden md:flex"
+      style={{ width: 'var(--auth-split, 52%)' }}
     >
       <div
         className="relative"

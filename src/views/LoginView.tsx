@@ -301,7 +301,8 @@ export default function LoginView() {
           </div>
         </div>
 
-        <div className="auth-hero-body">
+        {theme !== 'dark' ? (
+          <div className="auth-hero-body">
           <div className="auth-kicker">
             <Ico name="sparkle" size={12} /> BONBON BUSINESS
           </div>
@@ -331,7 +332,8 @@ export default function LoginView() {
               权限与数据口径统一，减少重复核对
             </li>
           </ul>
-        </div>
+          </div>
+        ) : null}
 
         <div className="auth-hero-foot">© 2026 Bonbon Business · 仅用于视觉方向确认</div>
       </section>
