@@ -115,9 +115,9 @@ export default function LoginFlipStack() {
         const yOuter = yHinge - bladeLen * Math.cos(theta) * (0.94 + (scale - 1) * 0.08)
         const halfOuterW = bladeHalfW * scale
 
-        // 两端淡入淡出融入 #181818 背景
+        // 两端淡入淡出融入 #181818 背景；整体保持半透让下层斜边清晰透出（复刻箭头所指叠加透视感）
         const edgeFade = Math.min(1, t * 5.2, (1 - t) * 5.2)
-        const alpha = Math.pow(edgeFade, 0.78) * 0.94
+        const alpha = Math.pow(edgeFade, 0.72) * 0.72
         if (alpha <= 0.01) continue
 
         ctx.beginPath()
@@ -130,20 +130,20 @@ export default function LoginFlipStack() {
         // 叶片内沿从透明/暗色过渡出饱满色阶，自然露出中轴 #181818 真实黑缝
         const grad = ctx.createLinearGradient(0, yHinge, 0, yOuter)
         grad.addColorStop(0, 'rgba(24, 24, 24, 0)')
-        grad.addColorStop(0.16, rgb(pal.hinge, alpha * 0.72))
-        grad.addColorStop(0.56, rgb(pal.mid, alpha * 0.92))
-        grad.addColorStop(1, rgb(pal.outer, alpha * 0.96))
+        grad.addColorStop(0.18, rgb(pal.hinge, alpha * 0.62))
+        grad.addColorStop(0.56, rgb(pal.mid, alpha * 0.84))
+        grad.addColorStop(1, rgb(pal.outer, alpha * 0.94))
 
         ctx.fillStyle = grad
         ctx.fill()
 
-        // 左右两侧半透明暗角渐隐，复刻原版边缘叠层透光玻璃翼质感
+        // 左右两侧轻量暗角渐隐，让后排叶片的斜边从半透翼缘清晰透出来
         const sideGrad = ctx.createLinearGradient(cx - halfOuterW, 0, cx + halfOuterW, 0)
-        sideGrad.addColorStop(0, 'rgba(20, 20, 22, 0.56)')
-        sideGrad.addColorStop(0.16, 'rgba(20, 20, 22, 0.08)')
+        sideGrad.addColorStop(0, 'rgba(20, 20, 22, 0.34)')
+        sideGrad.addColorStop(0.18, 'rgba(20, 20, 22, 0.04)')
         sideGrad.addColorStop(0.5, 'rgba(20, 20, 22, 0)')
-        sideGrad.addColorStop(0.84, 'rgba(20, 20, 22, 0.08)')
-        sideGrad.addColorStop(1, 'rgba(20, 20, 22, 0.56)')
+        sideGrad.addColorStop(0.82, 'rgba(20, 20, 22, 0.04)')
+        sideGrad.addColorStop(1, 'rgba(20, 20, 22, 0.34)')
         ctx.fillStyle = sideGrad
         ctx.fill()
       }
