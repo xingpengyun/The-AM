@@ -214,6 +214,7 @@ export interface GanttScheduleStore {
   addItem: (input: Omit<PeixunGanttItem, 'id'>) => PeixunGanttItem
   updateItem: (id: string, patch: Partial<Omit<PeixunGanttItem, 'id'>>) => void
   deleteItem: (id: string) => void
+  deleteItemsByStore: (storeId: string, storeName?: string) => number
   syncOpeningDateForStore: (storeId: string, openedAt: string) => void
   upsertStoreSchedule: (input: {
     itemId?: string
@@ -581,6 +582,23 @@ export function createGanttScheduleStore(
     persistItems(cachedItems.filter((it) => it.id !== id))
   }
 
+  const deleteItemsByStore: GanttScheduleStore['deleteItemsByStore'] = (
+    storeId,
+    storeName
+  ) => {
+    const cleanId = storeId.trim()
+    const cleanName = (storeName ?? '').trim()
+    if (!cleanId && !cleanName) return 0
+    const next = cachedItems.filter((it) => {
+      if (cleanId && it.storeId === cleanId) return false
+      if (cleanName && (it.storeName ?? '').trim() === cleanName) return false
+      return true
+    })
+    const removedCount = cachedItems.length - next.length
+    if (removedCount > 0) persistItems(next)
+    return removedCount
+  }
+
   /* 门店在「全门店管理」修改开业时间时，自动同步移动对应开店排期的起止日期（保留原驻店天数） */
   const syncOpeningDateForStore: GanttScheduleStore['syncOpeningDateForStore'] = (
     storeId,
@@ -674,6 +692,7 @@ export function createGanttScheduleStore(
     addItem,
     updateItem,
     deleteItem,
+    deleteItemsByStore,
     syncOpeningDateForStore,
     upsertStoreSchedule
   }

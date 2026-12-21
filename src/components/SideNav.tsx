@@ -4,6 +4,7 @@ import { CaretUpDown } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import GraphiteClock from '@/components/GraphiteClock'
 import Ico from '@/components/Ico'
+import ActiveNavGlow from '@/components/ActiveNavGlow'
 import { toast } from '@/lib/toast'
 import { departments, isDepartmentKey } from '@/data/org'
 import {
@@ -24,18 +25,22 @@ function parseDeptKey(pathname: string): DepartmentKey | null {
 
 const ACTIVE_PILL_SPRING = {
   type: 'spring' as const,
-  stiffness: 420,
-  damping: 32
+  stiffness: 380,
+  damping: 30,
+  mass: 0.7
 }
 
 function ActivePill() {
+  const { pathname } = useLocation()
   return (
     <motion.span
       layoutId="sidebar-active-pill"
       transition={ACTIVE_PILL_SPRING}
       className="side-active-pill-bg"
       aria-hidden="true"
-    />
+    >
+      <ActiveNavGlow triggerKey={pathname} />
+    </motion.span>
   )
 }
 
@@ -56,7 +61,16 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isCourseManage = location.pathname.startsWith('/course-manage')
   const currentDeptKey = parseDeptKey(location.pathname)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [prismRun, setPrismRun] = useState(0)
+  const prevCollapsedRef = useRef(collapsed)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (prevCollapsedRef.current !== collapsed) {
+      prevCollapsedRef.current = collapsed
+      setPrismRun((n) => n + 1)
+    }
+  }, [collapsed])
   const touchStartXRef = useRef<number | null>(null)
   const touchStartYRef = useRef<number | null>(null)
 
@@ -101,7 +115,6 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   return (
     <aside
       className={`aside${collapsed ? ' is-collapsed' : ''}`}
-      aria-hidden={collapsed || undefined}
       onTouchStart={(e) => {
         if (collapsed || window.innerWidth > 860) return
         const t = e.touches[0]
@@ -120,6 +133,15 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
         }
       }}
     >
+      {prismRun > 0 ? (
+        <span className="side-edge-prism-track" aria-hidden="true">
+          <span
+            key={prismRun}
+            data-dir={collapsed ? 'down' : 'up'}
+            className="side-edge-prism is-playing"
+          />
+        </span>
+      ) : null}
       <div className="side-inner">
         <div className="side-brand">
           <span className="side-brand-wordmark">云阿蛮</span>
@@ -260,7 +282,11 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <div
               role="menu"
               aria-label="账号菜单"
-              className="min-pop-in absolute bottom-[calc(100%+8px)] left-2.5 right-2.5 z-50 rounded-xl border border-[var(--sb-border)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--elevation-pop)]"
+              className={`min-pop-in absolute z-50 rounded-xl border border-[var(--sb-border)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--elevation-pop)] ${
+                collapsed
+                  ? 'bottom-2 left-[calc(100%+10px)] w-[192px]'
+                  : 'bottom-[calc(100%+8px)] left-2.5 right-2.5'
+              }`}
             >
               {!isExternal ? (
                 <>
@@ -272,9 +298,9 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                       navigate('/settings')
                       onNavigateMobile?.()
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--sb-text-active)] transition hover:bg-[var(--sb-hover-bg)]"
+                    className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
                   >
-                    <Ico name="user" size={14} className="text-[var(--sb-icon)]" />
+                    <Ico name="user" size={14} className="shrink-0 text-[var(--text-muted)]" />
                     <span className="truncate">{session?.displayName ?? '邢鹏昀'} · 个人资料</span>
                   </button>
                   {session?.role === 'admin' ? (
@@ -286,9 +312,9 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                         navigate('/settings/permissions')
                         onNavigateMobile?.()
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--sb-text-active)] transition hover:bg-[var(--sb-hover-bg)]"
+                      className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
                     >
-                      <Ico name="users" size={14} className="text-[var(--sb-icon)]" />
+                      <Ico name="users" size={14} className="shrink-0 text-[var(--text-muted)]" />
                       <span>人员权限</span>
                     </button>
                   ) : null}
@@ -304,9 +330,9 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                   toast('已退出登录', 'success')
                   navigate('/login', { replace: true })
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-coral-ink)] transition hover:bg-[var(--min-coral-soft)]"
+                className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--min-coral-ink)] transition hover:bg-[var(--min-coral-soft)]"
               >
-                <Ico name="logout" size={14} />
+                <Ico name="logout" size={14} className="shrink-0" />
                 <span>退出登录</span>
               </button>
             </div>
@@ -317,14 +343,14 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             aria-expanded={userMenuOpen}
             aria-label={`账号：${session?.displayName ?? '邢鹏昀'}`}
             onClick={() => setUserMenuOpen((v) => !v)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border border-[var(--sb-border)] bg-[var(--sb-hover-bg)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--sb-active-bg)] active:scale-[0.98]"
+            className="side-user-btn flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border border-[var(--sb-border)] bg-[var(--sb-hover-bg)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--sb-active-bg)] active:scale-[0.98]"
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#111827] text-[12.5px] font-semibold text-white dark:bg-white dark:text-[#111827]">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-[var(--sb-border)] bg-[var(--sb-active-bg)] text-[12.5px] font-medium text-[var(--sb-text-active)]">
                 {(session?.displayName ?? '邢鹏昀').slice(0, 1)}
               </span>
-              <div className="min-w-0">
-                <div className="truncate text-[12.5px] font-semibold leading-tight text-[var(--sb-text-active)]">
+              <div className="side-user-meta min-w-0">
+                <div className="truncate text-[12.5px] font-medium leading-tight text-[var(--sb-text-hover)]">
                   {session?.displayName ?? '邢鹏昀'}
                 </div>
                 <div className="mt-0.5 truncate text-[10.5px] leading-tight text-[var(--sb-group)]">
@@ -345,7 +371,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <CaretUpDown
               size={14}
               weight="bold"
-              className="shrink-0 text-[var(--sb-icon)] opacity-75"
+              className="side-user-caret shrink-0 text-[var(--sb-icon)] opacity-75"
               aria-hidden="true"
             />
           </button>

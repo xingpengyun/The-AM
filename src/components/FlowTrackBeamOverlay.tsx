@@ -102,6 +102,37 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+    const lerp = (a: number, b: number, f: number) => a + (b - a) * f
+    const mixHex = (
+      c1: [number, number, number],
+      c2: [number, number, number],
+      f: number
+    ) => {
+      const k = Math.max(0, Math.min(1, f))
+      return `rgb(${Math.round(lerp(c1[0], c2[0], k))},${Math.round(
+        lerp(c1[1], c2[1], k)
+      )},${Math.round(lerp(c1[2], c2[2], k))})`
+    }
+
+    // 科技感连续多色渐变色带：青蓝 → 钴蓝 → 电紫 → 品红星芒
+    const RAMP_LIGHT: Array<[number, number, number]> = [
+      [6, 182, 212],   // #06b6d4 cyan
+      [37, 99, 235],   // #2563eb cobalt blue
+      [124, 58, 237],  // #7c3aed electric violet
+      [236, 72, 153]   // #ec4899 magenta tip
+    ]
+    const RAMP_DARK: Array<[number, number, number]> = [
+      [34, 211, 238],  // #22d3ee luminous cyan
+      [96, 165, 250],  // #60a5fa electric blue
+      [167, 139, 250], // #a78bfa neon violet
+      [244, 114, 182]  // #f472b6 bright magenta
+    ]
+    const sampleRamp = (ramp: Array<[number, number, number]>, pos: number) => {
+      const clamped = Math.max(0, Math.min(1, pos)) * (ramp.length - 1)
+      const i = Math.min(ramp.length - 2, Math.floor(clamped))
+      return mixHex(ramp[i]!, ramp[i + 1]!, clamped - i)
+    }
+
     const step = 2.6
     const dotSize = 1.6
     const colOffsets = [-step, 0, step]
@@ -111,6 +142,7 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
     const renderFrame = (now: number) => {
       const t = (now - start) / 1000
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+      const ramp = isDark ? RAMP_DARK : RAMP_LIGHT
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, geom.w, geom.h)
@@ -142,23 +174,21 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
             if (!isCenter && flow < 0.18 + seed * 0.35) continue
 
             const sparkle = flow > 0.45 && Math.sin(t * 7.5 + seed * 37) > 0.72
-            const baseAlpha = isCenter ? 0.14 : 0
+            const baseAlpha = 0
             const alpha = sparkle
               ? 0.98
-              : Math.min(1, baseAlpha + flow * (isCenter ? 0.86 : 0.78))
+              : Math.min(1, baseAlpha + flow * (isCenter ? 0.88 : 0.76))
 
             if (alpha < 0.06) continue
 
+            // 按纵向位置 + 波动强度 + 列偏移做平滑连续色阶混合，呈现科技感棱镜渐变
+            const gradPos = (norm * 0.62 + (1 - flow) * 0.28 + ci * 0.05) % 1
             ctx.globalAlpha = alpha
             ctx.fillStyle = sparkle
               ? isDark
-                ? '#fdf2f8'
-                : '#be185d'
-              : flow > 0.65
-                ? '#f472b6'
-                : flow > 0.3
-                  ? '#ec4899'
-                  : '#c084fc'
+                ? '#f0f9ff'
+                : '#1d4ed8'
+              : sampleRamp(ramp, gradPos)
             ctx.fillRect(x, y, dotSize, dotSize)
           }
         }
@@ -186,13 +216,7 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
         height={geom?.h ?? 400}
         fill="none"
         aria-hidden="true"
-      >
-        {geom
-          ? geom.segments.map((seg, i) => (
-              <path key={i} className="min-card-lead-track" d={seg.path} />
-            ))
-          : null}
-      </svg>
+      />
       <canvas
         ref={canvasRef}
         className="min-track-beam-svg"

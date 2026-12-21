@@ -313,12 +313,14 @@ export default function DistanceMap() {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layerRef = useRef<L.LayerGroup | null>(null)
+  const [tilesReady, setTilesReady] = useState(false)
 
   const km = useMemo(() => (start && end ? haversineKm(start, end) : null), [start, end])
 
   useEffect(() => {
     const el = boxRef.current
     if (!el) return
+    setTilesReady(false)
     const map = L.map(el, {
       center: [34, 105],
       zoom: 3,
@@ -328,16 +330,26 @@ export default function DistanceMap() {
       attributionControl: true,
       scrollWheelZoom: false
     })
-    L.tileLayer(TILE_URL, {
+    const tileLayer = L.tileLayer(TILE_URL, {
       maxZoom: 19,
       attribution: TILE_ATTR
     }).addTo(map)
+    let settled = false
+    const markReady = () => {
+      if (settled) return
+      settled = true
+      setTilesReady(true)
+    }
+    tileLayer.once('load', markReady)
+    const fallbackTimer = window.setTimeout(markReady, 4500)
     layerRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
     const ro = new ResizeObserver(() => map.invalidateSize())
     ro.observe(el)
     const t = window.setTimeout(() => map.invalidateSize(), 60)
     return () => {
+      settled = true
+      window.clearTimeout(fallbackTimer)
       window.clearTimeout(t)
       ro.disconnect()
       map.remove()
@@ -420,6 +432,24 @@ export default function DistanceMap() {
           ref={boxRef}
           className="min-distance-map h-[260px] w-full overflow-hidden rounded-xl border border-[var(--min-frosted-border)]"
         />
+        <div
+          aria-hidden={tilesReady}
+          className={`pointer-events-none absolute inset-0 z-[400] flex flex-col items-center justify-center gap-2.5 overflow-hidden rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod-soft)]/92 backdrop-blur-[2px] transition-opacity duration-300 ${
+            tilesReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="relative grid h-11 w-11 place-items-center">
+            <span
+              className="absolute inset-0 animate-ping rounded-full bg-[var(--primary)]/20"
+              style={{ animationDuration: '1.6s' }}
+            />
+            <span className="h-9 w-9 animate-spin rounded-full border-2 border-[var(--min-frosted-border)] border-t-[var(--primary)]" />
+            <span className="absolute h-2.5 w-2.5 rounded-full bg-[var(--primary)]" />
+          </div>
+          <span className="text-[12px] font-medium text-[var(--min-ink-2)]">
+            地图加载中…
+          </span>
+        </div>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--min-ink-3)]">

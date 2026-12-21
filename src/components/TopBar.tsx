@@ -52,10 +52,10 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
   const crumbs = ((): CrumbItem[] => {
     const { pathname } = location
-    const rootCrumb: CrumbItem = { label: '云阿蛮', to: rootTarget }
+    const rootCrumb: CrumbItem = { label: '首页看板', to: rootTarget }
 
     if (pathname === '/home') {
-      return [rootCrumb, { label: '首页看板' }]
+      return [{ label: '首页看板' }]
     }
     if (pathname === '/overview') {
       return [rootCrumb, { label: '全周期总览' }]
@@ -207,11 +207,13 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
               height={17}
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.65"
+              strokeWidth="1.5"
               strokeLinecap="round"
+              strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path d="M2.75 4.75h12.5M2.75 9h12.5M2.75 13.25h12.5" />
+              <rect x="2.5" y="2.75" width="13" height="12.5" rx="2.5" />
+              <path d="M6.75 2.75v12.5" />
             </svg>
           </button>
         </Tooltip>

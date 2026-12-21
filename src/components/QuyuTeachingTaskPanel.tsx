@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
+import Ico from '@/components/Ico'
 import { SelectField } from '@/components/ui/SelectField'
 import {
   addDaysISO,
@@ -370,46 +371,59 @@ export function QuyuTeachingTaskPanel({
             : 3
           const dayChoices = [1, 2, 3].filter((d) => d <= maxSpan)
 
+          const draftEndDate = isEditing && draft
+            ? addDaysISO(draft.startDate, Math.max(1, Math.min(maxSpan, draft.days)) - 1)
+            : null
+
           return (
-            <div key={row.item.id} className="px-store-card-wrap">
-              <div
-                className={`px-store-card${compactMode ? ' is-compact' : ''}`}
-                onClick={() => {
-                  if (compactMode && canAssign) {
-                    if (isEditing) setDraft(null)
-                    else openDraft(row)
-                  } else {
-                    onFocusDate(coverage.firstUncoveredDate ?? minDate)
-                  }
-                }}
-              >
-                <div className="px-store-head">
-                  <strong className="px-store-name">{row.storeName}</strong>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${
-                      coverage.needsTeacher
-                        ? 'bg-[var(--brand-soft)] text-[var(--primary)]'
-                        : 'bg-[var(--neutral-3)] text-[var(--ink-2)] dark:bg-[var(--neutral-4)]'
-                    }`}
-                  >
-                    {coverage.needsTeacher
-                      ? `缺 ${coverage.uncoveredDates.length}/${coverage.totalDays}天`
-                      : `已排满 ${coverage.totalDays}天`}
-                  </span>
-                </div>
+            <div
+              key={row.item.id}
+              className={`px-store-card${coverage.needsTeacher ? ' is-unscheduled' : ' is-scheduled'}${compactMode ? ' is-compact' : ''}${isEditing ? ' is-selected' : ''}`}
+              onClick={() => {
+                if (compactMode && canAssign) {
+                  if (isEditing) setDraft(null)
+                  else openDraft(row)
+                } else {
+                  onFocusDate(coverage.firstUncoveredDate ?? minDate)
+                }
+              }}
+            >
+              <div className="px-store-card-top">
+                <strong className="px-store-name">{row.storeName}</strong>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${
+                    coverage.needsTeacher
+                      ? 'bg-[var(--brand-soft)] text-[var(--primary)]'
+                      : 'bg-[var(--neutral-3)] text-[var(--ink-2)] dark:bg-[var(--neutral-4)]'
+                  }`}
+                >
+                  {coverage.needsTeacher
+                    ? `缺 ${coverage.uncoveredDates.length}/${coverage.totalDays}天`
+                    : `已排满 ${coverage.totalDays}天`}
+                </span>
+              </div>
 
-                {!compactMode ? (
-                  <>
-                    <div className="px-store-meta">
-                      <span>{row.baseName}</span>
-                      <span>
-                        {formatShortMMDD(row.item.startDate)}–{formatShortMMDD(row.item.endDate)}
-                      </span>
-                    </div>
+              {!compactMode ? (
+                <>
+                  <div className="px-store-meta">
+                    {[
+                      row.baseName,
+                      `${formatShortMMDD(row.item.startDate)}–${formatShortMMDD(row.item.endDate)}`
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
 
-                    {/* 逐日带教覆盖格：点任意未排日期直接给那天派人 */}
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {coverage.daySlots.map((slot) => (
+                  {/* 逐日带教覆盖格：点任意未排日期直接给那天派人 */}
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {coverage.daySlots.map((slot) => {
+                      const inDraftRange =
+                        isEditing &&
+                        draft &&
+                        draftEndDate !== null &&
+                        slot.date >= draft.startDate &&
+                        slot.date <= draftEndDate
+                      return (
                         <button
                           key={slot.date}
                           type="button"
@@ -426,42 +440,44 @@ export function QuyuTeachingTaskPanel({
                               ? `${slot.date} 已安排：${slot.teachers.join('、')}`
                               : `${slot.date} 待安排带教（点击派人）`
                           }
-                          className={`grid h-[20px] min-w-[22px] place-items-center rounded-[5px] px-1 font-mono text-[10px] font-semibold tabular-nums transition active:scale-95 ${
+                          className={`grid h-[22px] min-w-[24px] place-items-center rounded-[6px] px-1 font-mono text-[10.5px] font-semibold tabular-nums transition active:scale-95 ${
                             slot.isCovered
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'bg-[var(--brand-soft)] text-[var(--primary)] hover:bg-[var(--primary)]/20'
-                          }`}
+                          }${inDraftRange ? ' ring-2 ring-[var(--primary)] ring-offset-1 ring-offset-[var(--surface)]' : ''}`}
                         >
                           {getDayNumber(slot.date)}
                         </button>
-                      ))}
-                    </div>
+                      )
+                    })}
+                  </div>
 
-                    {canAssign ? (
-                      <div className="mt-2 flex justify-end">
-                        <button
-                          type="button"
-                          className="px-store-assign-btn"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (isEditing) setDraft(null)
-                            else openDraft(row)
-                          }}
-                        >
+                  {canAssign ? (
+                    <div className="px-store-actions" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="px-store-edit-btn"
+                        onClick={() => {
+                          if (isEditing) setDraft(null)
+                          else openDraft(row)
+                        }}
+                      >
+                        <Ico name="calendar" size={11} />
+                        <span>
                           {isEditing
                             ? '收起'
                             : coverage.needsTeacher
                               ? '安排带教'
                               : '追加带教'}
-                        </button>
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
+                        </span>
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
 
               {isEditing && draft ? (
-                <div className="px-inline-panel" onClick={(e) => e.stopPropagation()}>
+                <div className="px-store-editor" onClick={(e) => e.stopPropagation()}>
                   <div className="px-inline-field">
                     <label>带教人员</label>
                     <SelectField

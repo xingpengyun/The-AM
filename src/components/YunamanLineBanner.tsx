@@ -361,14 +361,14 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
       const cellW = drawW / FIELD_COLS
       const cellH = drawH / FIELD_ROWS
 
-      /* 放大并视觉居中「云阿蛮」Logo 区域（窄屏下保持宽高比等比缩放，避免压扁或裁切） */
-      const idealLogoW = drawH * LOGO_ASPECT * 1.42
-      const maxLogoW = drawW * 0.92
+      /* 首页横幅适度放大并垂直居中「云阿蛮」Logo 区域（窄屏等比缩放） */
+      const idealLogoW = drawH * LOGO_ASPECT * 1.24
+      const maxLogoW = drawW * 0.88
       const logoW = Math.min(maxLogoW, idealLogoW)
       const ratioScale = idealLogoW > 0 ? logoW / idealLogoW : 1
-      const logoH = drawH * 1.06 * ratioScale
+      const logoH = drawH * 0.92 * ratioScale
       const logoLeft = padX + (drawW - logoW) * 0.5
-      const logoTop = padTop + (drawH - logoH) * 0.5 + drawH * 0.02 * ratioScale
+      const logoTop = padTop + (drawH - logoH) * 0.5
 
       return {
         left: padX,

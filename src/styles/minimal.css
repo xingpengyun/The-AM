@@ -522,7 +522,7 @@
 
 /* ---------------- 停顿与留白 ---------------- */
 .shell.is-minimal .content {
-  padding: 20px 28px 40px;
+  padding: 16px 12px 36px;
 }
 .shell.is-minimal .foot {
   color: var(--min-ink-3);

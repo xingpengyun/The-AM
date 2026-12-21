@@ -490,7 +490,7 @@
 .min-dept-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 /* 顶部极简标题行 */
@@ -552,16 +552,28 @@
   color: var(--min-ink);
 }
 
-/* 主视觉核心卡：平直圆角顶栏 + 纯白底 */
+/* 主视觉核心卡：与上方品牌线场横幅分开为独立板块，保持清晰间距 */
 .min-flow-shell {
   --min-flow-surface: #FFFFFF;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  margin: 0;
   border-radius: 16px;
   background: var(--min-flow-surface);
+  border: 1px solid var(--min-frosted-border);
   box-shadow: var(--min-shadow-frosted);
 }
 [data-theme="dark"] .min-flow-shell {
-  --min-flow-surface: #121214;
-  box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.60);
+  --min-flow-surface: #121215;
+  box-shadow: none;
+}
+@media (max-width: 720px) {
+  .min-flow-shell {
+    width: 100%;
+    margin: 0;
+    border-radius: 14px;
+  }
 }
 .min-flow-top-band {
   display: flex;
@@ -603,13 +615,29 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    padding: 4px 16px;
+    padding: 4px 14px;
+    gap: 6px 10px;
   }
   .min-flow-top-band.has-quyu-bar .quyu-role-bar {
     display: flex;
     flex: 1 1 100%;
-    padding: 6px 0 4px;
+    flex-wrap: wrap;
+    padding: 6px 0 6px;
+    gap: 8px 12px;
     border-bottom: 0;
+  }
+  .min-flow-top-band.has-quyu-bar .quyu-role-left,
+  .min-flow-top-band.has-quyu-bar .quyu-role-right {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    justify-self: auto;
+    width: 100%;
+    gap: 8px 12px;
+  }
+  .min-flow-top-band.has-quyu-bar .quyu-role-metrics {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding-right: 0;
   }
 }
 [data-theme="dark"] .min-flow-top-band {
@@ -928,6 +956,21 @@
   background-origin: border-box;
   background-clip: border-box;
 }
+.min-single-pod.is-tone-teal.is-selected {
+  background: linear-gradient(180deg, rgba(13, 148, 136, 0.11) 0%, var(--min-pod) 64%);
+  background-origin: border-box;
+  background-clip: border-box;
+}
+.min-single-pod.is-tone-indigo.is-selected {
+  background: linear-gradient(180deg, rgba(79, 70, 229, 0.11) 0%, var(--min-pod) 64%);
+  background-origin: border-box;
+  background-clip: border-box;
+}
+.min-single-pod.is-tone-pink.is-selected {
+  background: linear-gradient(180deg, rgba(219, 39, 119, 0.10) 0%, var(--min-pod) 64%);
+  background-origin: border-box;
+  background-clip: border-box;
+}
 [data-theme="dark"] .min-single-pod.is-selected {
   border-color: transparent;
   background: linear-gradient(
@@ -993,6 +1036,45 @@
     0 6px 18px -8px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
+[data-theme="dark"] .min-single-pod.is-tone-teal.is-selected {
+  border-color: transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #14B8A6 20%, #202024) 0%,
+    #1A1A1D 62%
+  );
+  background-origin: border-box;
+  background-clip: border-box;
+  box-shadow:
+    0 6px 18px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .min-single-pod.is-tone-indigo.is-selected {
+  border-color: transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #6366F1 20%, #202024) 0%,
+    #1A1A1D 62%
+  );
+  background-origin: border-box;
+  background-clip: border-box;
+  box-shadow:
+    0 6px 18px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .min-single-pod.is-tone-pink.is-selected {
+  border-color: transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #EC4899 20%, #202024) 0%,
+    #1A1A1D 62%
+  );
+  background-origin: border-box;
+  background-clip: border-box;
+  box-shadow:
+    0 6px 18px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .min-single-pod.is-selected .min-node-medallion {
   background: var(--min-lavender);
   color: #ffffff;
@@ -1037,9 +1119,10 @@
 }
 .min-single-title {
   margin-top: 0;
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 1.38;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
   color: var(--min-ink);
   text-align: center;
 }
@@ -1047,7 +1130,7 @@
   margin-top: 4px;
   max-width: 100%;
   font-size: 12px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.45;
   color: var(--min-ink-3);
   text-align: center;
@@ -1059,7 +1142,7 @@
   margin-top: 3px;
   padding-top: 0;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--min-ink-3);
   text-align: center;
 }
@@ -1283,7 +1366,7 @@ button.min-task-cell.is-selected .min-task-code {
   color: var(--min-black-ink);
 }
 
-/* 纵向连线：44px 高，居中连接上下卡片中点 */
+/* 纵向连线占位：44px 高，保留点阵波纹流光效果 */
 .min-flow-connector.is-down {
   width: 100%;
   height: 44px;
@@ -1837,14 +1920,20 @@ button.min-task-cell.is-selected .min-task-code {
 
 /* ============== 三栏客户流转：SOP 提示条 / 前序继承 / 流转轨迹 / 右栏记录 ============== */
 .min-card-count-pill {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--min-blue-soft);
+  background: var(--min-pod);
   color: var(--min-blue-ink);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.3;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
   white-space: nowrap;
+}
+[data-theme="dark"] .min-card-count-pill {
+  background: rgba(255, 255, 255, 0.12);
+  color: #E0E7FF;
+  box-shadow: none;
 }
 .min-card-count-pill.is-xs {
   padding: 1px 5px;
@@ -2174,8 +2263,8 @@ button.min-task-cell.is-selected .min-task-code {
 .dept-rec-sub {
   margin-top: 3px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--min-ink);
+  font-weight: 400;
+  color: var(--min-ink-3);
 }
 .dept-rec-tabs {
   display: inline-flex;

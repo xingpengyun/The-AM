@@ -119,20 +119,20 @@ export function QuyuTaskDeck({
      - 重叠区域如实透出后卡真实位置的模糊色块
      - 弹起高出后卡的区域仅透出页面底色，不再因 24px 大半径模糊把后卡颜色涂到前卡顶边 */
   const GLASS_TONE: Record<QuyuTaskDeckItem['tone'], string> = {
-    blue: 'from-[#2563EB]/54 to-[#1D4ED8]/46 dark:from-[#3B82F6]/52 dark:to-[#1E40AF]/42',
-    mint: 'from-[#059669]/54 to-[#047857]/46 dark:from-[#10B981]/50 dark:to-[#047857]/40',
-    violet: 'from-[#0891B2]/54 to-[#0E7490]/46 dark:from-[#06B6D4]/50 dark:to-[#155E75]/40',
-    coral: 'from-[#E11D48]/54 to-[#BE123C]/46 dark:from-[#F43F5E]/50 dark:to-[#9F1239]/40'
+    blue: 'from-[#2563EB]/84 to-[#1D4ED8]/74 dark:from-[#3B82F6]/80 dark:to-[#1E40AF]/68',
+    mint: 'from-[#059669]/84 to-[#047857]/74 dark:from-[#10B981]/78 dark:to-[#047857]/66',
+    violet: 'from-[#0891B2]/84 to-[#0E7490]/74 dark:from-[#06B6D4]/78 dark:to-[#155E75]/66',
+    coral: 'from-[#E11D48]/84 to-[#BE123C]/74 dark:from-[#F43F5E]/78 dark:to-[#9F1239]/66'
   }
 
   return (
     <div
-      className={`quyu-task-deck${isStacked ? ' is-stacked' : ' is-expanded'}`}
+      className={`quyu-task-deck relative isolate z-0${isStacked ? ' is-stacked' : ' is-expanded'}`}
       aria-label="任务卡片堆叠区"
     >
       {/* 等宽绝对定位 + 50% 透视毛玻璃弹起叠层 */}
       <div
-        className="relative h-[86px] w-full select-none"
+        className="relative h-[78px] w-full select-none"
         role="tablist"
         aria-label="任务类型卡片"
         onMouseLeave={() => setHoveredSlot(null)}
@@ -205,40 +205,46 @@ export function QuyuTaskDeck({
                 />
               ) : null}
 
-              {/* 左侧激活态完整信息区：标题左置、超大数字右置，填满整张卡片 */}
+              {/* 左侧激活态完整信息区：标题左置、大数字右置、置顶图钉固定右上角不重叠 */}
               <motion.div
                 initial={false}
                 animate={{ opacity: isActive ? 1 : 0 }}
                 transition={{ duration: 0.2 }}
-                className="relative z-10 flex h-full w-full items-center justify-between gap-2 px-4 py-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
+                className="relative z-10 flex h-full w-full items-center justify-between gap-2 px-3 py-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
               >
-                <div className="min-w-0 truncate text-[19px] font-bold tracking-wide text-white">
+                <span className="min-w-0 truncate text-[clamp(14px,1.05vw,18px)] font-bold tracking-wide text-white">
                   {card.label}
-                </div>
-                <span className="shrink-0 text-[42px] font-bold leading-none tracking-tight tabular-nums text-white">
-                  {card.count}
                 </span>
                 {!isFirstPinned && isOpen ? (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded bg-white/18 text-white transition-colors hover:bg-white/30"
-                    title={`置顶「${card.label}」到最前`}
-                    aria-label={`置顶${card.label}`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handlePinToFront(card.key)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                  <>
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="absolute right-2 top-1.5 grid h-[20px] w-[20px] place-items-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/35"
+                      title={`置顶「${card.label}」到最前`}
+                      aria-label={`置顶${card.label}`}
+                      onClick={(e) => {
                         e.stopPropagation()
                         handlePinToFront(card.key)
-                      }
-                    }}
-                  >
-                    <Ico name="thumbtack" size={11} />
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.stopPropagation()
+                          handlePinToFront(card.key)
+                        }
+                      }}
+                    >
+                      <Ico name="thumbtack" size={11} />
+                    </span>
+                    <span className="shrink-0 self-end text-[clamp(24px,2vw,30px)] font-bold leading-none tracking-tight tabular-nums text-white">
+                      {card.count}
+                    </span>
+                  </>
+                ) : (
+                  <span className="shrink-0 text-[clamp(26px,2.2vw,36px)] font-bold leading-none tracking-tight tabular-nums text-white">
+                    {card.count}
                   </span>
-                ) : null}
+                )}
               </motion.div>
 
               {/* 右侧窄条露出区（后排严格右对齐，绝不遮字） */}
@@ -246,13 +252,13 @@ export function QuyuTaskDeck({
                 initial={false}
                 animate={{ opacity: isActive ? 0 : 1 }}
                 transition={{ duration: 0.2 }}
-                className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[46px] flex-col items-center justify-center gap-1.5 pr-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[40px] flex-col items-center justify-center gap-1 pr-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
               >
-                <span className="h-2 w-2 rounded-full bg-white/90" />
-                <span className="whitespace-nowrap text-[11.5px] font-semibold leading-tight text-white/95">
+                <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight text-white/95">
                   {getShortLabel(card)}
                 </span>
-                <span className="text-[13px] font-bold leading-none tabular-nums text-white">
+                <span className="text-[12px] font-bold leading-none tabular-nums text-white">
                   {card.count}
                 </span>
               </motion.div>

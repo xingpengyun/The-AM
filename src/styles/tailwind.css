@@ -11,25 +11,25 @@
  * 组件里只引用语义化类名 / CSS 变量，不再散落十六进制色值。
  */
 :root {
-  /* Stripe 纸白：冷灰画布 + 纯白容器 + 品牌紫 #635BFF */
-  --background: #f6f9fc;
-  --foreground: #0a2540;
+  /* 商业化中性冷雾画布 + 纯白容器 + Stripe Indigo #4F46E5 */
+  --background: #f3f4f6;
+  --foreground: #1f2329;
 
   --card: #ffffff;
-  --card-foreground: #0a2540;
+  --card-foreground: #1f2329;
   --popover: #ffffff;
-  --popover-foreground: #0a2540;
+  --popover-foreground: #1f2329;
 
-  --primary: #635bff;
-  --primary-hover: #4f46e5;
-  --primary-active: #4338ca;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-active: #3730a3;
   --primary-foreground: #ffffff;
 
-  --secondary: #f6f9fc;
-  --secondary-foreground: #4a5c75;
-  --muted: #f6f9fc;
-  --muted-foreground: #8792a2;
-  --accent: #f1f0ff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #4e5969;
+  --muted: #f3f4f6;
+  --muted-foreground: #86909c;
+  --accent: #eef2ff;
   --accent-foreground: #4f46e5;
 
   --destructive: #df4b4b;

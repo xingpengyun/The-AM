@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -804,9 +804,9 @@ export default function StoresView() {
       <section className="min-frosted-card p-6">
         <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div>
-            <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">门店信息横向台账</h2>
+            <h2 className="text-[15.5px] font-semibold tracking-tight text-[var(--min-ink)]">门店信息台账</h2>
             <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-              当前展示 {filteredStores.length} / {stores.length} 家门店 · 支持横向滚动查看全部字段与快速编辑
+              当前展示 {filteredStores.length} / {stores.length} 家门店 · 点击任意门店行展开查看详细信息
             </p>
           </div>
 
@@ -1079,226 +1079,344 @@ export default function StoresView() {
               ))}
             </div>
 
-            {/* 桌面端横向台账表格（默认仅展示一般信息，有权限时可展开特殊信息列） */}
-            <div className="hidden overflow-x-auto rounded-[10px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] md:block">
-            <table
-              className={`stores-ledger-table w-full border-separate border-spacing-0 text-left text-[12.5px] ${
-                canSeeSpecial && showSpecialCols ? 'min-w-[1480px]' : 'min-w-[980px]'
-              }`}
-            >
-              <thead>
-                <tr className="bg-[var(--min-pod-soft)] text-[11px] font-semibold whitespace-nowrap text-[var(--min-ink-3)]">
-                  <th className="sticky left-0 z-10 bg-[var(--min-pod-soft)] px-4 py-3 shadow-[1px_0_0_var(--min-frosted-border)]">
-                    门店名称
-                  </th>
-                  <th className="px-3 py-3">门店状态</th>
-                  <th className="px-3 py-3">省份</th>
-                  <th className="px-3 py-3">城市</th>
-                  <th className="px-3 py-3">详细地址</th>
-                  <th className="px-3 py-3">归属仓库</th>
-                  <th className="px-3 py-3">合作模式</th>
-                  <th className="px-3 py-3">城市等级</th>
-                  <th className="px-3 py-3">菜单定价</th>
-                  <th className="px-3 py-3">开业时间</th>
-                  <th className="px-3 py-3">商圈类型</th>
-                  <th className="px-3 py-3">区域管理</th>
-                  {canSeeSpecial && showSpecialCols ? (
-                    <>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">加盟商姓名</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">联系方式</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">邮箱</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">签约时间</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">合作期限</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">合同金额</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">保证金</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">门店面积</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">租金</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">招商经理</th>
-                      <th className="px-3 py-3 text-[var(--min-amber-ink)]">备注</th>
-                    </>
-                  ) : null}
-                  <th className="sticky right-0 z-10 bg-[var(--min-pod-soft)] px-4 py-3 text-right shadow-[-1px_0_0_var(--min-frosted-border)]">
-                    操作
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStores.map((store) => (
-                  <tr
-                    key={store.id}
-                    onClick={() =>
-                      setSelectedStoreId((prev) => (prev === store.id ? null : store.id))
-                    }
-                    className={
-                      selectedStoreId === store.id
-                        ? 'group is-selected cursor-pointer'
-                        : 'group cursor-pointer'
-                    }
-                  >
-                    <td className="stores-ledger-sticky sticky left-0 z-10 px-3 py-3 font-semibold whitespace-nowrap text-[var(--min-ink)] shadow-[1px_0_0_var(--min-frosted-border)]">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className="inline-flex shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <BouncyBookmarkButton
-                            pinned={Boolean(store.pinned)}
-                            onToggle={() => handleTogglePin(store)}
-                          />
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (canEditStore) {
-                              openEditModal(store)
-                            } else {
-                              openViewModal(store)
-                            }
-                          }}
-                          className="cursor-pointer text-left hover:text-[var(--min-blue-ink)] hover:underline"
-                          title={canEditStore ? '点击编辑门店详情' : '点击只读查看门店详情'}
-                        >
-                          {store.name}
-                        </button>
-                        {store.pinned ? (
-                          <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-blue-ink)]">
-                            提前
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      <Badge variant={statusBadgeVariant(store.status)}>
-                        <span
-                          aria-hidden="true"
-                          className={`h-1.5 w-1.5 rounded-full ${statusDotClass(store.status)}`}
-                        />
-                        {store.status}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.province || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.city || '—'}
-                    </td>
-                    <td className="max-w-[220px] truncate px-3 py-3 text-[var(--min-ink-2)]" title={store.address}>
-                      {store.address || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink)]">
-                      {store.warehouse || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      {store.cooperationMode ? (
-                        <Badge variant={modeBadgeVariant(store.cooperationMode)}>
-                          {store.cooperationMode}
-                        </Badge>
-                      ) : (
-                        <span className="text-[var(--min-ink-3)]">—</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.cityTier || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.menuPricing || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                      {store.openedAt || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                      {store.bizCircleType || '—'}
-                    </td>
-                    <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink)]">
-                      {store.regionalManager && store.regionalManager !== '-'
-                        ? store.regionalManager
-                        : '—'}
-                    </td>
-                    {canSeeSpecial && showSpecialCols ? (
-                      <>
-                        <td className="px-3 py-3 whitespace-nowrap font-medium text-[var(--min-ink)]">
-                          {store.franchiseeName || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap font-mono text-[12px] text-[var(--min-ink-2)]">
-                          {store.phone || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                          {store.email || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                          {store.signDate || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                          {store.coopTerm || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                          {store.contractAmount || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                          {store.deposit || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                          {store.storeArea || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap tabular-nums text-[var(--min-ink-2)]">
-                          {store.rent || '—'}
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap text-[var(--min-ink-2)]">
-                          {store.bizManager || '—'}
-                        </td>
-                        <td
-                          className="max-w-[200px] truncate px-3 py-3 text-[var(--min-ink-3)]"
-                          title={store.remark}
-                        >
-                          {store.remark || '—'}
-                        </td>
-                      </>
-                    ) : null}
-                    <td className="stores-ledger-sticky sticky right-0 z-10 px-4 py-3 text-right whitespace-nowrap shadow-[-1px_0_0_var(--min-frosted-border)]">
-                      <div className="inline-flex items-center gap-2">
-                        {canEditStore ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openEditModal(store)
-                              }}
-                              className="rounded-[6px] bg-[var(--min-pod-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-colors hover:bg-[var(--min-frosted-border)]"
-                            >
-                              编辑
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleDeleteStore(store)
-                              }}
-                              className="rounded-[6px] bg-[var(--min-coral-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--min-coral-ink)] transition-opacity hover:opacity-85"
-                            >
-                              删除
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openViewModal(store)
-                            }}
-                            className="rounded-[6px] bg-[var(--min-pod-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--min-ink)] transition-colors hover:bg-[var(--min-frosted-border)]"
-                          >
-                            查看
-                          </button>
-                        )}
-                      </div>
-                    </td>
+            {/* 桌面端可展开追踪式台账（默认紧凑摘要行，点击行下拉展开完整一般信息与特殊档案） */}
+            <div className="hidden overflow-hidden rounded-[12px] border border-[var(--border-default)] bg-[var(--surface)] md:block">
+              <table className="w-full border-collapse text-left text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-default)] bg-[var(--bg-surface-subtle)]/80 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+                    <th className="px-4 py-3">门店名称</th>
+                    <th className="px-3 py-3">状态</th>
+                    <th className="px-3 py-3">开业时间</th>
+                    <th className="px-3 py-3">所在区域</th>
+                    <th className="px-3 py-3">合作 / 等级</th>
+                    <th className="px-3 py-3">归属仓库</th>
+                    <th className="px-3 py-3">区域管理</th>
+                    <th className="px-4 py-3 text-right">操作</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-default)]">
+                  {filteredStores.map((store) => {
+                    const isExpanded = selectedStoreId === store.id
+                    const hasSpecial = canSeeSpecial && showSpecialCols
+                    return (
+                      <Fragment key={store.id}>
+                        <tr
+                          onClick={() =>
+                            setSelectedStoreId((prev) => (prev === store.id ? null : store.id))
+                          }
+                          aria-expanded={isExpanded}
+                          className={`group cursor-pointer transition-colors ${
+                            isExpanded
+                              ? 'bg-[var(--bg-surface-subtle)]/65'
+                              : 'hover:bg-[var(--bg-surface-hover)]/55'
+                          }`}
+                        >
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="inline-flex shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <BouncyBookmarkButton
+                                  pinned={Boolean(store.pinned)}
+                                  onToggle={() => handleTogglePin(store)}
+                                />
+                              </span>
+                              <span className="font-semibold text-[var(--text-primary)]">
+                                {store.name}
+                              </span>
+                              {store.pinned ? (
+                                <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
+                                  提前
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3.5 whitespace-nowrap">
+                            <Badge variant={statusBadgeVariant(store.status)}>
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${statusDotClass(store.status)}`}
+                              />
+                              {store.status}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-3.5 whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+                            {store.openedAt || '—'}
+                          </td>
+                          <td className="max-w-[210px] px-3 py-3.5">
+                            <div className="truncate font-medium text-[var(--text-primary)]">
+                              {[store.province, store.city].filter(Boolean).join(' · ') || '—'}
+                            </div>
+                            <div
+                              className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]"
+                              title={store.address}
+                            >
+                              {store.address || '未填写详细地址'}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3.5 whitespace-nowrap">
+                            {store.cooperationMode ? (
+                              <Badge variant={modeBadgeVariant(store.cooperationMode)}>
+                                {store.cooperationMode}
+                              </Badge>
+                            ) : (
+                              <div className="font-medium text-[var(--text-primary)]">—</div>
+                            )}
+                            <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+                              {store.cityTier || '—'}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3.5 whitespace-nowrap text-[var(--text-secondary)]">
+                            {store.warehouse || '—'}
+                          </td>
+                          <td className="px-3 py-3.5 whitespace-nowrap text-[var(--text-primary)]">
+                            {store.regionalManager && store.regionalManager !== '-'
+                              ? store.regionalManager
+                              : '—'}
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setSelectedStoreId((prev) =>
+                                    prev === store.id ? null : store.id
+                                  )
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                                  isExpanded
+                                    ? 'border-[var(--border-strong)] bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
+                                    : 'border-[var(--border-default)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                <svg
+                                  viewBox="0 0 16 16"
+                                  width={13}
+                                  height={13}
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z" />
+                                  <circle cx="8" cy="8" r="2" />
+                                </svg>
+                                <span>{isExpanded ? '收起' : '检查'}</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {isExpanded ? (
+                          <tr className="bg-[var(--bg-canvas)]/60">
+                            <td colSpan={8} className="px-5 py-4">
+                              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                                {/* 左列：门店一般信息 */}
+                                <div className="space-y-3">
+                                  <div>
+                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+                                      位置与地址
+                                    </div>
+                                    <div className="rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+                                      <div className="font-medium">
+                                        {[store.province, store.city].filter(Boolean).join(' · ') || '未填写省市'}
+                                      </div>
+                                      <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                                        {store.address || '未填写详细地址'}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+                                      运营配置
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
+                                      <div>
+                                        <span className="text-[var(--text-muted)]">归属仓库：</span>
+                                        <span className="font-medium text-[var(--text-primary)]">
+                                          {store.warehouse || '—'}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[var(--text-muted)]">商圈类型：</span>
+                                        <span className="font-medium text-[var(--text-primary)]">
+                                          {store.bizCircleType || '—'}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[var(--text-muted)]">菜单定价：</span>
+                                        <span className="font-medium text-[var(--text-primary)]">
+                                          {store.menuPricing || '—'}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[var(--text-muted)]">区域管理：</span>
+                                        <span className="font-medium text-[var(--text-primary)]">
+                                          {store.regionalManager && store.regionalManager !== '-'
+                                            ? store.regionalManager
+                                            : '—'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* 右列：合作与特殊档案信息 */}
+                                <div className="space-y-3">
+                                  <div>
+                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+                                      合作概览
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
+                                      <div>
+                                        <span className="block text-[11px] text-[var(--text-muted)]">合作模式</span>
+                                        <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
+                                          {store.cooperationMode || '—'}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="block text-[11px] text-[var(--text-muted)]">城市等级</span>
+                                        <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
+                                          {store.cityTier || '—'}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className="block text-[11px] text-[var(--text-muted)]">开业时间</span>
+                                        <span className="mt-0.5 block font-medium tabular-nums text-[var(--text-primary)]">
+                                          {store.openedAt || '—'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {hasSpecial ? (
+                                    <div>
+                                      <div className="mb-1.5 text-[11.5px] font-medium text-[var(--min-amber-ink)]">
+                                        特殊档案信息
+                                      </div>
+                                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">加盟商：</span>
+                                          <span className="font-medium text-[var(--text-primary)]">
+                                            {store.franchiseeName || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">联系方式：</span>
+                                          <span className="font-mono text-[var(--text-primary)]">
+                                            {store.phone || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">邮箱：</span>
+                                          <span className="text-[var(--text-secondary)]">
+                                            {store.email || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">签约时间：</span>
+                                          <span className="tabular-nums text-[var(--text-secondary)]">
+                                            {store.signDate || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">合作期限：</span>
+                                          <span className="text-[var(--text-secondary)]">
+                                            {store.coopTerm || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">招商经理：</span>
+                                          <span className="text-[var(--text-secondary)]">
+                                            {store.bizManager || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">合同金额：</span>
+                                          <span className="tabular-nums text-[var(--text-primary)]">
+                                            {store.contractAmount || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">保证金：</span>
+                                          <span className="tabular-nums text-[var(--text-primary)]">
+                                            {store.deposit || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">门店面积：</span>
+                                          <span className="tabular-nums text-[var(--text-secondary)]">
+                                            {store.storeArea || '—'}
+                                          </span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[var(--text-muted)]">租金：</span>
+                                          <span className="tabular-nums text-[var(--text-secondary)]">
+                                            {store.rent || '—'}
+                                          </span>
+                                        </div>
+                                        {store.remark ? (
+                                          <div className="col-span-2 mt-1 border-t border-[var(--border-default)] pt-1.5 text-[var(--text-secondary)]">
+                                            <span className="text-[var(--text-muted)]">备注：</span>
+                                            {store.remark}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div className="mt-3.5 flex items-center justify-end gap-2 border-t border-[var(--border-default)] pt-3">
+                                {canEditStore ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        openEditModal(store)
+                                      }}
+                                      className="rounded-[7px] border border-[var(--border-default)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+                                    >
+                                      编辑门店详情
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handleDeleteStore(store)
+                                      }}
+                                      className="rounded-[7px] bg-[var(--min-coral-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--min-coral-ink)] transition-opacity hover:opacity-85"
+                                    >
+                                      删除门店
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      openViewModal(store)
+                                    }}
+                                    className="rounded-[7px] border border-[var(--border-default)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+                                  >
+                                    打开完整详情
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </section>

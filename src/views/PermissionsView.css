@@ -105,9 +105,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
-  border-radius: 6px;
-  background: var(--min-pod);
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--min-pod-soft);
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -120,14 +120,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 13px;
+  min-height: 32px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--min-ink-2);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
@@ -136,11 +136,11 @@
 .perm-tab-pill {
   position: absolute;
   inset: 0;
-  border-radius: 6px;
-  background: var(--brand);
+  border-radius: 8px;
+  background: var(--primary);
   z-index: 0;
 }
-.perm-tab > span,
+.perm-tab > span:not(.perm-tab-pill),
 .perm-tab > em {
   position: relative;
   z-index: 1;
@@ -148,12 +148,16 @@
 .perm-tab em {
   font-style: normal;
   font-size: 10.5px;
-  font-weight: 700;
-  opacity: 0.7;
+  font-weight: 600;
+  opacity: 0.78;
   font-variant-numeric: tabular-nums;
 }
 .perm-tab:hover { color: var(--min-ink); }
 .perm-tab.on {
+  color: var(--primary-foreground);
+  font-weight: 500;
+}
+.perm-tab.on:hover {
   color: var(--primary-foreground);
 }
 
@@ -281,19 +285,29 @@
 .scope-pill-btn {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
-  border: 0;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: var(--min-pod-soft);
   color: var(--min-ink-2);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.15s var(--ease);
 }
 .scope-pill-btn:hover {
   background: var(--brand);
+  border-color: transparent;
   color: var(--primary-foreground);
+}
+.scope-pill-btn.is-module-on {
+  background: var(--min-mint-soft);
+  color: var(--min-mint-ink);
+}
+.scope-pill-btn.is-module-off {
+  background: var(--min-pod-soft);
+  border: 1px dashed var(--border-strong);
+  color: var(--min-ink-3);
 }
 .scope-pill-btn.is-empty-warn {
   background: var(--min-coral-soft);

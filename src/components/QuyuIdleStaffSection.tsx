@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
+import QuyuIdleCalendarMatrix from '@/components/QuyuIdleCalendarMatrix'
 import {
   computeLearningCoverage,
   type LearningCoverageInfo
@@ -19,10 +20,8 @@ import {
 import {
   BACKDROP_TRANSITION,
   BACKDROP_VARIANTS,
-  CARD_ITEM_VARIANTS,
   MODAL_VARIANTS,
-  SPRING_PANEL,
-  SPRING_TACTILE
+  SPRING_PANEL
 } from '@/lib/motion'
 import type { QuyuAccessContext } from '@/lib/quyu-access'
 import { toast } from '@/lib/toast'
@@ -61,13 +60,6 @@ interface IdlePersonCard {
   freeDateFullLabel: string
   /** 优先使用的首个空闲日期（优先 >= 今日） */
   firstFreeDate: string
-}
-
-const WEEKDAY_SHORT = ['一', '二', '三', '四', '五', '六', '日'] as const
-
-function getWeekdayShort(iso: string): string {
-  const dt = parseIsoDateLocal(iso)
-  return WEEKDAY_SHORT[(dt.getDay() + 6) % 7]
 }
 
 function getDayNumber(iso: string): number {
@@ -817,141 +809,17 @@ export function QuyuIdleStaffSection({
           {periodLabel} 暂无空闲人员
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {visibleCards.map((person, index) => {
-              const canDragToTimeline = !access.readOnly
-              return (
-                <motion.div
-                  key={person.key}
-                  layout
-                  initial={CARD_ITEM_VARIANTS.initial}
-                  animate={CARD_ITEM_VARIANTS.animate}
-                  exit={CARD_ITEM_VARIANTS.exit}
-                  transition={{
-                    ...SPRING_TACTILE,
-                    delay: Math.min(index, 8) * 0.024
-                  }}
-                  className="min-w-0"
-                >
-                  <div
-                    draggable={canDragToTimeline}
-                    onDragStart={(e) => {
-                      if (!canDragToTimeline) return
-                      e.dataTransfer.effectAllowed = 'move'
-                      e.dataTransfer.setData(
-                        'application/x-quyu-idle-staff',
-                        JSON.stringify({
-                          name: person.name,
-                          dept: person.dept,
-                          deptLabel: person.deptLabel,
-                          laneId: person.laneId,
-                          selectedDate: person.firstFreeDate
-                        })
-                      )
-                    }}
-                    className={`flex flex-col gap-2.5 rounded-[12px] bg-[var(--neutral-1)] px-3 py-2.5 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08)] transition-all duration-150 hover:-translate-y-[1px] hover:bg-[var(--neutral-3)]/70 hover:shadow-[0_8px_20px_-6px_rgba(15,23,42,0.14)] dark:bg-[var(--neutral-4)]/75 dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.45)] dark:hover:bg-[var(--neutral-4)] dark:hover:shadow-[0_10px_24px_-8px_rgba(0,0,0,0.6)]${
-                      canDragToTimeline
-                        ? ' cursor-grab select-none active:cursor-grabbing active:scale-[0.985]'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--neutral-3)] text-[12.5px] font-semibold text-[var(--ink-2)] dark:bg-[var(--neutral-4)]"
-                      >
-                        {person.name.slice(0, 1)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-[13px] font-semibold text-[var(--ink)]">
-                            {person.name}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5">
-                          <span
-                            className="inline-flex items-center rounded-full bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--ink-2)] dark:bg-[var(--neutral-4)]"
-                          >
-                            {person.deptLabel}
-                          </span>
-                          {person.groupLabel ? (
-                            <span className="truncate text-[10.5px] text-[var(--ink-3)]">
-                              {person.groupLabel}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      {canAssignTeaching && learningTodayList.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openTeachModal(person)
-                          }}
-                          className="shrink-0 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary)] transition-all duration-150 hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] active:scale-95"
-                        >
-                          去教学
-                        </button>
-                      ) : null}
-                    </div>
-
-                    {rangeMode === 'day' ? (
-                      <div
-                        className="flex items-center justify-between gap-2 rounded-[8px] bg-[var(--surface)]/90 px-2.5 py-1.5 text-[11px] dark:bg-[var(--neutral-4)]/80"
-                        title={`空闲日期：${person.freeDateFullLabel}`}
-                      >
-                        <span className="inline-flex items-center gap-1.5 font-mono font-medium tabular-nums text-[var(--ink)]">
-                          <i
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]"
-                            aria-hidden="true"
-                          />
-                          {formatShortMMDD(selectedDate)} 周{getWeekdayShort(selectedDate)}
-                        </span>
-                        <span className="font-medium text-[var(--primary)]">空闲</span>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] bg-[var(--bg-surface-subtle)] px-2.5 py-2 text-[11.5px]"
-                        title={`空闲日期：${person.freeDateFullLabel}`}
-                      >
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          {person.freeRanges.length === 0 ? (
-                            <span className="text-[var(--text-muted)]">暂无空闲</span>
-                          ) : (
-                            person.freeRanges.slice(0, 3).map((span) => (
-                              <button
-                                key={`${span.start}-${span.end}`}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  onFocusDate?.(span.start)
-                                }}
-                                className="inline-flex items-center rounded-[4px] bg-[#8B5CF6]/12 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#6D28D9] transition-colors hover:bg-[#8B5CF6]/22 dark:bg-[#A78BFA]/18 dark:text-[#DDD6FE]"
-                              >
-                                {span.start === span.end
-                                  ? formatShortMMDD(span.start)
-                                  : `${formatShortMMDD(span.start)}–${formatShortMMDD(span.end)}`}
-                              </button>
-                            ))
-                          )}
-                          {person.freeRanges.length > 3 ? (
-                            <span className="text-[10.5px] text-[var(--text-muted)]">
-                              +{person.freeRanges.length - 3}段
-                            </span>
-                          ) : null}
-                        </div>
-                        <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
-                          {person.freeDates.length}/{periodDates.length}天
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
-              )
-            })}
-          </AnimatePresence>
-        </div>
+        <QuyuIdleCalendarMatrix
+          persons={visibleCards}
+          periodDates={periodDates}
+          rangeMode={rangeMode}
+          todayIso={todayIso}
+          selectedDate={selectedDate}
+          canDragToTimeline={!access.readOnly}
+          showTeachAction={canAssignTeaching && learningTodayList.length > 0}
+          onFocusDate={onFocusDate}
+          onAssignTeach={(person) => openTeachModal(person)}
+        />
       )}
 
       {/* 主管专属：安排空闲人员去当天在学门店教学 */}
@@ -995,29 +863,6 @@ export function QuyuIdleStaffSection({
               </div>
 
               <div className="pxg-modal-body">
-                <div className="pxg-field">
-                  <label htmlFor="quyu-teach-person">带教人员</label>
-                  <SelectField
-                    id="quyu-teach-person"
-                    value={teachModal.person.key}
-                    placeholder="选择空闲人员"
-                    searchPlaceholder="搜索姓名…"
-                    options={[...quyuIdle, ...peixunIdle].map((p) => ({
-                      value: p.key,
-                      label: p.name,
-                      hint: p.deptLabel
-                    }))}
-                    onChange={(nextKey) => {
-                      const nextPerson = [...quyuIdle, ...peixunIdle].find(
-                        (p) => p.key === nextKey
-                      )
-                      if (nextPerson) {
-                        setTeachModal({ ...teachModal, person: nextPerson })
-                      }
-                    }}
-                  />
-                </div>
-
                 <div className="pxg-field">
                   <label htmlFor="quyu-teach-store">培训部在学门店</label>
                   <SelectField

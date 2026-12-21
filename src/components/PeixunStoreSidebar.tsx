@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
+import { PeixunWalletCardStack } from '@/components/PeixunWalletCardStack'
 import { QuyuInspectionTaskPanel } from '@/components/QuyuInspectionTaskPanel'
 import { QuyuTaskDeck } from '@/components/QuyuTaskDeck'
 import {
@@ -545,63 +546,97 @@ export function PeixunStoreSidebar({
             </button>
           )}
         </div>
-      ) : (
+      ) : compactMode ? (
         visibleStores.map((store) => {
           const isSelected = selectedStoreId === store.id
           const storeItems = openingItems
             .filter((it) => it.storeId === store.id)
             .sort((a, b) => a.startDate.localeCompare(b.startDate))
-
           const primaryItem = storeItems[0]
-          const primaryTs = primaryItem
-            ? trainingStoreMap.get(primaryItem.trainingStoreId)
-            : undefined
           const hasOverload = storeItems.some(
             (it) => getItemOverloadInfo(it, loadMap, trainingStores).isOverloaded
           )
-          const areaText = [store.province, store.city].filter(Boolean).join(' · ')
-          const trainees = matchStoreStaffAccounts(staffAccounts, store.id, store.name)
-          const traineeSummary = trainees
-            .map((t) => `${t.name}（${t.role}）`)
-            .join('、')
-          const isEditingThis = !readOnly && !compactMode && draft?.storeId === store.id
-          const canDragStore =
-            !readOnly &&
-            !isEditingThis &&
-            (!openingScheduleMode || Boolean(primaryItem) || Boolean(normalizeIsoDate(store.openedAt)))
-
           return (
             <div
               key={store.id}
               role="button"
               tabIndex={0}
-              draggable={canDragStore}
-              title={
-                readOnly
-                  ? '点击定位本人排期'
-                  : openingScheduleMode && !canDragStore
-                    ? '请先点击展开，设定门店开业时间并分配督导后自动排班上时间轴'
-                    : '点击筛选，或直接拖入右侧时间轴排期'
-              }
-              className={`px-store-card${
+              className={`px-store-card is-compact${
                 primaryItem ? ' is-scheduled' : ' is-unscheduled'
-              }${compactMode ? ' is-compact' : ''}${
-                isSelected ? ' is-selected' : ''
-              }${hasOverload ? ' is-overload' : ''}${
-                draggingStoreId === store.id ? ' is-dragging-card' : ''
-              }`}
-              onPointerDown={(e) => {
-                if (readOnly) return
-                if (e.button === 0) {
-                  pointerDownRef.current = {
-                    storeId: store.id,
-                    x: e.clientX,
-                    y: e.clientY
-                  }
-                }
+              }${isSelected ? ' is-selected' : ''}${hasOverload ? ' is-overload' : ''}`}
+              onClick={() => {
+                if (openingScheduleMode) return
+                onSelectStore(isSelected ? null : store.id)
+                const focusTarget =
+                  primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                onFocusDate(focusTarget)
               }}
-              onDragStart={(e) => {
-                if (readOnly || isEditingThis) {
+            >
+              <div className="px-store-card-top">
+                <span className="px-store-name-wrap" title={store.name}>
+                  {primaryItem ? (
+                    <span className="px-store-flag" aria-label="已排期" title="已排期">
+                      <Ico name="bookmark" size={14} />
+                    </span>
+                  ) : null}
+                  <span className="px-store-name">{store.name}</span>
+                </span>
+              </div>
+            </div>
+          )
+        })
+      ) : (
+        <PeixunWalletCardStack
+          selectedId={selectedStoreId}
+          onBringToFront={(storeId) => {
+            onSelectStore(storeId)
+          }}
+          cards={visibleStores.map((store) => {
+            const isSelected = selectedStoreId === store.id
+            const storeItems = openingItems
+              .filter((it) => it.storeId === store.id)
+              .sort((a, b) => a.startDate.localeCompare(b.startDate))
+
+            const primaryItem = storeItems[0]
+            const primaryTs = primaryItem
+              ? trainingStoreMap.get(primaryItem.trainingStoreId)
+              : undefined
+            const hasOverload = storeItems.some(
+              (it) => getItemOverloadInfo(it, loadMap, trainingStores).isOverloaded
+            )
+            const areaText = [store.province, store.city].filter(Boolean).join(' · ')
+            const trainees = matchStoreStaffAccounts(staffAccounts, store.id, store.name)
+            const traineeSummary = trainees
+              .map((t) => `${t.name}（${t.role}）`)
+              .join('、')
+            const isEditingThis = !readOnly && draft?.storeId === store.id
+            const canDragStore =
+              !readOnly &&
+              !isEditingThis &&
+              (!openingScheduleMode ||
+                Boolean(primaryItem) ||
+                Boolean(normalizeIsoDate(store.openedAt)))
+            const badgeText = hasOverload
+              ? '超上限'
+              : primaryTs
+                ? primaryTs.name
+                : labels.unassignedBadge
+
+            const canDragBackCard =
+              !readOnly &&
+              (!openingScheduleMode ||
+                Boolean(primaryItem) ||
+                Boolean(normalizeIsoDate(store.openedAt)))
+
+            return {
+              id: store.id,
+              name: store.name,
+              metaRight: store.openedAt ? store.openedAt.slice(5) : badgeText,
+              isScheduled: Boolean(primaryItem),
+              isOverload: hasOverload,
+              draggable: canDragBackCard,
+              onDragStart: (e) => {
+                if (!canDragBackCard) {
                   e.preventDefault()
                   return
                 }
@@ -622,287 +657,354 @@ export function PeixunStoreSidebar({
                 )
                 e.dataTransfer.setData('text/plain', store.name)
                 setDraggingStoreId(store.id)
-              }}
-              onDragEnd={(e) => {
+              },
+              onDragEnd: () => {
                 setDraggingStoreId(null)
-                const down = pointerDownRef.current
-                pointerDownRef.current = null
-                if (
-                  !openingScheduleMode &&
-                  down &&
-                  down.storeId === store.id &&
-                  e.dataTransfer?.dropEffect === 'none' &&
-                  Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12
-                ) {
-                  onSelectStore(isSelected ? null : store.id)
-                }
-              }}
-              onClick={() => {
-                pointerDownRef.current = null
-                if (openingScheduleMode) return
-                onSelectStore(isSelected ? null : store.id)
-                const focusTarget =
-                  primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
-                onFocusDate(focusTarget)
-              }}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget || openingScheduleMode) return
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  onSelectStore(isSelected ? null : store.id)
-                  const focusTarget =
-                    primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
-                  onFocusDate(focusTarget)
-                }
-              }}
-            >
-              <div className="px-store-card-top">
-                <span className="px-store-name-wrap" title={store.name}>
-                  {primaryItem ? (
-                    <span className="px-store-flag" aria-label="已排期" title="已排期">
-                      <Ico name="bookmark" size={14} />
-                    </span>
-                  ) : null}
-                  <span className="px-store-name">{store.name}</span>
-                </span>
-                {!compactMode &&
-                  (hasOverload ? (
-                    <span className="px-store-count is-danger">超上限</span>
-                  ) : primaryTs ? (
-                    <span className="px-store-count">{primaryTs.name}</span>
-                  ) : (
-                    <span className="px-store-count is-muted">
-                      {labels.unassignedBadge}
-                    </span>
-                  ))}
-              </div>
-
-              {!compactMode && (areaText || store.franchiseeName) && (
-                <div className="px-store-meta">
-                  {[areaText, store.franchiseeName && `加盟商 ${store.franchiseeName}`]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              )}
-
-              {!compactMode &&
-                (store.openedAt || (!openingScheduleMode && store.regionalManager)) && (
-                  <div className="px-store-open">
-                    <Ico name="calendar" size={11} />
-                    <span>
-                      {store.openedAt ? `预计开业 ${store.openedAt}` : ''}
-                      {store.openedAt && !openingScheduleMode && store.regionalManager
-                        ? ' · '
-                        : ''}
-                      {!openingScheduleMode && store.regionalManager
-                        ? `区域管理 ${store.regionalManager}`
-                        : ''}
-                    </span>
-                  </div>
-                )}
-
-              {!compactMode && (
+              },
+              renderFront: () => (
                 <div
-                  className={`px-store-trainees${trainees.length === 0 ? ' is-empty' : ''}`}
-                  title={traineeSummary || '请前往「加盟商管理」为该门店开通员工账号'}
-                >
-                  <Ico name="user" size={11} />
-                  <span>
-                    {trainees.length > 0
-                      ? `培训人员：${trainees.map((t) => t.name).join('、')}（${trainees.length}人）`
-                      : '培训人员：暂未创建员工账号'}
-                  </span>
-                </div>
-              )}
-
-              {!compactMode && primaryItem && (
-                <div
-                  className={`px-store-sched-line${hasOverload ? ' is-danger' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelectStore(store.id)
-                    onFocusDate(primaryItem.startDate)
-                  }}
-                  title="点击定位到甘特图对应日期"
-                >
-                  <span className="px-store-sched-range">
-                    {formatShortMMDD(primaryItem.startDate)} ~{' '}
-                    {formatShortMMDD(primaryItem.endDate)}（
-                    {Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)}
-                    天）
-                  </span>
-                  {storeItems.length > 1 && (
-                    <span className="px-store-sched-extra">
-                      +{storeItems.length - 1}段
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {!readOnly && !compactMode && (
-                <div className="px-store-actions">
-                  <button
-                    type="button"
-                    className="px-store-edit-btn"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onSelectStore(store.id)
-                      openEditor(store, primaryItem)
-                    }}
-                  >
-                    <Ico name="calendar" size={11} />
-                    <span>
-                      {isEditingThis && draft?.itemId === primaryItem?.id
-                        ? '收起排期'
-                        : primaryItem
-                          ? labels.editBtnLabel
-                          : labels.assignBtnLabel}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {!readOnly && isEditingThis && draft && (
-                <div
-                  className="px-store-editor"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="px-inline-field">
-                    <label htmlFor={`px-ts-${store.id}`}>
-                      {labels.laneFieldLabel}
-                    </label>
-                    {(() => {
-                      const eligible = eligibleLanesForStore(store)
-                      return (
-                        <SelectField
-                          id={`px-ts-${store.id}`}
-                          value={draft.trainingStoreId}
-                          disabled={eligible.length === 0}
-                          placeholder="暂无可安排人员"
-                          options={
-                            eligible.length === 0
-                              ? [{ value: '', label: '暂无可安排人员（请先在人员权限添加）', disabled: true }]
-                              : eligible.map((ts) => ({
-                                  value: ts.id,
-                                  label: openingScheduleMode
-                                    ? ts.name
-                                    : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`
-                                }))
-                          }
-                          onChange={(next) =>
-                            setDraft({ ...draft, trainingStoreId: next })
-                          }
-                        />
-                      )
-                    })()}
-                  </div>
-
-                  {openingScheduleMode ? null : (
-                    <div className="px-inline-dates">
-                      <div className="px-inline-field">
-                        <label>开始日期</label>
-                        <HandoverDatePicker
-                          value={draft.startDate}
-                          format="iso"
-                          size="sm"
-                          minDate={todayIso}
-                          allowClear={false}
-                          placeholder="选择开始日期"
-                          onChange={(nextStart) => {
-                            if (!nextStart) return
-                            setDraft({
-                              ...draft,
-                              startDate: nextStart,
-                              endDate:
-                                draft.endDate < nextStart
-                                  ? nextStart
-                                  : draft.endDate
-                            })
-                          }}
-                        />
-                      </div>
-                      <div className="px-inline-field">
-                        <label>结束日期</label>
-                        <HandoverDatePicker
-                          value={draft.endDate}
-                          format="iso"
-                          size="sm"
-                          minDate={draft.startDate || todayIso}
-                          allowClear={false}
-                          placeholder="选择结束日期"
-                          onChange={(nextEnd) => {
-                            if (!nextEnd) return
-                            setDraft({ ...draft, endDate: nextEnd })
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="px-inline-field">
-                    <label htmlFor={`px-note-${store.id}`}>排期备注</label>
-                    <input
-                      id={`px-note-${store.id}`}
-                      type="text"
-                      placeholder={labels.notesPlaceholder}
-                      value={draft.description}
-                      onChange={(e) =>
-                        setDraft({ ...draft, description: e.target.value })
+                  role="button"
+                  tabIndex={0}
+                  draggable={canDragStore}
+                  title={
+                    readOnly
+                      ? '点击定位本人排期'
+                      : openingScheduleMode && !canDragStore
+                        ? '请先点击展开，设定门店开业时间并分配督导后自动排班上时间轴'
+                        : '点击筛选，或直接拖入右侧时间轴排期'
+                  }
+                  className={`px-store-card !rounded-2xl !p-1.5${
+                    primaryItem ? ' is-scheduled' : ' is-unscheduled'
+                  }${isSelected ? ' is-selected' : ''}${
+                    hasOverload ? ' is-overload' : ''
+                  }${draggingStoreId === store.id ? ' is-dragging-card' : ''}`}
+                  onPointerDown={(e) => {
+                    if (readOnly) return
+                    if (e.button === 0) {
+                      pointerDownRef.current = {
+                        storeId: store.id,
+                        x: e.clientX,
+                        y: e.clientY
                       }
-                    />
-                  </div>
-
-                  {conflictInfo && conflictInfo.overloadedDays.length > 0 && (
-                    <div className="px-inline-alert is-danger">
-                      超出{labels.laneLimitPrefix}！
-                      {conflictInfo.overloadedDays
-                        .slice(0, 3)
-                        .map((d) => formatShortMMDD(d.date))
-                        .join('、')}
-                      {conflictInfo.overloadedDays.length > 3
-                        ? ` 等 ${conflictInfo.overloadedDays.length} 天`
-                        : ` 共 ${conflictInfo.overloadedDays.length} 天`}
-                      将达 {conflictInfo.maxCount}/{conflictInfo.capacity}{' '}
-                      {labels.capacityUnit}（保存后将标红提醒）
+                    }
+                  }}
+                  onDragStart={(e) => {
+                    if (readOnly || isEditingThis) {
+                      e.preventDefault()
+                      return
+                    }
+                    const spanDays = primaryItem
+                      ? Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)
+                      : openingScheduleMode
+                        ? effectiveOpeningDays
+                        : 7
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData(
+                      'application/x-peixun-store',
+                      JSON.stringify({
+                        storeId: store.id,
+                        storeName: store.name,
+                        primaryItemId: primaryItem?.id ?? null,
+                        spanDays
+                      })
+                    )
+                    e.dataTransfer.setData('text/plain', store.name)
+                    setDraggingStoreId(store.id)
+                  }}
+                  onDragEnd={(e) => {
+                    setDraggingStoreId(null)
+                    const down = pointerDownRef.current
+                    pointerDownRef.current = null
+                    if (
+                      !openingScheduleMode &&
+                      down &&
+                      down.storeId === store.id &&
+                      e.dataTransfer?.dropEffect === 'none' &&
+                      Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12
+                    ) {
+                      onSelectStore(isSelected ? null : store.id)
+                    }
+                  }}
+                  onClick={() => {
+                    pointerDownRef.current = null
+                    if (openingScheduleMode) return
+                    onSelectStore(isSelected ? null : store.id)
+                    const focusTarget =
+                      primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                    onFocusDate(focusTarget)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget || openingScheduleMode) return
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      onSelectStore(isSelected ? null : store.id)
+                      const focusTarget =
+                        primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                      onFocusDate(focusTarget)
+                    }
+                  }}
+                >
+                  {/* 内层虚线框（对齐参考图 PaymentWallet 银行卡风格） */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-dashed border-[var(--border-strong)] px-3.5 pt-3 pb-3 dark:border-white/18">
+                    <div className="px-store-card-top">
+                      <span className="px-store-name-wrap" title={store.name}>
+                        {primaryItem ? (
+                          <span className="px-store-flag" aria-label="已排期" title="已排期">
+                            <Ico name="bookmark" size={14} />
+                          </span>
+                        ) : null}
+                        <span className="px-store-name text-[13.5px] font-semibold">
+                          {store.name}
+                        </span>
+                      </span>
+                      {hasOverload ? (
+                        <span className="px-store-count is-danger">超上限</span>
+                      ) : primaryTs ? (
+                        <span className="px-store-count">{primaryTs.name}</span>
+                      ) : (
+                        <span className="px-store-count is-muted">
+                          {labels.unassignedBadge}
+                        </span>
+                      )}
                     </div>
-                  )}
 
-                  <div className="px-inline-foot">
-                    {draft.itemId ? (
-                      <button
-                        type="button"
-                        className="px-inline-del"
-                        onClick={() =>
-                          handleDelete(draft.itemId as string, store.name)
-                        }
+                    {areaText ? (
+                      <div className="px-store-meta -mt-1.5 text-[11px]">{areaText}</div>
+                    ) : null}
+
+                    {/* 适配窄栏与宽栏的紧凑核心信息卡（避免 3 列挤断文字） */}
+                    <div className="flex flex-col gap-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                          <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
+                            预计开业
+                          </span>
+                          <span className="truncate font-mono text-[11.5px] font-medium tabular-nums text-[var(--ink-1)]">
+                            {store.openedAt ? store.openedAt.slice(5) : '-'}
+                          </span>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                          <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
+                            加盟商
+                          </span>
+                          <span className="truncate text-[11.5px] font-medium text-[var(--ink-1)]">
+                            {store.franchiseeName ||
+                              (store.regionalManager && store.regionalManager !== '-'
+                                ? store.regionalManager
+                                : '-')}
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]"
+                        title={traineeSummary || '请前往「加盟商管理」为该门店开通员工账号'}
                       >
-                        删除
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                    <div className="px-inline-foot-right">
-                      <button
-                        type="button"
-                        className="px-inline-btn"
-                        onClick={() => setDraft(null)}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        className="px-inline-btn is-primary"
-                        onClick={() => handleSave(store)}
-                      >
-                        {openingScheduleMode ? '保存并自动排班' : '保存排期'}
-                      </button>
+                        <span className="whitespace-nowrap text-[10.5px] text-[var(--ink-3)]">
+                          培训人员
+                        </span>
+                        <span
+                          className={`truncate font-mono text-[11.5px] font-medium tabular-nums ${
+                            trainees.length > 0 ? 'text-[var(--ink-1)]' : 'text-[var(--ink-3)]'
+                          }`}
+                        >
+                          {trainees.length > 0
+                            ? `${trainees.map((t) => t.name).slice(0, 2).join('、')}（${trainees.length}人）`
+                            : '暂未建号'}
+                        </span>
+                      </div>
                     </div>
+
+                    {primaryItem ? (
+                      <div
+                        className={`px-store-sched-line${hasOverload ? ' is-danger' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onSelectStore(store.id)
+                          onFocusDate(primaryItem.startDate)
+                        }}
+                        title="点击定位到甘特图对应日期"
+                      >
+                        <span className="px-store-sched-range">
+                          {formatShortMMDD(primaryItem.startDate)} ~{' '}
+                          {formatShortMMDD(primaryItem.endDate)}（
+                          {Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)}
+                          天）
+                        </span>
+                        {storeItems.length > 1 ? (
+                          <span className="px-store-sched-extra">
+                            +{storeItems.length - 1}段
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {!readOnly ? (
+                      <div className="px-store-actions !mt-0">
+                        <button
+                          type="button"
+                          className="px-store-edit-btn w-full justify-center"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onSelectStore(store.id)
+                            openEditor(store, primaryItem)
+                          }}
+                        >
+                          <Ico name="calendar" size={11} />
+                          <span>
+                            {isEditingThis && draft?.itemId === primaryItem?.id
+                              ? '收起排期'
+                              : primaryItem
+                                ? labels.editBtnLabel
+                                : labels.assignBtnLabel}
+                          </span>
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {!readOnly && isEditingThis && draft ? (
+                      <div
+                        className="px-store-editor !mt-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="px-inline-field">
+                          <label htmlFor={`px-ts-${store.id}`}>
+                            {labels.laneFieldLabel}
+                          </label>
+                          {(() => {
+                            const eligible = eligibleLanesForStore(store)
+                            return (
+                              <SelectField
+                                id={`px-ts-${store.id}`}
+                                value={draft.trainingStoreId}
+                                disabled={eligible.length === 0}
+                                placeholder="暂无可安排人员"
+                                options={
+                                  eligible.length === 0
+                                    ? [{ value: '', label: '暂无可安排人员（请先在人员权限添加）', disabled: true }]
+                                    : eligible.map((ts) => ({
+                                        value: ts.id,
+                                        label: openingScheduleMode
+                                          ? ts.name
+                                          : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`
+                                      }))
+                                }
+                                onChange={(next) =>
+                                  setDraft({ ...draft, trainingStoreId: next })
+                                }
+                              />
+                            )
+                          })()}
+                        </div>
+
+                        {openingScheduleMode ? null : (
+                          <div className="px-inline-dates">
+                            <div className="px-inline-field">
+                              <label>开始日期</label>
+                              <HandoverDatePicker
+                                value={draft.startDate}
+                                format="iso"
+                                size="sm"
+                                minDate={todayIso}
+                                allowClear={false}
+                                placeholder="开始"
+                                onChange={(nextStart) => {
+                                  if (!nextStart) return
+                                  setDraft({
+                                    ...draft,
+                                    startDate: nextStart,
+                                    endDate:
+                                      draft.endDate < nextStart
+                                        ? nextStart
+                                        : draft.endDate
+                                  })
+                                }}
+                              />
+                            </div>
+                            <div className="px-inline-field">
+                              <label>结束日期</label>
+                              <HandoverDatePicker
+                                value={draft.endDate}
+                                format="iso"
+                                size="sm"
+                                minDate={draft.startDate || todayIso}
+                                allowClear={false}
+                                placeholder="结束"
+                                onChange={(nextEnd) => {
+                                  if (!nextEnd) return
+                                  setDraft({ ...draft, endDate: nextEnd })
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="px-inline-field">
+                          <label htmlFor={`px-note-${store.id}`}>排期备注</label>
+                          <input
+                            id={`px-note-${store.id}`}
+                            type="text"
+                            placeholder={labels.notesPlaceholder}
+                            value={draft.description}
+                            onChange={(e) =>
+                              setDraft({ ...draft, description: e.target.value })
+                            }
+                          />
+                        </div>
+
+                        {conflictInfo && conflictInfo.overloadedDays.length > 0 ? (
+                          <div className="px-inline-alert is-danger">
+                            超出{labels.laneLimitPrefix}！
+                            {conflictInfo.overloadedDays
+                              .slice(0, 3)
+                              .map((d) => formatShortMMDD(d.date))
+                              .join('、')}
+                            {conflictInfo.overloadedDays.length > 3
+                              ? ` 等 ${conflictInfo.overloadedDays.length} 天`
+                              : ` 共 ${conflictInfo.overloadedDays.length} 天`}
+                            将达 {conflictInfo.maxCount}/{conflictInfo.capacity}{' '}
+                            {labels.capacityUnit}（保存后将标红提醒）
+                          </div>
+                        ) : null}
+
+                        <div className="px-inline-foot">
+                          {draft.itemId ? (
+                            <button
+                              type="button"
+                              className="px-inline-del"
+                              onClick={() =>
+                                handleDelete(draft.itemId as string, store.name)
+                              }
+                            >
+                              删除
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                          <div className="px-inline-foot-right">
+                            <button
+                              type="button"
+                              className="px-inline-btn"
+                              onClick={() => setDraft(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              className="px-inline-btn is-primary"
+                              onClick={() => handleSave(store)}
+                            >
+                              {openingScheduleMode ? '保存并自动排班' : '保存排期'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
-              )}
-            </div>
-          )
-        })
+              )
+            }
+          })}
+        />
       )}
     </>
   )

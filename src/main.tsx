@@ -4,17 +4,17 @@ import { MotionConfig } from 'motion/react'
 import { IS_STANDALONE_LEARNER } from './api/client'
 import { detectStoredSessionScope, initCloudSync } from './api/cloud-sync'
 import { initTheme } from './lib/theme'
+import { initUiScale } from './lib/ui-scale'
 import './styles/tailwind.css'
-import '@fontsource-variable/inter'
-import '@fontsource-variable/noto-sans-sc'
 import './styles/fonts.css'
 import './styles/base.css'
 import './styles/extra.css'
 import './styles/minimal.css'
 import './styles/theme.css'
 
-/* 首帧渲染前落主题，避免刷新时先亮后暗 */
+/* 首帧渲染前落主题与默认视距缩放，避免刷新时闪烁 */
 initTheme()
+initUiScale()
 
 /*
  * 按当前会话范围同步云端数据：

@@ -6,6 +6,7 @@ import Ico from '@/components/Ico'
 import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
 import LocationReviewModal from '@/components/LocationReviewModal'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
+import HomeTrendShaderChart from '@/components/HomeTrendShaderChart'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
@@ -127,8 +128,6 @@ const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digi
 
 /* ------------------------------ 小图表 ------------------------------ */
 
-const axisPointerLabel = { backgroundColor: '#14151E', borderRadius: 4, fontSize: 10 }
-
 /* 图表里的浮层与空槽色：跟随主题，避免深色下白底/浅灰条刺眼 */
 function chartInk(theme: Theme) {
   const dark = theme === 'dark'
@@ -225,77 +224,6 @@ function memberOption(theme: Theme): EChartsCoreOption {
             { offset: 1, color: areaEnd }
           ])
         }
-      }
-    ]
-  }
-}
-
-function trendOption(theme: Theme): EChartsCoreOption {
-  const ink = chartInk(theme)
-  return {
-    backgroundColor: 'transparent',
-    animationDuration: 800,
-    grid: { left: 2, right: 2, top: 6, bottom: 4 },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'line', lineStyle: { color: theme === 'dark' ? 'rgba(183,166,248,.4)' : 'rgba(36,36,41,.18)' }, label: axisPointerLabel },
-      backgroundColor: ink.tooltipBg,
-      borderColor: ink.tooltipBorder,
-      borderWidth: 1,
-      padding: [7, 10],
-      extraCssText: `border-radius:8px;box-shadow:0 12px 26px -20px ${ink.tooltipShadow};`,
-      textStyle: { color: ink.tooltipInk, fontSize: 10.5 },
-      formatter: (params: unknown) => {
-        const list = params as { axisValue: string; seriesName: string; value: number }[]
-        const head = `<div style="font-weight:700;margin-bottom:3px;">${list[0].axisValue}</div>`
-        return (
-          head +
-          list
-            .map(
-              (p) =>
-                `<div style="display:flex;justify-content:space-between;gap:14px;">` +
-                `<span style="color:${ink.tooltipMuted};">${p.seriesName}</span><b>${p.value}</b></div>`
-            )
-            .join('')
-        )
-      }
-    },
-    xAxis: { type: 'category', data: months, show: false, boundaryGap: false },
-    yAxis: {
-      type: 'value',
-      show: true,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { show: false },
-      splitLine: { show: true, lineStyle: { color: ink.grid, type: 'dashed' } }
-    },
-    series: [
-      {
-        name: '新开',
-        type: 'line',
-        smooth: true,
-        symbol: 'none',
-        data: openedSeries,
-        lineStyle: {
-          width: 2.2,
-          color: ink.accent,
-          shadowColor: theme === 'dark' ? 'rgba(183,166,248,.3)' : 'rgba(99,91,255,.12)',
-          shadowBlur: theme === 'dark' ? 9 : 4
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: theme === 'dark' ? 'rgba(183,166,248,.2)' : 'rgba(99,91,255,.16)' },
-            { offset: 1, color: 'rgba(99,91,255,0)' }
-          ])
-        }
-      },
-      {
-        name: '关闭',
-        type: 'line',
-        smooth: true,
-        symbol: 'none',
-        data: closedSeries,
-        lineStyle: { width: 1.6, color: ink.warm }
       }
     ]
   }
@@ -997,7 +925,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   const salesEl = useRef<HTMLDivElement | null>(null)
   const memberEl = useRef<HTMLDivElement | null>(null)
-  const trendEl = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!isGlobal) return
@@ -1040,7 +967,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       raf2 = requestAnimationFrame(() => {
         mountChart(salesEl.current, salesOption(theme))
         mountChart(memberEl.current, memberOption(theme))
-        mountChart(trendEl.current, trendOption(theme))
       })
     })
 
@@ -1059,6 +985,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     <div className="page-dense home-page">
       {isGlobal ? (
         <>
+          <div className="mb-4">
+            <YunamanLineBanner />
+          </div>
           <header className="home-top">
             <div>
               <h1 className="home-title">全国门店分布看板</h1>
@@ -1276,7 +1205,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   </div>
                 </div>
                 <div className="home-trend-chart">
-                  <div ref={trendEl} className="home-trend-canvas"></div>
+                  <div className="home-trend-canvas">
+                    <HomeTrendShaderChart
+                      labels={months}
+                      opened={openedSeries}
+                      closed={closedSeries}
+                    />
+                  </div>
                   <div className="home-legend">
                     <span>
                       <i className="open"></i>新开门店
@@ -1292,8 +1227,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
         </>
       ) : (
         <div className="min-dept-page">
-          <YunamanLineBanner deptName={dept?.name} />
-
           {/* 主视觉区域：顶部阶段切换栏 + 下方工作台主体 */}
           <section className="min-flow-shell">
             <div className={`min-flow-top-band${dept?.key === 'quyu' && quyuAccess ? ' has-quyu-bar' : ''}`}>
@@ -1713,9 +1646,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         : isKefuStageCard
                           ? (kefuStageCounts[task.name] ?? 0)
                           : visibleCases.filter((c) => c.currentTaskId === task.id).length
-                      const cardTone = (['sky', 'violet', 'emerald', 'amber', 'coral'] as const)[
-                        stepIdx % 5
-                      ]
+                      const cardTone = (
+                        ['sky', 'violet', 'emerald', 'amber', 'coral', 'teal', 'indigo', 'pink'] as const
+                      )[stepIdx % 8]
 
                       return (
                         <div key={task.id} className="min-stage-group">

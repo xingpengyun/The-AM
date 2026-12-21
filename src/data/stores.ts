@@ -10,7 +10,7 @@ import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
 import { pushLeadAssignNotification } from '@/data/notifications'
-import { quyuSupervisorStore } from '@/data/peixun-gantt'
+import { peixunScheduleStore, quyuSupervisorStore } from '@/data/peixun-gantt'
 import type { PageResult } from '@/services/api'
 import { backendRequest } from '@/services/backendClient'
 import { findRegionalManagerByProvince, getSession } from '@/utils/auth'
@@ -131,6 +131,7 @@ export const MENU_PRICING_OPTIONS: string[] = [
 ]
 
 import { CHINA_REGIONS } from '@/data/china-regions'
+import { generateDemoStores } from '@/data/stores-seed'
 
 export const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
   CHINA_REGIONS.map((reg) => [reg.province, reg.cities])
@@ -138,9 +139,10 @@ export const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
 
 export const PROVINCE_LIST: string[] = CHINA_REGIONS.map((reg) => reg.province)
 
-export const initialStoreRecords: StoreRecord[] = []
+export const initialStoreRecords: StoreRecord[] = generateDemoStores(100)
 
 const STORAGE_KEY = 'bonbon:stores-directory:v2'
+const DEMO_100_SEED_FLAG = 'bonbon:stores-demo-100:v1'
 
 function loadStores(): StoreRecord[] {
   try {
@@ -185,7 +187,27 @@ function loadStores(): StoreRecord[] {
   return initialStoreRecords
 }
 
-let memoryStores: StoreRecord[] = loadStores()
+let memoryStores: StoreRecord[] = (() => {
+  const loaded = loadStores()
+  if (typeof window !== 'undefined') {
+    try {
+      if (!window.localStorage.getItem(DEMO_100_SEED_FLAG)) {
+        const existingIds = new Set(loaded.map((s) => s.id))
+        const existingNames = new Set(loaded.map((s) => s.name))
+        const toAppend = initialStoreRecords.filter(
+          (s) => !existingIds.has(s.id) && !existingNames.has(s.name)
+        )
+        const merged = [...loaded, ...toAppend]
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+        window.localStorage.setItem(DEMO_100_SEED_FLAG, '1')
+        return merged
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+  return loaded
+})()
 const listeners = new Set<() => void>()
 
 if (typeof window !== 'undefined') {
@@ -302,7 +324,10 @@ export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): v
 }
 
 export function deleteStoreRecord(id: string): void {
+  const removed = memoryStores.find((item) => item.id === id)
   commit(memoryStores.filter((item) => item.id !== id))
+  peixunScheduleStore.deleteItemsByStore(id, removed?.name)
+  quyuSupervisorStore.deleteItemsByStore(id, removed?.name)
   void backendRequest<{ id: string }>(`/api/stores/${encodeURIComponent(id)}`, {
     method: 'DELETE'
   })

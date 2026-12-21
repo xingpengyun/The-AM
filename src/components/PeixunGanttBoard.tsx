@@ -62,8 +62,8 @@ type ZoomMode = 'month' | 'week'
 
 const DAY_WIDTH_MONTH = 42
 const DAY_WIDTH_WEEK = 78
-const LANE_COL_WIDTH_DESKTOP = 168
-const LANE_COL_WIDTH_MOBILE = 128
+const LANE_COL_WIDTH_DESKTOP = 124
+const LANE_COL_WIDTH_MOBILE = 104
 const TRACK_HEIGHT = 50
 const LANE_PAD = 10
 const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六']
@@ -934,11 +934,32 @@ export function PeixunGanttBoard({
     }
   }
 
+  const cleanupLinkedQuyuTeachingItems = (deletedItem?: PeixunGanttItem | null) => {
+    if (!deletedItem || scheduleStore !== peixunScheduleStore) return
+    const cleanId = (deletedItem.storeId ?? '').trim()
+    const cleanName = (deletedItem.storeName ?? '').trim()
+    if (!cleanId && !cleanName) return
+    for (const qItem of quyuSupervisorStore.getItems()) {
+      if (qItem.taskKind !== 'teaching') continue
+      const sameStore =
+        (cleanId && qItem.storeId === cleanId) ||
+        (cleanName && (qItem.storeName ?? '').trim() === cleanName)
+      if (!sameStore) continue
+      const overlaps =
+        qItem.startDate <= deletedItem.endDate &&
+        deletedItem.startDate <= qItem.endDate
+      if (overlaps) {
+        quyuSupervisorStore.deleteItem(qItem.id)
+      }
+    }
+  }
+
   const handleDeleteModal = () => {
     if (!modal?.id) return
     const deletedItem = items.find((it) => it.id === modal.id)
     scheduleStore.deleteItem(modal.id)
     cleanupTeachingSupportTags(deletedItem)
+    cleanupLinkedQuyuTeachingItems(deletedItem)
     setModal(null)
     toast(`已删除该条${labels.scheduleNoun}`, 'info')
   }
@@ -994,6 +1015,7 @@ export function PeixunGanttBoard({
       return
     }
     scheduleStore.deleteItem(item.id)
+    cleanupLinkedQuyuTeachingItems(item)
     setAssessmentItem(null)
     toast(
       `已将「${saved.name}」培训考核归档至「全门店管理 → 门店培训信息」，并移出当前排期表`,
@@ -1707,13 +1729,7 @@ export function PeixunGanttBoard({
                       className="pxg-lane-label"
                       style={{ width: `${laneColWidth}px` }}
                     >
-                      {!isQuyuBoard ? (
-                        <span className="pxg-lane-idx" aria-hidden="true">
-                          {String(laneIdx + 1).padStart(2, '0')}
-                        </span>
-                      ) : null}
                       <div className="pxg-lane-title-row">
-                        <span className={`pxg-tone-swatch is-${ts.tone}`} />
                         <span className="pxg-lane-name" title={ts.name}>
                           {ts.name}
                         </span>
@@ -1889,6 +1905,8 @@ export function PeixunGanttBoard({
                           const isStoreDimmed = Boolean(
                             selectedStoreId && item.storeId !== selectedStoreId
                           )
+                          const isNarrowBar = widthPx < 64
+                          const isCompactBar = !isNarrowBar && widthPx < 140
                           return (
                             <div
                               key={item.id}
@@ -1896,7 +1914,9 @@ export function PeixunGanttBoard({
                                 isDragging ? ' is-dragging' : ''
                               }${isDone ? ' is-completed' : ''}${
                                 overload.isOverloaded ? ' is-over-capacity' : ''
-                              }${isStoreDimmed ? ' is-store-dimmed' : ''}`}
+                              }${isStoreDimmed ? ' is-store-dimmed' : ''}${
+                                isNarrowBar ? ' is-narrow' : isCompactBar ? ' is-compact' : ''
+                              }`}
                               style={{
                                 left: `${leftPx}px`,
                                 width: `${widthPx}px`,

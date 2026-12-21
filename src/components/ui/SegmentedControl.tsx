@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { motion } from 'motion/react'
-import { springBouncy, springSnappy } from '@/lib/motion'
+import { SPRING_PILL, springSnappy } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export interface SegmentedOption<T extends string | number> {
@@ -64,7 +64,7 @@ export function SegmentedControl<T extends string | number>({
             {isSelected ? (
               <motion.span
                 layoutId={pillId}
-                transition={springBouncy}
+                transition={SPRING_PILL}
                 className="ui-segmented-pill"
                 aria-hidden="true"
               />

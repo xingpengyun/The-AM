@@ -142,7 +142,7 @@ export function KefuBoardFilterBar({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {/* 紧凑搜索框 */}
-      <label className="relative flex h-7 w-44 max-w-[44vw] items-center gap-1.5 rounded-full bg-[var(--min-pod)] px-2.5 text-[11.5px] text-[var(--min-ink)] transition-colors focus-within:bg-[var(--surface)] focus-within:shadow-[0_2px_8px_-2px_rgba(15,23,42,0.12)] sm:w-52">
+      <label className="relative flex h-8 w-44 max-w-[44vw] items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-[var(--min-pod-soft)] px-3 text-[11.5px] text-[var(--min-ink)] transition-all hover:border-[var(--border-strong)] focus-within:border-[var(--primary)] focus-within:bg-[var(--surface)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] sm:w-56">
         <Ico name="search" size={12} className="shrink-0 text-[var(--min-ink-3)]" />
         <input
           type="text"
@@ -150,7 +150,7 @@ export function KefuBoardFilterBar({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="搜门店 / 未完成项（冻品、餐具…）"
           aria-label="搜索门店或未完成阶段与分支"
-          className="min-w-0 flex-1 bg-transparent text-[11.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] focus:outline-none"
+          className="min-w-0 flex-1 !border-0 bg-transparent text-[11.5px] text-[var(--min-ink)] !shadow-none !ring-0 placeholder:text-[var(--min-ink-3)] focus:outline-none"
         />
         {searchQuery ? (
           <button
@@ -172,10 +172,10 @@ export function KefuBoardFilterBar({
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex h-7 max-w-[190px] items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+        className={`inline-flex h-8 max-w-[190px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
           hasFilterActive
-            ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
-            : 'bg-[var(--min-pod)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+            ? 'border-transparent bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
+            : 'border-[var(--border-default)] bg-[var(--min-pod-soft)] text-[var(--min-ink-2)] hover:border-[var(--border-strong)] hover:text-[var(--min-ink)]'
         }`}
       >
         <Ico name="filter" size={11} className="shrink-0" />

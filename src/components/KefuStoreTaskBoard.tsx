@@ -1303,13 +1303,6 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                   className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left outline-none"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{
-                        backgroundColor:
-                          STAGE_STYLE[currentStage]?.dot ?? 'var(--min-blue)'
-                      }}
-                    />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-[13.5px] font-bold text-[var(--min-ink)]">

@@ -988,7 +988,7 @@ export default function PermissionsView() {
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
-                            className={`scope-pill-btn${!row.modules.includes('inspection') ? ' is-empty-warn' : ''}`}
+                            className={`scope-pill-btn ${row.modules.includes('inspection') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'inspection')}
                             title="点击切换「督导巡店」模块权限"
                           >
@@ -998,7 +998,7 @@ export default function PermissionsView() {
                           </button>
                           <button
                             type="button"
-                            className={`scope-pill-btn${!row.modules.includes('training') ? ' is-empty-warn' : ''}`}
+                            className={`scope-pill-btn ${row.modules.includes('training') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'training')}
                             title="点击切换「加盟商管理」模块权限"
                           >
@@ -1008,7 +1008,7 @@ export default function PermissionsView() {
                           </button>
                           <button
                             type="button"
-                            className={`scope-pill-btn${!row.modules.includes('course_manage') ? ' is-empty-warn' : ''}`}
+                            className={`scope-pill-btn ${row.modules.includes('course_manage') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'course_manage')}
                             title="点击切换「培训管理」模块权限"
                           >

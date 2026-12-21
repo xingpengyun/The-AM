@@ -218,6 +218,17 @@ export function OpeningPreForm({
 }: OpeningPreFormProps) {
   const [fillDate, setFillDate] = useState(defaultDate)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(
+    () => new Set(['b1', 'm1', 'n1'])
+  )
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
   const [basicItems, setBasicItems] = useState<OpeningPreCheckItem[]>(() =>
     makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6']))
   )
@@ -287,50 +298,93 @@ export function OpeningPreForm({
           </div>
         </div>
 
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className={`rounded-xl bg-[var(--ios-surface)] p-2.5 transition ${
-                item.checked ? '' : 'opacity-65'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  setItems((prev) =>
-                    prev.map((x) => (x.id === item.id ? { ...x, checked: !x.checked } : x))
-                  )
-                }
-                className="flex w-full items-center justify-between gap-2 text-left active:scale-[0.99]"
+        <div className="divide-y divide-[var(--border-default,rgba(24,24,27,0.08))] overflow-hidden rounded-xl border border-[var(--border-default,rgba(24,24,27,0.09))] bg-[var(--ios-surface)]">
+          {items.map((item) => {
+            const isOpen = expandedIds.has(item.id)
+            return (
+              <div
+                key={item.id}
+                className={`transition-colors ${item.checked ? '' : 'bg-[var(--ios-surface-2)]/30'}`}
               >
-                <span className="min-w-0 truncate text-[12px] font-semibold text-[var(--ios-ink)]">
-                  {item.warning ? '⚠️ ' : ''}
-                  {item.title}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-lg text-[11px] font-bold transition ${
-                    item.checked
-                      ? 'bg-[var(--min-blue,#18181B)] text-white shadow-sm'
-                      : 'bg-[var(--ios-surface-2)] text-transparent'
-                  }`}
-                >
-                  ✓
-                </span>
-              </button>
-              <textarea
-                rows={Math.min(12, Math.max(2, item.text.split('\n').length))}
-                value={item.text}
-                onChange={(e) =>
-                  setItems((prev) =>
-                    prev.map((x) => (x.id === item.id ? { ...x, text: e.target.value } : x))
-                  )
-                }
-                className="mt-1.5 w-full resize-none rounded-xl bg-[var(--ios-surface-2)]/75 px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--ios-ink)] focus:outline-none"
-              />
-            </div>
-          ))}
+                <div className="flex w-full items-center gap-2 px-3 py-2.5">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleExpand(item.id)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left active:scale-[0.99]"
+                  >
+                    <span
+                      className={`min-w-0 truncate text-[12px] font-semibold transition-colors ${
+                        item.checked ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-2)]'
+                      }`}
+                    >
+                      {item.warning ? '⚠️ ' : ''}
+                      {item.title}
+                    </span>
+                    <motion.svg
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      viewBox="0 0 16 16"
+                      width={14}
+                      height={14}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0 text-[var(--ios-ink-3)]"
+                      aria-hidden="true"
+                    >
+                      <path d="m4 6 4 4 4-4" />
+                    </motion.svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={item.checked ? `取消勾选 ${item.title}` : `勾选 ${item.title}`}
+                    aria-pressed={item.checked}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setItems((prev) =>
+                        prev.map((x) => (x.id === item.id ? { ...x, checked: !x.checked } : x))
+                      )
+                    }}
+                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold transition active:scale-90 ${
+                      item.checked
+                        ? 'bg-[var(--primary,#2563EB)] text-white shadow-sm'
+                        : 'bg-[var(--ios-surface-2)] text-transparent'
+                    }`}
+                  >
+                    ✓
+                  </button>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {isOpen ? (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-3 pb-3 pt-0.5">
+                        <textarea
+                          rows={Math.min(12, Math.max(2, item.text.split('\n').length))}
+                          value={item.text}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((x) => (x.id === item.id ? { ...x, text: e.target.value } : x))
+                            )
+                          }
+                          className="w-full resize-none rounded-lg bg-[var(--ios-surface-2)]/75 px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--ios-ink)] focus:outline-none"
+                        />
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+            )
+          })}
         </div>
       </section>
     )
