@@ -80,9 +80,9 @@ export default function LoginFlipStack() {
 
       const cx = width * 0.5
       const cy = height * 0.5
-      const bladeHalfW = Math.min(width * 0.255, 118)
-      const bladeLen = Math.min(height * 0.41, 192)
-      const camDist = Math.max(height * 0.94, 430)
+      const bladeHalfW = Math.min(width * 0.215, 96)
+      const bladeLen = Math.min(height * 0.42, 196)
+      const camDist = Math.max(height * 0.78, 360)
 
       // 收集所有叶片并按 z（距离镜头远近）排序
       const items: {
@@ -124,11 +124,21 @@ export default function LoginFlipStack() {
         ctx.closePath()
 
         const grad = ctx.createLinearGradient(0, cy, 0, yOuter)
-        grad.addColorStop(0, rgb(pal.hinge, alpha * 0.58))
-        grad.addColorStop(0.55, rgb(pal.mid, alpha * 0.92))
-        grad.addColorStop(1, rgb(pal.outer, alpha * 0.96))
+        grad.addColorStop(0, rgb(pal.hinge, alpha * 0.56))
+        grad.addColorStop(0.55, rgb(pal.mid, alpha * 0.88))
+        grad.addColorStop(1, rgb(pal.outer, alpha * 0.94))
 
         ctx.fillStyle = grad
+        ctx.fill()
+
+        // 左右两侧半透明暗角渐隐，复刻原版边缘叠层透光玻璃翼质感
+        const sideGrad = ctx.createLinearGradient(cx - halfOuterW, 0, cx + halfOuterW, 0)
+        sideGrad.addColorStop(0, 'rgba(20, 20, 22, 0.56)')
+        sideGrad.addColorStop(0.16, 'rgba(20, 20, 22, 0.08)')
+        sideGrad.addColorStop(0.5, 'rgba(20, 20, 22, 0)')
+        sideGrad.addColorStop(0.84, 'rgba(20, 20, 22, 0.08)')
+        sideGrad.addColorStop(1, 'rgba(20, 20, 22, 0.56)')
+        ctx.fillStyle = sideGrad
         ctx.fill()
       }
 
