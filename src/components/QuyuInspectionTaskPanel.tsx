@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
+import { PeixunWalletCardStack } from '@/components/PeixunWalletCardStack'
 import { SelectField } from '@/components/ui/SelectField'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
@@ -56,7 +57,7 @@ export function QuyuInspectionTaskPanel({
   effectiveRole = 'supervisor',
   searchQuery,
   compactMode = false,
-  selectedStoreId: _selectedStoreId,
+  selectedStoreId,
   onSelectStore,
   onFocusDate,
   scheduleStore
@@ -260,24 +261,38 @@ export function QuyuInspectionTaskPanel({
             已排期任务直接显示在右侧时间轴，已巡店门店自动隐藏
           </span>
         </div>
+      ) : compactMode ? (
+        visibleRows.map(({ store }) => (
+          <div
+            key={store.id}
+            className="px-store-card is-unscheduled is-compact"
+            onClick={() => openEditor(store)}
+          >
+            <div className="px-store-card-top">
+              <strong className="px-store-name">{store.name}</strong>
+              <span className="px-store-count is-muted">待巡检</span>
+            </div>
+          </div>
+        ))
       ) : (
-        visibleRows.map(({ store, cycleMonths, lastInspectedAt }) => {
-          const isEditingThis = draft?.storeId === store.id
-          const canDragCard = !isEditingThis
-          const areaText = [store.province, store.city].filter(Boolean).join(' · ')
+        <PeixunWalletCardStack
+          selectedId={selectedStoreId}
+          onBringToFront={(storeId) => {
+            onSelectStore(storeId)
+          }}
+          cards={visibleRows.map(({ store, cycleMonths, lastInspectedAt }) => {
+            const isEditingThis = draft?.storeId === store.id
+            const canDragCard = !isEditingThis
+            const areaText = [store.province, store.city].filter(Boolean).join(' · ')
+            const cycleLabel = cycleMonths === 2 ? '每 2 月 1 次' : '每月 1 次'
 
-          return (
-            <div
-              key={store.id}
-              draggable={canDragCard}
-              className={`px-store-card is-unscheduled${
-                draggingStoreId === store.id ? ' is-dragging-card' : ''
-              }`}
-              onDragStart={(e) => {
-                if (!canDragCard) {
-                  e.preventDefault()
-                  return
-                }
+            return {
+              id: store.id,
+              name: store.name,
+              metaRight: cycleMonths === 2 ? '2月/次' : '每月/次',
+              isScheduled: false,
+              draggable: true,
+              onDragStart: (e) => {
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData(
                   'application/x-peixun-store',
@@ -292,137 +307,177 @@ export function QuyuInspectionTaskPanel({
                 e.dataTransfer.setData('application/x-peixun-inspection', '1')
                 e.dataTransfer.setData('text/plain', store.name)
                 setDraggingStoreId(store.id)
-              }}
-              onDragEnd={() => {
+              },
+              onDragEnd: () => {
                 setDraggingStoreId(null)
-              }}
-            >
-              <div className="px-store-card-top">
-                <strong className="px-store-name">{store.name}</strong>
-                <span className="px-store-badge">待巡检</span>
-              </div>
-
-              {!compactMode ? (
-                <>
-                  <div className="px-store-meta">
-                    <span>{areaText || '未填地区'}</span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="rounded bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
-                        {cycleMonths === 2 ? '每 2 月 1 次' : '每月 1 次'}
-                      </span>
-                      <span>
-                        {lastInspectedAt
-                          ? `上次巡店 ${lastInspectedAt.slice(0, 10)}`
-                          : '本周期未巡店'}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="px-store-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="px-inline-btn inline-flex items-center gap-1 whitespace-nowrap"
-                      onClick={() => openEditor(store)}
-                    >
-                      <Ico name="calendar" size={12} />
-                      <span>
-                        {isEditingThis
-                          ? '收起'
-                          : canAssignOthers
-                            ? '分配 / 接取巡检'
-                            : '接取巡检任务'}
-                      </span>
-                    </button>
-                  </div>
-                </>
-              ) : null}
-
-              {isEditingThis && draft ? (
+              },
+              renderFront: () => (
                 <div
-                  className="px-inline-form"
-                  onClick={(e) => e.stopPropagation()}
+                  draggable={canDragCard}
+                  className={`px-store-card is-unscheduled !rounded-2xl !p-1.5${
+                    isEditingThis ? ' is-selected' : ''
+                  }${draggingStoreId === store.id ? ' is-dragging-card' : ''}`}
+                  onDragStart={(e) => {
+                    if (!canDragCard) {
+                      e.preventDefault()
+                      return
+                    }
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData(
+                      'application/x-peixun-store',
+                      JSON.stringify({
+                        storeId: store.id,
+                        storeName: store.name,
+                        primaryItemId: null,
+                        spanDays: 1,
+                        taskKind: 'inspection'
+                      })
+                    )
+                    e.dataTransfer.setData('application/x-peixun-inspection', '1')
+                    e.dataTransfer.setData('text/plain', store.name)
+                    setDraggingStoreId(store.id)
+                  }}
+                  onDragEnd={() => {
+                    setDraggingStoreId(null)
+                  }}
                 >
-                  {canAssignOthers ? (
-                    <div className="px-inline-field">
-                      <label htmlFor={`insp-lane-${store.id}`}>指派巡检人员</label>
-                      <SelectField
-                        id={`insp-lane-${store.id}`}
-                        value={draft.laneId}
-                        disabled={assignableLanes.length === 0}
-                        placeholder="暂无可分配成员"
-                        options={
-                          assignableLanes.length === 0
-                            ? [{ value: '', label: '暂无可分配成员', disabled: true }]
-                            : assignableLanes.map((lane) => ({
-                                value: lane.id,
-                                label: lane.name
-                              }))
-                        }
-                        onChange={(next) => setDraft({ ...draft, laneId: next })}
-                      />
+                  <div className="flex flex-col gap-3 rounded-xl border border-dashed border-[var(--border-strong)] px-3.5 pt-3 pb-3 dark:border-white/18">
+                    <div className="px-store-card-top">
+                      <strong className="px-store-name text-[13.5px] font-semibold">
+                        {store.name}
+                      </strong>
+                      <span className="px-store-count is-muted">待巡检</span>
                     </div>
-                  ) : null}
 
-                  <div className="px-inline-field">
-                    <label>计划巡检日期</label>
-                    <HandoverDatePicker
-                      value={draft.date}
-                      format="iso"
-                      size="sm"
-                      minDate={todayIso}
-                      allowClear={false}
-                      placeholder="选择巡检日期"
-                      onChange={(next) => {
-                        if (next) setDraft({ ...draft, date: next })
-                      }}
-                    />
-                  </div>
+                    {areaText ? (
+                      <div className="px-store-meta -mt-1.5 text-[11px]">{areaText}</div>
+                    ) : null}
 
-                  <div className="px-inline-field">
-                    <label htmlFor={`insp-note-${store.id}`}>巡检备注</label>
-                    <input
-                      id={`insp-note-${store.id}`}
-                      type="text"
-                      placeholder="例如：重点核查出杯品质与门店卫生…"
-                      value={draft.description}
-                      onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    />
-                  </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                        <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
+                          巡检周期
+                        </span>
+                        <span className="truncate text-[11.5px] font-medium text-[var(--min-mint-ink)]">
+                          {cycleLabel}
+                        </span>
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:bg-white/[0.06]">
+                        <span className="whitespace-nowrap text-[10px] text-[var(--ink-3)]">
+                          上次巡店
+                        </span>
+                        <span className="truncate font-mono text-[11.5px] font-medium tabular-nums text-[var(--ink-1)]">
+                          {lastInspectedAt ? lastInspectedAt.slice(5, 10) : '未巡店'}
+                        </span>
+                      </div>
+                    </div>
 
-                  <div className="px-inline-foot">
-                    {draft.itemId ? (
+                    <div className="px-store-actions !mt-0" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        className="px-inline-del"
-                        onClick={() => handleCancelSchedule(draft.itemId as string, store.name)}
+                        className="px-store-edit-btn w-full justify-center"
+                        onClick={() => openEditor(store)}
                       >
-                        取消排期
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                    <div className="px-inline-foot-right">
-                      <button
-                        type="button"
-                        className="px-inline-btn"
-                        onClick={() => setDraft(null)}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        className="px-inline-btn is-primary"
-                        onClick={() => handleSave(store)}
-                      >
-                        {canAssignOthers ? '保存并上时间轴' : '确认接取'}
+                        <Ico name="calendar" size={11} />
+                        <span>
+                          {isEditingThis
+                            ? '收起'
+                            : canAssignOthers
+                              ? '分配 / 接取巡检'
+                              : '接取巡检任务'}
+                        </span>
                       </button>
                     </div>
+
+                    {isEditingThis && draft ? (
+                      <div
+                        className="px-store-editor !mt-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {canAssignOthers ? (
+                          <div className="px-inline-field">
+                            <label htmlFor={`insp-lane-${store.id}`}>指派巡检人员</label>
+                            <SelectField
+                              id={`insp-lane-${store.id}`}
+                              value={draft.laneId}
+                              disabled={assignableLanes.length === 0}
+                              placeholder="暂无可分配成员"
+                              options={
+                                assignableLanes.length === 0
+                                  ? [{ value: '', label: '暂无可分配成员', disabled: true }]
+                                  : assignableLanes.map((lane) => ({
+                                      value: lane.id,
+                                      label: lane.name
+                                    }))
+                              }
+                              onChange={(next) => setDraft({ ...draft, laneId: next })}
+                            />
+                          </div>
+                        ) : null}
+
+                        <div className="px-inline-field">
+                          <label>计划巡检日期</label>
+                          <HandoverDatePicker
+                            value={draft.date}
+                            format="iso"
+                            size="sm"
+                            minDate={todayIso}
+                            allowClear={false}
+                            placeholder="选择巡检日期"
+                            onChange={(next) => {
+                              if (next) setDraft({ ...draft, date: next })
+                            }}
+                          />
+                        </div>
+
+                        <div className="px-inline-field">
+                          <label htmlFor={`insp-note-${store.id}`}>巡检备注</label>
+                          <input
+                            id={`insp-note-${store.id}`}
+                            type="text"
+                            placeholder="例如：重点核查出杯品质与门店卫生…"
+                            value={draft.description}
+                            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="px-inline-foot">
+                          {draft.itemId ? (
+                            <button
+                              type="button"
+                              className="px-inline-del"
+                              onClick={() => handleCancelSchedule(draft.itemId as string, store.name)}
+                            >
+                              取消排期
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                          <div className="px-inline-foot-right">
+                            <button
+                              type="button"
+                              className="px-inline-btn"
+                              onClick={() => setDraft(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              className="px-inline-btn is-primary"
+                              onClick={() => handleSave(store)}
+                            >
+                              {canAssignOthers ? '保存并上时间轴' : '确认接取'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
-              ) : null}
-            </div>
-          )
-        })
+              )
+            }
+          })}
+        />
       )}
     </div>
   )

@@ -31,7 +31,7 @@ interface PickingState {
 const PAGE_SIZE = 10
 const PULL_DURATION_MS = 560
 const PICK_HOLD_MS = 260
-const CARD_STEP_Y = 26
+const CARD_STEP_Y = 28
 const INSET_STEP_X = 3
 const MAX_INSET_STEPS = 2
 const DEFAULT_CARD_HEIGHT = 196
@@ -46,67 +46,67 @@ const PLACE_TRANSITION = {
   ease: [0.22, 1, 0.36, 1] as const
 }
 
-/* 10 套互不重复的高级银行卡质感色板（对应每叠 10 张，明暗交替、一目了然） */
+/* 10 套高端金属银行卡质感色板（Apple Wallet / 运通黑金 / 蓝宝石 / 钛金属银，深浅金属交替、一眼像真银行卡又不花哨） */
 const CARD_PALETTES = [
   {
-    // 1. 暖杏桃
+    // 1. 运通黑金（Centurion Black）
     surface:
-      'bg-[#FFC79E] text-[#1C1917] shadow-[0_8px_22px_-10px_rgba(229,174,132,0.55)] dark:bg-[#4A301F] dark:text-[#FFE4CE]',
-    dot: 'bg-[#1C1917]/50 dark:bg-[#FFC79E]'
+      'bg-gradient-to-br from-[#23252C] to-[#121318] text-[#F8FAFC] border border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(0,0,0,0.45)]',
+    dot: 'bg-[#E5C687]'
   },
   {
-    // 2. 曜石黑
+    // 2. 拉丝香槟金（Champagne Gold）
     surface:
-      'bg-[#18181B] text-white shadow-[0_8px_22px_-10px_rgba(0,0,0,0.48)] dark:bg-[#222228] dark:text-white',
-    dot: 'bg-white/75'
+      'bg-gradient-to-br from-[#EADAC0] to-[#D6BC93] text-[#3B2E1E] border border-[#C6A87A]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_14px_-6px_rgba(120,90,45,0.28)]',
+    dot: 'bg-[#7A5B32]'
   },
   {
-    // 3. 品牌靛蓝
+    // 3. 蓝宝石深蓝（Sapphire Navy）
     surface:
-      'bg-[#4F46E5] text-white shadow-[0_8px_22px_-10px_rgba(79,70,229,0.5)] dark:bg-[#3730A3] dark:text-white',
-    dot: 'bg-white/80'
+      'bg-gradient-to-br from-[#203B63] to-[#132440] text-[#F1F5F9] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_16px_-6px_rgba(19,36,64,0.45)]',
+    dot: 'bg-[#93C5FD]'
   },
   {
-    // 4. 冰川天蓝
+    // 4. 钛金属银（Titanium Silver）
     surface:
-      'bg-[#BAE6FD] text-[#0C4A6E] shadow-[0_8px_22px_-10px_rgba(56,189,248,0.42)] dark:bg-[#133A52] dark:text-[#E0F2FE]',
-    dot: 'bg-[#0284C7] dark:bg-[#7DD3FC]'
+      'bg-gradient-to-br from-[#E7EAEF] to-[#D2D8E2] text-[#1E2430] border border-[#BCC4D1] shadow-[inset_0_1px_0_rgba(255,255,255,0.72),0_6px_14px_-6px_rgba(30,41,59,0.22)]',
+    dot: 'bg-[#475569]'
   },
   {
-    // 5. 森林翡翠
+    // 5. 英伦墨绿（Racing Emerald）
     surface:
-      'bg-[#0F766E] text-white shadow-[0_8px_22px_-10px_rgba(15,118,110,0.48)] dark:bg-[#115E59] dark:text-[#CCFBF1]',
-    dot: 'bg-[#5EEAD4]'
+      'bg-gradient-to-br from-[#1D4738] to-[#112C23] text-[#ECFDF5] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(17,44,35,0.45)]',
+    dot: 'bg-[#6EE7B7]'
   },
   {
-    // 6. 琥珀暖金
+    // 6. 玫瑰金属粉（Brushed Rose Gold）
     surface:
-      'bg-[#FDE68A] text-[#78350F] shadow-[0_8px_22px_-10px_rgba(245,158,11,0.42)] dark:bg-[#4A3611] dark:text-[#FEF3C7]',
-    dot: 'bg-[#B45309] dark:bg-[#FCD34D]'
+      'bg-gradient-to-br from-[#E9CCC5] to-[#D6AEA5] text-[#4A2521] border border-[#C4968C]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.52),0_6px_14px_-6px_rgba(110,55,48,0.25)]',
+    dot: 'bg-[#8F4B42]'
   },
   {
-    // 7. 皇家紫罗兰
+    // 7. 勃艮第酒红（Executive Burgundy）
     surface:
-      'bg-[#7C3AED] text-white shadow-[0_8px_22px_-10px_rgba(124,58,237,0.48)] dark:bg-[#5B21B6] dark:text-[#EDE9FE]',
-    dot: 'bg-[#DDD6FE]'
+      'bg-gradient-to-br from-[#5E2534] to-[#3B1520] text-[#FFF1F2] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(59,21,32,0.45)]',
+    dot: 'bg-[#FDA4AF]'
   },
   {
-    // 8. 鼠尾草薄荷
+    // 8. 雾钢蓝银（Brushed Steel Blue）
     surface:
-      'bg-[#A7F3D0] text-[#064E3B] shadow-[0_8px_22px_-10px_rgba(16,185,129,0.4)] dark:bg-[#124536] dark:text-[#D1FAE5]',
-    dot: 'bg-[#059669] dark:bg-[#6EE7B7]'
+      'bg-gradient-to-br from-[#D2DFEE] to-[#B7C8DC] text-[#1D3552] border border-[#9FB5CE] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_6px_14px_-6px_rgba(29,53,82,0.24)]',
+    dot: 'bg-[#335C87]'
   },
   {
-    // 9. 珊瑚玫瑰
+    // 9. 午夜靛紫（Midnight Indigo）
     surface:
-      'bg-[#E11D48] text-white shadow-[0_8px_22px_-10px_rgba(225,29,72,0.46)] dark:bg-[#9F1239] dark:text-[#FFE4E6]',
-    dot: 'bg-[#FECDD3]'
+      'bg-gradient-to-br from-[#34307D] to-[#1F1C52] text-[#EEF2FF] border border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_16px_-6px_rgba(31,28,82,0.46)]',
+    dot: 'bg-[#A5B4FC]'
   },
   {
-    // 10. 深海钴蓝
+    // 10. 胡桃深咖（Warm Espresso）
     surface:
-      'bg-[#0284C7] text-white shadow-[0_8px_22px_-10px_rgba(2,132,199,0.48)] dark:bg-[#075985] dark:text-[#E0F2FE]',
-    dot: 'bg-[#BAE6FD]'
+      'bg-gradient-to-br from-[#48372D] to-[#2C201A] text-[#FAF5F0] border border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_16px_-6px_rgba(44,32,26,0.45)]',
+    dot: 'bg-[#E6C7A3]'
   }
 ] as const
 

@@ -1748,7 +1748,8 @@ button.min-task-cell.is-selected .min-task-code {
 
 /* 培训规划（S6）：左栏筹备中门店 + 右侧甘特图工作台，固定舒适作业区高度，下方全宽待考核提交区 */
 .min-flow-body.has-store-side.is-peixun-gantt {
-  grid-template-rows: clamp(580px, 72vh, 760px) auto;
+  grid-template-columns: clamp(328px, 24vw, 376px) minmax(0, 1fr);
+  grid-template-rows: clamp(640px, 74vh, 780px) auto;
   row-gap: 20px;
 }
 .min-flow-body.has-store-side.is-peixun-gantt > .min-flow-canvas-wrap > .min-timeline-head {
@@ -3214,6 +3215,7 @@ button.min-task-cell.is-selected .min-task-code {
     margin-right: 0;
   }
   .min-flow-body.has-store-side.is-peixun-gantt {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
   }
   .min-flow-body.has-store-side.is-peixun-gantt > .peixun-gantt-stage-wrap {

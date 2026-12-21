@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { HandoverDatePicker } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import { PeixunWalletCardStack } from '@/components/PeixunWalletCardStack'
 import { SelectField } from '@/components/ui/SelectField'
 import {
   addDaysISO,
@@ -361,217 +362,253 @@ export function QuyuTeachingTaskPanel({
         <div className="px-store-empty">
           <strong>{scope === 'unassigned' ? '暂无待派带教门店' : '暂无在学门店'}</strong>
         </div>
-      ) : (
+      ) : compactMode ? (
         visibleRows.map((row) => {
           const { coverage } = row
           const isEditing = draft?.peixunItemId === row.item.id
-          const minDate = row.item.startDate >= todayIso ? row.item.startDate : todayIso
-          const maxSpan = isEditing
-            ? Math.max(1, diffDaysISO(draft.startDate, row.item.endDate) + 1)
-            : 3
-          const dayChoices = [1, 2, 3].filter((d) => d <= maxSpan)
-
-          const draftEndDate = isEditing && draft
-            ? addDaysISO(draft.startDate, Math.max(1, Math.min(maxSpan, draft.days)) - 1)
-            : null
-
           return (
             <div
               key={row.item.id}
-              className={`px-store-card${coverage.needsTeacher ? ' is-unscheduled' : ' is-scheduled'}${compactMode ? ' is-compact' : ''}${isEditing ? ' is-selected' : ''}`}
+              className={`px-store-card is-compact${coverage.needsTeacher ? ' is-unscheduled' : ' is-scheduled'}${isEditing ? ' is-selected' : ''}`}
               onClick={() => {
-                if (compactMode && canAssign) {
+                if (canAssign) {
                   if (isEditing) setDraft(null)
                   else openDraft(row)
-                } else {
-                  onFocusDate(coverage.firstUncoveredDate ?? minDate)
                 }
               }}
             >
               <div className="px-store-card-top">
                 <strong className="px-store-name">{row.storeName}</strong>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${
-                    coverage.needsTeacher
-                      ? 'bg-[var(--brand-soft)] text-[var(--primary)]'
-                      : 'bg-[var(--neutral-3)] text-[var(--ink-2)] dark:bg-[var(--neutral-4)]'
-                  }`}
-                >
+                <span className="px-store-count is-muted">
                   {coverage.needsTeacher
                     ? `缺 ${coverage.uncoveredDates.length}/${coverage.totalDays}天`
-                    : `已排满 ${coverage.totalDays}天`}
+                    : `已排满`}
                 </span>
               </div>
-
-              {!compactMode ? (
-                <>
-                  <div className="px-store-meta">
-                    {[
-                      row.baseName,
-                      `${formatShortMMDD(row.item.startDate)}–${formatShortMMDD(row.item.endDate)}`
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </div>
-
-                  {/* 逐日带教覆盖格：点任意未排日期直接给那天派人 */}
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {coverage.daySlots.map((slot) => {
-                      const inDraftRange =
-                        isEditing &&
-                        draft &&
-                        draftEndDate !== null &&
-                        slot.date >= draft.startDate &&
-                        slot.date <= draftEndDate
-                      return (
-                        <button
-                          key={slot.date}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (canAssign && slot.date >= todayIso) {
-                              openDraft(row, slot.date)
-                            } else {
-                              onFocusDate(slot.date)
-                            }
-                          }}
-                          title={
-                            slot.isCovered
-                              ? `${slot.date} 已安排：${slot.teachers.join('、')}`
-                              : `${slot.date} 待安排带教（点击派人）`
-                          }
-                          className={`grid h-[22px] min-w-[24px] place-items-center rounded-[6px] px-1 font-mono text-[10.5px] font-semibold tabular-nums transition active:scale-95 ${
-                            slot.isCovered
-                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                              : 'bg-[var(--brand-soft)] text-[var(--primary)] hover:bg-[var(--primary)]/20'
-                          }${inDraftRange ? ' ring-2 ring-[var(--primary)] ring-offset-1 ring-offset-[var(--surface)]' : ''}`}
-                        >
-                          {getDayNumber(slot.date)}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {canAssign ? (
-                    <div className="px-store-actions" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className="px-store-edit-btn"
-                        onClick={() => {
-                          if (isEditing) setDraft(null)
-                          else openDraft(row)
-                        }}
-                      >
-                        <Ico name="calendar" size={11} />
-                        <span>
-                          {isEditing
-                            ? '收起'
-                            : coverage.needsTeacher
-                              ? '安排带教'
-                              : '追加带教'}
-                        </span>
-                      </button>
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
-
-              {isEditing && draft ? (
-                <div className="px-store-editor" onClick={(e) => e.stopPropagation()}>
-                  <div className="px-inline-field">
-                    <label>带教人员</label>
-                    <SelectField
-                      value={draft.teacherKey}
-                      placeholder="选择督导或培训部人员"
-                      searchPlaceholder="搜索姓名…"
-                      options={teacherOptions
-                        .map((opt) => {
-                          const busy = isTeacherBusyOnDate(opt, draft.startDate)
-                          return {
-                            value: opt.key,
-                            label: opt.name,
-                            hint: `${opt.deptLabel} · ${busy ? '当日有排期' : '当日空闲'}`,
-                            busy
-                          }
-                        })
-                        .sort((a, b) => Number(a.busy) - Number(b.busy))
-                        .map(({ value, label, hint }) => ({ value, label, hint }))}
-                      onChange={(next) => setDraft({ ...draft, teacherKey: next })}
-                    />
-                  </div>
-
-                  <div className="px-inline-field">
-                    <label>带教开始日期</label>
-                    <HandoverDatePicker
-                      value={draft.startDate}
-                      format="iso"
-                      size="sm"
-                      minDate={minDate}
-                      allowClear={false}
-                      placeholder="选择带教日期"
-                      onChange={(next) => {
-                        if (!next) return
-                        const clamped =
-                          next > row.item.endDate ? row.item.endDate : next
-                        setDraft({ ...draft, startDate: clamped })
-                      }}
-                    />
-                  </div>
-
-                  <div className="px-inline-field">
-                    <label>带教天数</label>
-                    <div className="flex gap-1.5">
-                      {dayChoices.map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => setDraft({ ...draft, days: d })}
-                          className={`flex-1 rounded-[8px] py-1 text-[11.5px] font-semibold transition ${
-                            Math.min(draft.days, maxSpan) === d
-                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                              : 'bg-[var(--neutral-3)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-                          }`}
-                        >
-                          {d}天
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="px-inline-field">
-                    <label>带教备注</label>
-                    <input
-                      type="text"
-                      placeholder="例如：出杯实操、动线带教…"
-                      value={draft.note}
-                      onChange={(e) => setDraft({ ...draft, note: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="px-inline-foot">
-                    <span />
-                    <div className="px-inline-foot-right">
-                      <button
-                        type="button"
-                        className="px-inline-btn"
-                        onClick={() => setDraft(null)}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        className="px-inline-btn is-primary"
-                        onClick={() => handleConfirm(row)}
-                      >
-                        确认派单
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
             </div>
           )
         })
+      ) : (
+        <PeixunWalletCardStack
+          cards={visibleRows.map((row) => {
+            const { coverage } = row
+            const isEditing = draft?.peixunItemId === row.item.id
+            const minDate = row.item.startDate >= todayIso ? row.item.startDate : todayIso
+            const maxSpan = isEditing
+              ? Math.max(1, diffDaysISO(draft.startDate, row.item.endDate) + 1)
+              : 3
+            const dayChoices = [1, 2, 3].filter((d) => d <= maxSpan)
+
+            const draftEndDate =
+              isEditing && draft
+                ? addDaysISO(draft.startDate, Math.max(1, Math.min(maxSpan, draft.days)) - 1)
+                : null
+
+            return {
+              id: row.item.id,
+              name: row.storeName,
+              metaRight: coverage.needsTeacher
+                ? `缺${coverage.uncoveredDates.length}天`
+                : '已排满',
+              isScheduled: !coverage.needsTeacher,
+              renderFront: () => (
+                <div
+                  className={`px-store-card !rounded-2xl !p-1.5${
+                    coverage.needsTeacher ? ' is-unscheduled' : ' is-scheduled'
+                  }${isEditing ? ' is-selected' : ''}`}
+                  onClick={() => {
+                    onFocusDate(coverage.firstUncoveredDate ?? minDate)
+                  }}
+                >
+                  <div className="flex flex-col gap-3 rounded-xl border border-dashed border-[var(--border-strong)] px-3.5 pt-3 pb-3 dark:border-white/18">
+                    <div className="px-store-card-top">
+                      <strong className="px-store-name text-[13.5px] font-semibold">
+                        {row.storeName}
+                      </strong>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${
+                          coverage.needsTeacher
+                            ? 'bg-[var(--brand-soft)] text-[var(--primary)]'
+                            : 'bg-[var(--neutral-3)] text-[var(--ink-2)] dark:bg-[var(--neutral-4)]'
+                        }`}
+                      >
+                        {coverage.needsTeacher
+                          ? `缺 ${coverage.uncoveredDates.length}/${coverage.totalDays}天`
+                          : `已排满 ${coverage.totalDays}天`}
+                      </span>
+                    </div>
+
+                    <div className="px-store-meta -mt-1.5 text-[11px]">
+                      {[
+                        row.baseName,
+                        `${formatShortMMDD(row.item.startDate)}–${formatShortMMDD(row.item.endDate)}`
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+
+                    {/* 逐日带教覆盖格：点任意未排日期直接给那天派人 */}
+                    <div className="flex flex-wrap gap-1">
+                      {coverage.daySlots.map((slot) => {
+                        const inDraftRange =
+                          isEditing &&
+                          draft &&
+                          draftEndDate !== null &&
+                          slot.date >= draft.startDate &&
+                          slot.date <= draftEndDate
+                        return (
+                          <button
+                            key={slot.date}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (canAssign && slot.date >= todayIso) {
+                                openDraft(row, slot.date)
+                              } else {
+                                onFocusDate(slot.date)
+                              }
+                            }}
+                            title={
+                              slot.isCovered
+                                ? `${slot.date} 已安排：${slot.teachers.join('、')}`
+                                : `${slot.date} 待安排带教（点击派人）`
+                            }
+                            className={`grid h-[22px] min-w-[24px] place-items-center rounded-[6px] px-1 font-mono text-[10.5px] font-semibold tabular-nums transition active:scale-95 ${
+                              slot.isCovered
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'bg-[var(--brand-soft)] text-[var(--primary)] hover:bg-[var(--primary)]/20'
+                            }${inDraftRange ? ' ring-2 ring-[var(--primary)] ring-offset-1 ring-offset-[var(--surface)]' : ''}`}
+                          >
+                            {getDayNumber(slot.date)}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {canAssign ? (
+                      <div className="px-store-actions !mt-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="px-store-edit-btn w-full justify-center"
+                          onClick={() => {
+                            if (isEditing) setDraft(null)
+                            else openDraft(row)
+                          }}
+                        >
+                          <Ico name="calendar" size={11} />
+                          <span>
+                            {isEditing
+                              ? '收起'
+                              : coverage.needsTeacher
+                                ? '安排带教'
+                                : '追加带教'}
+                          </span>
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {isEditing && draft ? (
+                      <div
+                        className="px-store-editor !mt-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="px-inline-field">
+                          <label>带教人员</label>
+                          <SelectField
+                            value={draft.teacherKey}
+                            placeholder="选择督导或培训部人员"
+                            searchPlaceholder="搜索姓名…"
+                            options={teacherOptions
+                              .map((opt) => {
+                                const busy = isTeacherBusyOnDate(opt, draft.startDate)
+                                return {
+                                  value: opt.key,
+                                  label: opt.name,
+                                  hint: `${opt.deptLabel} · ${busy ? '当日有排期' : '当日空闲'}`,
+                                  busy
+                                }
+                              })
+                              .sort((a, b) => Number(a.busy) - Number(b.busy))
+                              .map(({ value, label, hint }) => ({ value, label, hint }))}
+                            onChange={(next) => setDraft({ ...draft, teacherKey: next })}
+                          />
+                        </div>
+
+                        <div className="px-inline-field">
+                          <label>带教开始日期</label>
+                          <HandoverDatePicker
+                            value={draft.startDate}
+                            format="iso"
+                            size="sm"
+                            minDate={minDate}
+                            allowClear={false}
+                            placeholder="选择带教日期"
+                            onChange={(next) => {
+                              if (!next) return
+                              const clamped =
+                                next > row.item.endDate ? row.item.endDate : next
+                              setDraft({ ...draft, startDate: clamped })
+                            }}
+                          />
+                        </div>
+
+                        <div className="px-inline-field">
+                          <label>带教天数</label>
+                          <div className="flex gap-1.5">
+                            {dayChoices.map((d) => (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => setDraft({ ...draft, days: d })}
+                                className={`flex-1 rounded-[8px] py-1 text-[11.5px] font-semibold transition ${
+                                  Math.min(draft.days, maxSpan) === d
+                                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                    : 'bg-[var(--neutral-3)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                {d}天
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="px-inline-field">
+                          <label>带教备注</label>
+                          <input
+                            type="text"
+                            placeholder="例如：出杯实操、动线带教…"
+                            value={draft.note}
+                            onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                          />
+                        </div>
+
+                        <div className="px-inline-foot">
+                          <span />
+                          <div className="px-inline-foot-right">
+                            <button
+                              type="button"
+                              className="px-inline-btn"
+                              onClick={() => setDraft(null)}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              className="px-inline-btn is-primary"
+                              onClick={() => handleConfirm(row)}
+                            >
+                              确认派单
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            }
+          })}
+        />
       )}
     </>
   )
