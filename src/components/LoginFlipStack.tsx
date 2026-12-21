@@ -141,14 +141,6 @@ export default function LoginFlipStack() {
         ctx.fillStyle = sideGrad
         ctx.fill()
       }
-
-      // 水平中轴书脊暗缝，复刻原版折页立体压影
-      const spineGrad = ctx.createLinearGradient(0, cy - 10, 0, cy + 10)
-      spineGrad.addColorStop(0, 'rgba(24, 24, 24, 0)')
-      spineGrad.addColorStop(0.5, 'rgba(12, 12, 14, 0.92)')
-      spineGrad.addColorStop(1, 'rgba(24, 24, 24, 0)')
-      ctx.fillStyle = spineGrad
-      ctx.fillRect(cx - bladeHalfW * 1.15, cy - 10, bladeHalfW * 2.3, 20)
     }
 
     resize()
