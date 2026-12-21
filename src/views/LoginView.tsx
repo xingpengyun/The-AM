@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import EyeRobot from '@/components/EyeRobot'
+import LoginFlipStack from '@/components/LoginFlipStack'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -241,7 +242,7 @@ export default function LoginView() {
 
   return (
     <div className="auth-page auth-login">
-      {/* 全屏全息背景层：仅浅色模式启用，深色模式保持纯净哑光黑 #111111 */}
+      {/* 全屏背景层：浅色用 HoloMosaic；深色用哑光黑 #111111 + 3D 翻页色片滚动特效 */}
       {theme !== 'dark' ? (
         <div className="auth-holo">
           {holoReady ? (
@@ -284,7 +285,9 @@ export default function LoginView() {
           <div className="auth-holo-fallback"></div>
         )}
       </div>
-      ) : null}
+      ) : (
+        <LoginFlipStack />
+      )}
 
       {theme !== 'dark' ? <div className="auth-scrim"></div> : null}
 

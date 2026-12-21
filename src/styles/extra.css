@@ -550,9 +550,13 @@
   -webkit-backdrop-filter: none !important;
   padding: 0 !important;
 }
-[data-theme='dark'] .auth-page,
-[data-theme='dark'] .auth-panel {
+[data-theme='dark'] .auth-page {
   background: #111111 !important;
+}
+[data-theme='dark'] .auth-panel {
+  background: transparent !important;
+  position: relative;
+  z-index: 2;
 }
 [data-theme='dark'] .auth-card input {
   background: #1c1c1c !important;
