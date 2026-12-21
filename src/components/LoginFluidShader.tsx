@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 
-/* 电影级深海丝绸光脉 WebGL 着色器：
-   采用无网格痕迹的 2D Simplex 噪声 + 6 层 FBM + 多级域扭曲（Domain Warping）
-   叠加高阶锐利光丝（Ridged Filaments）与漆黑裂谷，纯自主舒缓流动（无鼠标干扰） */
+/* 极简大尺度平滑液态丝绸光脉（Low-frequency Animated Voronoi Silk）：
+   摒弃高频杂乱噪点，仅用 3～4 个超大平滑有机细胞与极轻微扭曲，
+   精准呈现参考图中宽阔柔雾深蓝暗谷 + 纤长冰蓝光丝 + 黑色三叉折痕交汇的静谧高级感 */
 
 const VERT_SRC = `
 attribute vec2 a_pos;
@@ -19,103 +19,96 @@ varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_res;
 
-// 标准 2D Simplex Noise：彻底消除普通 Value Noise 的方形网格感
-vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
-
-float snoise(vec2 v) {
-  const vec4 C = vec4(
-    0.211324865405187,
-    0.366025403784439,
-    -0.577350269189626,
-    0.024390243902439
-  );
-  vec2 i = floor(v + dot(v, C.yy));
-  vec2 x0 = v - i + dot(i, C.xx);
-  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-  vec4 x12 = x0.xyxy + C.xxzz;
-  x12.xy -= i1;
-  i = mod(i, 289.0);
-  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
-  m = m * m;
-  m = m * m;
-  vec3 x = 2.0 * fract(p * C.www) - 1.0;
-  vec3 h = abs(x) - 0.5;
-  vec3 ox = floor(x + 0.5);
-  vec3 a0 = x - ox;
-  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
-  vec3 g;
-  g.x = a0.x * x0.x + h.x * x0.y;
-  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
-  return 130.0 * dot(m, g);
+vec2 hash2(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453123);
 }
 
-// 6 层平滑旋转 FBM
-float fbm(vec2 p) {
-  float sum = 0.0;
-  float amp = 0.5;
-  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 6; i++) {
-    sum += amp * snoise(p);
-    p = rot * p * 1.92;
-    amp *= 0.5;
+// 经典平滑 2D 泰森多边形（Voronoi）：返回 (F1 最近距离, F2-F1 到边界的平滑距离)
+vec3 voronoi(vec2 x, float t) {
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+
+  float m1 = 8.0;
+  float m2 = 8.0;
+  float m3 = 8.0;
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = hash2(n + g);
+      // 缓慢柔和的有机漂移
+      o = 0.5 + 0.40 * sin(t + 6.2831 * o);
+      vec2 r = g + o - f;
+      float d = length(r);
+
+      if (d < m1) {
+        m3 = m2;
+        m2 = m1;
+        m1 = d;
+      } else if (d < m2) {
+        m3 = m2;
+        m2 = d;
+      } else if (d < m3) {
+        m3 = d;
+      }
+    }
   }
-  return sum;
-}
-
-// 纤细光脊：产生柔雾包裹下的锐利丝绸亮脉
-float ridge(vec2 p, float powerVal) {
-  float n = abs(snoise(p));
-  return pow(max(0.0, 1.0 - n), powerVal);
+  return vec3(m1, m2 - m1, m3 - m1);
 }
 
 void main() {
   vec2 uv = v_uv;
   float aspect = u_res.x / max(1.0, u_res.y);
-  vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 1.95;
+  // 大尺度低频缩放：整个左半屏仅呈现 3～4 片宽阔丝绸膜
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 1.42;
 
-  float t = u_time * 0.11;
+  float t = u_time * 0.24;
 
-  // 三级平滑域扭曲：形成细腻连贯的有机丝绸褶皱
-  vec2 q = vec2(
-    fbm(p + vec2(t * 0.42, -t * 0.28)),
-    fbm(p + vec2(4.2 - t * 0.34, 2.1 + t * 0.38))
+  // 极轻微的单级正弦流动偏移，保留丝绸般平滑大曲率（绝无碎裂大理石纹）
+  vec2 warp = vec2(
+    sin(p.y * 1.65 + t * 0.85) * 0.16 + sin(p.x * 1.15 - t * 0.55) * 0.09,
+    cos(p.x * 1.55 - t * 0.72) * 0.16 + cos(p.y * 1.25 + t * 0.48) * 0.09
   );
-  vec2 r = vec2(
-    fbm(p + 1.45 * q + vec2(1.7 + t * 0.24, 6.2 - t * 0.19)),
-    fbm(p + 1.45 * q + vec2(7.3 - t * 0.21, 1.8 + t * 0.27))
-  );
+  vec2 q = p + warp + vec2(0.4, 0.25);
 
-  // 宽阔柔雾云层 + 中频折痕 + 极细高亮丝线
-  float cloud = smoothstep(-0.65, 0.75, fbm(p + 1.25 * r));
-  float midRidge = ridge(p * 1.05 + 1.15 * r + vec2(t * 0.12, -t * 0.1), 2.8);
-  float fineVein = ridge(p * 1.35 + 1.22 * r + vec2(-t * 0.08, t * 0.14), 7.5);
-  float fineVein2 = ridge(p * 1.85 - 0.95 * q + vec2(t * 0.1, t * 0.07), 9.0);
+  vec3 v = voronoi(q, t);
+  float f1 = v.x;
+  float edge = v.y;       // 距两细胞分界线的距离
+  float junction = v.z;   // 距三叉交汇点的距离
 
-  // 漆黑 Y 形/有机暗谷裂隙（还原参考图最吸睛的深黑撕裂立体感）
-  float riftField = abs(snoise(p * 0.92 + 1.05 * q + vec2(0.0, t * 0.09)));
-  float darkRift = smoothstep(0.015, 0.18, riftField);
+  // 宽阔柔和的蓝雾光带 + 锐利纤长的丝绸光脉
+  float broadGlow = exp(-edge * 3.4);
+  float midSilk = exp(-edge * 7.8);
+  float fineLine = exp(-edge * 22.0);
 
-  // 精确对齐参考图配色：深海哑光蓝灰 → 雾感钢蓝 → 发光蔚蓝 → 冰青亮丝
-  vec3 abyss = vec3(0.035, 0.055, 0.086);
-  vec3 slateBlue = vec3(0.095, 0.185, 0.295);
-  vec3 cerulean = vec3(0.17, 0.41, 0.69);
-  vec3 iceSilk = vec3(0.56, 0.80, 1.0);
+  // 次级更淡的大尺度光脉增加纵深
+  vec3 v2 = voronoi(q * 0.78 + vec2(2.3, -1.4), t * 0.72 + 1.9);
+  float faintSilk = exp(-v2.y * 6.5) * 0.42;
 
-  vec3 col = mix(abyss, slateBlue, cloud * 0.85);
-  col = mix(col, cerulean, clamp(midRidge * 0.78, 0.0, 1.0));
-  col += iceSilk * (fineVein * 0.58 + fineVein2 * 0.28);
+  // 深邃三叉交汇处的漆黑撕裂暗谷（复刻参考图中心最具辨识度的黑色交汇）
+  float blackCore = smoothstep(0.08, 0.44, junction);
+  // 细胞内侧的自然压暗凹陷
+  float cellShade = 1.0 - smoothstep(0.0, 0.95, f1) * 0.38;
 
-  // 裂隙边缘微微泛亮、裂隙核心压到纯黑
-  float riftRim = exp(-riftField * 18.0) * (1.0 - darkRift * 0.2);
-  col += vec3(0.22, 0.56, 0.92) * riftRim * 0.35;
-  col *= mix(0.06, 1.0, darkRift);
+  vec3 deepBg = vec3(0.032, 0.052, 0.082);
+  vec3 slateBlue = vec3(0.085, 0.165, 0.265);
+  vec3 cerulean = vec3(0.18, 0.44, 0.74);
+  vec3 iceRim = vec3(0.56, 0.80, 1.0);
 
-  // 四周轻柔暗角，保持静谧高级感
-  float vig = 1.0 - smoothstep(0.58, 1.42, length((uv - 0.5) * vec2(1.02, 1.08)));
+  vec3 col = mix(deepBg, slateBlue, clamp(broadGlow * 0.92 + faintSilk * 0.55, 0.0, 1.0));
+  col = mix(col, cerulean, clamp(midSilk * 0.82, 0.0, 1.0));
+  col += iceRim * (fineLine * 0.52 + faintSilk * exp(-v2.y * 18.0) * 0.24);
+  col *= cellShade;
+
+  // 三叉交汇点核心压暗为深黑
+  col *= mix(0.05, 1.0, blackCore);
+
+  // 四周轻柔暗角
+  float vig = 1.0 - smoothstep(0.55, 1.38, length((uv - 0.5) * vec2(1.02, 1.08)));
   col *= mix(0.62, 1.0, vig);
 
-  // 极轻微胶片噪点防止暗部色带（banding）
+  // 轻微抖动防暗部色带
   float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   col = clamp(col + dither, 0.0, 1.0);
 
