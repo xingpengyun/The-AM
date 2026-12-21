@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import AuthCardSparkleOverlay from '@/components/AuthCardSparkleOverlay'
 import EyeRobot from '@/components/EyeRobot'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -345,9 +344,6 @@ export default function LoginView() {
         </button>
 
         <div className="auth-card">
-          {/* 外沿宽带像素方阵流光（参考 vibrant.design） */}
-          <AuthCardSparkleOverlay radius={28} />
-
           <div className="login-eyes">
             <EyeRobot />
           </div>
