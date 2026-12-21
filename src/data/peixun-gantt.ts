@@ -34,6 +34,8 @@ export interface PeixunGanttItem {
   row?: number
   assignees: string[]
   completed?: boolean
+  /** 单个任务防误拖锁定（锁定后禁止拖拽移动与拉伸改期，但删除/放回仍保持最高权限） */
+  locked?: boolean
   /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务，teaching=空闲督导支援门店教学 */
   taskKind?: 'opening' | 'inspection' | 'teaching'
 }
@@ -401,6 +403,7 @@ export function createGanttScheduleStore(
           row: normalizeRow(it.row),
           assignees: Array.isArray(it.assignees) ? it.assignees : [],
           completed: Boolean(it.completed),
+          locked: Boolean(it.locked),
           taskKind:
             it.taskKind === 'inspection' || it.taskKind === 'teaching'
               ? it.taskKind

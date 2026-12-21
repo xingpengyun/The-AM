@@ -289,10 +289,7 @@ function PlacePicker({
                 choose(p)
               }}
             >
-              <b>
-                <i className={`min-place-dot is-${tone}`} />
-                {p.name}
-              </b>
+              <b>{p.name}</b>
               <span>{p.label}</span>
             </button>
           ))}

@@ -53,6 +53,8 @@ export interface PeixunGanttBoardProps {
   showLaneManager?: boolean
   lockedManagerName?: string
   managerOptions?: string[]
+  /** 门店默认学习天数（默认 9 天，来自系统设置） */
+  learningDays?: number
   /** 双击时间轴空白区回调（用于运营部切换「仅看自己 / 显示全部」） */
   onTimelineDoubleClick?: () => void
 }
@@ -64,8 +66,8 @@ const DAY_WIDTH_MONTH = 42
 const DAY_WIDTH_WEEK = 78
 const LANE_COL_WIDTH_DESKTOP = 124
 const LANE_COL_WIDTH_MOBILE = 104
-const TRACK_HEIGHT = 50
-const LANE_PAD = 10
+const TRACK_HEIGHT = 68
+const LANE_PAD = 14
 const WEEKDAYS_SHORT = ['日', '一', '二', '三', '四', '五', '六']
 const TONE_ORDER: PeixunGanttTone[] = ['coral', 'amber', 'emerald', 'violet', 'sky']
 
@@ -113,14 +115,15 @@ interface ModalDraft {
   endDate: string
   tone?: PeixunGanttTone
   assignees?: string[]
+  locked?: boolean
 }
 
 const TONE_LABELS: Record<PeixunGanttTone, string> = {
-  coral: '珊瑚红',
-  amber: '琥珀黄',
-  emerald: '翡翠绿',
-  violet: '紫罗兰',
-  sky: '晴空蓝'
+  coral: '红旗',
+  amber: '橙旗',
+  emerald: '绿旗',
+  violet: '紫旗',
+  sky: '蓝旗'
 }
 
 function matchStoreStaffAccounts(
@@ -159,6 +162,7 @@ export function PeixunGanttBoard({
   showLaneManager = false,
   lockedManagerName,
   managerOptions = [],
+  learningDays = 9,
   onTimelineDoubleClick
 }: PeixunGanttBoardProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('timeline')
@@ -173,6 +177,24 @@ export function PeixunGanttBoard({
   const [tsModalOpen, setTsModalOpen] = useState(false)
   const [focusedLaneId, setFocusedLaneId] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [flashState, setFlashState] = useState<{ storeId: string; seq: number } | null>(null)
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (!selectedStoreId) return
+    setFlashState((prev) => ({ storeId: selectedStoreId, seq: (prev?.seq ?? 0) + 1 }))
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    flashTimerRef.current = setTimeout(() => {
+      setFlashState(null)
+      flashTimerRef.current = null
+    }, 1520)
+    return () => {
+      if (flashTimerRef.current) {
+        clearTimeout(flashTimerRef.current)
+        flashTimerRef.current = null
+      }
+    }
+  }, [selectedStoreId, focusDateRequest?.seq])
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
   )
@@ -284,6 +306,11 @@ export function PeixunGanttBoard({
       }
     })
   }, [items, drag])
+
+  const sortedAllItems = useMemo(
+    () => [...liveAllItems].sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    [liveAllItems]
+  )
 
   const liveVisibleItems = useMemo(() => {
     const filtered = selectedStoreId
@@ -774,12 +801,13 @@ export function PeixunGanttBoard({
       stores[0]?.id ??
       ''
     const defaultTsId = trainingStores[0]?.id ?? 'ts-1'
+    const defaultSpanDays = Math.max(1, Math.min(30, Math.round(learningDays || 9)))
     setModal({
       storeId: defaultStoreId,
       trainingStoreId: defaultTsId,
       description: '',
       startDate: todayIso,
-      endDate: addDaysISO(todayIso, 6),
+      endDate: addDaysISO(todayIso, defaultSpanDays - 1),
       tone: undefined
     })
   }
@@ -792,7 +820,8 @@ export function PeixunGanttBoard({
       description: item.description,
       startDate: item.startDate,
       endDate: item.endDate,
-      tone: item.tone
+      tone: item.tone,
+      locked: Boolean(item.locked)
     })
   }
 
@@ -844,6 +873,7 @@ export function PeixunGanttBoard({
       startDate,
       endDate,
       tone: modal.tone,
+      locked: Boolean(modal.locked),
       tags: existingItem?.tags ?? [],
       assignees:
         modal.assignees && modal.assignees.length > 0
@@ -1127,9 +1157,13 @@ export function PeixunGanttBoard({
     const target = e.target as HTMLElement
     if (
       target.closest(
-        '.pxg-bar, button, input, select, textarea, a, .pxg-lane-label, .pxg-lane-gutter, .pxg-corner-cell'
+        'button, input, select, textarea, a, .pxg-lane-label, .pxg-lane-gutter, .pxg-corner-cell'
       )
     ) {
+      return
+    }
+    const barEl = target.closest('.pxg-bar') as HTMLElement | null
+    if (barEl && barEl.dataset.panPass !== '1') {
       return
     }
     const scrollEl = scrollRef.current
@@ -1259,7 +1293,6 @@ export function PeixunGanttBoard({
               }
               title="点击定位到首个超上限日期"
             >
-              <span className="pxg-alert-dot" />
               <span>超上限 {overloadSummary.overloadedDateCount} 天</span>
             </button>
           )}
@@ -1893,6 +1926,8 @@ export function PeixunGanttBoard({
                           const matchedCheckIn = findMatchedCheckInForSchedule(item, inspections)
                           const isDone = Boolean(item.completed || matchedCheckIn)
                           const isLockedOpening = isLockedOpeningItem(item)
+                          const isItemLocked = Boolean(item.locked)
+                          const isDragBlocked = isLockedOpening || isItemLocked
                           const toneClass = resolveItemToneClass(item)
                           const kindClass = resolveItemKindClass(item)
                           const visibleTags = (item.tags ?? []).filter(
@@ -1902,29 +1937,33 @@ export function PeixunGanttBoard({
                           )
                           const kindPill = resolveKindPillMeta(item)
 
-                          const isStoreDimmed = Boolean(
-                            selectedStoreId && item.storeId !== selectedStoreId
+                          const isFlashingStore = Boolean(
+                            flashState && item.storeId === flashState.storeId
                           )
                           const isNarrowBar = widthPx < 64
                           const isCompactBar = !isNarrowBar && widthPx < 140
                           return (
                             <div
                               key={item.id}
+                              data-pan-pass={readOnly || isDragBlocked ? '1' : undefined}
                               className={`pxg-bar ${toneClass}${kindClass}${
                                 isDragging ? ' is-dragging' : ''
                               }${isDone ? ' is-completed' : ''}${
+                                isItemLocked ? ' is-locked' : ''
+                              }${
                                 overload.isOverloaded ? ' is-over-capacity' : ''
-                              }${isStoreDimmed ? ' is-store-dimmed' : ''}${
+                              }${isFlashingStore ? ' is-store-flash' : ''}${
                                 isNarrowBar ? ' is-narrow' : isCompactBar ? ' is-compact' : ''
                               }`}
                               style={{
                                 left: `${leftPx}px`,
                                 width: `${widthPx}px`,
                                 top: `${topPx}px`,
-                                height: `${TRACK_HEIGHT - 8}px`,
-                                cursor: isLockedOpening ? 'pointer' : undefined
+                                height: `${TRACK_HEIGHT - 10}px`
                               }}
                               title={`${labelText} · ${rangeText}${
+                                isItemLocked ? ' · 已锁定（防误拖）' : ''
+                              }${
                                 traineeInline ? ` · 培训人员：${traineeInline}` : ''
                               }${
                                 overload.isOverloaded
@@ -1934,22 +1973,26 @@ export function PeixunGanttBoard({
                               onPointerDown={(e) => {
                                 if (
                                   readOnly ||
-                                  isLockedOpening ||
+                                  isDragBlocked ||
                                   (e.target as HTMLElement).closest('button')
                                 ) {
                                   return
                                 }
                                 startBarDrag(e, item, 'move', track)
                               }}
-                              onClick={() => {
-                                if (suppressClickRef.current) {
-                                  suppressClickRef.current = false
-                                  return
-                                }
-                                openEditModal(item)
-                              }}
+                              onClick={
+                                isNarrowBar
+                                  ? () => {
+                                      if (suppressClickRef.current) {
+                                        suppressClickRef.current = false
+                                        return
+                                      }
+                                      openEditModal(item)
+                                    }
+                                  : undefined
+                              }
                             >
-                              {!readOnly && !isLockedOpening ? (
+                              {!readOnly && !isDragBlocked ? (
                                 <div
                                   className="pxg-bar-resize is-start"
                                   title="左右拖拽调整开始日期"
@@ -1960,6 +2003,13 @@ export function PeixunGanttBoard({
                               ) : null}
 
                               <span className="pxg-bar-accent" aria-hidden="true" />
+                              {isFlashingStore && flashState ? (
+                                <span
+                                  key={`bar-flash-${flashState.seq}`}
+                                  className="pxg-marquee-flash"
+                                  aria-hidden="true"
+                                />
+                              ) : null}
 
                               <div className="pxg-bar-body">
                                 <div className="pxg-bar-title-row">
@@ -1968,7 +2018,17 @@ export function PeixunGanttBoard({
                                       {kindPill.label}
                                     </span>
                                   ) : null}
+                                  {isItemLocked ? (
+                                    <Ico name="lock" size={11} className="pxg-bar-lock-ico" />
+                                  ) : null}
                                   <span className="pxg-bar-title">{labelText}</span>
+                                  {item.tone ? (
+                                    <Ico
+                                      name="flag"
+                                      size={12}
+                                      className={`pxg-bar-flag-ico is-${item.tone}`}
+                                    />
+                                  ) : null}
                                   {visibleTags.slice(0, 2).map((tag) => (
                                     <span key={tag} className="pxg-bar-tag">
                                       {tag}
@@ -2006,7 +2066,7 @@ export function PeixunGanttBoard({
                                 <Ico name="more" size={13} />
                               </button>
 
-                              {!readOnly ? (
+                              {!readOnly && !isItemLocked ? (
                                 <div
                                   className="pxg-bar-resize is-end"
                                   title="左右拖拽调整结束日期"
@@ -2029,12 +2089,12 @@ export function PeixunGanttBoard({
         </div>
       )}
 
-      {/* 看板视图（按培训门店分列） */}
+      {/* 看板视图（按培训门店分列，始终展示全部已安排门店） */}
       {viewMode === 'board' && (
         <div className="pxg-board-wrap">
           {displayedLanes.map((ts) => {
             const fallbackId = displayedLanes[0]?.id
-            const group = liveVisibleItems.filter(
+            const group = sortedAllItems.filter(
               (it) =>
                 it.trainingStoreId === ts.id ||
                 (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
@@ -2049,7 +2109,6 @@ export function PeixunGanttBoard({
               >
                 <div className="pxg-board-col-head">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <span className={`pxg-tone-swatch is-${ts.tone}`} />
                     <span>{ts.name}</span>
                     {showLaneManager && ts.managerName ? (
                       <span className="pxg-lane-mgr-badge">{ts.managerName}组</span>
@@ -2083,19 +2142,26 @@ export function PeixunGanttBoard({
                     )
                     const cardToneClass = resolveItemToneClass(item)
                     const cardKindClass = resolveItemKindClass(item)
+                    const isFlashingCard = Boolean(
+                      flashState && item.storeId === flashState.storeId
+                    )
                     return (
                       <button
                         key={item.id}
                         type="button"
                         className={`pxg-board-card ${cardToneClass}${cardKindClass}${
                           overload.isOverloaded ? ' is-over-capacity' : ''
-                        }`}
+                        }${isFlashingCard ? ' is-store-flash' : ''}`}
                         onClick={() => openEditModal(item)}
                       >
+                        {isFlashingCard && flashState ? (
+                          <span
+                            key={`board-flash-${flashState.seq}`}
+                            className="pxg-marquee-flash"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         <div className="pxg-board-card-top">
-                          {item.tone && (
-                            <span className="pxg-bar-accent" aria-hidden="true" />
-                          )}
                           {isQuyuSupervisorBoard ? (
                             <span className={`pxg-kind-pill ${resolveKindPillMeta(item).cls}`}>
                               {resolveKindPillMeta(item).label}
@@ -2104,6 +2170,13 @@ export function PeixunGanttBoard({
                           <span className="pxg-bar-title" style={{ fontSize: 12.5 }}>
                             {item.storeName || item.title}
                           </span>
+                          {item.tone ? (
+                            <Ico
+                              name="flag"
+                              size={12}
+                              className={`pxg-bar-flag-ico is-${item.tone}`}
+                            />
+                          ) : null}
                           {overload.isOverloaded && (
                             <span className="pxg-overload-badge">超上限</span>
                           )}
@@ -2134,7 +2207,7 @@ export function PeixunGanttBoard({
       {/* 列表视图 */}
       {viewMode === 'list' && (
         <div className="pxg-list-wrap">
-          {liveVisibleItems.length === 0 ? (
+          {sortedAllItems.length === 0 ? (
             <div className="pxg-empty">
               <Ico name="calendar" size={24} />
               <span>
@@ -2144,7 +2217,7 @@ export function PeixunGanttBoard({
               </span>
             </div>
           ) : (
-            liveVisibleItems.map((item) => {
+            sortedAllItems.map((item) => {
               const ts = trainingStoreMap.get(item.trainingStoreId) ?? trainingStores[0]
               const overload = getItemOverloadInfo(item, liveLoadMap, trainingStores)
               const listTrainees = matchStoreStaffAccounts(
@@ -2163,7 +2236,6 @@ export function PeixunGanttBoard({
                   }`}
                   onClick={() => openEditModal(item)}
                 >
-                  <span className="pxg-list-dot" aria-hidden="true" />
                   <span className="pxg-list-ts-tag">{ts?.name ?? labels.laneNoun}</span>
                   <div className="pxg-bar-body">
                     <div className="pxg-bar-title-row">
@@ -2175,6 +2247,13 @@ export function PeixunGanttBoard({
                       <span className="pxg-bar-title">
                         {item.storeName || item.title}
                       </span>
+                      {item.tone ? (
+                        <Ico
+                          name="flag"
+                          size={12}
+                          className={`pxg-bar-flag-ico is-${item.tone}`}
+                        />
+                      ) : null}
                       {overload.isOverloaded && (
                         <span className="pxg-overload-badge">
                           超上限 {overload.peakCount}/{overload.capacity}
@@ -2246,6 +2325,26 @@ export function PeixunGanttBoard({
                             : labels.newScheduleTitle}
                       </span>
                       <div className="pxg-modal-head-right">
+                        {!readOnly && modal.id ? (
+                          <button
+                            type="button"
+                            className={`pxg-modal-lock-btn${modal.locked ? ' is-locked-active' : ''}`}
+                            onClick={() => {
+                              const nextLocked = !modal.locked
+                              scheduleStore.updateItem(modal.id!, { locked: nextLocked })
+                              setModal({ ...modal, locked: nextLocked })
+                              toast(
+                                nextLocked
+                                  ? '已锁定该排期，禁止在时间轴拖拽或拉伸改期'
+                                  : '已解锁该排期，可自由拖拽调整',
+                                'info'
+                              )
+                            }}
+                          >
+                            <Ico name="lock" size={11} />
+                            <span>{modal.locked ? '已锁定' : '锁定'}</span>
+                          </button>
+                        ) : null}
                         {modal.id ? (
                           <span
                             className={`pxg-tray-status-pill${
@@ -2479,27 +2578,29 @@ export function PeixunGanttBoard({
 
                       {!readOnly ? (
                         <div className="pxg-field">
-                          <label>颜色标记</label>
+                          <label>插旗标记</label>
                           <div className="pxg-tone-picker">
                             <button
                               type="button"
-                              className={`pxg-tone-dot-btn is-none${
+                              className={`pxg-flag-btn is-none${
                                 !modal.tone ? ' is-active' : ''
                               }`}
-                              title="无颜色"
-                              aria-label="无颜色标记"
+                              title="不插旗"
+                              aria-label="不插旗"
                               aria-pressed={!modal.tone}
                               onClick={() => setModal({ ...modal, tone: undefined })}
-                            />
+                            >
+                              <span>无</span>
+                            </button>
                             {TONE_ORDER.map((tone) => (
                               <button
                                 key={tone}
                                 type="button"
-                                className={`pxg-tone-dot-btn is-${tone}${
+                                className={`pxg-flag-btn is-${tone}${
                                   modal.tone === tone ? ' is-active' : ''
                                 }`}
                                 title={TONE_LABELS[tone]}
-                                aria-label={`选择${TONE_LABELS[tone]}`}
+                                aria-label={`插${TONE_LABELS[tone]}`}
                                 aria-pressed={modal.tone === tone}
                                 onClick={() =>
                                   setModal({
@@ -2507,7 +2608,9 @@ export function PeixunGanttBoard({
                                     tone: modal.tone === tone ? undefined : tone
                                   })
                                 }
-                              />
+                              >
+                                <Ico name="flag" size={14} />
+                              </button>
                             ))}
                           </div>
                         </div>

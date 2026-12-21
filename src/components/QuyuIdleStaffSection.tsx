@@ -579,12 +579,6 @@ export function QuyuIdleStaffSection({
                   : 'bg-[var(--neutral-3)] text-[var(--ink-2)] hover:bg-[var(--neutral-4)] hover:text-[var(--ink)] dark:bg-[var(--neutral-5)]'
               }`}
             >
-              <i
-                className={`h-1.5 w-1.5 rounded-full ${
-                  learningDrawerOpen ? 'bg-white' : 'bg-[var(--primary)]'
-                }`}
-                aria-hidden="true"
-              />
               <span>
                 待派带教 {unassignedLearningCount}/{learningTodayList.length}
               </span>

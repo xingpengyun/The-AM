@@ -15,6 +15,8 @@ export interface QuyuInspectionPolicy {
   defaultCycleMonths: InspectionCycleMonths
   /** 督导开业驻店天数（默认 3 天） */
   openingDays: number
+  /** 门店培训学习天数（默认 9 天） */
+  learningDays: number
   /** 按标准省份全称存储的巡检周期（1 = 每月1次，2 = 每2月1次） */
   provinceCycles: Record<string, InspectionCycleMonths>
   updatedAt: string
@@ -33,10 +35,13 @@ function readLegacyOpeningDays(): number {
   }
 }
 
+const DEFAULT_LEARNING_DAYS = 9
+
 function createDefaultPolicy(): QuyuInspectionPolicy {
   return {
     defaultCycleMonths: 1,
     openingDays: readLegacyOpeningDays(),
+    learningDays: DEFAULT_LEARNING_DAYS,
     provinceCycles: {},
     updatedAt: new Date().toISOString()
   }
@@ -68,6 +73,12 @@ function readPolicy(): QuyuInspectionPolicy {
       Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 30
         ? rawDays
         : readLegacyOpeningDays()
+    const rawLearningDays =
+      typeof parsed?.learningDays === 'number' ? Math.round(parsed.learningDays) : NaN
+    const learningDays =
+      Number.isFinite(rawLearningDays) && rawLearningDays >= 1 && rawLearningDays <= 30
+        ? rawLearningDays
+        : DEFAULT_LEARNING_DAYS
     const provinceCycles: Record<string, InspectionCycleMonths> = {}
     if (parsed?.provinceCycles && typeof parsed.provinceCycles === 'object') {
       for (const [k, v] of Object.entries(parsed.provinceCycles)) {
@@ -80,6 +91,7 @@ function readPolicy(): QuyuInspectionPolicy {
     cachedPolicy = {
       defaultCycleMonths,
       openingDays,
+      learningDays,
       provinceCycles,
       updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString()
     }
@@ -158,6 +170,15 @@ export function setQuyuOpeningDays(days: number): void {
       /* ignore */
     }
   }
+}
+
+export function setStoreLearningDays(days: number): void {
+  const clamped = Math.max(1, Math.min(30, Math.round(days)))
+  const current = readPolicy()
+  writePolicy({
+    ...current,
+    learningDays: clamped
+  })
 }
 
 export function setProvinceInspectionCycle(

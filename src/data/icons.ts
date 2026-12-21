@@ -52,6 +52,7 @@ export const icons = {
   clipboard: '<rect x="5" y="4.5" width="14" height="16" rx="2.4" fill="currentColor" fill-opacity="0.18"/><rect x="8.8" y="2.8" width="6.4" height="3.2" rx="1.2" fill="currentColor" fill-opacity="0.24"/><path d="m9.2 13.3 1.9 1.9 3.8-3.9"/>',
   book: '<path d="M3.5 6.2A1.7 1.7 0 0 1 5.2 4.5H9a3 3 0 0 1 3 3v12.2a2.4 2.4 0 0 0-2.4-2.1H5.2a1.7 1.7 0 0 1-1.7-1.7V6.2Z" fill="currentColor" fill-opacity="0.20"/><path d="M20.5 6.2a1.7 1.7 0 0 0-1.7-1.7H15a3 3 0 0 0-3 3v12.2a2.4 2.4 0 0 1 2.4-2.1h4.4a1.7 1.7 0 0 0 1.7-1.7V6.2Z" fill="currentColor" fill-opacity="0.12"/>',
   bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" fill="currentColor" fill-opacity="0.18"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" fill="currentColor" fill-opacity="0.24"/><line x1="4" x2="4" y1="22" y2="15"/>',
   pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" fill="currentColor" fill-opacity="0.16"/><circle cx="12" cy="10" r="3" fill="currentColor" fill-opacity="0.24"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" fill="currentColor" fill-opacity="0.16"/><circle cx="12" cy="13" r="3" fill="currentColor" fill-opacity="0.22"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3" fill="currentColor" fill-opacity="0.22"/>',

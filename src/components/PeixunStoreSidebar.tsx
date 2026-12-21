@@ -53,6 +53,8 @@ export interface PeixunStoreSidebarProps {
   openingScheduleMode?: boolean
   /** 顶部由部门主管/区域主管设定的督导开业驻店天数（默认 3 天） */
   openingDays?: number
+  /** 设置中配置的门店学习天数（默认 9 天） */
+  learningDays?: number
   /** 已开业（营业中）门店列表，用于「巡检任务」板块 */
   operatingStores?: StoreRecord[]
   /** 全部排期项（含全员已接取的巡检任务） */
@@ -75,6 +77,7 @@ interface InlineDraft {
 }
 
 const DEFAULT_OPENING_DAYS = 3
+const DEFAULT_LEARNING_DAYS = 9
 
 function normalizeIsoDate(raw?: string): string {
   const s = (raw ?? '').trim().replace(/\//g, '-')
@@ -115,6 +118,7 @@ export function PeixunStoreSidebar({
   restrictLanesByStoreManager = false,
   openingScheduleMode = false,
   openingDays = DEFAULT_OPENING_DAYS,
+  learningDays = DEFAULT_LEARNING_DAYS,
   operatingStores = [],
   allScheduleItems,
   allLanes,
@@ -247,7 +251,9 @@ export function PeixunStoreSidebar({
       existing && eligible.some((lane) => lane.id === existing.trainingStoreId)
     const defaultTsId = hasExistingInEligible
       ? existing.trainingStoreId
-      : (eligible[0]?.id ?? '')
+      : openingScheduleMode
+        ? (eligible[0]?.id ?? '')
+        : ''
     if (
       draft &&
       draft.storeId === store.id &&
@@ -258,6 +264,10 @@ export function PeixunStoreSidebar({
     }
     const storeOpenedIso = normalizeIsoDate(store.openedAt)
     const effectiveDays = Math.max(1, Math.min(30, Math.round(openingDays || DEFAULT_OPENING_DAYS)))
+    const effectiveLearnDays = Math.max(
+      1,
+      Math.min(30, Math.round(learningDays || DEFAULT_LEARNING_DAYS))
+    )
     const initialStart = openingScheduleMode
       ? storeOpenedIso
       : (existing?.startDate ?? todayIso)
@@ -265,7 +275,7 @@ export function PeixunStoreSidebar({
       ? initialStart
         ? addDaysISO(initialStart, effectiveDays - 1)
         : ''
-      : (existing?.endDate ?? addDaysISO(todayIso, 6))
+      : (existing?.endDate ?? addDaysISO(todayIso, effectiveLearnDays - 1))
 
     setDraft({
       storeId: store.id,
@@ -280,6 +290,10 @@ export function PeixunStoreSidebar({
   const effectiveOpeningDays = Math.max(
     1,
     Math.min(30, Math.round(openingDays || DEFAULT_OPENING_DAYS))
+  )
+  const effectiveLearningDays = Math.max(
+    1,
+    Math.min(30, Math.round(learningDays || DEFAULT_LEARNING_DAYS))
   )
 
   const conflictInfo = useMemo(() => {
@@ -327,6 +341,9 @@ export function PeixunStoreSidebar({
         toast('请先为该门店分配督导', 'warning')
         return
       }
+    } else if (!draft.trainingStoreId) {
+      toast(`请先选择${labels.laneFieldLabel}`, 'warning')
+      return
     }
 
     const startDate = openingScheduleMode ? storeOpenedIso : draft.startDate || todayIso
@@ -644,7 +661,7 @@ export function PeixunStoreSidebar({
                   ? Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)
                   : openingScheduleMode
                     ? effectiveOpeningDays
-                    : 7
+                    : effectiveLearningDays
                 e.dataTransfer.effectAllowed = 'move'
                 e.dataTransfer.setData(
                   'application/x-peixun-store',
@@ -697,7 +714,7 @@ export function PeixunStoreSidebar({
                       ? Math.max(1, diffDaysISO(primaryItem.startDate, primaryItem.endDate) + 1)
                       : openingScheduleMode
                         ? effectiveOpeningDays
-                        : 7
+                        : effectiveLearningDays
                     e.dataTransfer.effectAllowed = 'move'
                     e.dataTransfer.setData(
                       'application/x-peixun-store',
@@ -722,13 +739,16 @@ export function PeixunStoreSidebar({
                       e.dataTransfer?.dropEffect === 'none' &&
                       Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12
                     ) {
-                      onSelectStore(isSelected ? null : store.id)
+                      onSelectStore(store.id)
+                      const focusTarget =
+                        primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
+                      onFocusDate(focusTarget)
                     }
                   }}
                   onClick={() => {
                     pointerDownRef.current = null
                     if (openingScheduleMode) return
-                    onSelectStore(isSelected ? null : store.id)
+                    onSelectStore(store.id)
                     const focusTarget =
                       primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
                     onFocusDate(focusTarget)
@@ -737,7 +757,7 @@ export function PeixunStoreSidebar({
                     if (e.target !== e.currentTarget || openingScheduleMode) return
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault()
-                      onSelectStore(isSelected ? null : store.id)
+                      onSelectStore(store.id)
                       const focusTarget =
                         primaryItem?.startDate || normalizeIsoDate(store.openedAt) || todayIso
                       onFocusDate(focusTarget)
@@ -877,15 +897,21 @@ export function PeixunStoreSidebar({
                                 id={`px-ts-${store.id}`}
                                 value={draft.trainingStoreId}
                                 disabled={eligible.length === 0}
-                                placeholder="暂无可安排人员"
+                                placeholder={
+                                  eligible.length === 0
+                                    ? openingScheduleMode
+                                      ? '暂无可安排人员'
+                                      : '暂无培训门店'
+                                    : openingScheduleMode
+                                      ? '请选择督导'
+                                      : '请选择培训门店'
+                                }
                                 options={
                                   eligible.length === 0
-                                    ? [{ value: '', label: '暂无可安排人员（请先在人员权限添加）', disabled: true }]
+                                    ? [{ value: '', label: openingScheduleMode ? '暂无可安排人员' : '暂无培训门店', disabled: true }]
                                     : eligible.map((ts) => ({
                                         value: ts.id,
-                                        label: openingScheduleMode
-                                          ? ts.name
-                                          : `${ts.name}（${labels.laneLimitPrefix} ${ts.capacity} ${labels.capacityUnit}）`
+                                        label: ts.name
                                       }))
                                 }
                                 onChange={(next) =>

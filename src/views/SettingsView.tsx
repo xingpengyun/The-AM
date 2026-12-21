@@ -338,11 +338,16 @@ export default function SettingsView() {
 
         {isRootAdmin ||
         session?.department === 'quyu' ||
-        session?.departments?.includes('quyu') ? (
+        session?.departments?.includes('quyu') ||
+        session?.department === 'peixun' ||
+        session?.departments?.includes('peixun') ? (
           <QuyuInspectionPolicyCard
             canEdit={
               isRootAdmin ||
-              ((session?.department === 'quyu' || Boolean(session?.departments?.includes('quyu'))) &&
+              ((session?.department === 'quyu' ||
+                session?.department === 'peixun' ||
+                Boolean(session?.departments?.includes('quyu')) ||
+                Boolean(session?.departments?.includes('peixun'))) &&
                 (session?.role === 'dept_admin' || session?.role === 'region_admin'))
             }
           />

@@ -254,7 +254,6 @@ export function QuyuTaskDeck({
                 transition={{ duration: 0.2 }}
                 className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-[40px] flex-col items-center justify-center gap-1 pr-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
                 <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight text-white/95">
                   {getShortLabel(card)}
                 </span>

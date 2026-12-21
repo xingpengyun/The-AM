@@ -316,12 +316,6 @@ function statusBadgeVariant(status: StoreStatus): 'mint' | 'lemon' | 'sakura' {
   return 'sakura'
 }
 
-function statusDotClass(status: StoreStatus): string {
-  if (status === '营业中') return 'bg-[var(--candy-mint-ink)]'
-  if (status === '筹备中') return 'bg-[var(--candy-lemon-ink)]'
-  return 'bg-[var(--candy-sakura-ink)]'
-}
-
 function statusPillActiveClass(status: StoreStatus): string {
   if (status === '营业中') {
     return 'border-[var(--candy-mint-ink)]/35 bg-[var(--candy-mint)] text-[var(--candy-mint-ink)]'
@@ -991,10 +985,6 @@ export default function StoresView() {
                       </div>
                     </div>
                     <Badge variant={statusBadgeVariant(store.status)}>
-                      <span
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 rounded-full ${statusDotClass(store.status)}`}
-                      />
                       {store.status}
                     </Badge>
                   </div>
@@ -1134,10 +1124,6 @@ export default function StoresView() {
                           </td>
                           <td className="px-3 py-3.5 whitespace-nowrap">
                             <Badge variant={statusBadgeVariant(store.status)}>
-                              <span
-                                aria-hidden="true"
-                                className={`h-1.5 w-1.5 rounded-full ${statusDotClass(store.status)}`}
-                              />
                               {store.status}
                             </Badge>
                           </td>
@@ -1461,11 +1447,6 @@ export default function StoresView() {
                           color: kefuProgress.stagePillInk
                         }}
                       >
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: kefuProgress.stageColor }}
-                        />
                         <span className="truncate">{kefuProgress.currentStage}</span>
                       </span>
                       <span
@@ -1538,12 +1519,8 @@ export default function StoresView() {
                   </button>
                 ) : null}
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${statusPillActiveClass(form.status)}`}
+                  className={`inline-flex items-center rounded-[8px] border px-3 py-1 text-[12px] font-semibold ${statusPillActiveClass(form.status)}`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 rounded-full ${statusDotClass(form.status)}`}
-                  />
                   {form.status}
                 </span>
                 <button

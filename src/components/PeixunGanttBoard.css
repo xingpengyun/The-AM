@@ -814,25 +814,23 @@
   z-index: 2;
 }
 
-/* 任务条卡片：培训部与运营部完全统一为大圆角浮起卡片 + 清晰色调层级 */
+/* 任务条卡片：培训部与运营部统一为扁平化圆角卡片（浅色主题无凸起投影，以细腻描边与轻染色分层） */
 .pxg-bar {
   position: absolute;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 0;
-  background: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 10%, var(--pxg-card-bg));
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 22%, rgba(15, 23, 42, 0.08));
+  background: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 9%, var(--pxg-card-bg));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--text-primary);
-  box-shadow:
-    0 1px 3px rgba(15, 23, 42, 0.06),
-    0 8px 18px -8px color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 30%, rgba(15, 23, 42, 0.16));
+  box-shadow: none;
   cursor: grab;
   z-index: 4;
-  transition: box-shadow 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
   overflow: hidden;
 }
 
@@ -886,10 +884,9 @@
 }
 
 .pxg-bar:hover {
-  background: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 10%, var(--pxg-card-bg));
-  box-shadow:
-    0 3px 8px -2px rgba(15, 23, 42, 0.10),
-    0 12px 24px -10px color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 36%, rgba(15, 23, 42, 0.22));
+  border-color: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 38%, rgba(15, 23, 42, 0.14));
+  background: color-mix(in srgb, var(--pxg-bar-tone, var(--accent)) 14%, var(--pxg-card-bg));
+  box-shadow: none;
   z-index: 8;
 }
 
@@ -1045,7 +1042,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1060,7 +1057,7 @@
 .pxg-bar-title {
   font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.06em;
   color: var(--pxg-ink-1);
   line-height: 1.3;
   white-space: nowrap;
@@ -1070,6 +1067,59 @@
 
 .pxg-bar.is-completed .pxg-bar-title {
   text-decoration: line-through;
+}
+
+.pxg-bar.is-locked {
+  cursor: grab;
+}
+
+.pxg-timeline-scroll.is-panning .pxg-bar.is-locked {
+  cursor: grabbing;
+}
+
+.pxg-bar-lock-ico {
+  flex-shrink: 0;
+  color: var(--pxg-ink-2);
+  opacity: 0.78;
+}
+
+.pxg-bar-flag-ico {
+  flex-shrink: 0;
+}
+.pxg-bar-flag-ico.is-coral { color: var(--pxg-tone-coral); }
+.pxg-bar-flag-ico.is-amber { color: var(--pxg-tone-amber); }
+.pxg-bar-flag-ico.is-emerald { color: var(--pxg-tone-emerald); }
+.pxg-bar-flag-ico.is-violet { color: var(--pxg-tone-violet); }
+.pxg-bar-flag-ico.is-sky { color: var(--pxg-tone-sky); }
+
+.pxg-modal-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--pxg-card-border);
+  background: var(--pxg-card-bg);
+  color: var(--pxg-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.pxg-modal-lock-btn:hover {
+  color: var(--pxg-ink-1);
+  background: var(--pxg-card-hover);
+}
+
+.pxg-modal-lock-btn.is-locked-active {
+  border-color: color-mix(in srgb, var(--pxg-accent) 45%, transparent);
+  background: var(--pxg-accent-soft);
+  color: var(--pxg-accent);
+  font-weight: 600;
 }
 
 .pxg-bar-tag {
@@ -1106,6 +1156,7 @@
 
 .pxg-bar-desc {
   font-size: 10.5px;
+  letter-spacing: 0.03em;
   color: var(--pxg-ink-3);
   line-height: 1.25;
   white-space: nowrap;
@@ -1542,10 +1593,50 @@
 .pxg-tone-picker {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
   padding: 2px 0;
 }
+
+.pxg-flag-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--pxg-card-border);
+  background: var(--pxg-surface);
+  color: var(--pxg-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pxg-flag-btn:hover {
+  transform: translateY(-1px);
+  background: var(--pxg-card-hover);
+}
+
+.pxg-flag-btn.is-active {
+  border-color: var(--pxg-accent);
+  background: var(--pxg-accent-soft);
+  box-shadow: 0 0 0 1px var(--pxg-accent);
+}
+
+.pxg-flag-btn.is-coral { color: var(--pxg-tone-coral); }
+.pxg-flag-btn.is-amber { color: var(--pxg-tone-amber); }
+.pxg-flag-btn.is-emerald { color: var(--pxg-tone-emerald); }
+.pxg-flag-btn.is-violet { color: var(--pxg-tone-violet); }
+.pxg-flag-btn.is-sky { color: var(--pxg-tone-sky); }
+
+.pxg-flag-btn.is-coral.is-active { border-color: var(--pxg-tone-coral); background: color-mix(in srgb, var(--pxg-tone-coral) 14%, transparent); box-shadow: 0 0 0 1px var(--pxg-tone-coral); }
+.pxg-flag-btn.is-amber.is-active { border-color: var(--pxg-tone-amber); background: color-mix(in srgb, var(--pxg-tone-amber) 14%, transparent); box-shadow: 0 0 0 1px var(--pxg-tone-amber); }
+.pxg-flag-btn.is-emerald.is-active { border-color: var(--pxg-tone-emerald); background: color-mix(in srgb, var(--pxg-tone-emerald) 14%, transparent); box-shadow: 0 0 0 1px var(--pxg-tone-emerald); }
+.pxg-flag-btn.is-violet.is-active { border-color: var(--pxg-tone-violet); background: color-mix(in srgb, var(--pxg-tone-violet) 14%, transparent); box-shadow: 0 0 0 1px var(--pxg-tone-violet); }
+.pxg-flag-btn.is-sky.is-active { border-color: var(--pxg-tone-sky); background: color-mix(in srgb, var(--pxg-tone-sky) 14%, transparent); box-shadow: 0 0 0 1px var(--pxg-tone-sky); }
 
 .pxg-tone-dot-btn {
   width: 24px;
@@ -1894,9 +1985,10 @@
 
 .pxg-modal-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 12px 18px;
   border-top: 1px solid var(--pxg-card-border);
   background: var(--pxg-surface);
@@ -1906,6 +1998,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .pxg-danger-btn {
@@ -1916,6 +2010,8 @@
   padding: 0 11px;
   border-radius: 8px;
   font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 

@@ -24,10 +24,8 @@ import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import {
   customStageDisplayOf,
   departmentOfParam,
-  isStageKey,
   resolveDeptStageKey,
   routeStageKeyOf,
-  stageByKey,
   stages
 } from '@/data/org'
 import { childTasksOf, tasksOf, tasksOfDepartment } from '@/data/tasks'
@@ -310,6 +308,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [selectedPeixunStoreId, setSelectedPeixunStoreId] = useState<string | null>(null)
   const quyuInspectionPolicy = useQuyuInspectionPolicy()
   const quyuOpeningDays = quyuInspectionPolicy.openingDays
+  const storeLearningDays = quyuInspectionPolicy.learningDays
   const [peixunFocusReq, setPeixunFocusReq] = useState<{ date: string; seq: number } | null>(
     null
   )
@@ -399,8 +398,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   /* 左侧任务流 & 中间表单独立滚动 + Motion 圆形进度指示 */
   const flowCanvasRef = useRef<HTMLDivElement | null>(null)
-  const [flowHasOverflow, setFlowHasOverflow] = useState(false)
-  const flowScrollYProgress = useMotionValue(0)
 
   const formScrollRef = useRef<HTMLElement | null>(null)
   const [formHasOverflow, setFormHasOverflow] = useState(false)
@@ -501,11 +498,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   }
   const taskStatusOf = (taskId: string): TaskStatus => taskRecordOf(taskId)?.status ?? 'todo'
 
-  const focusedStage =
-    focusedStageKey && isStageKey(focusedStageKey) ? stageByKey[focusedStageKey] : null
-  const focusedStageDisplay = focusedStage
-    ? customStageDisplayOf(dept?.key, focusedStage.key)
-    : undefined
   const flowStages = focusedStageKey
     ? deptStages.filter((s) => s.key === focusedStageKey)
     : deptStages
@@ -872,25 +864,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     toast(`已将「${syncedStore.name}」图纸推送至客服部，并自动同步到门店编辑信息`, 'success')
   }
 
-  /* 检测右侧任务流是否产生溢出滚动，并同步驱动圆形进度环 */
-  const syncFlowScroll = () => {
-    const el = flowCanvasRef.current
-    if (!el) return
-    const maxScroll = el.scrollHeight - el.clientHeight
-    setFlowHasOverflow(maxScroll > 6)
-    flowScrollYProgress.set(maxScroll > 0 ? Math.min(1, Math.max(0, el.scrollTop / maxScroll)) : 0)
-  }
-
   useEffect(() => {
     if (isGlobal) return
     const el = flowCanvasRef.current
     if (!el) return
     el.scrollTop = 0
-    syncFlowScroll()
-    const ro = new ResizeObserver(() => syncFlowScroll())
-    ro.observe(el)
-    Array.from(el.children).forEach((child) => ro.observe(child))
-    return () => ro.disconnect()
   }, [isGlobal, dept?.key, focusedStageKey, flowSteps.length, isGanttWorkbenchView, preparingStores.length])
 
   const firstAccessibleTask =
@@ -1325,42 +1303,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               {isGanttWorkbenchView ? (
                 <>
                   <div className="min-flow-canvas-wrap">
-                    <div className="min-timeline-head">
-                      <h2>
-                        {focusedStageDisplay?.name ??
-                          focusedStage?.name ??
-                          (isQuyuSupervisorView ? '培训交付' : '加盟商赋能培训规划')}
-                      </h2>
-                      <div className="min-timeline-head-right">
-                        <figure
-                          className="min-scroll-ring"
-                          aria-hidden="true"
-                          style={{ visibility: flowHasOverflow ? 'visible' : 'hidden' }}
-                        >
-                          <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
-                            <circle
-                              cx="50"
-                              cy="50"
-                              r="34"
-                              pathLength={1}
-                              className="min-scroll-ring-bg"
-                            />
-                            <motion.circle
-                              cx="50"
-                              cy="50"
-                              r="34"
-                              pathLength={1}
-                              className="min-scroll-ring-indicator"
-                              style={{ pathLength: flowScrollYProgress }}
-                            />
-                          </svg>
-                        </figure>
-                      </div>
-                    </div>
                     <div
                       ref={flowCanvasRef}
                       className="min-flow-canvas"
-                      onScroll={syncFlowScroll}
                     >
                       <PeixunStoreSidebar
                         preparingStores={isQuyuSupervisorView ? preparingStores : ganttPreparingStores}
@@ -1378,6 +1323,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         restrictLanesByStoreManager={isQuyuSupervisorView}
                         openingScheduleMode={isQuyuSupervisorView}
                         openingDays={quyuOpeningDays}
+                        learningDays={storeLearningDays}
                         operatingStores={isQuyuSupervisorView ? operatingStores : []}
                         allScheduleItems={isQuyuSupervisorView ? quyuSupervisorItems : undefined}
                         allLanes={isQuyuSupervisorView ? quyuSupervisors : undefined}
@@ -1437,6 +1383,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       }
                       lockedManagerName={isQuyuSupervisorView ? quyuAccess?.lockedManagerName : undefined}
                       managerOptions={isQuyuSupervisorView ? quyuAccess?.managerOptions ?? [] : []}
+                      learningDays={storeLearningDays}
                       focusDateRequest={peixunFocusReq}
                     />
                   </div>
@@ -1585,44 +1532,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               ) : null}
 
               <div className="min-flow-canvas-wrap">
-                <div className="min-timeline-head">
-                  <h2>{focusedStageDisplay?.name ?? focusedStage?.name ?? '全周期任务流'}</h2>
-                  <div className="min-timeline-head-right">
-                    <span>
-                      {focusedStage
-                        ? focusedStageDisplay
-                          ? `${focusedStageDisplay.name} · 共 ${pipelineTasks.length} 项任务`
-                          : `${focusedStage.no} 阶段 · 共 ${pipelineTasks.length} 项任务`
-                        : `共 ${deptStages.length} 个阶段 · ${deptTasks.length} 项任务`}
-                    </span>
-                    {/* Motion 圆形滚动进度指示器：置于标题栏右侧，避免遮挡文字或卡片 */}
-                    {flowHasOverflow ? (
-                      <figure className="min-scroll-ring" aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="34"
-                            pathLength={1}
-                            className="min-scroll-ring-bg"
-                          />
-                          <motion.circle
-                            cx="50"
-                            cy="50"
-                            r="34"
-                            pathLength={1}
-                            className="min-scroll-ring-indicator"
-                            style={{ pathLength: flowScrollYProgress }}
-                          />
-                        </svg>
-                      </figure>
-                    ) : null}
-                  </div>
-                </div>
                 <div
                   ref={flowCanvasRef}
                   className="min-flow-canvas"
-                  onScroll={syncFlowScroll}
                 >
                   <div className="min-flow-track">
                   {flowSteps.length > 0 ? (

@@ -8,6 +8,7 @@ import {
   setGeoAreaInspectionCycle,
   setProvinceInspectionCycle,
   setQuyuOpeningDays,
+  setStoreLearningDays,
   useQuyuInspectionPolicy,
   type InspectionCycleMonths
 } from '@/data/quyu-inspection-policy'
@@ -54,6 +55,14 @@ export function QuyuInspectionPolicyCard({ canEdit }: QuyuInspectionPolicyCardPr
     toast(`已设定督导开业驻店天数为 ${clamped} 天`, 'success')
   }
 
+  function handleUpdateLearningDays(next: number): void {
+    if (!canEdit) return
+    const clamped = Math.max(1, Math.min(30, Math.round(next)))
+    if (clamped === policy.learningDays) return
+    setStoreLearningDays(clamped)
+    toast(`已设定门店学习天数为 ${clamped} 天`, 'success')
+  }
+
   return (
     <section className="settings-card">
       <div className="settings-row-card" style={{ alignItems: 'flex-start' }}>
@@ -65,6 +74,7 @@ export function QuyuInspectionPolicyCard({ canEdit }: QuyuInspectionPolicyCardPr
             <div className="settings-title-line">
               <h2>运营中心区域运营部 · 排班与巡检规则</h2>
               <Badge variant="default">开业驻店 {policy.openingDays} 天</Badge>
+              <Badge variant="lavender">门店学习 {policy.learningDays} 天</Badge>
               <Badge variant="sky">每月 1 次 · {counts.monthly} 省</Badge>
               <Badge variant="mint">每 2 月 1 次 · {counts.bimonthly} 省</Badge>
             </div>
@@ -113,6 +123,52 @@ export function QuyuInspectionPolicyCard({ canEdit }: QuyuInspectionPolicyCardPr
             aria-label="增加开业天数"
             disabled={!canEdit || policy.openingDays >= 30}
             onClick={() => handleUpdateOpeningDays(policy.openingDays + 1)}
+            className="grid h-6 w-6 place-items-center rounded-full bg-[var(--neutral-3)] text-[13px] font-semibold text-[var(--ink)] transition hover:bg-[var(--neutral-4)] disabled:opacity-40"
+          >
+            +
+          </button>
+          <span className="pr-1 text-[var(--ink-3)]">天</span>
+        </div>
+      </div>
+
+      {/* 门店学习天数设置 */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-[var(--neutral-1)] px-3.5 py-2.5">
+        <div>
+          <div className="text-[13px] font-semibold text-[var(--ink)]">
+            门店学习天数
+          </div>
+          <div className="text-[11.5px] text-[var(--ink-3)]">
+            培训部新增或拖拽排期时的默认门店学习周期（默认 9 天）
+          </div>
+        </div>
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--neutral-2)] px-2.5 py-1 text-[12.5px]">
+          <button
+            type="button"
+            aria-label="减少门店学习天数"
+            disabled={!canEdit || policy.learningDays <= 1}
+            onClick={() => handleUpdateLearningDays(policy.learningDays - 1)}
+            className="grid h-6 w-6 place-items-center rounded-full bg-[var(--neutral-3)] text-[13px] font-semibold text-[var(--ink)] transition hover:bg-[var(--neutral-4)] disabled:opacity-40"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            aria-label="门店学习天数"
+            disabled={!canEdit}
+            min={1}
+            max={30}
+            value={policy.learningDays}
+            onChange={(e) => {
+              const parsed = Number.parseInt(e.target.value, 10)
+              if (Number.isFinite(parsed)) handleUpdateLearningDays(parsed)
+            }}
+            className="w-10 bg-transparent text-center font-mono text-[13px] font-semibold text-[var(--ink)] outline-none disabled:opacity-70"
+          />
+          <button
+            type="button"
+            aria-label="增加门店学习天数"
+            disabled={!canEdit || policy.learningDays >= 30}
+            onClick={() => handleUpdateLearningDays(policy.learningDays + 1)}
             className="grid h-6 w-6 place-items-center rounded-full bg-[var(--neutral-3)] text-[13px] font-semibold text-[var(--ink)] transition hover:bg-[var(--neutral-4)] disabled:opacity-40"
           >
             +
