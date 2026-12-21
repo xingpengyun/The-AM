@@ -555,6 +555,7 @@
 }
 [data-theme='dark'] .auth-panel {
   background: #121212 !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 [data-theme='dark'] .auth-card input {
   background: rgba(50, 50, 50, 0.35) !important;

@@ -80,9 +80,11 @@ export default function LoginFlipStack() {
 
       const cx = width * 0.5
       const cy = height * 0.5
-      const bladeHalfW = Math.min(width * 0.275, 148)
-      const bladeLen = Math.min(height * 0.44, 248)
-      const camDist = Math.max(height * 0.82, 420)
+      // 更高更窄，几乎占满整个左侧展示区高度，与右侧形成清晰克制的留白边界
+      const bladeHalfW = Math.min(width * 0.19, 118)
+      const bladeLen = Math.min(height * 0.44, 300)
+      const camDist = Math.max(height * 0.86, 480)
+      const hingeGap = 6 // 中轴真实镂空黑缝，靠上下叶片内沿透明过渡自然露底
 
       // 收集所有叶片并按 z（距离镜头远近）排序
       const items: {
@@ -108,25 +110,29 @@ export default function LoginFlipStack() {
       for (const item of items) {
         const { theta, zOuter, t, pal } = item
         const scale = camDist / (camDist - zOuter)
-        const yOuter = cy - bladeLen * Math.cos(theta) * (0.94 + (scale - 1) * 0.08)
+        const dirY = Math.cos(theta) >= 0 ? -1 : 1
+        const yHinge = cy + dirY * hingeGap
+        const yOuter = yHinge - bladeLen * Math.cos(theta) * (0.94 + (scale - 1) * 0.08)
         const halfOuterW = bladeHalfW * scale
 
         // 两端淡入淡出融入 #181818 背景
         const edgeFade = Math.min(1, t * 5.2, (1 - t) * 5.2)
-        const alpha = Math.pow(edgeFade, 0.78) * 0.92
+        const alpha = Math.pow(edgeFade, 0.78) * 0.94
         if (alpha <= 0.01) continue
 
         ctx.beginPath()
-        ctx.moveTo(cx - bladeHalfW, cy)
-        ctx.lineTo(cx + bladeHalfW, cy)
+        ctx.moveTo(cx - bladeHalfW, yHinge)
+        ctx.lineTo(cx + bladeHalfW, yHinge)
         ctx.lineTo(cx + halfOuterW, yOuter)
         ctx.lineTo(cx - halfOuterW, yOuter)
         ctx.closePath()
 
-        const grad = ctx.createLinearGradient(0, cy, 0, yOuter)
-        grad.addColorStop(0, rgb(pal.hinge, alpha * 0.56))
-        grad.addColorStop(0.55, rgb(pal.mid, alpha * 0.88))
-        grad.addColorStop(1, rgb(pal.outer, alpha * 0.94))
+        // 叶片内沿从透明/暗色过渡出饱满色阶，自然露出中轴 #181818 真实黑缝
+        const grad = ctx.createLinearGradient(0, yHinge, 0, yOuter)
+        grad.addColorStop(0, 'rgba(24, 24, 24, 0)')
+        grad.addColorStop(0.16, rgb(pal.hinge, alpha * 0.72))
+        grad.addColorStop(0.56, rgb(pal.mid, alpha * 0.92))
+        grad.addColorStop(1, rgb(pal.outer, alpha * 0.96))
 
         ctx.fillStyle = grad
         ctx.fill()
