@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 
-/* 深海液态丝绸光纹 WebGL 着色器（Interactive Blue Caustics / Ridged FBM Fluid）：
-   通过多层 Domain Warping + Ridged Noise 渲染深邃暗谷与发光蓝色丝绸脊线，
-   鼠标移动/悬停时实时产生流体引力涟漪互动 */
+/* 电影级深海丝绸光脉 WebGL 着色器：
+   采用无网格痕迹的 2D Simplex 噪声 + 6 层 FBM + 多级域扭曲（Domain Warping）
+   叠加高阶锐利光丝（Ridged Filaments）与漆黑裂谷，纯自主舒缓流动（无鼠标干扰） */
 
 const VERT_SRC = `
 attribute vec2 a_pos;
@@ -18,99 +18,106 @@ precision highp float;
 varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_res;
-uniform vec2 u_mouse;
-uniform float u_hover;
 
-// 轻量 2D 平滑值噪声
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
+// 标准 2D Simplex Noise：彻底消除普通 Value Noise 的方形网格感
+vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
 
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-    u.y
+float snoise(vec2 v) {
+  const vec4 C = vec4(
+    0.211324865405187,
+    0.366025403784439,
+    -0.577350269189626,
+    0.024390243902439
   );
+  vec2 i = floor(v + dot(v, C.yy));
+  vec2 x0 = v - i + dot(i, C.xx);
+  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+  i = mod(i, 289.0);
+  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+  m = m * m;
+  m = m * m;
+  vec3 x = 2.0 * fract(p * C.www) - 1.0;
+  vec3 h = abs(x) - 0.5;
+  vec3 ox = floor(x + 0.5);
+  vec3 a0 = x - ox;
+  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+  vec3 g;
+  g.x = a0.x * x0.x + h.x * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
 }
 
-// 4 层分形布朗运动（FBM）
+// 6 层平滑旋转 FBM
 float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = rot * p * 2.02;
-    a *= 0.5;
+  float sum = 0.0;
+  float amp = 0.5;
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 6; i++) {
+    sum += amp * snoise(p);
+    p = rot * p * 1.92;
+    amp *= 0.5;
   }
-  return v;
+  return sum;
 }
 
-// 折痕光脊（Ridged Noise）：产生参考图中锐利折叠的蓝色丝绸亮脉与深黑峡谷
-float ridged(vec2 p) {
-  float n = fbm(p) * 2.0 - 1.0;
-  float r = 1.0 - abs(n);
-  return r * r;
+// 纤细光脊：产生柔雾包裹下的锐利丝绸亮脉
+float ridge(vec2 p, float powerVal) {
+  float n = abs(snoise(p));
+  return pow(max(0.0, 1.0 - n), powerVal);
 }
 
 void main() {
   vec2 uv = v_uv;
   float aspect = u_res.x / max(1.0, u_res.y);
-  vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 2.4;
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 1.95;
 
-  // 鼠标引力与涟漪互动
-  vec2 m = (u_mouse - 0.5) * vec2(aspect, 1.0) * 2.4;
-  vec2 md = p - m;
-  float dist = length(md);
-  float pull = exp(-dist * 1.45) * u_hover;
-  float ripple = sin(dist * 7.0 - u_time * 3.2) * exp(-dist * 2.0) * 0.09 * u_hover;
-  p -= md * pull * 0.32;
-  p += normalize(md + 0.0001) * ripple;
+  float t = u_time * 0.11;
 
-  float t = u_time * 0.14;
-
-  // 两级域扭曲（Domain Warping），让光脉像液态丝绸一样缓缓流动
+  // 三级平滑域扭曲：形成细腻连贯的有机丝绸褶皱
   vec2 q = vec2(
-    fbm(p + vec2(t * 0.65, -t * 0.4)),
-    fbm(p + vec2(5.2 - t * 0.45, 1.3 + t * 0.55))
+    fbm(p + vec2(t * 0.42, -t * 0.28)),
+    fbm(p + vec2(4.2 - t * 0.34, 2.1 + t * 0.38))
   );
   vec2 r = vec2(
-    fbm(p + 1.85 * q + vec2(1.7 + t * 0.35, 9.2 - t * 0.3)),
-    fbm(p + 1.85 * q + vec2(8.3 - t * 0.3, 2.8 + t * 0.4))
+    fbm(p + 1.45 * q + vec2(1.7 + t * 0.24, 6.2 - t * 0.19)),
+    fbm(p + 1.45 * q + vec2(7.3 - t * 0.21, 1.8 + t * 0.27))
   );
 
-  // 主脊线与次脊线叠加，塑造丰富的折痕暗谷与亮蓝色光带
-  float c1 = ridged(p + 1.35 * r + vec2(0.0, t * 0.25));
-  float c2 = ridged(p * 1.45 - 1.15 * q + vec2(t * 0.2, -t * 0.15));
-  float valley = smoothstep(0.08, 0.72, fbm(p + 1.6 * q));
+  // 宽阔柔雾云层 + 中频折痕 + 极细高亮丝线
+  float cloud = smoothstep(-0.65, 0.75, fbm(p + 1.25 * r));
+  float midRidge = ridge(p * 1.05 + 1.15 * r + vec2(t * 0.12, -t * 0.1), 2.8);
+  float fineVein = ridge(p * 1.35 + 1.22 * r + vec2(-t * 0.08, t * 0.14), 7.5);
+  float fineVein2 = ridge(p * 1.85 - 0.95 * q + vec2(t * 0.1, t * 0.07), 9.0);
 
-  float ridgeSharp = pow(c1, 2.6) * 0.95 + pow(c2, 3.4) * 0.55;
-  float silk = smoothstep(0.18, 0.92, c1) * 0.55 + valley * 0.28;
+  // 漆黑 Y 形/有机暗谷裂隙（还原参考图最吸睛的深黑撕裂立体感）
+  float riftField = abs(snoise(p * 0.92 + 1.05 * q + vec2(0.0, t * 0.09)));
+  float darkRift = smoothstep(0.015, 0.18, riftField);
 
-  // 深邃黑蓝 → 宝石蓝 → 冰青高光
-  vec3 deepBg = vec3(0.015, 0.032, 0.068);
-  vec3 midBlue = vec3(0.065, 0.245, 0.495);
-  vec3 glowBlue = vec3(0.26, 0.62, 0.96);
-  vec3 specIce = vec3(0.68, 0.87, 1.0);
+  // 精确对齐参考图配色：深海哑光蓝灰 → 雾感钢蓝 → 发光蔚蓝 → 冰青亮丝
+  vec3 abyss = vec3(0.035, 0.055, 0.086);
+  vec3 slateBlue = vec3(0.095, 0.185, 0.295);
+  vec3 cerulean = vec3(0.17, 0.41, 0.69);
+  vec3 iceSilk = vec3(0.56, 0.80, 1.0);
 
-  vec3 col = mix(deepBg, midBlue, clamp(silk, 0.0, 1.0));
-  col = mix(col, glowBlue, clamp(ridgeSharp * 0.85, 0.0, 1.0));
-  col += specIce * pow(clamp(c1 * c2, 0.0, 1.0), 4.0) * (0.35 + pull * 0.45);
+  vec3 col = mix(abyss, slateBlue, cloud * 0.85);
+  col = mix(col, cerulean, clamp(midRidge * 0.78, 0.0, 1.0));
+  col += iceSilk * (fineVein * 0.58 + fineVein2 * 0.28);
 
-  // 压暗最深折痕中心（模拟参考图中的漆黑缝隙立体感）
-  float creaseDark = smoothstep(0.04, 0.38, length(q - 0.5) * 2.1);
-  col *= mix(0.12, 1.0, creaseDark);
+  // 裂隙边缘微微泛亮、裂隙核心压到纯黑
+  float riftRim = exp(-riftField * 18.0) * (1.0 - darkRift * 0.2);
+  col += vec3(0.22, 0.56, 0.92) * riftRim * 0.35;
+  col *= mix(0.06, 1.0, darkRift);
 
-  // 鼠标周围柔和泛起一层微亮电光蓝晕
-  col += vec3(0.12, 0.38, 0.72) * pull * 0.28;
+  // 四周轻柔暗角，保持静谧高级感
+  float vig = 1.0 - smoothstep(0.58, 1.42, length((uv - 0.5) * vec2(1.02, 1.08)));
+  col *= mix(0.62, 1.0, vig);
 
-  // 四周轻微暗角收敛，保持高端克制
-  float vig = 1.0 - smoothstep(0.55, 1.38, length((uv - 0.5) * vec2(1.05, 1.15)));
-  col *= mix(0.58, 1.0, vig);
+  // 极轻微胶片噪点防止暗部色带（banding）
+  float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  col = clamp(col + dither, 0.0, 1.0);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -166,17 +173,9 @@ export default function LoginFluidShader() {
 
     const uTime = gl.getUniformLocation(prog, 'u_time')
     const uRes = gl.getUniformLocation(prog, 'u_res')
-    const uMouse = gl.getUniformLocation(prog, 'u_mouse')
-    const uHover = gl.getUniformLocation(prog, 'u_hover')
 
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-    let mx = 0.5
-    let my = 0.5
-    let tx = 0.5
-    let ty = 0.5
-    let hover = 0
-    let targetHover = 0
     let width = 1
     let height = 1
     let raf = 0
@@ -184,7 +183,7 @@ export default function LoginFluidShader() {
 
     const resize = () => {
       const rect = wrapper.getBoundingClientRect()
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
       width = Math.max(1, Math.round(rect.width * dpr))
       height = Math.max(1, Math.round(rect.height * dpr))
       canvas.width = width
@@ -192,32 +191,14 @@ export default function LoginFluidShader() {
       gl.viewport(0, 0, width, height)
     }
 
-    const onMove = (e: PointerEvent) => {
-      const rect = wrapper.getBoundingClientRect()
-      tx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)))
-      ty = Math.max(0, Math.min(1, 1.0 - (e.clientY - rect.top) / Math.max(1, rect.height)))
-      targetHover = 1
-    }
-    const onLeave = () => {
-      targetHover = 0
-    }
-
     resize()
-    wrapper.addEventListener('pointermove', onMove)
-    wrapper.addEventListener('pointerleave', onLeave)
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
     observer?.observe(wrapper)
 
     const render = (now: number) => {
-      const t = reduced ? 1.5 : (now - start) / 1000
-      mx += (tx - mx) * 0.08
-      my += (ty - my) * 0.08
-      hover += (targetHover - hover) * 0.06
-
+      const t = reduced ? 2.4 : (now - start) / 1000
       gl.uniform1f(uTime, t)
       gl.uniform2f(uRes, width, height)
-      gl.uniform2f(uMouse, mx, my)
-      gl.uniform1f(uHover, hover)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
       if (!reduced) {
@@ -228,8 +209,6 @@ export default function LoginFluidShader() {
 
     return () => {
       if (raf) cancelAnimationFrame(raf)
-      wrapper.removeEventListener('pointermove', onMove)
-      wrapper.removeEventListener('pointerleave', onLeave)
       observer?.disconnect()
       gl.deleteBuffer(buf)
       gl.deleteShader(vs)
@@ -242,11 +221,11 @@ export default function LoginFluidShader() {
     <div
       ref={wrapperRef}
       aria-hidden="true"
-      className="fixed inset-y-0 left-0 z-1 hidden overflow-hidden md:block"
+      className="pointer-events-none fixed inset-y-0 left-0 z-1 hidden overflow-hidden md:block"
       style={{
         width: 'var(--auth-split, 50%)',
         background:
-          'radial-gradient(ellipse at 38% 36%, #143b69 0%, #09182b 52%, #050a14 100%)'
+          'radial-gradient(ellipse at 45% 42%, #173452 0%, #0b1624 54%, #080d14 100%)'
       }}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
