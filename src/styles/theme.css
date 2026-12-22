@@ -2295,6 +2295,12 @@ body.workspace-active {
     0 12px 32px -12px rgba(0, 0, 0, 0.88);
 }
 
+/* 去掉顶部 Tab 栏与主体内容之间的横线分隔（保留外框统一连贯） */
+[data-theme='dark'] .min-flow-body {
+  border-top: 0 !important;
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.88);
+}
+
 /* 暗色模式下折叠卡组的前景展开卡再提高 50% 透视感（0.30 → 0.15），运营部与培训部统一生效 */
 [data-theme='dark'] .quyu-deck-card-body .px-store-card,
 [data-theme='dark'] .px-wallet-stack .px-store-card {
