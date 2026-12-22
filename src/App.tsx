@@ -5,6 +5,8 @@ import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS, springSmooth } from '@/lib/m
 import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
+import MobileTabBar from '@/components/MobileTabBar'
+import Ico from '@/components/Ico'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
@@ -27,6 +29,7 @@ function readSidebarCollapsed(): boolean {
 function titleFor(pathname: string): string {
   if (pathname === '/login') return '云阿蛮 · 登录'
   if (pathname === '/home') return '云阿蛮 · 首页'
+  if (pathname === '/workbench') return '云阿蛮 · 工作台'
   if (pathname === '/overview') return '云阿蛮 · 总览'
   if (pathname === '/stores') return '云阿蛮 · 全门店管理'
   if (pathname.startsWith('/inspection')) return '云阿蛮 · 督导巡店'
@@ -135,6 +138,50 @@ export default function AppLayout() {
         <main className="w-full flex-1">
           <Outlet />
         </main>
+        <Toaster />
+      </div>
+    )
+  }
+
+  /* 移动端外壳预览：底部 4 Tab + 工作台分组九宫格，点击后直接复用现有自适应业务页面；桌面端完全不变 */
+  if (isMobileViewport) {
+    const isTabRoot =
+      location.pathname === '/home' ||
+      location.pathname === '/workbench' ||
+      location.pathname === '/stores' ||
+      location.pathname === '/settings'
+    const shortTitle = titleFor(location.pathname).replace(/^云阿蛮 · /, '')
+
+    return (
+      <div className="is-minimal flex min-h-[100dvh] w-full flex-col bg-[var(--paper)] text-[var(--ink)]">
+        {!isTabRoot ? (
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-3 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => navigate('/workbench')}
+              className="flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[13px] font-medium text-[var(--primary)] active:bg-[var(--primary)]/10"
+            >
+              <Ico name="chevron-left" size={16} weight="bold" />
+              <span>工作台</span>
+            </button>
+            <div className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-[var(--ink)]">
+              {shortTitle}
+            </div>
+            <div className="w-16 shrink-0" aria-hidden="true" />
+          </header>
+        ) : null}
+        <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+          <motion.div
+            key={location.pathname}
+            initial={PAGE_TRANSITION_VARIANTS.initial}
+            animate={PAGE_TRANSITION_VARIANTS.animate}
+            transition={PAGE_TRANSITION}
+          >
+            <Outlet />
+          </motion.div>
+        </main>
+        <MobileTabBar />
+        <AssignmentPushPopup />
         <Toaster />
       </div>
     )

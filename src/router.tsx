@@ -17,6 +17,7 @@ const StoresView = lazy(() => import('@/views/StoresView'))
 const InspectionView = lazy(() => import('@/views/InspectionView'))
 const TrainingView = lazy(() => import('@/views/TrainingView'))
 const TrainingManageView = lazy(() => import('@/views/TrainingManageView'))
+const MobileWorkbenchView = lazy(() => import('@/views/MobileWorkbenchView'))
 
 function RouteFallback() {
   return (
@@ -179,6 +180,7 @@ export default function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />
+          <Route path="/workbench" element={<InternalOnly><MobileWorkbenchView /></InternalOnly>} />
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
           <Route path="/stores" element={<StoresGuard><StoresView /></StoresGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />
