@@ -472,6 +472,49 @@ export default function StoresView() {
     regionalManagerFilter
   ])
 
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(20)
+
+  const totalPages = Math.max(1, Math.ceil(filteredStores.length / pageSize))
+  const safePage = Math.min(page, totalPages)
+
+  useEffect(() => {
+    setPage(1)
+  }, [
+    pinnedOnly,
+    query,
+    provinceFilter,
+    cityFilter,
+    modeFilter,
+    tierFilter,
+    statusFilter,
+    regionalManagerFilter,
+    pageSize
+  ])
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  const pagedStores = useMemo(
+    () => filteredStores.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredStores, safePage, pageSize]
+  )
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    const items: Array<number | 'ellipsis'> = [1]
+    const left = Math.max(2, safePage - 1)
+    const right = Math.min(totalPages - 1, safePage + 1)
+    if (left > 2) items.push('ellipsis')
+    for (let p = left; p <= right; p += 1) items.push(p)
+    if (right < totalPages - 1) items.push('ellipsis')
+    items.push(totalPages)
+    return items
+  }, [safePage, totalPages])
+
   const hasFilters =
     pinnedOnly ||
     query.trim() !== '' ||
@@ -953,7 +996,7 @@ export default function StoresView() {
           <>
             {/* 移动端卡片式展示（< 768px 替代 26 列宽表格） */}
             <div className="space-y-3 md:hidden">
-              {filteredStores.map((store) => (
+              {pagedStores.map((store) => (
                 <article
                   key={store.id}
                   className="min-pod rounded-2xl border border-[var(--min-frosted-border)] p-4"
@@ -1085,7 +1128,7 @@ export default function StoresView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-default)]">
-                  {filteredStores.map((store) => {
+                  {pagedStores.map((store) => {
                     const isExpanded = selectedStoreId === store.id
                     const hasSpecial = canSeeSpecial && showSpecialCols
                     return (
@@ -1402,6 +1445,81 @@ export default function StoresView() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* 分页与每页条数控制栏 */}
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--surface)] px-4 py-2.5 text-[12px]">
+              <div className="flex flex-wrap items-center gap-3 text-[var(--text-secondary)]">
+                <span className="tabular-nums">
+                  第 <b className="font-semibold text-[var(--text-primary)]">{(safePage - 1) * pageSize + 1}</b>–
+                  <b className="font-semibold text-[var(--text-primary)]">
+                    {Math.min(safePage * pageSize, filteredStores.length)}
+                  </b>{' '}
+                  条，共 <b className="font-semibold text-[var(--text-primary)]">{filteredStores.length}</b> 条
+                </span>
+                <div className="w-[104px]">
+                  <HandoverSelect
+                    value={String(pageSize)}
+                    onChange={(val) => {
+                      const next = Number.parseInt(val, 10)
+                      if (Number.isFinite(next) && next > 0) setPageSize(next)
+                    }}
+                    options={[
+                      { value: '10', label: '10 条/页' },
+                      { value: '20', label: '20 条/页' },
+                      { value: '50', label: '50 条/页' },
+                      { value: '100', label: '100 条/页' }
+                    ]}
+                    placeholder="20 条/页"
+                    ariaLabel="每页显示条数"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-8 items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  上一页
+                </button>
+                <div className="flex items-center gap-1">
+                  {pageNumbers.map((item, idx) =>
+                    item === 'ellipsis' ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1.5 text-[var(--text-muted)] select-none"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-current={item === safePage ? 'page' : undefined}
+                        onClick={() => setPage(item)}
+                        className={`grid h-8 min-w-8 place-items-center rounded-lg px-2 font-mono text-[12px] font-medium tabular-nums transition ${
+                          item === safePage
+                            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+                            : 'border border-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--bg-canvas)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex h-8 items-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  下一页
+                </button>
+              </div>
             </div>
           </>
         )}

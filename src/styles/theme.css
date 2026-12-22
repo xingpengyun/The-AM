@@ -405,19 +405,19 @@ body.workspace-active {
   --elevation-button: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-/* ---------------- Shell 基础（Linear / Stripe 商业化中性浅灰画布 + 纯白卡片） ---------------- */
+/* ---------------- Shell 基础（清透冷灰画布 + 层次分明的白/冰灰卡片 + 蓝粉点缀） ---------------- */
 .shell.is-minimal {
-  --min-canvas: #F3F4F6;
+  --min-canvas: #EEF1F6;
   --min-frosted: #FFFFFF;
   --min-frosted-strong: #FFFFFF;
-  --min-frosted-border: rgba(15, 23, 42, 0.07);
+  --min-frosted-border: rgba(30, 41, 59, 0.08);
   --min-pod: #FFFFFF;
   --min-card-bg: #FFFFFF;
-  --min-flow-surface: #FFFFFF;
-  --min-pod-soft: #F3F4F6;
-  --min-dock: #F3F4F6;
-  --min-active-border: rgba(79, 70, 229, 0.28);
-  --min-neutral-soft: #F3F4F6;
+  --min-flow-surface: #FAFBFD;
+  --min-pod-soft: #F2F5FA;
+  --min-dock: #EDF1F7;
+  --min-active-border: rgba(37, 132, 255, 0.30);
+  --min-neutral-soft: #F0F3F8;
   --min-ink: #1F2329;
   --min-ink-2: #4E5969;
   --min-ink-3: #86909C;
@@ -432,26 +432,26 @@ body.workspace-active {
   --accent-foreground: #4F46E5;
   --ring: #4F46E5;
 
-  --min-blue: #2563EB;
-  --min-blue-soft: rgba(37, 99, 235, 0.09);
-  --min-blue-ink: #1D4ED8;
-  --min-coral: #DC2626;
-  --min-coral-soft: rgba(220, 38, 38, 0.08);
-  --min-coral-ink: #B91C1C;
+  --min-blue: #2584FF;
+  --min-blue-soft: rgba(37, 132, 255, 0.10);
+  --min-blue-ink: #1D6AD6;
+  --min-coral: #E13A66;
+  --min-coral-soft: rgba(225, 58, 102, 0.10);
+  --min-coral-ink: #BE224B;
   --min-mint: #059669;
-  --min-mint-soft: rgba(5, 150, 105, 0.08);
+  --min-mint-soft: rgba(5, 150, 105, 0.09);
   --min-mint-ink: #047857;
   --min-lavender: #7C3AED;
-  --min-lavender-soft: rgba(124, 58, 237, 0.08);
+  --min-lavender-soft: rgba(124, 58, 237, 0.09);
   --min-lavender-ink: #6D28D9;
   --min-amber: #D97706;
-  --min-amber-soft: rgba(217, 119, 6, 0.09);
+  --min-amber-soft: rgba(217, 119, 6, 0.10);
   --min-amber-ink: #B45309;
 
-  --min-shadow-frosted: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px -6px rgba(15, 23, 42, 0.06);
-  --min-shadow-pod: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
-  --min-shadow-pod-hover: 0 4px 10px -2px rgba(15, 23, 42, 0.06), 0 12px 24px -8px rgba(15, 23, 42, 0.09);
-  --min-shadow-circle: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --min-shadow-frosted: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(37, 99, 235, 0.07);
+  --min-shadow-pod: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 16px -6px rgba(15, 23, 42, 0.06);
+  --min-shadow-pod-hover: 0 4px 12px -2px rgba(37, 132, 255, 0.09), 0 12px 26px -8px rgba(15, 23, 42, 0.10);
+  --min-shadow-circle: 0 1px 3px rgba(15, 23, 42, 0.08);
 
   background: var(--min-canvas);
   color: var(--min-ink);
@@ -575,7 +575,6 @@ body.workspace-active {
   border-right: 1px solid var(--sb-border);
   box-shadow: none;
   overflow: visible;
-  will-change: width, flex-basis;
   transition:
     width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
     flex-basis 0.32s cubic-bezier(0.32, 0.72, 0, 1);
@@ -593,6 +592,21 @@ body.workspace-active {
   border: 0;
   border-right: 1px solid var(--sb-border);
   box-shadow: none;
+}
+
+@keyframes active-nav-glow-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  28% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.015);
+  }
 }
 
 /* Dashader 风格右侧边缘垂直棱镜流光缝（合上从上到下，展开从下到上） */
@@ -729,32 +743,33 @@ body.workspace-active {
   .shell.is-minimal .side-user-meta {
     overflow: hidden;
     white-space: nowrap;
-    max-width: 140px;
     opacity: 1;
     transform: translateX(0);
     transition:
-      max-width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
-      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.06s,
-      transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.08s,
+      transform 0.24s cubic-bezier(0.32, 0.72, 0, 1) 0.06s;
   }
   .shell.is-minimal .side-group-title {
     overflow: hidden;
     white-space: nowrap;
+    box-sizing: border-box;
     max-height: 24px;
     opacity: 1;
     transition:
       max-height 0.28s cubic-bezier(0.32, 0.72, 0, 1),
       margin 0.28s cubic-bezier(0.32, 0.72, 0, 1),
-      opacity 0.18s cubic-bezier(0.32, 0.72, 0, 1) 0.06s;
+      padding 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.18s cubic-bezier(0.32, 0.72, 0, 1) 0.08s;
   }
   .shell.is-minimal .side-item-label {
-    max-width: 140px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: clip;
     opacity: 1;
     transform: translateX(0);
     transition:
-      max-width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
-      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.05s,
-      transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+      opacity 0.2s cubic-bezier(0.32, 0.72, 0, 1) 0.08s,
+      transform 0.24s cubic-bezier(0.32, 0.72, 0, 1) 0.06s;
   }
   .shell.is-minimal .side-item-lock,
   .shell.is-minimal .side-user-caret {
@@ -762,15 +777,15 @@ body.workspace-active {
     opacity: 0.6;
     overflow: hidden;
     transition:
-      max-width 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-      opacity 0.16s ease;
+      max-width 0.22s cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 0.16s ease 0.06s;
   }
   .shell.is-minimal .side-nav {
     transition: padding 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .shell.is-minimal .side-group.side-group--apps {
     transition:
-      width 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+      margin 0.32s cubic-bezier(0.32, 0.72, 0, 1),
       padding 0.32s cubic-bezier(0.32, 0.72, 0, 1),
       border-radius 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   }
@@ -812,36 +827,26 @@ body.workspace-active {
   }
   .shell.is-minimal .aside.is-collapsed .side-brand-wordmark,
   .shell.is-minimal .aside.is-collapsed .side-user-meta {
-    flex: 0 0 0;
-    max-width: 0;
     opacity: 0;
-    transform: translateX(-6px);
+    transform: translateX(-8px);
     pointer-events: none;
     transition:
-      max-width 0.28s cubic-bezier(0.32, 0.72, 0, 1),
       opacity 0.12s ease,
-      transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+      transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  .shell.is-minimal .aside.is-collapsed .side-group-title {
-    max-height: 0;
-    margin: 0;
+  .shell.is-minimal .aside.is-collapsed .side-group-title,
+  .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps .side-group-title {
     opacity: 0;
     pointer-events: none;
-    transition:
-      max-height 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-      margin 0.26s cubic-bezier(0.32, 0.72, 0, 1),
-      opacity 0.12s ease;
+    transition: opacity 0.1s ease;
   }
   .shell.is-minimal .aside.is-collapsed .side-item-label {
-    flex: 0 0 0;
-    max-width: 0;
     opacity: 0;
-    transform: translateX(-6px);
+    transform: translateX(-8px);
     pointer-events: none;
     transition:
-      max-width 0.28s cubic-bezier(0.32, 0.72, 0, 1),
       opacity 0.12s ease,
-      transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+      transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
   }
   .shell.is-minimal .aside.is-collapsed .side-item-lock,
   .shell.is-minimal .aside.is-collapsed .side-user-caret {
@@ -849,7 +854,7 @@ body.workspace-active {
     opacity: 0;
     pointer-events: none;
     transition:
-      max-width 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+      max-width 0.16s cubic-bezier(0.32, 0.72, 0, 1),
       opacity 0.1s ease;
   }
   .shell.is-minimal .aside.is-collapsed .side-nav {
@@ -858,24 +863,26 @@ body.workspace-active {
   }
   .shell.is-minimal .aside.is-collapsed .side-group {
     width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
   }
   .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps {
-    width: 44px;
-    margin: auto auto 0;
-    padding: 6px 5px;
+    width: auto;
+    margin: auto -4px 0;
+    padding: 12px 4px 10px;
     border-radius: 12px;
     gap: 2px;
   }
   .shell.is-minimal .aside.is-collapsed .side-item,
   .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps .side-item {
-    width: 34px;
-    height: 32px;
-    padding: 0 9px;
+    width: 100%;
+    height: 36px;
+    padding: 0 9.5px;
+    overflow: hidden;
     gap: 0;
     border-radius: 8px;
+  }
+  .shell.is-minimal .aside.is-collapsed .side-group.side-group--apps .side-item {
+    height: 34px;
+    padding: 0 10px;
   }
   .shell.is-minimal .aside.is-collapsed .side-item .ico {
     margin: 0;
@@ -885,11 +892,10 @@ body.workspace-active {
     padding: 8px 10px 10px;
   }
   .shell.is-minimal .aside.is-collapsed .side-user-btn {
-    width: 36px;
+    width: 100%;
     height: 36px;
     padding: 0;
     gap: 0;
-    justify-content: center;
     border-radius: 9px;
     background: transparent !important;
     border: 0 !important;
@@ -1240,9 +1246,7 @@ body.workspace-active {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: transparent;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--min-canvas) 94%, transparent);
   border-bottom: 0;
 }
 .shell.is-minimal .stage-axis {

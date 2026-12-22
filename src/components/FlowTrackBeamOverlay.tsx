@@ -94,7 +94,7 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
     canvas.width = Math.max(1, Math.round(geom.w * dpr))
     canvas.height = Math.max(1, Math.round(geom.h * dpr))
 
@@ -195,12 +195,23 @@ export default function FlowTrackBeamOverlay({ depsKey }: { depsKey: string }) {
       }
 
       ctx.globalAlpha = 1
+    }
+
+    let lastDraw = 0
+    const tick = (now: number) => {
+      if (!document.hidden && now - lastDraw >= 33) {
+        lastDraw = now
+        renderFrame(now)
+      }
       if (!reducedMotion) {
-        rafId = requestAnimationFrame(renderFrame)
+        rafId = requestAnimationFrame(tick)
       }
     }
 
     renderFrame(start)
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(tick)
+    }
     return () => {
       if (rafId) cancelAnimationFrame(rafId)
     }

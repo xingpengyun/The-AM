@@ -1,7 +1,7 @@
+import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
-import { CARD_ITEM_VARIANTS, MOTION_EASE, SPRING_TACTILE } from '@/lib/motion'
-import { useTheme } from '@/lib/theme'
+import { MOTION_EASE } from '@/lib/motion'
 
 export interface MatrixDateSpan {
   start: string
@@ -38,27 +38,6 @@ export interface QuyuIdleCalendarMatrixProps<
 
 const WEEKDAY_SHORT = ['一', '二', '三', '四', '五', '六', '日'] as const
 
-/** 图一单色蓝渐变阶（从左列深钴蓝渐变到右列柔冰蓝） */
-const SCHEDULED_BLUE_RAMP_LIGHT = [
-  { bg: '#2F5EF7', text: '#FFFFFF', hover: '#1D4ED8' },
-  { bg: '#4873F7', text: '#FFFFFF', hover: '#2F5EF7' },
-  { bg: '#698EF8', text: '#FFFFFF', hover: '#4873F7' },
-  { bg: '#8AA8FA', text: '#1E3A8A', hover: '#698EF8' },
-  { bg: '#A5BEFC', text: '#1E3A8A', hover: '#8AA8FA' },
-  { bg: '#BED1FD', text: '#1E3A8A', hover: '#A5BEFC' },
-  { bg: '#D4E1FE', text: '#1E3A8A', hover: '#BED1FD' }
-] as const
-
-const SCHEDULED_BLUE_RAMP_DARK = [
-  { bg: '#3B6FF5', text: '#FFFFFF', hover: '#5080F7' },
-  { bg: '#3761D1', text: '#FFFFFF', hover: '#4772E0' },
-  { bg: '#3154AF', text: '#EFF6FF', hover: '#3F65C4' },
-  { bg: '#2B4891', text: '#DBEAFE', hover: '#3758A8' },
-  { bg: '#253D78', text: '#DBEAFE', hover: '#304C8E' },
-  { bg: '#203363', text: '#BFDBFE', hover: '#2A4179' },
-  { bg: '#1B2B52', text: '#BFDBFE', hover: '#243766' }
-] as const
-
 function parseIsoLocal(iso: string): Date {
   const [y, m, d] = iso.split('-').map((n) => Number.parseInt(n, 10))
   return new Date(y, (m || 1) - 1, d || 1)
@@ -72,8 +51,8 @@ function getDayNumber(iso: string): number {
   return Number.parseInt(iso.slice(8, 10), 10)
 }
 
-function formatShortMMDD(iso: string): string {
-  return `${iso.slice(5, 7)}/${iso.slice(8, 10)}`
+function getMonthNumber(iso: string): number {
+  return Number.parseInt(iso.slice(5, 7), 10)
 }
 
 interface CalendarCell {
@@ -117,216 +96,271 @@ export default function QuyuIdleCalendarMatrix<T extends MatrixIdlePerson>({
   onFocusDate,
   onAssignTeach
 }: QuyuIdleCalendarMatrixProps<T>) {
-  const cells = buildCalendarGrid(periodDates, rangeMode)
-  const isDay = rangeMode === 'day'
-  const theme = useTheme()
-  const ramp = theme === 'dark' ? SCHEDULED_BLUE_RAMP_DARK : SCHEDULED_BLUE_RAMP_LIGHT
+  const [activeIso, setActiveIso] = useState<string>(() => {
+    if (periodDates.includes(selectedDate)) return selectedDate
+    if (periodDates.includes(todayIso)) return todayIso
+    return periodDates[0] ?? todayIso
+  })
+  const [deptFilter, setDeptFilter] = useState<string>('all')
+
+  const safeActiveIso = periodDates.includes(activeIso)
+    ? activeIso
+    : periodDates.includes(selectedDate)
+      ? selectedDate
+      : periodDates.includes(todayIso)
+        ? todayIso
+        : (periodDates[0] ?? todayIso)
+
+  const cells = useMemo(
+    () => buildCalendarGrid(periodDates, rangeMode),
+    [periodDates, rangeMode]
+  )
+
+  const freeCountByDate = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const iso of periodDates) {
+      let count = 0
+      for (const p of persons) {
+        if (p.freeDateSet.has(iso)) count += 1
+      }
+      map.set(iso, count)
+    }
+    return map
+  }, [periodDates, persons])
+
+  const freeOnSelectedAll = useMemo(
+    () => persons.filter((p) => p.freeDateSet.has(safeActiveIso)),
+    [persons, safeActiveIso]
+  )
+
+  const groupFilters = useMemo(() => {
+    const counts = new Map<string, number>()
+    let peixunCount = 0
+    for (const p of freeOnSelectedAll) {
+      if (p.dept === 'peixun') {
+        peixunCount += 1
+      } else {
+        const g = p.groupLabel || '其他区域'
+        counts.set(g, (counts.get(g) ?? 0) + 1)
+      }
+    }
+    const items: Array<{ key: string; label: string; count: number }> = [
+      { key: 'all', label: '全部', count: freeOnSelectedAll.length }
+    ]
+    for (const [label, count] of counts.entries()) {
+      items.push({ key: `group:${label}`, label: label.replace(/组$/, ''), count })
+    }
+    if (peixunCount > 0) {
+      items.push({ key: 'dept:peixun', label: '培训部', count: peixunCount })
+    }
+    return items
+  }, [freeOnSelectedAll])
+
+  const visiblePersons = useMemo(() => {
+    if (deptFilter === 'all') return freeOnSelectedAll
+    if (deptFilter === 'dept:peixun') return freeOnSelectedAll.filter((p) => p.dept === 'peixun')
+    if (deptFilter.startsWith('group:')) {
+      const target = deptFilter.slice(6)
+      return freeOnSelectedAll.filter(
+        (p) => p.dept === 'quyu' && (p.groupLabel || '其他区域') === target
+      )
+    }
+    return freeOnSelectedAll
+  }, [freeOnSelectedAll, deptFilter])
+
+  const activeMonth = getMonthNumber(safeActiveIso)
+  const activeDay = getDayNumber(safeActiveIso)
+  const activeWeekday = WEEKDAY_SHORT[getWeekdayIdx(safeActiveIso)]
 
   return (
-    <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(268px,1fr))] gap-3">
-      {persons.map((person, index) => {
-        return (
-          <motion.div
-            key={person.key}
-            layout="position"
-            initial={CARD_ITEM_VARIANTS.initial}
-            animate={CARD_ITEM_VARIANTS.animate}
-            transition={{
-              default: {
-                ...SPRING_TACTILE,
-                delay: Math.min(index, 8) * 0.02
-              },
-              layout: {
-                duration: 0.24,
-                ease: MOTION_EASE
-              }
-            }}
-            className="min-w-0"
-          >
-            <div
-              draggable={canDragToTimeline}
-              onDragStart={(e) => {
-                if (!canDragToTimeline) return
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData(
-                  'application/x-quyu-idle-staff',
-                  JSON.stringify({
-                    name: person.name,
-                    dept: person.dept,
-                    deptLabel: person.deptLabel,
-                    laneId: person.laneId,
-                    selectedDate: person.firstFreeDate
-                  })
-                )
-              }}
-              className={`flex flex-col gap-2.5 rounded-[14px] bg-[var(--surface)] p-3 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08)] transition-shadow duration-150 hover:shadow-[0_8px_22px_-6px_rgba(15,23,42,0.13)] dark:bg-[var(--neutral-3)] dark:shadow-[0_4px_16px_-6px_rgba(0,0,0,0.45)]${
-                canDragToTimeline
-                  ? ' cursor-grab select-none active:cursor-grabbing active:scale-[0.99]'
-                  : ''
-              }`}
+    <div className="mt-3 rounded-2xl border border-[var(--border-default)] bg-[var(--surface)] p-4 dark:bg-[var(--neutral-2)]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+        {/* 左列：单一共享日历 + 部门筛选 */}
+        <div className="flex flex-col gap-4 lg:border-r lg:border-[var(--border-default)] lg:pr-5">
+          {rangeMode === 'day' ? (
+            <button
+              type="button"
+              onClick={() => onFocusDate?.(safeActiveIso)}
+              className="flex h-12 items-center justify-between rounded-xl bg-[var(--primary)] px-4 font-mono text-[13px] font-semibold tabular-nums text-[var(--primary-foreground)] transition active:scale-[0.985]"
             >
-              {/* 卡片头部：督导信息 + 去教学 */}
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--neutral-3)] text-[12.5px] font-semibold text-[var(--ink-2)] dark:bg-[var(--neutral-5)]">
-                  {person.name.slice(0, 1)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13px] font-semibold text-[var(--ink)]">
-                      {person.name}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10.5px] font-medium tabular-nums text-[var(--ink-3)]">
-                      空闲 {person.freeDates.length}/{periodDates.length}天
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5">
-                    <span className="inline-flex items-center rounded-full bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--ink-2)] dark:bg-[var(--neutral-5)]">
-                      {person.deptLabel}
-                    </span>
-                    {person.groupLabel ? (
-                      <span className="truncate text-[10.5px] text-[var(--ink-3)]">
-                        {person.groupLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-
-                {showTeachAction ? (
-                  <button
-                    type="button"
-                    title="安排去教学"
-                    aria-label={`安排 ${person.name} 去教学`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onAssignTeach(person)
-                    }}
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--primary)] transition-colors hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] active:scale-95"
-                  >
-                    <Ico name="send" size={13} />
-                  </button>
-                ) : null}
+              <span>
+                {activeMonth}月{activeDay}日 · 周{activeWeekday}
+              </span>
+              <span>{freeOnSelectedAll.length} 人空闲</span>
+            </button>
+          ) : (
+            <div>
+              <div className="mb-2 grid grid-cols-7 text-center text-[11px] font-medium text-[var(--text-muted)]">
+                {WEEKDAY_SHORT.map((wd) => (
+                  <span key={wd} className="py-1">
+                    {wd}
+                  </span>
+                ))}
               </div>
-
-              {/* 个人小日历矩阵（有空=单色蓝渐变，已安排=白色） */}
-              <motion.div
-                layout="size"
-                transition={{ duration: 0.22, ease: MOTION_EASE }}
-                className="overflow-hidden"
-              >
-                {isDay ? (
-                  <motion.div
-                    key="day"
-                    initial={{ opacity: 0.35, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.18, ease: MOTION_EASE }}
-                  >
-                    {(() => {
-                      const iso = periodDates[0]
-                      const isFree = person.freeDateSet.has(iso)
-                      const wd = WEEKDAY_SHORT[getWeekdayIdx(iso)]
-                      const tone = ramp[0]
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => onFocusDate?.(iso)}
-                          title={`${person.name} · ${formatShortMMDD(iso)} 周${wd} · ${
-                            isFree ? '空闲' : '已安排'
-                          }`}
-                          style={
-                            isFree
-                              ? { backgroundColor: tone.bg, color: tone.text }
-                              : undefined
-                          }
-                          className={`flex h-9 w-full items-center justify-between rounded-[4px] px-3 font-mono text-[11.5px] font-semibold tabular-nums transition-transform duration-100 active:scale-[0.98] ${
-                            !isFree
-                              ? 'bg-white text-[var(--ink-3)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.28)] dark:bg-[var(--neutral-2)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]'
-                              : ''
-                          }`}
-                        >
-                          <span>
-                            {formatShortMMDD(iso)} 周{wd}
-                          </span>
-                          <span>{isFree ? '空闲' : '已安排'}</span>
-                        </button>
-                      )
-                    })()}
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key={rangeMode}
-                    initial={{ opacity: 0.35, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2, ease: MOTION_EASE }}
-                    className="flex flex-col gap-[3px] rounded-[8px] bg-[var(--neutral-2)] p-1.5 dark:bg-[var(--neutral-2)]/70"
-                  >
-                    {/* 星期表头 */}
-                    <div className="grid grid-cols-7 gap-[2px]">
-                      {WEEKDAY_SHORT.map((wd) => (
-                        <div
-                          key={wd}
-                          className="py-0.5 text-center font-mono text-[10px] font-medium text-[var(--ink-3)]"
-                        >
-                          {wd}
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* 日期热力矩阵 */}
-                    <div className="grid grid-cols-7 gap-[2px]">
-                      {cells.map((cell, cellIdx) => {
-                        if (!cell.iso) {
-                          return (
-                            <div
-                              key={`empty-${person.key}-${cellIdx}`}
-                              className="h-[26px]"
-                              aria-hidden="true"
-                            />
-                          )
-                        }
-                        const iso = cell.iso
-                        const isFree = person.freeDateSet.has(iso)
-                        const isToday = iso === todayIso
-                        const isSelected = iso === selectedDate
-                        const wd = WEEKDAY_SHORT[cell.colIdx]
-                        const tone = ramp[cell.colIdx] ?? ramp[0]
-                        return (
-                          <button
-                            key={`${person.key}-${iso}`}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onFocusDate?.(iso)
-                            }}
-                            title={`${person.name} · ${formatShortMMDD(iso)} 周${wd} · ${
-                              isFree ? '空闲（无安排）' : '已安排'
-                            }`}
-                            style={
-                              isFree
-                                ? { backgroundColor: tone.bg, color: tone.text }
-                                : undefined
-                            }
-                            className={`flex h-[26px] items-center justify-center rounded-[2px] font-mono text-[10.5px] font-semibold tabular-nums leading-none transition-transform duration-100 hover:scale-[1.06] active:scale-[0.94] ${
-                              !isFree
-                                ? 'bg-white text-[var(--ink-3)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.22)] hover:bg-slate-50 dark:bg-[var(--neutral-4)]/45 dark:text-[var(--ink-3)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                                : 'hover:brightness-95'
-                            }${
-                              isToday || (rangeMode === 'week' && isSelected)
-                                ? ' ring-1.5 ring-inset ring-[var(--ink)]/55'
-                                : ''
-                            }`}
-                          >
-                            {getDayNumber(iso)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-              </motion.div>
+              <div className="grid grid-cols-7 gap-1">
+                {cells.map((cell, idx) => {
+                  if (!cell.iso) {
+                    return <span key={`empty-${idx}`} className="h-10" aria-hidden="true" />
+                  }
+                  const iso = cell.iso
+                  const isActive = iso === safeActiveIso
+                  const isToday = iso === todayIso
+                  const freeCount = freeCountByDate.get(iso) ?? 0
+                  const dayNum = getDayNumber(iso)
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      onClick={() => {
+                        setActiveIso(iso)
+                        onFocusDate?.(iso)
+                      }}
+                      title={`${getMonthNumber(iso)}月${dayNum}日 · ${freeCount} 人空闲`}
+                      className={`group flex h-10 cursor-pointer flex-col items-center justify-center rounded-xl transition-all active:scale-95 ${
+                        isActive
+                          ? 'bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]'
+                          : isToday
+                            ? 'border border-[var(--primary)]/40 bg-[var(--primary)]/10 font-semibold text-[var(--primary)]'
+                            : 'text-[var(--text-primary)] hover:bg-[var(--neutral-3)] dark:hover:bg-[var(--neutral-4)]'
+                      }`}
+                    >
+                      <span className="font-mono text-[12.5px] leading-none tabular-nums">
+                        {dayNum}
+                      </span>
+                      <span
+                        className={`mt-1 font-mono text-[9.5px] leading-none tabular-nums ${
+                          isActive
+                            ? 'text-[var(--primary-foreground)]/90'
+                            : isToday
+                              ? 'text-[var(--primary)]/85'
+                              : freeCount > 0
+                                ? 'text-[var(--text-muted)]'
+                                : 'text-[var(--text-muted)]/40'
+                        }`}
+                      >
+                        {freeCount > 0 ? `${freeCount}人` : '—'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </motion.div>
-        )
-      })}
+          )}
+
+          {/* 区域 / 部门筛选（无装饰圆点） */}
+          <div className="border-t border-[var(--border-default)] pt-3">
+            <div className="mb-2 text-[11px] font-medium text-[var(--text-muted)]">
+              按区域 / 部门筛选
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {groupFilters.map((item) => {
+                const active = deptFilter === item.key
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setDeptFilter(item.key)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium transition-colors active:scale-[0.98] ${
+                      active
+                        ? 'bg-[var(--primary)]/12 font-semibold text-[var(--primary)]'
+                        : 'bg-[var(--neutral-3)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:bg-[var(--neutral-4)]'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span className="font-mono text-[10.5px] tabular-nums opacity-75">
+                      {item.count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* 右列：选中日期有空的督导清单（适配三四十人滚动浏览） */}
+        <div className="flex min-w-0 flex-col">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-2">
+              <h4 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                {activeMonth}月{activeDay}日 · 周{activeWeekday}
+              </h4>
+              <span className="text-[12px] text-[var(--text-secondary)]">空闲督导</span>
+            </div>
+            <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--text-muted)]">
+              共 {visiblePersons.length} 人空闲
+            </span>
+          </div>
+
+          {visiblePersons.length === 0 ? (
+            <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-[var(--border-default)] py-12 text-center text-[12.5px] text-[var(--text-muted)]">
+              该日暂无空闲督导
+            </div>
+          ) : (
+            <div className="grid max-h-[300px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 [scrollbar-width:thin]">
+              {visiblePersons.map((person, index) => (
+                <motion.div
+                  key={person.key}
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.14,
+                    delay: Math.min(index, 12) * 0.01,
+                    ease: MOTION_EASE
+                  }}
+                  draggable={canDragToTimeline}
+                  onDragStart={(e) => {
+                    if (!canDragToTimeline) return
+                    const ev = e as unknown as React.DragEvent<HTMLDivElement>
+                    ev.dataTransfer.effectAllowed = 'move'
+                    ev.dataTransfer.setData(
+                      'application/x-quyu-idle-staff',
+                      JSON.stringify({
+                        name: person.name,
+                        dept: person.dept,
+                        deptLabel: person.deptLabel,
+                        laneId: person.laneId,
+                        selectedDate: safeActiveIso
+                      })
+                    )
+                  }}
+                  className={`flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 px-2.5 py-2 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--neutral-3)]/70 dark:bg-[var(--neutral-3)]/60 dark:hover:bg-[var(--neutral-4)]${
+                    canDragToTimeline ? ' cursor-grab select-none active:cursor-grabbing' : ''
+                  }`}
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface)] text-[11.5px] font-semibold text-[var(--text-secondary)] dark:bg-[var(--neutral-4)]">
+                    {person.name.slice(0, 1)}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
+                      {person.name}
+                    </div>
+                    <div className="truncate text-[10.5px] text-[var(--text-muted)]">
+                      {person.groupLabel ? person.groupLabel.replace(/组$/, '') : person.deptLabel}
+                    </div>
+                  </div>
+
+                  {showTeachAction ? (
+                    <button
+                      type="button"
+                      title="安排去教学"
+                      aria-label={`安排 ${person.name} 去教学`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onAssignTeach(person, safeActiveIso)
+                      }}
+                      className="grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--primary)]/10 text-[var(--primary)] transition-colors hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] active:scale-95"
+                    >
+                      <Ico name="send" size={11} />
+                    </button>
+                  ) : null}
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

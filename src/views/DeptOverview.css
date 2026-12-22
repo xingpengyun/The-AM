@@ -571,7 +571,7 @@
 
 /* 主视觉核心卡：与上方品牌线场横幅分开为独立板块，保持清晰间距 */
 .min-flow-shell {
-  --min-flow-surface: #FFFFFF;
+  --min-flow-surface: #FAFBFD;
   position: relative;
   z-index: 2;
   width: 100%;
@@ -600,7 +600,7 @@
   padding: 0 24px;
   border-radius: 16px 16px 0 0;
   background: var(--min-flow-surface);
-  border-bottom: 1px dashed rgba(15, 23, 42, 0.16);
+  border-bottom: 0;
 }
 .min-flow-top-band.has-quyu-bar {
   display: grid;
@@ -656,9 +656,6 @@
     gap: 8px 12px;
     padding-right: 0;
   }
-}
-[data-theme="dark"] .min-flow-top-band {
-  border-bottom-color: rgba(255, 255, 255, 0.22);
 }
 .min-stage-dock-inner {
   position: relative;
@@ -760,8 +757,8 @@
   transform: scale(0.985);
 }
 .min-dock-node.is-on {
-  color: #165DFF;
-  font-weight: 650;
+  color: var(--primary);
+  font-weight: 600;
 }
 [data-theme="dark"] .min-dock-node {
   color: rgba(255, 255, 255, 0.56);
@@ -770,7 +767,7 @@
   color: rgba(255, 255, 255, 0.90);
 }
 [data-theme="dark"] .min-dock-node.is-on {
-  color: #C3A6C6;
+  color: #F1F5F9;
 }
 .min-dock-rail {
   position: absolute;
@@ -779,7 +776,7 @@
   bottom: 2px;
   height: 2px;
   border-radius: 999px;
-  background: #165DFF;
+  background: var(--primary);
   pointer-events: none;
   z-index: 2;
   transition: background-color 0.2s ease;
@@ -795,7 +792,7 @@
   height: 6px;
   border-radius: 2px;
   transform: translateY(-50%);
-  background: #165DFF;
+  background: var(--primary);
   box-shadow: none;
   transition: left 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -803,13 +800,13 @@
   left: calc(100% - 6px);
 }
 [data-theme="dark"] .min-dock-rail {
-  background: #A285A4;
+  background: var(--primary);
 }
 [data-theme="dark"] .min-dock-rail-dot {
-  background: #C3A6C6;
+  background: #819BFF;
   box-shadow:
-    0 0 0 2px rgba(195, 166, 198, 0.24),
-    0 0 10px rgba(195, 166, 198, 0.52);
+    0 0 0 2px rgba(99, 123, 255, 0.24),
+    0 0 10px rgba(99, 123, 255, 0.52);
 }
 @media (prefers-reduced-motion: reduce) {
   .min-dock-rail-dot {
@@ -1539,7 +1536,7 @@ button.min-task-cell.is-selected .min-task-code {
 .min-flow-body.has-store-side {
   display: grid;
   grid-template-columns: minmax(168px, 0.52fr) minmax(280px, 1.44fr) minmax(264px, 0.86fr);
-  grid-template-rows: clamp(460px, 58vh, 590px) auto;
+  grid-template-rows: clamp(640px, 76vh, 820px) auto;
   gap: 0;
   row-gap: 20px;
   align-items: stretch;
@@ -1878,7 +1875,7 @@ button.min-task-cell.is-selected .min-task-code {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 0 6px 12px 2px;
+  padding: 0 6px 0 2px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3234,6 +3231,15 @@ button.min-task-cell.is-selected .min-task-code {
   .min-flow-body.has-store-side.is-peixun-gantt {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
+  }
+  .min-flow-body.has-store-side.is-peixun-gantt > .min-flow-canvas-wrap {
+    max-height: none;
+    overflow: visible;
+    padding-top: 8px;
+    border-top: 0;
+  }
+  .min-flow-body.has-store-side.is-peixun-gantt > .min-flow-canvas-wrap > .min-flow-canvas {
+    overflow: visible;
   }
   .min-flow-body.has-store-side.is-peixun-gantt > .peixun-gantt-stage-wrap {
     grid-column: 1;

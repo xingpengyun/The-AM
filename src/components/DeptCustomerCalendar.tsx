@@ -622,14 +622,14 @@ export default function DeptCustomerCalendar({
                   aria-modal="true"
                   aria-label="当日计划开业门店"
                   onClick={() => setStoreModalDayKey(null)}
-                  className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[5px]"
+                  className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4"
                 >
                   <motion.div
                     key="kefu-day-stores-card"
                     {...MODAL_VARIANTS}
                     transition={SPRING_PANEL}
                     onClick={(e) => e.stopPropagation()}
-                    className="flex max-h-[80vh] w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
+                    className="flex max-h-[80vh] w-full max-w-[400px] flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_60px_-16px_rgba(15,23,42,0.28)] will-change-transform dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.7)]"
                   >
                     {(() => {
                       const list = kefuStoreStats.dailyPlannedStores.get(storeModalDayKey) ?? []

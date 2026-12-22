@@ -156,6 +156,52 @@ export const BUILTIN_TEST_ACCOUNTS: ReadonlyArray<BuiltinTestAccountSpec> = [
     managerUsername: 'qy_reg1',
     managedProvinces: ['云南省', '四川省']
   },
+  // 区域运营部演示扩容：3 个大区（华东 / 华南 / 华西）× 各 10 名督导
+  ...(
+    [
+      {
+        managerUsername: 'qy_hd_mgr',
+        managerName: '赵区域',
+        provinces: ['上海市', '江苏省', '浙江省', '安徽省', '福建省'],
+        supervisors: ['赵督导', '钱督导', '孙督导', '李督导', '陈督导', '林督导', '徐督导', '郑督导', '陆督导', '沈督导'],
+        prefix: 'qy_hd'
+      },
+      {
+        managerUsername: 'qy_hn_mgr',
+        managerName: '周区域',
+        provinces: ['广东省', '广西壮族自治区', '海南省', '湖南省', '湖北省'],
+        supervisors: ['周督导', '蔡督导', '谢督导', '彭督导', '曾督导', '肖督导', '梁督导', '黄督导', '邓督导', '赖督导'],
+        prefix: 'qy_hn'
+      },
+      {
+        managerUsername: 'qy_hx_mgr',
+        managerName: '吴区域',
+        provinces: ['四川省', '重庆市', '云南省', '贵州省', '陕西省'],
+        supervisors: ['吴督导', '唐督导', '胡督导', '姜督导', '郭督导', '马督导', '曹督导', '魏督导', '冯督导', '白督导'],
+        prefix: 'qy_hx'
+      }
+    ] as const
+  ).flatMap((region) => [
+    {
+      username: region.managerUsername,
+      displayName: region.managerName,
+      role: 'region_admin' as const,
+      department: 'quyu' as const,
+      gender: 'male' as const,
+      quyuRole: 'regional_manager' as const,
+      managedProvinces: [...region.provinces]
+    },
+    ...region.supervisors.map((name, idx) => ({
+      username: `${region.prefix}_${String(idx + 1).padStart(2, '0')}`,
+      displayName: name,
+      role: 'staff' as const,
+      department: 'quyu' as const,
+      gender: idx % 2 === 0 ? ('male' as const) : ('female' as const),
+      quyuRole: 'supervisor' as const,
+      managerUsername: region.managerUsername,
+      managedProvinces: [...region.provinces]
+    }))
+  ]),
   // 7. 云南线上运营部（1 管理 + 2 员工）
   { username: 'ol_mgr', displayName: '朱线上', role: 'dept_admin', department: 'yunnan-online', gender: 'male' },
   { username: 'ol_01', displayName: '秦投流', role: 'staff', department: 'yunnan-online', gender: 'female' },

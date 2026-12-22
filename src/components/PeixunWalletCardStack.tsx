@@ -118,6 +118,12 @@ export function PeixunWalletCardStack({
   const [picking, setPicking] = useState<PickingState | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [frontHeight, setFrontHeight] = useState(DEFAULT_CARD_HEIGHT)
+  const isTouchDevice = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window),
+    []
+  )
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const expandedNodesRef = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -361,11 +367,13 @@ export function PeixunWalletCardStack({
                   y: isHovered ? -8 : 0,
                   scale: isPulling ? 1.015 : 1
                 }}
-                onPointerEnter={() => {
-                  if (!isExpanded && !picking) setHoveredId(card.id)
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse' && !isExpanded && !picking) setHoveredId(card.id)
                 }}
-                onPointerLeave={() => {
-                  setHoveredId((prev) => (prev === card.id ? null : prev))
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') {
+                    setHoveredId((prev) => (prev === card.id ? null : prev))
+                  }
                 }}
                 transition={{
                   ...(isPulling ? PULL_TRANSITION : PLACE_TRANSITION),
@@ -398,15 +406,15 @@ export function PeixunWalletCardStack({
                 ) : (
                   <button
                     type="button"
-                    draggable={card.draggable}
-                    onDragStart={card.onDragStart}
-                    onDragEnd={card.onDragEnd}
+                    draggable={card.draggable && !isTouchDevice}
+                    onDragStart={isTouchDevice ? undefined : card.onDragStart}
+                    onDragEnd={isTouchDevice ? undefined : card.onDragEnd}
                     onClick={() => bringToFront(card.id)}
                     title={card.draggable ? '点击抽出查看详情，或直接拖入右侧时间轴排期' : '点击抽出查看详情'}
                     style={{ height: frontHeight }}
                     className={cn(
-                      'group flex w-full items-start justify-between rounded-2xl px-4 pt-2.5 pb-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:focus-visible:ring-white/50',
-                      card.draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                      'group touch-manipulation flex w-full items-start justify-between rounded-2xl px-4 pt-2.5 pb-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:focus-visible:ring-white/50',
+                      card.draggable && !isTouchDevice ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5 text-[#384252] transition-colors group-hover:text-[#14181F] dark:text-current">

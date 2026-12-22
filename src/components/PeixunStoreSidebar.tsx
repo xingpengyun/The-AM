@@ -174,18 +174,35 @@ export function PeixunStoreSidebar({
     ).length
   }, [openingScheduleMode, operatingStores, scheduledInspectionStoreIdSet, inspections, inspectionPolicy])
 
-  const scheduledStoreIdSet = useMemo(() => {
-    const set = new Set<string>()
+  const { scheduledStoreIdSet, completedOnlyStoreIdSet } = useMemo(() => {
+    const activeSet = new Set<string>()
+    const completedSet = new Set<string>()
     for (const it of openingItems) {
-      if (it.storeId) set.add(it.storeId)
+      if (!it.storeId) continue
+      if (it.completed) {
+        completedSet.add(it.storeId)
+      } else {
+        activeSet.add(it.storeId)
+      }
     }
-    return set
+    const onlyCompleted = new Set<string>()
+    for (const id of completedSet) {
+      if (!activeSet.has(id)) onlyCompleted.add(id)
+    }
+    return {
+      scheduledStoreIdSet: activeSet,
+      completedOnlyStoreIdSet: onlyCompleted
+    }
   }, [openingItems])
 
   const { filteredByTab, unscheduledCount, myRegionOpeningCount, scheduledCount } = useMemo(() => {
     const unscheduled: StoreRecord[] = []
     const scheduled: StoreRecord[] = []
     for (const s of preparingStores) {
+      if (completedOnlyStoreIdSet.has(s.id)) {
+        /* 已结业归档：保留右侧时间线灰色记录条，不再在左侧卡片堆中堆叠展示 */
+        continue
+      }
       if (scheduledStoreIdSet.has(s.id)) {
         scheduled.push(s)
       } else {
@@ -216,7 +233,7 @@ export function PeixunStoreSidebar({
       myRegionOpeningCount: myRegionUnscheduled.length,
       scheduledCount: scheduled.length
     }
-  }, [preparingStores, scheduledStoreIdSet, filterTab, openingScheduleMode, openingScopeTab, session])
+  }, [preparingStores, scheduledStoreIdSet, completedOnlyStoreIdSet, filterTab, openingScheduleMode, openingScopeTab, session])
 
   const loadMap = useMemo(
     () => computeDailyLoadMap(items, trainingStores),

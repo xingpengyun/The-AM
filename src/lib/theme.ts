@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
 /*
- * 登录页与工作区主题分别保存：工作区默认浅色（设计规范底色 #f7f8fa），
- * 返回登录页时恢复登录页自身主题。两套令牌都定义在 CSS 里。
+ * 登录页与工作区主题保持双向同步：在登录页或工作区任意一处切换浅色/深色，
+ * 都会同步持久化并生效，避免登录页选了深色进系统又弹回浅色。
  */
 export type Theme = 'light' | 'dark'
 export type ThemePreference = 'light' | 'dark' | 'system'
@@ -107,11 +107,13 @@ export function initTheme(): void {
 }
 
 export function activateWorkspaceTheme(): void {
-  workspacePref = readSavedPref(WORKSPACE_STORAGE_KEY) ?? 'light'
+  workspacePref = readSavedPref(WORKSPACE_STORAGE_KEY) ?? readSaved(STORAGE_KEY) ?? 'light'
   workspaceCurrent = resolveWorkspacePref(workspacePref)
+  current = workspaceCurrent
   workspaceActive = true
   document.body.classList.add('workspace-active')
   apply(workspaceCurrent)
+  emit(listeners)
   emit(workspaceListeners)
 }
 
@@ -126,11 +128,17 @@ export function getTheme(): Theme {
 }
 
 export function setTheme(next: Theme): void {
-  if (next === current) return
+  if (next === current && next === workspaceCurrent && workspacePref === next) return
   current = next
-  if (!workspaceActive) apply(next)
-  persist(STORAGE_KEY, next)
+  workspacePref = next
+  workspaceCurrent = next
+  apply(next)
   emit(listeners)
+  emit(workspaceListeners)
+  queueMicrotask(() => {
+    persist(STORAGE_KEY, next)
+    persist(WORKSPACE_STORAGE_KEY, next)
+  })
 }
 
 function runThemeTransition(originSelector: string, nextDark: boolean, commit: () => void): void {
@@ -170,7 +178,7 @@ function runThemeTransition(originSelector: string, nextDark: boolean, commit: (
 
 export function toggleTheme(): void {
   const next: Theme = current === 'dark' ? 'light' : 'dark'
-  runThemeTransition('.theme-toggle', next === 'dark', () => setTheme(next))
+  runThemeTransition('.auth-theme-btn, .theme-toggle', next === 'dark', () => setTheme(next))
 }
 
 export function getWorkspaceTheme(): Theme {
@@ -183,12 +191,19 @@ export function getWorkspaceThemePreference(): ThemePreference {
 
 export function setWorkspaceThemePreference(nextPref: ThemePreference): void {
   const nextResolved = resolveWorkspacePref(nextPref)
-  if (nextPref === workspacePref && nextResolved === workspaceCurrent) return
+  if (nextPref === workspacePref && nextResolved === workspaceCurrent && current === nextResolved) {
+    return
+  }
   workspacePref = nextPref
   workspaceCurrent = nextResolved
+  current = nextResolved
   apply(nextResolved)
-  persist(WORKSPACE_STORAGE_KEY, nextPref)
+  emit(listeners)
   emit(workspaceListeners)
+  queueMicrotask(() => {
+    persist(WORKSPACE_STORAGE_KEY, nextPref)
+    persist(STORAGE_KEY, nextResolved)
+  })
 }
 
 export function setWorkspaceTheme(next: Theme): void {

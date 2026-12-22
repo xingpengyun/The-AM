@@ -188,7 +188,7 @@ export function QuyuTeachingTaskPanel({
     const q = searchQuery.trim().toLowerCase()
 
     return peixunItems
-      .filter((it) => it.endDate >= todayIso)
+      .filter((it) => !it.completed && it.endDate >= todayIso)
       .map((it) => {
         const coverage = computeLearningCoverage(it, allQuyuItems, todayIso)
         return {

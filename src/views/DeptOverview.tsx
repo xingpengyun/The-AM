@@ -570,6 +570,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   )
   const activeCase = visibleCases.find((c) => c.id === activeCaseId) ?? null
   const kefuStageCounts = useKefuStageCounts()
+  const [kefuShowAllStages, setKefuShowAllStages] = useState(true)
+  const kefuTotalCount = useMemo(
+    () => Object.values(kefuStageCounts).reduce((sum, n) => sum + n, 0),
+    [kefuStageCounts]
+  )
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
     if (!dept || !selectedTask) return
@@ -1475,7 +1480,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   {dept?.key === 'yunnan-online' ? <YunnanOnlineFilingPanel /> : null}
                   {dept?.key === 'kefu' && focusedStageKey === 's5' ? (
                     <KefuStoreTaskBoard
-                      activeStageName={selectedTask?.name}
+                      activeStageName={kefuShowAllStages ? undefined : selectedTask?.name}
                       headerRight={
                         formHasOverflow ? (
                           <figure className="min-scroll-ring" aria-hidden="true">
@@ -1581,6 +1586,25 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               ) : null}
 
               <div className="min-flow-canvas-wrap">
+                {dept?.key === 'kefu' && focusedStageKey === 's5' ? (
+                  <div className="mb-1 flex w-full shrink-0 justify-start">
+                    <button
+                      type="button"
+                      onClick={() => setKefuShowAllStages(true)}
+                      aria-pressed={kefuShowAllStages}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 text-[12px] transition-colors ${
+                        kefuShowAllStages
+                          ? 'font-semibold text-[var(--primary)]'
+                          : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>全部阶段</span>
+                      <span className="font-mono text-[11.5px] tabular-nums opacity-75">
+                        {kefuTotalCount}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
                 <div
                   ref={flowCanvasRef}
                   className="min-flow-canvas"
@@ -1597,11 +1621,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     flowSteps.map(({ task, children }, stepIdx) => {
                       const status = taskStatusOf(task.id)
                       const isLocked = dept ? !canAccessTask(task.id, dept.key) : false
-                      const isSelected = selectedTask?.id === task.id
+                      const isKefuStageCard = dept?.key === 'kefu' && task.stage === 's5'
+                      const isSelected =
+                        !(isKefuStageCard && kefuShowAllStages) && selectedTask?.id === task.id
                       const isDone = !isLocked && status === 'done'
                       const hasBranch = children.length > 0
                       const showNextConnector = stepIdx < flowSteps.length - 1
-                      const isKefuStageCard = dept?.key === 'kefu' && task.stage === 's5'
                       const cardCaseCount = isLocked
                         ? 0
                         : isKefuStageCard
@@ -1627,6 +1652,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                               }
                               onClick={() => {
                                 if (isLocked) return
+                                if (isKefuStageCard) setKefuShowAllStages(false)
                                 selectTaskRecord(task)
                               }}
                             >
@@ -1664,14 +1690,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                               ) : null}
 
                               <div className="min-single-title">{task.name}</div>
-                              {task.deliverable ? (
-                                <div className="min-single-meta" title={task.deliverable}>
-                                  交付 · {task.deliverable}
-                                </div>
-                              ) : null}
-                              {task.partner && task.partner !== '—' ? (
-                                <div className="min-single-partner">协同 · {task.partner}</div>
-                              ) : null}
                             </div>
                           </div>
 

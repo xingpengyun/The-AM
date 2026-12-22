@@ -129,7 +129,6 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
     if (disabled) return
     if (!alreadyActive) {
       navigate(path)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
     onNavigateMobile?.()
   }

@@ -895,11 +895,18 @@ body.workspace-active .home-title {
   }
 }
 
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
 html.theme-switching::view-transition-group(root),
 html.theme-switching::view-transition-old(root),
 html.theme-switching::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+  will-change: clip-path;
 }
 
 /* 浅色 → 深色：新画面从按钮向外扩散（开） */
@@ -909,7 +916,7 @@ html.theme-switching.theme-to-dark::view-transition-old(root) {
 
 html.theme-switching.theme-to-dark::view-transition-new(root) {
   z-index: 9999;
-  animation: theme-circle-expand 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: theme-circle-expand 0.30s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 深色 → 浅色：旧深色画面向按钮收缩（收），露出底层浅色 */
@@ -919,7 +926,7 @@ html.theme-switching.theme-to-light::view-transition-new(root) {
 
 html.theme-switching.theme-to-light::view-transition-old(root) {
   z-index: 9999;
-  animation: theme-circle-collapse 0.48s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: theme-circle-collapse 0.28s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -382,7 +382,7 @@ export function PeixunAssessmentListSection({
   const dueItems = useMemo(
     () =>
       items
-        .filter((it) => it.endDate <= todayIso)
+        .filter((it) => !it.completed && it.endDate <= todayIso)
         .sort((a, b) => a.endDate.localeCompare(b.endDate)),
     [items, todayIso]
   )
@@ -400,10 +400,10 @@ export function PeixunAssessmentListSection({
       toast('未在「全门店管理」匹配到该门店档案，无法归档（请先关联具体门店）', 'warning', 3600)
       return
     }
-    scheduleStore.deleteItem(item.id)
+    scheduleStore.updateItem(item.id, { completed: true })
     setAssessmentItem(null)
     toast(
-      `已将「${saved.name}」培训考核归档至「全门店管理 → 培训信息」，并移出当前排期表`,
+      `已将「${saved.name}」培训考核归档至「全门店管理 → 培训信息」，时间线排期已置灰保留`,
       'success',
       3400
     )
@@ -416,7 +416,7 @@ export function PeixunAssessmentListSection({
           <div>
             <span className="dept-info-kicker">待考核结业提交</span>
             <div className="dept-rec-sub">
-              培训最后一天到期后展示于此（共 {dueItems.length} 家待提交），提交培训时间、结果与个人成绩后自动归档至「全门店管理 → 培训信息」并移出排期表
+              培训最后一天到期后展示于此（共 {dueItems.length} 家待提交），提交培训时间、结果与个人成绩后自动归档至「全门店管理 → 培训信息」，原排期在时间线置灰保留（仅删除门店时自动移除）
             </div>
           </div>
           <div className="dept-rec-tabs shrink-0">

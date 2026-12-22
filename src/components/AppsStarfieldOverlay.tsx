@@ -87,7 +87,7 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
       const rect = parent.getBoundingClientRect()
       width = Math.max(1, rect.width)
       height = Math.max(1, rect.height)
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5)
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       canvas.style.width = `${width}px`
@@ -171,17 +171,41 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
     resize()
     drawFrame()
 
+    // 侧栏展开/收起时只标记脏尺寸，合并到下一帧 RAF 统一重算 canvas 缓冲区，避免同步阻塞布局
+    let needsResize = false
     const observer =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            needsResize = true
+            if (reducedMotion) {
+              resize()
+              drawFrame()
+              needsResize = false
+            }
+          })
+        : null
     if (observer && canvas.parentElement) {
       observer.observe(canvas.parentElement)
     }
 
-    if (!reducedMotion) {
-      const tick = () => {
-        drawFrame()
+    let lastDraw = 0
+    const tick = (ts: number) => {
+      if (document.hidden) {
         rafId = window.requestAnimationFrame(tick)
+        return
       }
+      if (ts - lastDraw >= 16) {
+        lastDraw = ts
+        if (needsResize) {
+          resize()
+          needsResize = false
+        }
+        drawFrame()
+      }
+      rafId = window.requestAnimationFrame(tick)
+    }
+
+    if (!reducedMotion) {
       rafId = window.requestAnimationFrame(tick)
     }
 

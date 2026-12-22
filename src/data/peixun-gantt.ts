@@ -613,7 +613,7 @@ export function createGanttScheduleStore(
     const nextStart = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
     let changed = false
     const next = cachedItems.map((it) => {
-      if (it.storeId !== storeId || it.taskKind === 'inspection' || it.taskKind === 'teaching') return it
+      if (it.completed || it.storeId !== storeId || it.taskKind === 'inspection' || it.taskKind === 'teaching') return it
       if (it.startDate === nextStart) return it
       changed = true
       const spanDays = Math.max(1, diffDaysISO(it.startDate, it.endDate) + 1)
@@ -762,6 +762,7 @@ export function computeDailyLoadMap(
   }
   const fallbackId = trainingStores[0]?.id ?? DEFAULT_TRAINING_STORES[0].id
   for (const item of items) {
+    if (item.completed) continue
     const tsId = resolveValidLaneId(item.trainingStoreId, trainingStores) || fallbackId
     let dayMap = map.get(tsId)
     if (!dayMap) {

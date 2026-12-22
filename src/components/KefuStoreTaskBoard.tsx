@@ -801,7 +801,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   }
 
   const toggleStoreExpand = (storeId: string) => {
-    setExpandedMap((prev) => ({ ...prev, [storeId]: !prev[storeId] }))
+    setExpandedMap((prev) => (prev[storeId] ? {} : { [storeId]: true }))
   }
 
   const persistTaskMap = (next: Record<string, StoreMilestoneTask[]>) => {
@@ -996,6 +996,38 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       .map((entry) => entry.store)
   }, [stageScopedEntries, pendingFilter, normalizedSearch, storeNotes, rules])
 
+  const PAGE_SIZE = 10
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(matchedStores.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+
+  useEffect(() => {
+    setPage(1)
+  }, [effectiveStageName, pendingFilter, normalizedSearch])
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  const pagedStores = useMemo(
+    () => matchedStores.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [matchedStores, safePage]
+  )
+
+  const pageNumbers = useMemo(() => {
+    if (totalPages <= 5) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1)
+    }
+    const items: Array<number | 'ellipsis'> = [1]
+    const left = Math.max(2, safePage - 1)
+    const right = Math.min(totalPages - 1, safePage + 1)
+    if (left > 2) items.push('ellipsis')
+    for (let p = left; p <= right; p += 1) items.push(p)
+    if (right < totalPages - 1) items.push('ellipsis')
+    items.push(totalPages)
+    return items
+  }, [safePage, totalPages])
+
   const handleStageChange = (val: string | null) => {
     const nextOverride = val && activeStageName && val === activeStageName ? null : val
     const nextEffective =
@@ -1156,8 +1188,8 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
   }
 
   return (
-    <div className="space-y-3">
-      <div className="kefu-board-head sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] pt-2 pb-2.5">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="kefu-board-head flex shrink-0 items-start justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] pt-2 pb-2.5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[14px] font-bold text-[var(--min-ink)]">
@@ -1215,9 +1247,10 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
           ) : null}
         </div>
       ) : (
-        <div className="px-1.5 py-1">
+        <>
+        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <AnimatePresence initial={false}>
-          {matchedStores.map((store) => {
+          {pagedStores.map((store) => {
             const allTasks = getStoreTasks(store)
             const pendingTasks = allTasks.filter((t) => !t.done)
             const completedTasks = allTasks.filter((t) => t.done)
@@ -1251,8 +1284,8 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                 <div
                   className={`relative overflow-hidden rounded-2xl border transition-[border-color,box-shadow,background-color] duration-200 ${
                     isExpanded
-                      ? 'border-[var(--line)] bg-[var(--surface)] shadow-[0_10px_28px_-12px_rgba(15,23,42,0.18)] dark:border-white/12 dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.62)]'
-                      : 'border-[var(--line-soft)] bg-[var(--min-pod)] hover:border-[var(--line)] hover:shadow-[0_6px_16px_-12px_rgba(15,23,42,0.12)]'
+                      ? 'border-[var(--min-active-border)] bg-[var(--min-pod)] shadow-[0_10px_28px_-12px_rgba(37,132,255,0.16)] dark:border-white/12 dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.62)]'
+                      : 'border-[var(--line-soft)] bg-[var(--min-pod-soft)] hover:border-[var(--min-active-border)] hover:bg-[var(--min-pod)] hover:shadow-[0_6px_16px_-12px_rgba(37,132,255,0.14)]'
                   }`}
                 >
                 <AnimatePresence>
@@ -1817,6 +1850,64 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
           })}
           </AnimatePresence>
         </div>
+
+        {/* 分页条（固定 10 条/页，极简参考样式：左侧区间 + 右侧 < 上一页 [1] 2 下一页 >） */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-default)] px-1 pt-2 pb-0 text-[12px]">
+          <span className="tabular-nums text-[var(--text-secondary)]">
+            显示第 {(safePage - 1) * PAGE_SIZE + 1} 至{' '}
+            {Math.min(safePage * PAGE_SIZE, matchedStores.length)} 条，共 {matchedStores.length} 条结果
+          </span>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 px-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Ico name="chevron-left" size={13} />
+              <span>上一页</span>
+            </button>
+
+            <div className="flex items-center gap-1">
+              {pageNumbers.map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    className="px-1 text-[var(--text-muted)] select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-current={item === safePage ? 'page' : undefined}
+                    onClick={() => setPage(item)}
+                    className={`grid h-8 min-w-8 cursor-pointer place-items-center rounded-lg px-2 font-mono text-[12px] tabular-nums transition-colors ${
+                      item === safePage
+                        ? 'border border-[var(--border-strong)] bg-[var(--neutral-2)] font-semibold text-[var(--text-primary)]'
+                        : 'border border-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 px-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span>下一页</span>
+              <Ico name="chevron-right" size={13} />
+            </button>
+          </div>
+        </div>
+        </>
       )}
       {createPortal(
         <AnimatePresence>
