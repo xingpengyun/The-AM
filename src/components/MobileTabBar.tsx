@@ -1,14 +1,9 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import Ico from '@/components/Ico'
-import type { IconName } from '@/data/icons'
+import { MagnifyingDock, type MagnifyingDockItem } from '@/components/MagnifyingDock'
 import { allowedDepartmentsOf, canAccessStores, getSession } from '@/utils/auth'
-import { cn } from '@/lib/utils'
 
-interface TabItem {
-  key: string
-  label: string
+interface TabItem extends MagnifyingDockItem {
   to: string
-  icon: IconName
   match: (pathname: string) => boolean
 }
 
@@ -68,34 +63,26 @@ export default function MobileTabBar() {
     }
   ]
 
+  const activeKey = tabs.find((tab) => tab.match(location.pathname))?.key ?? null
+
   return (
-    <nav
-      aria-label="移动端主导航"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md md:hidden"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    <div
+      className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 md:hidden"
+      style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      <div className="mx-auto grid h-14 max-w-md grid-cols-4">
-        {tabs.map((tab) => {
-          const active = tab.match(location.pathname)
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                if (location.pathname !== tab.to) navigate(tab.to)
-              }}
-              className={cn(
-                'flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors',
-                active ? 'text-[var(--primary)]' : 'text-[var(--ink-3)]'
-              )}
-              aria-current={active ? 'page' : undefined}
-            >
-              <Ico name={tab.icon} size={20} weight={active ? 'bold' : 'regular'} />
-              <span className="leading-none">{tab.label}</span>
-            </button>
-          )
-        })}
-      </div>
-    </nav>
+      <MagnifyingDock
+        ariaLabel="移动端主导航"
+        size="lg"
+        tone="solid-glass"
+        activeKey={activeKey}
+        items={tabs.map(({ key, label, icon }) => ({ key, label, icon }))}
+        onSelect={(key) => {
+          const target = tabs.find((t) => t.key === key)
+          if (target && location.pathname !== target.to) {
+            navigate(target.to)
+          }
+        }}
+      />
+    </div>
   )
 }

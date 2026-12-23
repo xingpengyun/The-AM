@@ -40,7 +40,9 @@ export function MagnifyingDock({
   /* how far the nearest glyph rises out of the bar */
   lift = 8,
   /* the name that appears over whatever is under the cursor */
-  labels = true
+  labels = true,
+  size = 'default',
+  tone = 'glass'
 }: {
   items?: MagnifyingDockItem[]
   activeKey?: string | null
@@ -50,6 +52,8 @@ export function MagnifyingDock({
   spread?: number
   lift?: number
   labels?: boolean
+  size?: 'default' | 'lg'
+  tone?: 'glass' | 'solid-glass'
 }) {
   const [hover, setHover] = useState<number | null>(null)
   const [innerActive, setInnerActive] = useState(items[0]?.key ?? '')
@@ -112,7 +116,12 @@ export function MagnifyingDock({
   }
 
   return (
-    <div className="gdock-host pointer-events-auto" data-surface="glass">
+    <div
+      className="gdock-host pointer-events-auto"
+      data-surface="glass"
+      data-size={size}
+      data-tone={tone}
+    >
       <nav
         className="gdock"
         aria-label={ariaLabel}
@@ -155,8 +164,10 @@ export function MagnifyingDock({
         }}
       >
         {items.map(({ key, label, icon }, i) => {
-          const d = hover === null ? 99 : Math.abs(i - hover)
-          /* A raised cosine over the reach: 1 under the cursor,
+          const activeIdx = items.findIndex((item) => item.key === active)
+          const focal = hover !== null ? hover : activeIdx >= 0 ? activeIdx : null
+          const d = focal === null ? 99 : Math.abs(i - focal)
+          /* A raised cosine over the reach: 1 under the cursor/active item,
              easing to 0 at the edge of the reach, and flat zero
              past it. */
           const f =
@@ -186,9 +197,8 @@ export function MagnifyingDock({
                 className="gdock-glyph"
                 style={{ transform: `translateY(${-lift * f}px) scale(${scale})` }}
               >
-                <Ico name={icon} size={20} strokeWidth={2} />
+                <Ico name={icon} size={size === 'lg' ? 24 : 20} strokeWidth={2} />
               </span>
-              <span className="gdock-dot" data-on={isActive} />
             </button>
           )
         })}

@@ -593,15 +593,19 @@ export function DeptPipelineForm({
                     ✨ 一键生成测试数据
                   </button>
                 ) : null}
+                {activeTask.partner && activeTask.partner !== '—' ? (
+                  <span className="min-bento-sub m-0 shrink-0 whitespace-nowrap">
+                    协同 {activeTask.partner}
+                  </span>
+                ) : null}
                 {headerRight}
               </div>
             </div>
-            <p className="min-bento-sub mt-1 w-full">
-              {formatStageLabel(st)}
-              {activeTask.partner && activeTask.partner !== '—'
-                ? ` · 协同 ${activeTask.partner}`
-                : ''}
-            </p>
+            {(() => {
+              const stageLabel = formatStageLabel(st).trim()
+              if (!stageLabel || stageLabel === activeTask.name.trim()) return null
+              return <p className="min-bento-sub mt-1 mb-0 w-full truncate">{stageLabel}</p>
+            })()}
           </div>
 
           <form className="flex flex-col space-y-4" onSubmit={handleSubmit}>

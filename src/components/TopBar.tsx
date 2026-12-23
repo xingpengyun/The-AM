@@ -1,5 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import GlobalSearchModal from '@/components/GlobalSearchModal'
+import TopBarCalendarPopover from '@/components/TopBarCalendarPopover'
 import PixelThemeToggle from '@/components/PixelThemeToggle'
 import { DropdownMenu, type MenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -44,6 +47,21 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
   const session = getSession()
   const isExternal = isExternalSession(session)
   const scope = allowedDepartmentsOf(session)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchTriggerRef = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
   const rootTarget = isExternal
     ? '/course-manage'
     : scope && scope.length > 0
@@ -52,35 +70,33 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
   const crumbs = ((): CrumbItem[] => {
     const { pathname } = location
-    const rootCrumb: CrumbItem = { label: '首页看板', to: rootTarget }
 
     if (pathname === '/home') {
       return [{ label: '首页看板' }]
     }
     if (pathname === '/overview') {
-      return [rootCrumb, { label: '全周期总览' }]
+      return [{ label: '全周期总览' }]
     }
     if (pathname === '/stores') {
-      return [rootCrumb, { label: '全门店管理' }]
+      return [{ label: '全门店管理' }]
     }
     if (pathname.startsWith('/inspection')) {
-      return [rootCrumb, { label: '督导巡店' }]
+      return [{ label: '督导巡店' }]
     }
     if (pathname.startsWith('/training')) {
-      return [rootCrumb, { label: '加盟商管理' }]
+      return [{ label: '加盟商管理' }]
     }
     if (pathname.startsWith('/course-manage')) {
-      return [rootCrumb, { label: isExternal ? '课程预览' : '培训管理' }]
+      return [{ label: isExternal ? '课程预览' : '培训管理' }]
     }
     if (pathname === '/settings/permissions') {
       return [
-        rootCrumb,
         { label: '系统设置', to: '/settings' },
         { label: '人员权限' }
       ]
     }
     if (pathname.startsWith('/settings')) {
-      return [rootCrumb, { label: '系统设置' }]
+      return [{ label: '系统设置' }]
     }
     if (pathname.startsWith('/dept/')) {
       const dept = departmentOfParam(parseDeptParam(pathname))
@@ -89,7 +105,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
       if (pathname.endsWith('/todo')) {
         return [
-          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: '我的待办' }
         ]
@@ -97,7 +112,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       if (stage && taskCode) {
         const foundTask = taskOf(dept.key, stage.key, taskCode)
         return [
-          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: `${stage.no} ${stage.name}`, to: `/dept/${dept.key}/stage/${stage.key}` },
           { label: foundTask ? `${foundTask.code} ${foundTask.name}` : taskCode }
@@ -105,14 +119,13 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       }
       if (stage) {
         return [
-          rootCrumb,
           { label: dept.name, to: `/dept/${dept.key}` },
           { label: `${stage.no} ${stage.name}` }
         ]
       }
-      return [rootCrumb, { label: dept.name }]
+      return [{ label: dept.name }]
     }
-    return [rootCrumb, { label: '工作台' }]
+    return [{ label: '工作台' }]
   })()
 
   const { all: myNotices, unread: unreadNotices } = useNotificationsFor(session)
@@ -244,50 +257,79 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
         <span className="top-nav-divider" aria-hidden="true" />
 
-        <nav className="top-crumbs" aria-label="路由路径导航">
-          {crumbs.map((item, idx) => {
-            const isLast = idx === crumbs.length - 1
-            return (
-              <span
-                key={`${item.label}-${idx}`}
-                className="top-crumb-seg"
-              >
-                {idx > 0 ? (
-                  <svg
-                    className="top-crumb-chevron"
-                    viewBox="0 0 16 16"
-                    width={14}
-                    height={14}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m6 4 4 4-4 4" />
-                  </svg>
-                ) : null}
-                {!isLast && item.to ? (
-                  <button
-                    type="button"
-                    className="top-crumb-btn"
-                    onClick={() => navigate(item.to!)}
-                  >
-                    {item.label}
-                  </button>
-                ) : (
+        {isDeptOverview ? (
+          <TopBarCalendarPopover />
+        ) : (
+          <>
+            <nav className="top-crumbs" aria-label="路由路径导航">
+              {crumbs.map((item, idx) => {
+                const isLast = idx === crumbs.length - 1
+                return (
                   <span
-                    className={isLast ? 'top-crumb-current' : 'top-crumb-btn is-static'}
-                    aria-current={isLast ? 'page' : undefined}
+                    key={`${item.label}-${idx}`}
+                    className="top-crumb-seg"
                   >
-                    {item.label}
+                    {idx > 0 ? (
+                      <svg
+                        className="top-crumb-chevron"
+                        viewBox="0 0 16 16"
+                        width={14}
+                        height={14}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 4 4 4-4 4" />
+                      </svg>
+                    ) : null}
+                    {!isLast && item.to ? (
+                      <button
+                        type="button"
+                        className="top-crumb-btn"
+                        onClick={() => navigate(item.to!)}
+                      >
+                        {item.label}
+                      </button>
+                    ) : (
+                      <span
+                        className={isLast ? 'top-crumb-current' : 'top-crumb-btn is-static'}
+                        aria-current={isLast ? 'page' : undefined}
+                      >
+                        {item.label}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-            )
-          })}
-        </nav>
+                )
+              })}
+            </nav>
+            <span className="top-nav-divider top-date-divider" aria-hidden="true" />
+            <TopBarCalendarPopover />
+          </>
+        )}
+      </div>
+
+      <div className="top-search-wrap">
+        <button
+          ref={searchTriggerRef}
+          type="button"
+          className={`top-search-trigger${searchOpen ? ' is-open' : ''}`}
+          onClick={() => setSearchOpen((prev) => !prev)}
+          aria-label="打开全局搜索"
+          aria-expanded={searchOpen}
+        >
+          <Ico name="search" size={14} />
+          <span className="top-search-placeholder">搜索门店、部门或页面…</span>
+          <kbd className="top-search-kbd">⌘K</kbd>
+        </button>
+
+        <GlobalSearchModal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          anchorRef={searchTriggerRef}
+        />
       </div>
 
       <div className="top-actions">

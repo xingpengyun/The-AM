@@ -42,14 +42,14 @@ export const DEFAULT_POP_SKIN: CourseSkin = {
   tierName: '默认风格',
   name: '清透白昼｜经典默认',
   subtitle: '默认清爽白底 · 液态玻璃质感 + 轮播与双列画廊卡片',
-  swatches: ['#f5f7fb', '#ffffff', '#4f46e5'],
+  swatches: ['#dbe3f0', '#ffffff', '#4f46e5'],
   screenBg:
-    'radial-gradient(circle at 86% 6%, rgba(99, 102, 241, 0.08) 0%, transparent 46%), linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
+    'radial-gradient(circle at 86% 6%, rgba(99, 102, 241, 0.14) 0%, transparent 44%), radial-gradient(circle at 50% 100%, rgba(79, 70, 229, 0.22) 0%, transparent 54%), linear-gradient(180deg, #e9eef6 0%, #dce4f1 50%, #98a8c6 100%)',
   bezelBg: '#0b0e17',
   bezelRing: '#2d3348',
-  silkTint: 'rgba(99, 102, 241, 0.08)',
+  silkTint: 'rgba(99, 102, 241, 0.10)',
   vars: {
-    '--ios-bg': '#f5f7fb',
+    '--ios-bg': '#dce4f1',
     '--ios-surface': 'rgba(255, 255, 255, 0.92)',
     '--ios-surface-2': '#eef2f7',
     '--ios-ink': '#0f172a',

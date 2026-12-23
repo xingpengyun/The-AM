@@ -3177,6 +3177,7 @@ export default function MobileCoursePreview({
       >
         <MagnifyingDock
           ariaLabel="底部主导航"
+          size={mode === 'responsive' ? 'lg' : 'default'}
           activeKey={!openedCourse ? dockTab : null}
           items={[
             { key: 'home', icon: 'home', label: '首页' },

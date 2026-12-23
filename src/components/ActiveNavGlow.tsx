@@ -290,11 +290,13 @@ export default function ActiveNavGlow({ triggerKey }: ActiveNavGlowProps) {
       gl.deleteProgram(prog)
       gl.deleteShader(vs)
       gl.deleteShader(fs)
+      gl.getExtension('WEBGL_lose_context')?.loseContext()
     }
   }, [triggerKey, theme])
 
   return (
     <canvas
+      key={`${triggerKey}-${theme}`}
       ref={canvasRef}
       aria-hidden="true"
       style={{

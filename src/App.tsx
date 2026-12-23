@@ -153,7 +153,7 @@ export default function AppLayout() {
     const shortTitle = titleFor(location.pathname).replace(/^云阿蛮 · /, '')
 
     return (
-      <div className="is-minimal flex min-h-[100dvh] w-full flex-col bg-[var(--paper)] text-[var(--ink)]">
+      <div className="is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[var(--paper)] text-[var(--ink)]">
         {!isTabRoot ? (
           <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-3 backdrop-blur-md">
             <button
@@ -170,7 +170,7 @@ export default function AppLayout() {
             <div className="w-16 shrink-0" aria-hidden="true" />
           </header>
         ) : null}
-        <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        <main className="flex-1 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
           <motion.div
             key={location.pathname}
             initial={PAGE_TRANSITION_VARIANTS.initial}

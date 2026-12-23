@@ -495,12 +495,69 @@
   .home-page .home-map-wrap .map-plot { min-height: 420px; }
 }
 @media (max-width: 860px) {
-  .home-top { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .home-top { flex-direction: column; align-items: flex-start; gap: 10px; }
   .home-cards-4 { grid-template-columns: minmax(0, 1fr); }
+  .home-cards-4 .home-card + .home-card {
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
+  }
   .home-region-side { flex-direction: column; }
-  .home-rings { flex-direction: row; }
+  .home-rings {
+    flex: none;
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 16px 14px;
+  }
   .home-trend { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .home-page .home-map-wrap .map-plot { min-height: 340px; }
+  .home-page .home-map-wrap .map-plot { min-height: 300px; }
+}
+
+@media (max-width: 767px) {
+  .home-page {
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 12px;
+  }
+  .home-title {
+    font-size: 20px;
+    line-height: 1.25;
+  }
+  .home-top {
+    margin-bottom: 12px;
+  }
+  .home-meta {
+    margin-top: 4px;
+    font-size: 11.5px;
+  }
+  .home-page .dept-sec {
+    margin-top: 16px;
+  }
+  .home-page .dept-sec-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
+  }
+  .home-panel {
+    border-radius: 16px;
+  }
+  .home-card {
+    padding: 14px 15px;
+  }
+  .home-kpi-num {
+    font-size: 30px;
+  }
+  .home-kpi-meta {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .home-page .home-map-wrap .map-plot {
+    min-height: 270px;
+  }
+  .home-trend-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
 }
 
 /* ============================ 部门页：超清新极简空间流（对齐参考图） ============================ */

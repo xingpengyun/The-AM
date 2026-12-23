@@ -115,7 +115,10 @@
 
 .gdock-item[data-near="0"] { color: #ffffff; }
 
-.gdock-item[data-active="true"] { color: #ffffff; }
+.gdock-item[data-active="true"] {
+  color: #ffffff;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.42));
+}
 
 .gdock-item:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
 
@@ -276,6 +279,34 @@
 [data-surface="flat"] .gdock {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+.gdock-host[data-tone='solid-glass'] {
+  --pane: rgba(16, 19, 32, 0.28);
+  --g-blur: 8px;
+  --g-sat: 155%;
+  --g-edge-hi: 0.58;
+  --g-edge-far: 0.36;
+  --g-lift: 0.28;
+}
+
+.gdock-host[data-size='lg'] .gdock {
+  max-width: calc(100vw - 24px);
+  gap: clamp(10px, 4.5vw, 22px);
+  padding: 16px clamp(16px, 5vw, 26px);
+  border-radius: 40px;
+}
+
+.gdock-host[data-size='lg'] .gdock-item {
+  width: 56px;
+  height: 56px;
+}
+
+.gdock-host[data-size='lg'] .gdock-dot {
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
 }
 
 /* ── a flat rim, for comparison ────────────────────────────── */
