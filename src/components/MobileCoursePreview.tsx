@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
-import { MagnifyingDock } from '@/components/MagnifyingDock'
+import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import MobileInspectionPanel, {
   type MobileInspectionRole
@@ -3169,15 +3169,16 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 底部放大镜毛玻璃 Dock 导航（50% 透视磨砂） */}
+      {/* 底部悬浮胶囊导航栏 */}
       <div
         className={`pointer-events-none inset-x-0 z-30 flex justify-center px-4 ${
           mode === 'responsive' ? 'fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]' : 'absolute bottom-4'
         }`}
       >
-        <MagnifyingDock
+        <FloatingPillTabBar
           ariaLabel="底部主导航"
           size={mode === 'responsive' ? 'lg' : 'default'}
+          tone="dark"
           activeKey={!openedCourse ? dockTab : null}
           items={[
             { key: 'home', icon: 'home', label: '首页' },

@@ -7,6 +7,7 @@ import FlowTrackBeamOverlay from '@/components/FlowTrackBeamOverlay'
 import LocationReviewModal from '@/components/LocationReviewModal'
 import YunamanLineBanner from '@/components/YunamanLineBanner'
 import HomeTrendShaderChart from '@/components/HomeTrendShaderChart'
+import ProvinceGrowthCard from '@/components/ProvinceGrowthCard'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
@@ -19,9 +20,8 @@ import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
 const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
-import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import { toast } from '@/lib/toast'
-import { useWorkspaceTheme, type Theme } from '@/lib/theme'
+import { useWorkspaceTheme } from '@/lib/theme'
 import {
   customStageDisplayOf,
   departmentOfParam,
@@ -66,163 +66,19 @@ import {
   subscribeAccountsChanged
 } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
-import {
-  fmtNum,
-  provinceByShort,
-  provinceOrders,
-  provinceStoreTotal,
-  storesOfProvince,
-  topProvinces
-} from '@/data/business'
+import { fmtNum } from '@/data/business'
 import './DeptOverview.css'
 
-/* ------------------------------ 看板数据 ------------------------------ */
+/* ------------------------------ 看板日期与趋势工具 ------------------------------ */
 
-const totalStores = provinceStoreTotal
-const provinceCount = provinceOrders.length
-const monthAmountTotal = provinceOrders.reduce((s, p) => s + p.amount, 0)
-
-/* 直营 / 加盟拆分：项目暂无该字段，按演示口径占位 */
-const directShare = 63.4
-const directStores = Math.round((totalStores * directShare) / 100)
-const franchiseStores = totalStores - directStores
-const franchiseShare = +(100 - directShare).toFixed(1)
-
-const months = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
-
-/* 月销售额：以现有省份订单金额合计为本月基准，向前按淡旺季系数回推 */
-const MONTH_FACTORS = [0.71, 0.745, 0.78, 0.805, 0.83, 0.855, 0.88, 0.9, 0.925, 0.95, 0.975, 1]
-const monthlySales = MONTH_FACTORS.map((f) => +((monthAmountTotal * f) / 10000).toFixed(1))
-const salesNowText = `${fmtNum(monthlySales[11])} 万`
-
-/* 会员：占位演示数据 */
-const memberTotal = 2986140
-const memberNew = 38420
-const memberActive = 1126400
-const memberSpark = [2180, 2240, 2310, 2285, 2405, 2468, 2522, 2604, 2640, 2705, 2782, 2861]
-
-/* 门店增长：占位演示数据（新开 / 关闭） */
-const openedSeries = [38, 42, 46, 44, 50, 52, 55, 58, 56, 60, 64, 68]
-const closedSeries = [18, 20, 19, 22, 21, 23, 25, 24, 26, 27, 28, 30]
-const netAdd = openedSeries.reduce((s, v) => s + v, 0) - closedSeries.reduce((s, v) => s + v, 0)
-const thisMonthOpen = openedSeries[11]
-const thisMonthClose = closedSeries[11]
-const netRate = +(((thisMonthOpen - thisMonthClose) / totalStores) * 100).toFixed(1)
-
-/* TOP 5 省份：沿用 business.ts 的订单排名，门店数按同一口径推导 */
-const topMaxStores = Math.max(...topProvinces.map((p) => storesOfProvince(provinceByShort[p.name])))
-const topRows = topProvinces.map((p) => {
-  const stores = storesOfProvince(provinceByShort[p.name])
-  return { name: p.name, stores, pct: Math.round((stores / topMaxStores) * 100) }
-})
-const topStoreTotal = topRows.reduce((s, p) => s + p.stores, 0)
-const topShare = ((topStoreTotal / totalStores) * 100).toFixed(1)
-
-const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
-  .format(new Date())
-  .replace(/\//g, '-')
-
-/* ------------------------------ 小图表 ------------------------------ */
-
-/* 图表里的浮层与空槽色：跟随主题，避免深色下白底/浅灰条刺眼 */
-function chartInk(theme: Theme) {
-  const dark = theme === 'dark'
-  return {
-    tooltipBg: dark ? 'rgba(13,14,23,.98)' : 'rgba(255,255,255,.98)',
-    tooltipBorder: dark ? 'rgba(255,255,255,.1)' : '#E7E8EE',
-    tooltipShadow: dark ? 'rgba(0,0,0,.7)' : 'rgba(36,36,41,.14)',
-    tooltipInk: dark ? '#F2F0F5' : '#17181C',
-    tooltipMuted: dark ? '#B7B3BE' : '#5B5F6B',
-    barIdle: dark ? '#25252F' : '#ECEDF2',
-    accent: dark ? '#8FA6FF' : '#3E63DD',
-    accentSoft: dark ? '#B79BFF' : '#7C4EE0',
-    warm: dark ? '#E8C06A' : '#B7791F',
-    grid: dark ? '#25252F' : '#F0F0F3'
-  }
-}
-
-function salesOption(theme: Theme): EChartsCoreOption {
-  const ink = chartInk(theme)
-  const max = Math.max(...monthlySales) * 1.12
-  const activeBar = new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-    { offset: 0, color: theme === 'dark' ? '#C4B5FD' : '#867BF7' },
-    { offset: 1, color: theme === 'dark' ? '#8B5CF6' : '#5A4ECF' }
-  ])
-  return {
-    backgroundColor: 'transparent',
-    animationDuration: 700,
-    grid: { left: 2, right: 2, top: 8, bottom: 2 },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow', shadowStyle: { color: theme === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(36,36,41,.05)' } },
-      backgroundColor: ink.tooltipBg,
-      borderColor: ink.tooltipBorder,
-      borderWidth: 1,
-      padding: [7, 10],
-      extraCssText: `border-radius:8px;box-shadow:0 12px 26px -20px ${ink.tooltipShadow};`,
-      textStyle: { color: ink.tooltipInk, fontSize: 10.5 },
-      formatter: (params: unknown) => {
-        const list = params as { axisValue: string; value: number }[]
-        return `${list[0].axisValue} · ¥${fmtNum(list[0].value)} 万`
-      }
-    },
-    xAxis: { type: 'category', data: months, show: false },
-    yAxis: {
-      type: 'value',
-      max,
-      show: true,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { show: false },
-      splitLine: { show: true, lineStyle: { color: ink.grid, type: 'dashed' } }
-    },
-    series: [
-      {
-        type: 'bar',
-        barWidth: '56%',
-        data: monthlySales.map((v, i) => ({
-          value: v,
-          itemStyle: {
-            color: i === monthlySales.length - 1 ? activeBar : ink.barIdle,
-            borderRadius: [4, 4, 4, 4]
-          }
-        }))
-      }
-    ]
-  }
-}
-
-function memberOption(theme: Theme): EChartsCoreOption {
-  const dark = theme === 'dark'
-  const areaTop = dark ? 'rgba(125,211,232,.24)' : 'rgba(0,184,217,.2)'
-  const areaEnd = dark ? 'rgba(125,211,232,0)' : 'rgba(0,184,217,0)'
-  return {
-    backgroundColor: 'transparent',
-    animationDuration: 800,
-    grid: { left: 0, right: 0, top: 4, bottom: 0 },
-    xAxis: { type: 'category', data: memberSpark.map((_, i) => String(i + 1)), show: false, boundaryGap: false },
-    yAxis: { type: 'value', show: false, min: Math.min(...memberSpark) * 0.9 },
-    series: [
-      {
-        type: 'line',
-        smooth: true,
-        symbol: 'none',
-        data: memberSpark,
-        lineStyle: {
-          width: 2,
-          color: dark ? '#B79BFF' : '#7C4EE0',
-          shadowColor: dark ? 'rgba(125,211,232,.28)' : 'rgba(0,184,217,.12)',
-          shadowBlur: dark ? 8 : 4
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: areaTop },
-            { offset: 1, color: areaEnd }
-          ])
-        }
-      }
-    ]
-  }
+function parseStoreYm(raw?: string): { year: number; month: number; ym: string } | null {
+  if (!raw) return null
+  const m = raw.trim().match(/^(\d{4})[-/](\d{1,2})/)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return null
+  return { year, month, ym: `${year}-${String(month).padStart(2, '0')}` }
 }
 
 export interface DeptOverviewProps {
@@ -232,8 +88,9 @@ export interface DeptOverviewProps {
 export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const location = useLocation()
   const { dept: deptParam } = useParams()
-  const theme = useWorkspaceTheme()
+  useWorkspaceTheme()
   const [formExpanded, setFormExpanded] = useState(false)
+  const [trendGranularity, setTrendGranularity] = useState<'year' | 'month'>('year')
 
   /* 首页 = 跨部门全局视图；部门页只保留空壳，等待业务接入 */
   const isGlobal = global || location.pathname === '/home'
@@ -278,38 +135,35 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     () => allStores.filter((s) => s.status === '营业中'),
     [allStores]
   )
-  // 首页看板实时联动「全门店管理」台账数据
+  const closedStores = useMemo(
+    () => allStores.filter((s) => s.status === '闭店'),
+    [allStores]
+  )
+  // 首页看板实时联动「全门店管理」台账数据（不含金钱与会员，TOP 与总览剔除闭店）
   const liveHomeStats = useMemo(() => {
-    const total = allStores.length
-    if (total === 0) {
-      return {
-        total: totalStores,
-        provinceCount,
-        preparingCount: 0,
-        operatingCount: 0,
-        directStores,
-        franchiseStores,
-        directShare,
-        franchiseShare,
-        topRows,
-        topShare
-      }
-    }
+    const activeStores = allStores.filter(
+      (s) => s.status === '营业中' || s.status === '筹备中'
+    )
+    const activeTotal = activeStores.length
     const provMap = new Map<string, number>()
-    let direct = 0
-    for (const st of allStores) {
-      const prov = (st.province || '').replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '').trim()
+    let singleCount = 0
+    let agencyCount = 0
+    for (const st of activeStores) {
+      const prov = (st.province || '')
+        .replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '')
+        .trim()
       if (prov) provMap.set(prov, (provMap.get(prov) ?? 0) + 1)
-      if (String(st.cooperationMode ?? '').includes('直营')) {
-        direct += 1
+      if (st.cooperationMode === '代理') {
+        agencyCount += 1
+      } else {
+        singleCount += 1
       }
     }
-    const franchise = total - direct
-    const dShare = +((direct / total) * 100).toFixed(1)
-    const fShare = +(100 - dShare).toFixed(1)
+    const sShare = activeTotal > 0 ? +((singleCount / activeTotal) * 100).toFixed(1) : 0
+    const aShare = activeTotal > 0 ? +(100 - sShare).toFixed(1) : 0
     const sorted = Array.from(provMap.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
+      .slice(0, 10)
     const maxVal = sorted[0]?.[1] ?? 1
     const rows = sorted.map(([name, stores]) => ({
       name,
@@ -317,19 +171,192 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       pct: Math.round((stores / maxVal) * 100)
     }))
     const topSum = rows.reduce((s, p) => s + p.stores, 0)
+    const topShare = activeTotal > 0 ? ((topSum / activeTotal) * 100).toFixed(1) : '0.0'
+    const prepShare = activeTotal > 0 ? +((preparingStores.length / activeTotal) * 100).toFixed(1) : 0
+    const abnormalCount = allStores.filter((s) => s.status === '异常').length
+
+    // 城市等级分布（营业中 + 筹备中）
+    const tierOrder = ['一线', '新一线', '二线', '三线', '四线及以下']
+    const tierCounts = new Map<string, number>()
+    for (const st of activeStores) {
+      const t = (st.cityTier || '').trim()
+      if (!t) continue
+      tierCounts.set(t, (tierCounts.get(t) ?? 0) + 1)
+    }
+    const maxTierVal = Math.max(1, ...Array.from(tierCounts.values()))
+    const cityTierRows = tierOrder.map((name) => {
+      const count = tierCounts.get(name) ?? 0
+      return {
+        name,
+        count,
+        share: activeTotal > 0 ? ((count / activeTotal) * 100).toFixed(1) : '0.0',
+        pct: Math.round((count / maxTierVal) * 100)
+      }
+    })
+
+    // 年度 & 月度增长趋势 + 闭店率算法（按开闭店真实日期）
+    const now = new Date()
+    const currentYear = now.getFullYear()
+    const currentMonth = now.getMonth() + 1
+
+    const openedRecords: Array<{ year: number; ym: string; isClosed: boolean }> = []
+    for (const st of allStores) {
+      if (st.status !== '营业中' && st.status !== '闭店') continue
+      const parsed = parseStoreYm(st.openedAt || st.signDate)
+      if (parsed) {
+        openedRecords.push({
+          year: parsed.year,
+          ym: parsed.ym,
+          isClosed: st.status === '闭店'
+        })
+      }
+    }
+
+    // 1. 年度维度：从最早有开业记录的年份到当年（至少近 3 年）
+    const minYear = openedRecords.reduce(
+      (min, r) => Math.min(min, r.year),
+      currentYear - 2
+    )
+    const years: number[] = []
+    for (let y = minYear; y <= currentYear; y += 1) years.push(y)
+
+    const yearLabels = years.map((y) => `${y}年`)
+    const yearOpenedSeries: number[] = []
+    const yearClosedSeries: number[] = []
+    const yearCumulativeSeries: number[] = []
+    const yearCloseRateSeries: number[] = []
+    const yearGrowthRateSeries: number[] = []
+    let runningOperatingY = 0
+    let currentYearOpen = 0
+    let currentYearClose = 0
+    let currentYearCloseRate = 0
+    let currentYearGrowthRate = 0
+
+    for (const y of years) {
+      const opened = openedRecords.filter((r) => r.year === y).length
+      const closed = openedRecords.filter((r) => r.year === y && r.isClosed).length
+      const startOperating = runningOperatingY
+      const base = startOperating + opened
+      // 年度闭店率 = 当年闭店门店数 ÷ (年初在营门店数 + 当年新开门店数) × 100%
+      const rate = base > 0 ? +((closed / base) * 100).toFixed(1) : 0
+      // 年度增长率 = (当年新开 - 当年闭店) ÷ 年初在营门店数 × 100%
+      const netDelta = opened - closed
+      const gRate =
+        startOperating > 0 ? +((netDelta / startOperating) * 100).toFixed(1) : netDelta > 0 ? 100 : 0
+      yearOpenedSeries.push(opened)
+      yearClosedSeries.push(closed)
+      yearCloseRateSeries.push(rate)
+      yearGrowthRateSeries.push(gRate)
+      runningOperatingY = Math.max(0, base - closed)
+      yearCumulativeSeries.push(runningOperatingY)
+      if (y === currentYear) {
+        currentYearOpen = opened
+        currentYearClose = closed
+        currentYearCloseRate = rate
+        currentYearGrowthRate = gRate
+      }
+    }
+
+    // 2. 月度维度：近 12 个月
+    const monthKeys: Array<{ ym: string; label: string }> = []
+    for (let i = 11; i >= 0; i -= 1) {
+      const d = new Date(currentYear, currentMonth - 1 - i, 1)
+      const yy = d.getFullYear()
+      const mm = d.getMonth() + 1
+      monthKeys.push({
+        ym: `${yy}-${String(mm).padStart(2, '0')}`,
+        label: `${mm}月`
+      })
+    }
+    const firstMonthYm = monthKeys[0]?.ym ?? ''
+    // 月度期初基数 = 早于近 12 个月窗口期且未闭店的在营门店
+    let runningOperatingM = openedRecords.filter(
+      (r) => r.ym < firstMonthYm && !r.isClosed
+    ).length
+    const monthLabels = monthKeys.map((m) => m.label)
+    const monthOpenedSeries: number[] = []
+    const monthClosedSeries: number[] = []
+    const monthCumulativeSeries: number[] = []
+    const monthCloseRateSeries: number[] = []
+    const monthGrowthRateSeries: number[] = []
+    let currentMonthOpen = 0
+    let currentMonthClose = 0
+    let currentMonthCloseRate = 0
+    let currentMonthGrowthRate = 0
+
+    for (let idx = 0; idx < monthKeys.length; idx += 1) {
+      const key = monthKeys[idx]!.ym
+      const opened = openedRecords.filter((r) => r.ym === key).length
+      const closed = openedRecords.filter((r) => r.ym === key && r.isClosed).length
+      const startOperating = runningOperatingM
+      const base = startOperating + opened
+      // 月度闭店率 = 当月闭店门店数 ÷ (月初在营门店数 + 当月新开门店数) × 100%
+      const rate = base > 0 ? +((closed / base) * 100).toFixed(1) : 0
+      // 月度增长率 = (当月新开 - 当月闭店) ÷ 月初在营门店数 × 100%
+      const netDelta = opened - closed
+      const gRate =
+        startOperating > 0 ? +((netDelta / startOperating) * 100).toFixed(1) : netDelta > 0 ? 100 : 0
+      monthOpenedSeries.push(opened)
+      monthClosedSeries.push(closed)
+      monthCloseRateSeries.push(rate)
+      monthGrowthRateSeries.push(gRate)
+      runningOperatingM = Math.max(0, base - closed)
+      monthCumulativeSeries.push(runningOperatingM)
+      if (idx === monthKeys.length - 1) {
+        currentMonthOpen = opened
+        currentMonthClose = closed
+        currentMonthCloseRate = rate
+        currentMonthGrowthRate = gRate
+      }
+    }
+
     return {
-      total,
-      provinceCount: provMap.size || provinceCount,
+      activeTotal,
+      provinceCount: provMap.size,
       preparingCount: preparingStores.length,
       operatingCount: operatingStores.length,
-      directStores: direct,
-      franchiseStores: franchise,
-      directShare: dShare,
-      franchiseShare: fShare,
+      abnormalCount,
+      closedCount: closedStores.length,
+      prepShare,
+      cityTierRows,
+      singleStores: singleCount,
+      agencyStores: agencyCount,
+      singleShare: sShare,
+      agencyShare: aShare,
       topRows: rows,
-      topShare: ((topSum / total) * 100).toFixed(1)
+      topShare,
+      yearTrend: {
+        labels: yearLabels,
+        opened: yearOpenedSeries,
+        closed: yearClosedSeries,
+        cumulative: yearCumulativeSeries,
+        closeRates: yearCloseRateSeries,
+        growthRates: yearGrowthRateSeries,
+        netAdd:
+          yearOpenedSeries.reduce((s, v) => s + v, 0) -
+          yearClosedSeries.reduce((s, v) => s + v, 0),
+        periodOpen: currentYearOpen,
+        periodClose: currentYearClose,
+        closeRate: currentYearCloseRate,
+        growthRate: currentYearGrowthRate
+      },
+      monthTrend: {
+        labels: monthLabels,
+        opened: monthOpenedSeries,
+        closed: monthClosedSeries,
+        cumulative: monthCumulativeSeries,
+        closeRates: monthCloseRateSeries,
+        growthRates: monthGrowthRateSeries,
+        netAdd:
+          monthOpenedSeries.reduce((s, v) => s + v, 0) -
+          monthClosedSeries.reduce((s, v) => s + v, 0),
+        periodOpen: currentMonthOpen,
+        periodClose: currentMonthClose,
+        closeRate: currentMonthCloseRate,
+        growthRate: currentMonthGrowthRate
+      }
     }
-  }, [allStores, preparingStores.length, operatingStores.length])
+  }, [allStores, preparingStores.length, operatingStores.length, closedStores.length])
   const peixunGanttItems = peixunScheduleStore.useItems()
   const peixunTrainingStores = peixunScheduleStore.useLanes()
   const quyuSupervisorItems = quyuSupervisorStore.useItems()
@@ -949,64 +976,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     return () => ro.disconnect()
   }, [isGlobal, dept?.key, focusedStageKey, selectedTask?.id, formExpanded, activeCaseId])
 
-  const salesEl = useRef<HTMLDivElement | null>(null)
-  const memberEl = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!isGlobal) return
-    const charts: ReturnType<typeof echarts.init>[] = []
-
-    const resizer = new ResizeObserver((entries) => {
-      entries.forEach((entry) => {
-        const instance = charts.find((c) => c.getDom() === entry.target)
-        instance?.resize()
-      })
-    })
-
-    const pending: ResizeObserver[] = []
-
-    function mountChart(el: HTMLElement | null, option: EChartsCoreOption): void {
-      if (!el) return
-      const start = (): boolean => {
-        /* 容器还没量出宽高时不要初始化，避免 ECharts 0 尺寸警告 */
-        if (el.clientWidth === 0 || el.clientHeight === 0) return false
-        const instance = echarts.init(el)
-        instance.setOption(option)
-        charts.push(instance)
-        resizer.observe(el)
-        return true
-      }
-      if (start()) return
-      const waiter = new ResizeObserver(() => {
-        if (!start()) return
-        waiter.disconnect()
-        const index = pending.indexOf(waiter)
-        if (index >= 0) pending.splice(index, 1)
-      })
-      waiter.observe(el)
-      pending.push(waiter)
-    }
-
-    /* 等两帧，确保卡片在路由过渡 / 布局完成后有真实宽高，避免 0 尺寸初始化警告 */
-    let raf2 = 0
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        mountChart(salesEl.current, salesOption(theme))
-        mountChart(memberEl.current, memberOption(theme))
-      })
-    })
-
-    return () => {
-      cancelAnimationFrame(raf1)
-      cancelAnimationFrame(raf2)
-      pending.forEach((waiter) => waiter.disconnect())
-      pending.length = 0
-      resizer.disconnect()
-      charts.forEach((c) => c.dispose())
-      charts.length = 0
-    }
-  }, [isGlobal, theme])
-
   return (
     <div className="page-dense home-page">
       {isGlobal ? (
@@ -1017,113 +986,69 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
           <header className="home-top">
             <div>
               <h1 className="home-title">全国门店分布看板</h1>
-              <p className="home-meta">
-                跨部门 · 全局视图 · 覆盖 {liveHomeStats.provinceCount} 个省级区域 · 更新于 {today}
-              </p>
             </div>
           </header>
 
           <section className="dept-sec">
-            <div className="dept-sec-head">
-              <h2>规模总览</h2>
-              <span>门店规模、结构，以及近 12 个月销售额与会员走势</span>
-            </div>
-            <div className="home-panel">
+            <div className="home-panel home-panel--kpi">
               <div className="home-cards home-cards-4">
-                <article className="home-card home-kpi">
-                  <div className="home-card-title">全国门店总数</div>
-                  <div className="home-kpi-num">
-                    {fmtNum(liveHomeStats.total)}
-                    <small>家</small>
-                  </div>
-                  <div className="home-kpi-meta">
-                    <span className="home-delta">营业中 {liveHomeStats.operatingCount}</span>
-                    <span>
-                      筹备中 {liveHomeStats.preparingCount} 家 · 覆盖 {liveHomeStats.provinceCount} 个省级区域
+                <article className="home-card home-kpi home-kpi-clean">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="home-kpi-label">全国门店总数</div>
+                    <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
+                      {liveHomeStats.yearTrend.growthRate >= 0 ? '+' : ''}
+                      {liveHomeStats.yearTrend.growthRate}% 年增
                     </span>
                   </div>
-                </article>
-
-                <article className="home-card">
-                  <div className="home-card-title">门店结构</div>
-                  <div className="home-split">
-                    <div className="home-split-row">
-                      <span className="home-split-name">直营门店</span>
-                      <span className="home-split-val">
-                        {fmtNum(liveHomeStats.directStores)}
-                        <em>{liveHomeStats.directShare}%</em>
-                      </span>
-                    </div>
-                    <div className="home-split-bar">
-                      <i style={{ width: `${liveHomeStats.directShare}%` }}></i>
-                    </div>
-                    <div className="home-split-row">
-                      <span className="home-split-name">加盟门店</span>
-                      <span className="home-split-val">
-                        {fmtNum(liveHomeStats.franchiseStores)}
-                        <em>{liveHomeStats.franchiseShare}%</em>
-                      </span>
-                    </div>
-                    <div className="home-split-bar">
-                      <i className="soft" style={{ width: `${liveHomeStats.franchiseShare}%` }}></i>
-                    </div>
+                  <div className="home-kpi-num">
+                    {fmtNum(liveHomeStats.activeTotal)}
+                    <small>家</small>
+                  </div>
+                  <div className="home-kpi-subline">
+                    营业中 {liveHomeStats.operatingCount} · 筹备 {liveHomeStats.preparingCount} · {liveHomeStats.provinceCount} 省市
                   </div>
                 </article>
 
-                <article className="home-card home-chart-card">
-                  <div className="home-card-head">
-                    <div>
-                      <div className="home-card-title">月度销售额</div>
-                      <div className="home-card-sub">近 12 个月 · 单位万元</div>
-                    </div>
-                    <span className="home-pill">+12.4%</span>
+                <article className="home-card home-kpi home-kpi-clean">
+                  <div className="home-kpi-label">门店合作结构</div>
+                  <div className="home-kpi-num">
+                    {liveHomeStats.singleStores}/{liveHomeStats.agencyStores}
+                    <small>单店/代理</small>
                   </div>
-                  <div className="home-chart-value">
-                    ¥{salesNowText}
-                    <span>本月</span>
-                  </div>
-                  <div ref={salesEl} className="home-chart-box"></div>
-                  <div className="home-axis">
-                    <span>1月</span>
-                    <span>6月</span>
-                    <span>12月</span>
+                  <div className="home-kpi-subline">
+                    单店 {liveHomeStats.singleShare}% · 区域代理 {liveHomeStats.agencyShare}%
                   </div>
                 </article>
 
-                <article className="home-card home-chart-card">
-                  <div className="home-card-head">
-                    <div>
-                      <div className="home-card-title">累计会员</div>
-                      <div className="home-card-sub">本月新增 / 活跃会员</div>
-                    </div>
-                    <span className="home-pill">+8.2%</span>
+                <article className="home-card home-kpi home-kpi-clean">
+                  <div className="home-kpi-label">筹备中门店</div>
+                  <div className="home-kpi-num">
+                    {fmtNum(liveHomeStats.preparingCount)}
+                    <small>家</small>
                   </div>
-                  <div className="home-chart-value">
-                    {fmtNum(memberTotal)}
-                    <span>人</span>
+                  <div className="home-kpi-subline">
+                    占比 {liveHomeStats.prepShare}% · 筹建推进中
                   </div>
-                  <div className="home-mem-sub">
-                    <div>
-                      本月新增<b>+{fmtNum(memberNew)}</b>
-                    </div>
-                    <div>
-                      活跃会员<b>{fmtNum(memberActive)}</b>
-                    </div>
+                </article>
+
+                <article className="home-card home-kpi home-kpi-clean">
+                  <div className="home-kpi-label">年度闭店率</div>
+                  <div className="home-kpi-num">
+                    {liveHomeStats.yearTrend.closeRate}
+                    <small>%</small>
                   </div>
-                  <div ref={memberEl} className="home-chart-box"></div>
+                  <div className="home-kpi-subline">
+                    月度 {liveHomeStats.monthTrend.closeRate}% · 累计闭店 {liveHomeStats.closedCount} 家
+                  </div>
                 </article>
               </div>
             </div>
           </section>
 
           <section className="dept-sec">
-            <div className="dept-sec-head">
-              <h2>区域分布</h2>
-              <span>门店地理分布 · 供应链枢纽与 TOP 5 省份</span>
-            </div>
-            <div className="home-panel">
+            <div className="home-panel home-panel--split">
               <div className="home-region">
-                <div className="home-map-wrap">
+                <div className="home-map-wrap home-surface-card">
                   <Suspense
                     fallback={
                       <div className="panel map-card flex min-h-[340px] items-center justify-center text-[12.5px] text-[var(--min-ink-3)]">
@@ -1135,12 +1060,12 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   </Suspense>
                 </div>
 
-                <div className="home-region-side">
-                  <article className="home-card home-rank">
+                <div className="home-region-side home-surface-card">
+                  <article className="home-card home-rank home-card--plain">
                     <div className="home-card-head">
                       <div>
-                        <div className="home-card-title">门店 TOP 5 省份</div>
-                        <div className="home-card-sub">占全国门店总量 {liveHomeStats.topShare}%</div>
+                        <div className="home-card-title">门店最多省份 TOP 10</div>
+                        <div className="home-card-sub">占在营与筹备总量 {liveHomeStats.topShare}%</div>
                       </div>
                     </div>
                     <ul className="home-rank-list">
@@ -1160,25 +1085,25 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       ))}
                     </ul>
                     <div className="home-rank-foot">
-                      <span>口径：直营 + 加盟门店</span>
+                      <span>口径：营业中 + 筹备中门店</span>
                     </div>
                   </article>
 
-                  <article className="home-card home-rings">
+                  <article className="home-card home-rings home-card--plain">
                     <div className="home-ring">
                       <div className="home-ring-g">
                         <div
                           className="home-ring-dial"
                           style={
                             {
-                              '--pct': `${liveHomeStats.directShare}%`,
-                              '--ring-color': 'var(--accent)'
+                              '--pct': `${liveHomeStats.singleShare}%`,
+                              '--ring-color': 'var(--primary)'
                             } as CSSProperties
                           }
                         ></div>
-                        <b>{liveHomeStats.directShare}%</b>
+                        <b>{liveHomeStats.singleShare}%</b>
                       </div>
-                      <span>直营占比</span>
+                      <span>单店占比</span>
                     </div>
                     <div className="home-ring">
                       <div className="home-ring-g">
@@ -1186,14 +1111,14 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                           className="home-ring-dial"
                           style={
                             {
-                              '--pct': `${liveHomeStats.franchiseShare}%`,
-                              '--ring-color': 'color-mix(in srgb, var(--accent) 44%, var(--bg-surface-subtle))'
+                              '--pct': `${liveHomeStats.agencyShare}%`,
+                              '--ring-color': 'color-mix(in srgb, var(--primary) 34%, var(--neutral-3))'
                             } as CSSProperties
                           }
                         ></div>
-                        <b>{liveHomeStats.franchiseShare}%</b>
+                        <b>{liveHomeStats.agencyShare}%</b>
                       </div>
-                      <span>加盟占比</span>
+                      <span>代理占比</span>
                     </div>
                   </article>
                 </div>
@@ -1201,55 +1126,34 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
             </div>
           </section>
 
-          <section className="dept-sec">
-            <div className="dept-sec-head">
-              <h2>运营趋势</h2>
-              <span>门店新开 / 关闭 · 近 12 个月</span>
-            </div>
-            <div className="home-panel">
-              <article className="home-card home-trend">
-                <div className="home-trend-copy">
-                  <div className="home-card-title">门店增长趋势</div>
-                  <div className="home-card-sub">新开 / 关闭 · 近 12 个月</div>
-                  <div className="home-trend-num">
-                    +{fmtNum(netAdd)}
-                    <em>净增</em>
-                  </div>
-                  <div className="home-trend-stats">
-                    <div>
-                      <span>本月新开</span>
-                      <b>{thisMonthOpen}</b>
+          {(() => {
+            const activeTrend =
+              trendGranularity === 'year'
+                ? liveHomeStats.yearTrend
+                : liveHomeStats.monthTrend
+            return (
+              <section className="dept-sec">
+                <div className="home-panel home-panel--split">
+                  <div className="home-region">
+                    <div className="home-surface-card flex flex-col p-5">
+                      <HomeTrendShaderChart
+                        labels={activeTrend.labels}
+                        opened={activeTrend.opened}
+                        closed={activeTrend.closed}
+                        cumulative={activeTrend.cumulative}
+                        closeRates={activeTrend.closeRates}
+                        growthRates={activeTrend.growthRates}
+                        granularity={trendGranularity}
+                        onGranularityChange={setTrendGranularity}
+                      />
                     </div>
-                    <div>
-                      <span>本月关闭</span>
-                      <b>{thisMonthClose}</b>
-                    </div>
-                    <div>
-                      <span>净增率</span>
-                      <b>+{netRate}%</b>
-                    </div>
+
+                    <ProvinceGrowthCard stores={allStores} />
                   </div>
                 </div>
-                <div className="home-trend-chart">
-                  <div className="home-trend-canvas">
-                    <HomeTrendShaderChart
-                      labels={months}
-                      opened={openedSeries}
-                      closed={closedSeries}
-                    />
-                  </div>
-                  <div className="home-legend">
-                    <span>
-                      <i className="open"></i>新开门店
-                    </span>
-                    <span>
-                      <i className="close"></i>关闭门店
-                    </span>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </section>
+              </section>
+            )
+          })()}
         </>
       ) : (
         <div className="min-dept-page">

@@ -16,6 +16,7 @@ import {
   type MediaUploadProgress
 } from '@/data/course-manage'
 import { toast } from '@/lib/toast'
+import { useIsMobileViewport } from '@/lib/viewport'
 import { getSession, isExternalSession, logout } from '@/utils/auth'
 import type { CourseAttachment, CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
@@ -169,17 +170,7 @@ export default function TrainingManageView() {
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
 
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  )
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = () => setIsMobileViewport(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const isMobileViewport = useIsMobileViewport()
 
   useEffect(() => {
     if (!dirty) {

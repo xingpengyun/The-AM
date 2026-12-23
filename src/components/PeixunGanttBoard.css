@@ -14,6 +14,13 @@
   --pxg-grid-line: rgba(24, 24, 27, 0.065);
   --pxg-month-line: rgba(24, 24, 27, 0.16);
   --pxg-weekend-bg: #F8FAFC;
+  --pxg-weekend-hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(15, 23, 42, 0.045) 0,
+    rgba(15, 23, 42, 0.045) 1px,
+    rgba(15, 23, 42, 0.012) 1px,
+    rgba(15, 23, 42, 0.012) 6px
+  );
   --pxg-ink-1: #0f172a;
   --pxg-ink-2: #475569;
   --pxg-ink-3: #64748b;
@@ -74,6 +81,13 @@
   --pxg-grid-line: rgba(216, 224, 236, 0.08);
   --pxg-month-line: rgba(216, 224, 236, 0.16);
   --pxg-weekend-bg: rgba(255, 255, 255, 0.025);
+  --pxg-weekend-hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.05) 0,
+    rgba(255, 255, 255, 0.05) 1px,
+    rgba(255, 255, 255, 0.014) 1px,
+    rgba(255, 255, 255, 0.014) 6px
+  );
   --pxg-ink-1: #D8E0EA;
   --pxg-ink-2: #94A1B2;
   --pxg-ink-3: #687485;
@@ -524,6 +538,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pxg-day-cell.is-weekend:not(.is-today):not(.is-overload-day) .pxg-day-weekday,
+.pxg-day-cell.is-weekend:not(.is-today):not(.is-overload-day) .pxg-day-num {
+  color: var(--pxg-ink-3);
+  opacity: 0.65;
+}
+
 .pxg-day-cell.is-overload-day .pxg-day-pill {
   background: var(--pxg-danger-soft);
 }
@@ -602,7 +622,13 @@
   color: var(--pxg-ink-1);
 }
 
-[data-theme="dark"] .pxg-root .pxg-day-cell.is-overload-day .pxg-day-pill {
+[data-theme="dark"] .pxg-root .pxg-day-cell.is-weekend:not(.is-today):not(.is-overload-day) .pxg-day-weekday,
+.pxg-day-cell.is-weekend:not(.is-today):not(.is-overload-day) .pxg-day-num {
+  color: var(--pxg-ink-3);
+  opacity: 0.65;
+}
+
+.pxg-day-cell.is-overload-day .pxg-day-pill {
   background: var(--pxg-danger-soft);
 }
 
@@ -759,6 +785,10 @@
   border-left: 1px dashed color-mix(in srgb, var(--pxg-month-line) 75%, transparent);
 }
 
+.pxg-lane-load-cell.is-weekend:not(.is-full):not(.is-overload) {
+  background: var(--pxg-weekend-hatch);
+}
+
 .pxg-lane-load-cell.is-full {
   background: var(--pxg-warn-soft);
   color: var(--pxg-warn-ink);
@@ -795,6 +825,10 @@
 
 .pxg-grid-col.is-month-start {
   border-left: 1px dashed color-mix(in srgb, var(--pxg-month-line) 82%, transparent);
+}
+
+.pxg-grid-col.is-weekend:not(.is-overload-col) {
+  background: var(--pxg-weekend-hatch);
 }
 
 .pxg-grid-col.is-overload-col {

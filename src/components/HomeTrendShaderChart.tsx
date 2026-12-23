@@ -1,21 +1,28 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useWorkspaceTheme } from '@/lib/theme'
 
 export interface HomeTrendShaderChartProps {
   labels: string[]
   opened: number[]
   closed: number[]
+  cumulative?: number[]
+  closeRates?: number[]
+  growthRates?: number[]
+  granularity: 'year' | 'month'
+  onGranularityChange: (next: 'year' | 'month') => void
 }
+
+type SeriesKey = 'cumulative' | 'opened' | 'closed'
 
 interface Pt {
   x: number
   y: number
 }
 
-/** 单调平滑三次贝塞尔路径（不产生过冲尖角） */
+/** 平滑三次贝塞尔路径（单调水平控制点，线条顺滑不尖锐） */
 function buildSmoothPath(pts: Pt[]): string {
   if (pts.length === 0) return ''
-  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
   let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
   for (let i = 0; i < pts.length - 1; i += 1) {
     const p0 = pts[i]
@@ -26,482 +33,419 @@ function buildSmoothPath(pts: Pt[]): string {
   return d
 }
 
-function buildAreaPath(pts: Pt[], baseY: number): string {
-  if (pts.length === 0) return ''
-  const line = buildSmoothPath(pts)
-  const last = pts[pts.length - 1]
-  const first = pts[0]
-  return `${line} L ${last.x.toFixed(2)} ${baseY.toFixed(2)} L ${first.x.toFixed(2)} ${baseY.toFixed(2)} Z`
-}
-
-/** 在与 buildSmoothPath 完全一致的三次贝塞尔曲线上，按归一化 t (0..1) 精确插值 Y 坐标 */
-function sampleSmoothY(pts: Pt[], t: number): number {
-  const n = pts.length
-  if (n === 0) return 0
-  if (n === 1) return pts[0].y
-  const clamped = Math.max(0, Math.min(1, t))
-  const segFloat = clamped * (n - 1)
-  const i = Math.min(n - 2, Math.floor(segFloat))
-  const u = segFloat - i
-  const y0 = pts[i].y
-  const y1 = pts[i + 1].y
-  // cx = 0.5*(x0+x1) 时三次贝塞尔的 Y 曲线等价于 smoothstep(u)
-  const s = u * u * (3 - 2 * u)
-  return y0 + (y1 - y0) * s
-}
-
 /**
- * Dashader 风格双线棱镜色散趋势图（仅用于首页看板）：
- * - 平时：钴蓝（新开门店）+ 翠绿（关闭门店）柔和面积渐变 + 左右渐隐虚线网格
- * - 拖拽/悬停：rAF 连续阻尼跟随（无跳格顿挫），白炽紫-粉-橙棱镜光束顺滑沿曲线滑行
+ * 极简虚线多曲线趋势图（用图表说话，兼容深浅双主题）：
+ * - 累计在营 / 新开门店 / 关闭门店 三条平滑虚线曲线
+ * - 顶部可交互胶囊图例（点击显示/隐藏对应曲线）+ 年度/月度分段切换器
+ * - 悬停垂直参考线与明细浮层（含当期闭店率）
  */
 export default function HomeTrendShaderChart({
   labels,
   opened,
-  closed
+  closed,
+  cumulative,
+  closeRates,
+  growthRates,
+  granularity,
+  onGranularityChange
 }: HomeTrendShaderChartProps) {
-  const uid = useId().replace(/:/g, '')
   const theme = useWorkspaceTheme()
   const isDark = theme === 'dark'
-  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hidden, setHidden] = useState<Record<SeriesKey, boolean>>({
+    cumulative: false,
+    opened: false,
+    closed: false
+  })
 
-  const targetTRef = useRef(0.5)
-  const currentTRef = useRef(0.5)
-  const targetAlphaRef = useRef(0)
-  const currentAlphaRef = useRef(0)
-  const rafRef = useRef(0)
+  const seriesMeta = useMemo(
+    () => [
+      {
+        key: 'cumulative' as SeriesKey,
+        label: '累计在营',
+        color: isDark ? '#93C5FD' : '#0EA5E9'
+      },
+      {
+        key: 'opened' as SeriesKey,
+        label: '新开门店',
+        color: isDark ? '#60A5FA' : '#3B5BDB'
+      },
+      {
+        key: 'closed' as SeriesKey,
+        label: '关闭门店',
+        color: isDark ? '#FB7185' : '#E11D48'
+      }
+    ],
+    [isDark]
+  )
 
-  const [renderState, setRenderState] = useState<{
-    t: number
-    alpha: number
-    idx: number
-  }>({ t: 0.5, alpha: 0, idx: 0 })
+  const toggleSeries = (key: SeriesKey) => {
+    setHidden((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      // 至少保留一条可见曲线
+      if (next.cumulative && next.opened && next.closed) return prev
+      return next
+    })
+  }
 
-  const W = 680
-  const H = 188
-  const PAD_L = 12
-  const PAD_R = 12
-  const PAD_T = 16
+  const cumulativeValues = useMemo(() => {
+    if (cumulative && cumulative.length === labels.length) return cumulative
+    let run = 0
+    return labels.map((_, i) => {
+      run = Math.max(0, run + (opened[i] ?? 0) - (closed[i] ?? 0))
+      return run
+    })
+  }, [cumulative, labels, opened, closed])
+
+  const W = 820
+  const H = 180
+  const PAD_L = 40
+  const PAD_R = 24
+  const PAD_T = 14
   const PAD_B = 26
   const plotW = W - PAD_L - PAD_R
   const plotH = H - PAD_T - PAD_B
   const baseY = PAD_T + plotH
 
-  const { openPts, closePts, maxVal, gridYs } = useMemo(() => {
-    const all = [...opened, ...closed]
-    const rawMax = Math.max(10, ...all)
-    const ceilMax = Math.ceil((rawMax * 1.18) / 5) * 5
-    const n = Math.max(1, labels.length - 1)
+  const { maxVal, yTicks, cumPts, openPts, closePts, xs } = useMemo(() => {
+    const visibleValues: number[] = []
+    if (!hidden.cumulative) visibleValues.push(...cumulativeValues)
+    if (!hidden.opened) visibleValues.push(...opened)
+    if (!hidden.closed) visibleValues.push(...closed)
+
+    const rawMax = Math.max(4, ...visibleValues)
+    const step =
+      rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : rawMax <= 60 ? 10 : rawMax <= 120 ? 20 : 50
+    const computedMax = Math.ceil((rawMax * 1.16) / step) * step
+
+    const count = Math.max(1, labels.length)
+    const xCoords = labels.map((_, i) =>
+      count === 1 ? PAD_L + plotW * 0.5 : PAD_L + (i / (count - 1)) * plotW
+    )
     const toPt = (val: number, i: number): Pt => ({
-      x: PAD_L + (i / n) * plotW,
-      y: PAD_T + plotH - (val / ceilMax) * plotH
+      x: xCoords[i] ?? PAD_L,
+      y: baseY - (Math.max(0, val) / computedMax) * plotH
     })
+
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
+      val: Math.round(computedMax * r),
+      y: baseY - r * plotH
+    }))
+
     return {
+      maxVal: computedMax,
+      yTicks: ticks,
+      cumPts: cumulativeValues.map(toPt),
       openPts: opened.map(toPt),
       closePts: closed.map(toPt),
-      maxVal: ceilMax,
-      gridYs: [0, 0.25, 0.5, 0.75, 1].map((t) => PAD_T + t * plotH)
+      xs: xCoords
     }
-  }, [labels.length, opened, closed, plotH, plotW])
+  }, [hidden, cumulativeValues, opened, closed, labels, plotW, plotH, baseY])
 
+  const cumPath = useMemo(() => buildSmoothPath(cumPts), [cumPts])
   const openPath = useMemo(() => buildSmoothPath(openPts), [openPts])
   const closePath = useMemo(() => buildSmoothPath(closePts), [closePts])
-  const openArea = useMemo(() => buildAreaPath(openPts, baseY), [openPts, baseY])
-  const closeArea = useMemo(() => buildAreaPath(closePts, baseY), [closePts, baseY])
 
-  const kickLoop = () => {
-    if (rafRef.current) return
-    const tick = () => {
-      const dt = targetTRef.current - currentTRef.current
-      const da = targetAlphaRef.current - currentAlphaRef.current
-      currentTRef.current += dt * 0.22
-      currentAlphaRef.current += da * 0.20
-
-      const settled = Math.abs(dt) < 0.0008 && Math.abs(da) < 0.004
-      if (settled) {
-        currentTRef.current = targetTRef.current
-        currentAlphaRef.current = targetAlphaRef.current
-      }
-
-      const maxIdx = Math.max(0, labels.length - 1)
-      setRenderState({
-        t: currentTRef.current,
-        alpha: currentAlphaRef.current,
-        idx: Math.max(0, Math.min(maxIdx, Math.round(currentTRef.current * maxIdx)))
-      })
-
-      if (!settled) {
-        rafRef.current = requestAnimationFrame(tick)
-      } else {
-        rafRef.current = 0
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (labels.length === 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const svgX = ((e.clientX - rect.left) / rect.width) * W
+    let best = 0
+    let bestDist = Infinity
+    for (let i = 0; i < xs.length; i += 1) {
+      const dist = Math.abs((xs[i] ?? 0) - svgX)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
       }
     }
-    rafRef.current = requestAnimationFrame(tick)
+    setHoverIdx(best)
   }
 
-  useEffect(() => {
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current)
-    }
-  }, [])
+  const hovered =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < labels.length
+      ? {
+          idx: hoverIdx,
+          label: labels[hoverIdx]!,
+          x: xs[hoverIdx] ?? PAD_L,
+          cumulative: cumulativeValues[hoverIdx] ?? 0,
+          opened: opened[hoverIdx] ?? 0,
+          closed: closed[hoverIdx] ?? 0,
+          closeRate: closeRates?.[hoverIdx] ?? 0,
+          growthRate: growthRates?.[hoverIdx] ?? 0
+        }
+      : null
 
-  const updateTarget = (clientX: number, isEnter: boolean) => {
-    const el = wrapRef.current
-    if (!el || labels.length === 0) return
-    const rect = el.getBoundingClientRect()
-    const relX = ((clientX - rect.left) / Math.max(1, rect.width)) * W
-    const t = Math.max(0, Math.min(1, (relX - PAD_L) / Math.max(1, plotW)))
-    if (isEnter && currentAlphaRef.current < 0.04) {
-      // 首次进入直接落位，避免从旧位置飞过来
-      currentTRef.current = t
-    }
-    targetTRef.current = t
-    targetAlphaRef.current = 1
-    kickLoop()
-  }
-
-  const handleEnter = (e: React.PointerEvent<HTMLDivElement>) => {
-    updateTarget(e.clientX, true)
-  }
-
-  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    updateTarget(e.clientX, false)
-  }
-
-  const handleLeave = () => {
-    targetAlphaRef.current = 0
-    kickLoop()
-  }
-
-  const { t, alpha, idx: hoverIdx } = renderState
-  const visible = alpha > 0.01 && labels.length > 0
-  const hx = PAD_L + t * plotW
-  const hyOpen = sampleSmoothY(openPts, t)
-  const hyClose = sampleSmoothY(closePts, t)
-  const hxPct = (hx / W) * 100
-  const beamHalf = W * 0.19
-  const placeLeft = hx > W * 0.50
-
-  const blueColor = isDark ? '#60A5FA' : '#2563EB'
-  const greenColor = isDark ? '#34D399' : '#10B981'
-  const gridColor = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.09)'
+  void maxVal
 
   return (
-    <div
-      ref={wrapRef}
-      onPointerEnter={handleEnter}
-      onPointerMove={handleMove}
-      onPointerLeave={handleLeave}
-      className="relative h-full min-h-[168px] w-full cursor-crosshair select-none touch-none"
-      aria-label={`新开与关闭门店趋势图（上限 ${maxVal}）`}
-    >
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="block h-full w-full overflow-visible"
-      >
-        <defs>
-          {/* 网格线左右边缘柔和渐隐蒙版 */}
-          <linearGradient id={`fade-${uid}`} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#000" stopOpacity="0" />
-            <stop offset="10%" stopColor="#fff" stopOpacity="1" />
-            <stop offset="90%" stopColor="#fff" stopOpacity="1" />
-            <stop offset="100%" stopColor="#000" stopOpacity="0" />
-          </linearGradient>
-          <mask id={`grid-mask-${uid}`}>
-            <rect x="0" y="0" width={W} height={H} fill={`url(#fade-${uid})`} />
-          </mask>
+    <div className="flex h-full w-full flex-1 flex-col gap-4 select-none">
+      {/* 顶部栏：简洁标题 + 可交互虚线图例胶囊 + 年度/月度蓝底分段器 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink)]">
+          门店增长趋势
+        </div>
 
-          {/* 常规面积渐变 */}
-          <linearGradient id={`area-open-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={blueColor} stopOpacity={isDark ? 0.24 : 0.16} />
-            <stop offset="100%" stopColor={blueColor} stopOpacity="0" />
-          </linearGradient>
-          <linearGradient id={`area-close-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={greenColor} stopOpacity={isDark ? 0.18 : 0.12} />
-            <stop offset="100%" stopColor={greenColor} stopOpacity="0" />
-          </linearGradient>
-
-          {/* 悬停大范围聚光遮罩（将两侧曲线柔和压淡，凸显中央泛白激光束） */}
-          <linearGradient id={`spot-mask-grad-${uid}`} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#fff" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#fff" stopOpacity="0.22" />
-          </linearGradient>
-          <radialGradient
-            id={`spot-rad-${uid}`}
-            gradientUnits="userSpaceOnUse"
-            cx={hx}
-            cy={PAD_T + plotH * 0.48}
-            r={beamHalf * 1.85}
-          >
-            <stop offset="0%" stopColor="#fff" stopOpacity="1" />
-            <stop offset="52%" stopColor="#fff" stopOpacity="0.88" />
-            <stop offset="100%" stopColor="#fff" stopOpacity="0" />
-          </radialGradient>
-          <mask id={`spot-mask-${uid}`}>
-            <rect x="0" y="0" width={W} height={H} fill={`url(#spot-mask-grad-${uid})`} />
-            <rect x="0" y="0" width={W} height={H} fill={`url(#spot-rad-${uid})`} />
-          </mask>
-
-          {/* 悬停棱镜色散外晕（高饱和橘→玫红→亮紫→电光蓝，浅/深主题同强度） */}
-          <linearGradient
-            id={`prism-${uid}`}
-            gradientUnits="userSpaceOnUse"
-            x1={hx - beamHalf * 1.25}
-            y1="0"
-            x2={hx + beamHalf * 1.25}
-            y2="0"
-          >
-            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0" />
-            <stop offset="16%" stopColor="#EA580C" stopOpacity="1" />
-            <stop offset="30%" stopColor="#E11D48" stopOpacity="1" />
-            <stop offset="44%" stopColor="#EC4899" stopOpacity="1" />
-            <stop offset="56%" stopColor="#C026D3" stopOpacity="1" />
-            <stop offset="72%" stopColor="#7C3AED" stopOpacity="1" />
-            <stop offset="86%" stopColor="#2563EB" stopOpacity="0.95" />
-            <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
-          </linearGradient>
-
-          {/* 纯白炽灯丝核心渐变 */}
-          <linearGradient
-            id={`white-core-${uid}`}
-            gradientUnits="userSpaceOnUse"
-            x1={hx - beamHalf * 0.95}
-            y1="0"
-            x2={hx + beamHalf * 0.95}
-            y2="0"
-          >
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-            <stop offset="28%" stopColor="#FFF7ED" stopOpacity="0.9" />
-            <stop offset="50%" stopColor="#FFFFFF" stopOpacity="1" />
-            <stop offset="72%" stopColor="#F5F3FF" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-          </linearGradient>
-
-          {/* 悬停准星线两侧柔和纵向渐隐环境光幕（四边羽化，无圆弧顶边） */}
-          <linearGradient
-            id={`wash-x-${uid}`}
-            gradientUnits="userSpaceOnUse"
-            x1={hx - beamHalf * 1.15}
-            y1="0"
-            x2={hx + beamHalf * 1.15}
-            y2="0"
-          >
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
-            <stop offset="35%" stopColor="#60A5FA" stopOpacity={isDark ? 0.11 : 0.08} />
-            <stop offset="50%" stopColor="#818CF8" stopOpacity={isDark ? 0.15 : 0.10} />
-            <stop offset="65%" stopColor="#38BDF8" stopOpacity={isDark ? 0.11 : 0.08} />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
-          </linearGradient>
-          <linearGradient id={`wash-y-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#000" stopOpacity="0" />
-            <stop offset="22%" stopColor="#fff" stopOpacity="1" />
-            <stop offset="78%" stopColor="#fff" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#000" stopOpacity="0" />
-          </linearGradient>
-          <mask id={`wash-mask-${uid}`}>
-            <rect x="0" y="0" width={W} height={H} fill={`url(#wash-y-${uid})`} />
-          </mask>
-
-          {/* 双层柔和光晕滤镜（宽幅柔雾 + 紧致亮晕） */}
-          <filter id={`glow-wide-${uid}`} x="-25%" y="-60%" width="150%" height="220%">
-            <feGaussianBlur stdDeviation="5.5" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-            </feMerge>
-          </filter>
-          <filter id={`glow-${uid}`} x="-20%" y="-40%" width="140%" height="180%">
-            <feGaussianBlur stdDeviation="2.6" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* 水平虚线网格 */}
-        <g mask={`url(#grid-mask-${uid})`}>
-          {gridYs.map((gy) => (
-            <line
-              key={gy}
-              x1={0}
-              x2={W}
-              y1={gy}
-              y2={gy}
-              stroke={gridColor}
-              strokeWidth="1"
-              strokeDasharray="4 4"
-            />
-          ))}
-        </g>
-
-        {/* 悬停纵向柔和环境光幕（四边平滑羽化，无圆弧顶边） */}
-        {visible ? (
-          <rect
-            x={Math.max(0, hx - beamHalf * 1.15)}
-            y={PAD_T - 4}
-            width={beamHalf * 2.3}
-            height={plotH + 8}
-            fill={`url(#wash-x-${uid})`}
-            mask={`url(#wash-mask-${uid})`}
-            opacity={alpha}
-          />
-        ) : null}
-
-        {/* 面积填充 + 基础曲线（悬停时应用大范围聚光遮罩，两侧柔和压淡） */}
-        <g mask={visible ? `url(#spot-mask-${uid})` : undefined}>
-          <path d={closeArea} fill={`url(#area-close-${uid})`} />
-          <path d={openArea} fill={`url(#area-open-${uid})`} />
-
-          <path
-            d={closePath}
-            fill="none"
-            stroke={greenColor}
-            strokeWidth="1.8"
-            strokeOpacity={0.92}
-            strokeLinecap="round"
-          />
-          <path
-            d={openPath}
-            fill="none"
-            stroke={blueColor}
-            strokeWidth="2.1"
-            strokeOpacity={0.96}
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* Dashader 悬停泛白棱镜激光曲线（宽幅柔雾 + 紧致色散晕 + 纯白炽灯丝芯） */}
-        {visible ? (
-          <g style={{ pointerEvents: 'none' }} opacity={alpha}>
-            <path
-              d={closePath}
-              fill="none"
-              stroke={`url(#prism-${uid})`}
-              strokeWidth="9.5"
-              strokeOpacity={isDark ? 0.65 : 0.72}
-              filter={`url(#glow-wide-${uid})`}
-              strokeLinecap="round"
-            />
-            <path
-              d={openPath}
-              fill="none"
-              stroke={`url(#prism-${uid})`}
-              strokeWidth="10.5"
-              strokeOpacity={isDark ? 0.76 : 0.82}
-              filter={`url(#glow-wide-${uid})`}
-              strokeLinecap="round"
-            />
-            <path
-              d={closePath}
-              fill="none"
-              stroke={`url(#prism-${uid})`}
-              strokeWidth="4.2"
-              strokeOpacity={0.92}
-              filter={`url(#glow-${uid})`}
-              strokeLinecap="round"
-            />
-            <path
-              d={openPath}
-              fill="none"
-              stroke={`url(#prism-${uid})`}
-              strokeWidth="4.6"
-              strokeOpacity={0.96}
-              filter={`url(#glow-${uid})`}
-              strokeLinecap="round"
-            />
-            <path
-              d={closePath}
-              fill="none"
-              stroke={`url(#white-core-${uid})`}
-              strokeWidth="2.0"
-              strokeLinecap="round"
-            />
-            <path
-              d={openPath}
-              fill="none"
-              stroke={`url(#white-core-${uid})`}
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-
-            {/* 垂直准星线 */}
-            <line
-              x1={hx}
-              x2={hx}
-              y1={PAD_T - 6}
-              y2={baseY + 2}
-              stroke={isDark ? 'rgba(165,180,252,0.58)' : 'rgba(79,70,229,0.54)'}
-              strokeWidth="1.25"
-            />
-
-            {/* 连续滑动的同心光晕圆点 */}
-            <circle cx={hx} cy={hyClose} r="9.5" fill={greenColor} fillOpacity="0.28" />
-            <circle cx={hx} cy={hyClose} r="3.6" fill={greenColor} />
-            <circle cx={hx} cy={hyOpen} r="9.5" fill={blueColor} fillOpacity="0.28" />
-            <circle cx={hx} cy={hyOpen} r="3.6" fill={blueColor} />
-          </g>
-        ) : null}
-      </svg>
-
-      {/* 底部 X 轴起止标签（悬停时平滑隐去靠近浮标的标签，避免重叠） */}
-      <div className="pointer-events-none absolute bottom-0 left-3 right-3 flex items-center justify-between text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
-        <span style={{ opacity: visible && hxPct < 14 ? 0 : 1, transition: 'opacity 150ms' }}>
-          {labels[0] ?? ''}
-        </span>
-        <span
-          style={{
-            opacity: visible && Math.abs(hxPct - 50) < 16 ? 0 : 1,
-            transition: 'opacity 150ms'
-          }}
-        >
-          {labels[Math.floor((labels.length - 1) / 2)] ?? ''}
-        </span>
-        <span style={{ opacity: visible && hxPct > 86 ? 0 : 1, transition: 'opacity 150ms' }}>
-          {labels[labels.length - 1] ?? ''}
-        </span>
-      </div>
-
-      {/* 连续跟随的底部黑/白日期胶囊 */}
-      {visible ? (
-        <span
-          style={{ left: `${hxPct}%`, opacity: alpha }}
-          className="pointer-events-none absolute -bottom-0.5 -translate-x-1/2 rounded-full bg-[#09090B] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow-sm dark:bg-[#F4F4F5] dark:text-[#09090B]"
-        >
-          {labels[hoverIdx]}
-        </span>
-      ) : null}
-
-      {/* 连续跟随的浮动指标卡 */}
-      {visible ? (
-        <div
-          style={{
-            left: placeLeft ? undefined : `calc(${hxPct}% + 14px)`,
-            right: placeLeft ? `calc(${100 - hxPct}% + 14px)` : undefined,
-            opacity: alpha
-          }}
-          className="pointer-events-none absolute top-2 z-20 min-w-[144px] rounded-[10px] border border-[var(--border-default)] bg-[var(--surface)]/96 px-3 py-2 text-[12px] shadow-[0_8px_24px_-8px_rgba(9,9,11,0.16)] backdrop-blur-md dark:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.72)]"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <i className="h-2 w-2 rounded-full" style={{ background: blueColor }} />
-              新开门店
-            </span>
-            <b className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {opened[hoverIdx]}
-            </b>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* 图例开关胶囊 */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="曲线显示开关">
+            {seriesMeta.map((s) => {
+              const isOff = hidden[s.key]
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => toggleSeries(s.key)}
+                  aria-pressed={!isOff}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-medium transition-all ${
+                    isOff
+                      ? 'bg-[var(--neutral-3)] text-[var(--ink-3)] opacity-55'
+                      : 'bg-[var(--neutral-3)] text-[var(--ink-2)] hover:text-[var(--ink)] dark:bg-white/[0.06]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-[2.5px] w-3.5 rounded-full"
+                    style={{
+                      backgroundImage: `repeating-linear-gradient(90deg, ${s.color} 0 4px, transparent 4px 7px)`
+                    }}
+                  />
+                  <span>{s.label}</span>
+                </button>
+              )
+            })}
           </div>
-          <div className="mt-1 flex items-center justify-between gap-4">
-            <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <i className="h-2 w-2 rounded-full" style={{ background: greenColor }} />
-              关闭门店
-            </span>
-            <b className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {closed[hoverIdx]}
-            </b>
+
+          {/* 年度 / 月度 分段切换器 */}
+          <div
+            className="inline-flex shrink-0 overflow-hidden rounded-lg bg-[var(--neutral-3)] p-0.5 text-[12px] font-medium dark:bg-white/[0.06]"
+            role="tablist"
+            aria-label="门店增长趋势周期"
+          >
+            {(
+              [
+                { key: 'year', label: '年度' },
+                { key: 'month', label: '月度' }
+              ] as const
+            ).map((tab) => {
+              const active = granularity === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onGranularityChange(tab.key)}
+                  className={`cursor-pointer rounded-[6px] px-3.5 py-1 transition-colors ${
+                    active
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
+                      : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
         </div>
-      ) : null}
+      </div>
+
+      {/* 主体：平滑虚线多曲线 SVG（高度适中、横向铺满） */}
+      <div className="relative h-[180px] w-full flex-1">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-full w-full overflow-visible"
+          role="img"
+          aria-label="门店增长趋势虚线曲线图"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={() => setHoverIdx(null)}
+        >
+          {/* 极淡水平网格线与左侧刻度 */}
+          {yTicks.map((t, i) => (
+            <g key={i}>
+              <line
+                x1={PAD_L}
+                y1={t.y}
+                x2={W - PAD_R}
+                y2={t.y}
+                stroke={isDark ? 'rgba(255,255,255,0.055)' : 'rgba(15,23,42,0.055)'}
+                strokeWidth="1"
+                strokeDasharray={i === 0 ? undefined : '2 6'}
+              />
+              <text
+                x={PAD_L - 12}
+                y={t.y + 4}
+                textAnchor="end"
+                fontSize="11"
+                fontWeight="500"
+                fill={isDark ? '#6B7280' : '#94A3B8'}
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {t.val}
+              </text>
+            </g>
+          ))}
+
+          {/* 悬停垂直参考线 */}
+          {hovered ? (
+            <line
+              x1={hovered.x}
+              y1={PAD_T}
+              x2={hovered.x}
+              y2={baseY}
+              stroke={isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)'}
+              strokeWidth="1"
+              strokeDasharray="3 4"
+            />
+          ) : null}
+
+          {/* 曲线 1：累计在营（虚线） */}
+          {!hidden.cumulative ? (
+            <path
+              d={cumPath}
+              fill="none"
+              stroke={seriesMeta[0]!.color}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray="3.5 6"
+            />
+          ) : null}
+
+          {/* 曲线 2：新开门店（虚线） */}
+          {!hidden.opened ? (
+            <path
+              d={openPath}
+              fill="none"
+              stroke={seriesMeta[1]!.color}
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeDasharray="3.5 6"
+            />
+          ) : null}
+
+          {/* 曲线 3：关闭门店（虚线） */}
+          {!hidden.closed ? (
+            <path
+              d={closePath}
+              fill="none"
+              stroke={seriesMeta[2]!.color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeDasharray="3.5 6"
+            />
+          ) : null}
+
+          {/* 悬停数据节点 */}
+          {hovered ? (
+            <g pointerEvents="none">
+              {!hidden.cumulative && cumPts[hovered.idx] ? (
+                <circle
+                  cx={cumPts[hovered.idx]!.x}
+                  cy={cumPts[hovered.idx]!.y}
+                  r="4.5"
+                  fill={seriesMeta[0]!.color}
+                  stroke={isDark ? '#14161C' : '#FFFFFF'}
+                  strokeWidth="2"
+                />
+              ) : null}
+              {!hidden.opened && openPts[hovered.idx] ? (
+                <circle
+                  cx={openPts[hovered.idx]!.x}
+                  cy={openPts[hovered.idx]!.y}
+                  r="4.5"
+                  fill={seriesMeta[1]!.color}
+                  stroke={isDark ? '#14161C' : '#FFFFFF'}
+                  strokeWidth="2"
+                />
+              ) : null}
+              {!hidden.closed && closePts[hovered.idx] ? (
+                <circle
+                  cx={closePts[hovered.idx]!.x}
+                  cy={closePts[hovered.idx]!.y}
+                  r="4"
+                  fill={seriesMeta[2]!.color}
+                  stroke={isDark ? '#14161C' : '#FFFFFF'}
+                  strokeWidth="2"
+                />
+              ) : null}
+            </g>
+          ) : null}
+
+          {/* 底部 X 轴周期标签 */}
+          {labels.map((label, i) => (
+            <text
+              key={label}
+              x={xs[i] ?? PAD_L}
+              y={baseY + 22}
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight={hoverIdx === i ? '600' : '500'}
+              fill={
+                hoverIdx === i
+                  ? isDark
+                    ? '#F3F4F6'
+                    : '#111827'
+                  : isDark
+                    ? '#71717A'
+                    : '#94A3B8'
+              }
+            >
+              {label}
+            </text>
+          ))}
+        </svg>
+
+        {/* 悬停明细浮层（含闭店率） */}
+        {hovered ? (
+          <div
+            className="pointer-events-none absolute top-2 z-20 -translate-x-1/2 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-[11.5px] shadow-[0_12px_32px_-12px_rgba(15,23,42,0.22)] dark:bg-[#1E222D]"
+            style={{
+              left: `${Math.min(86, Math.max(14, (hovered.x / W) * 100))}%`
+            }}
+          >
+            <div className="mb-1.5 font-semibold text-[var(--ink)]">{hovered.label}</div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums text-[var(--ink-2)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-[2.5px] w-2.5 rounded-full"
+                  style={{ background: seriesMeta[0]!.color }}
+                />
+                累计在营
+              </span>
+              <b className="text-right text-[var(--ink)]">{hovered.cumulative} 家</b>
+
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-[2.5px] w-2.5 rounded-full"
+                  style={{ background: seriesMeta[1]!.color }}
+                />
+                新开门店
+              </span>
+              <b className="text-right text-[var(--ink)]">{hovered.opened} 家</b>
+
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-[2.5px] w-2.5 rounded-full"
+                  style={{ background: seriesMeta[2]!.color }}
+                />
+                关闭门店
+              </span>
+              <b className="text-right text-[var(--ink)]">{hovered.closed} 家</b>
+
+              <span className="border-t border-[var(--line-soft)] pt-1 text-[var(--ink-3)]">
+                增长率
+              </span>
+              <b className="border-t border-[var(--line-soft)] pt-1 text-right text-[var(--ink)]">
+                {hovered.growthRate >= 0 ? '+' : ''}
+                {hovered.growthRate}%
+              </b>
+
+              <span className="text-[var(--ink-3)]">闭店率</span>
+              <b className="text-right text-[var(--ink)]">{hovered.closeRate}%</b>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

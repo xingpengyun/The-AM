@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import BouncyBookmarkButton from '@/components/BouncyBookmarkButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -33,6 +33,7 @@ import {
 } from '@/data/stores'
 import { openOrDownloadDrawingFile, saveDrawingFile } from '@/data/drawing-files'
 import { toast } from '@/lib/toast'
+import { useIsMobileViewport } from '@/lib/viewport'
 import {
   findRegionalManagerByProvince,
   getSession,
@@ -310,9 +311,10 @@ function modeBadgeVariant(mode: CooperationMode): 'sky' | 'lavender' {
   return mode === '单店' ? 'sky' : 'lavender'
 }
 
-function statusBadgeVariant(status: StoreStatus): 'mint' | 'lemon' | 'sakura' {
+function statusBadgeVariant(status: StoreStatus): 'mint' | 'lemon' | 'peach' | 'sakura' {
   if (status === '营业中') return 'mint'
   if (status === '筹备中') return 'lemon'
+  if (status === '异常') return 'peach'
   return 'sakura'
 }
 
@@ -322,6 +324,9 @@ function statusPillActiveClass(status: StoreStatus): string {
   }
   if (status === '筹备中') {
     return 'border-[var(--candy-lemon-ink)]/35 bg-[var(--candy-lemon)] text-[var(--candy-lemon-ink)]'
+  }
+  if (status === '异常') {
+    return 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300'
   }
   return 'border-[var(--candy-sakura-ink)]/35 bg-[var(--candy-sakura)] text-[var(--candy-sakura-ink)]'
 }
@@ -347,7 +352,6 @@ export default function StoresView() {
     training: boolean
     special: boolean
   }>({ general: true, location: true, drawings: false, training: false, special: false })
-  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null)
   const [accountsVersion, setAccountsVersion] = useState(0)
 
   useEffect(() => subscribeAccountsChanged(() => setAccountsVersion((v) => v + 1)), [])
@@ -362,13 +366,29 @@ export default function StoresView() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [regionalManagerFilter, setRegionalManagerFilter] = useState<string>('all')
   const [pinnedOnly, setPinnedOnly] = useState(false)
+  const [ledgerMode, setLedgerMode] = useState<'normal' | 'abnormal' | 'closed'>('normal')
+  const isMobileViewport = useIsMobileViewport()
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const activeDropdownFilterCount = [
+    provinceFilter !== 'all',
+    cityFilter !== 'all',
+    modeFilter !== 'all',
+    tierFilter !== 'all',
+    statusFilter !== 'all',
+    regionalManagerFilter !== 'all'
+  ].filter(Boolean).length
 
   const [modalOpen, setModalOpen] = useState(false)
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view'>('view')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<StoreFormState>(createEmptyForm)
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState<string>('')
   const [pendingDeleteStore, setPendingDeleteStore] = useState<StoreRecord | null>(null)
   const isViewOnly = modalMode === 'view'
+  const isFormDirty = useMemo(
+    () => !editingId || JSON.stringify(form) !== initialFormSnapshot,
+    [editingId, form, initialFormSnapshot]
+  )
 
   const regionalManagerSelectOptions = useMemo(() => {
     const opts: Array<{ value: string; label: string }> = regionAdminAccounts.map((acc) => ({
@@ -417,25 +437,47 @@ export default function StoresView() {
   }, [form.province, form.city])
 
   const summary = useMemo(() => {
-    const total = stores.length
-    const singleCount = stores.filter((s) => s.cooperationMode === '单店').length
-    const agencyCount = stores.filter((s) => s.cooperationMode === '代理').length
-    const provinceCount = new Set(stores.map((s) => s.province).filter(Boolean)).size
-    const warehouseCount = new Set(stores.map((s) => s.warehouse).filter(Boolean)).size
-    return { total, singleCount, agencyCount, provinceCount, warehouseCount }
+    // 顶部概览仅统计开业（营业中）与筹备中门店，不包含闭店
+    const activeStores = stores.filter((s) => s.status === '营业中' || s.status === '筹备中')
+    const total = activeStores.length
+    const singleCount = activeStores.filter((s) => s.cooperationMode === '单店').length
+    const agencyCount = activeStores.filter((s) => s.cooperationMode === '代理').length
+    const preparingCount = activeStores.filter((s) => s.status === '筹备中').length
+    const provinceCount = new Set(activeStores.map((s) => s.province).filter(Boolean)).size
+    return { total, singleCount, agencyCount, preparingCount, provinceCount }
   }, [stores])
 
-  const pinnedCount = useMemo(() => stores.filter((s) => s.pinned).length, [stores])
+  const pinnedCount = useMemo(
+    () =>
+      stores.filter((s) => s.pinned && (s.status === '营业中' || s.status === '筹备中')).length,
+    [stores]
+  )
+  const abnormalCount = useMemo(
+    () => stores.filter((s) => s.status === '异常').length,
+    [stores]
+  )
+  const closedCount = useMemo(
+    () => stores.filter((s) => s.status === '闭店').length,
+    [stores]
+  )
 
   const filteredStores = useMemo(() => {
     const q = query.trim().toLowerCase()
     const matched = stores.filter((s) => {
-      if (pinnedOnly && !s.pinned) return false
+      // 常规台账仅显示营业中与筹备中；异常与闭店分别在专属入口查看
+      if (ledgerMode === 'normal') {
+        if (s.status !== '营业中' && s.status !== '筹备中') return false
+        if (pinnedOnly && !s.pinned) return false
+        if (statusFilter !== 'all' && s.status !== statusFilter) return false
+      } else if (ledgerMode === 'abnormal') {
+        if (s.status !== '异常') return false
+      } else if (ledgerMode === 'closed') {
+        if (s.status !== '闭店') return false
+      }
       if (provinceFilter !== 'all' && s.province !== provinceFilter) return false
       if (cityFilter !== 'all' && s.city !== cityFilter) return false
       if (modeFilter !== 'all' && s.cooperationMode !== modeFilter) return false
       if (tierFilter !== 'all' && s.cityTier !== tierFilter) return false
-      if (statusFilter !== 'all' && s.status !== statusFilter) return false
       if (regionalManagerFilter !== 'all' && s.regionalManager !== regionalManagerFilter) {
         return false
       }
@@ -462,6 +504,7 @@ export default function StoresView() {
     })
   }, [
     stores,
+    ledgerMode,
     pinnedOnly,
     query,
     provinceFilter,
@@ -517,6 +560,7 @@ export default function StoresView() {
 
   const hasFilters =
     pinnedOnly ||
+    ledgerMode !== 'normal' ||
     query.trim() !== '' ||
     provinceFilter !== 'all' ||
     cityFilter !== 'all' ||
@@ -527,6 +571,7 @@ export default function StoresView() {
 
   function resetFilters(): void {
     setPinnedOnly(false)
+    setLedgerMode('normal')
     setQuery('')
     setProvinceFilter('all')
     setCityFilter('all')
@@ -553,10 +598,12 @@ export default function StoresView() {
     setEditingId(null)
     const empty = createEmptyForm()
     const matchedByProvince = findRegionalManagerByProvince(empty.province)?.displayName ?? ''
-    setForm({
+    const nextForm: StoreFormState = {
       ...empty,
       regionalManager: matchedByProvince || regionAdminAccounts[0]?.displayName || ''
-    })
+    }
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setModalMode('create')
     setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
@@ -564,7 +611,9 @@ export default function StoresView() {
 
   function openViewModal(record: StoreRecord): void {
     setEditingId(record.id)
-    setForm(formFromRecord(record))
+    const nextForm = formFromRecord(record)
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setModalMode('view')
     setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
@@ -572,15 +621,20 @@ export default function StoresView() {
 
   function openEditModal(record: StoreRecord): void {
     if (!canEditStore) {
-      toast('仅管理员可编辑门店档案，已为你打开只读查看', 'warning')
       openViewModal(record)
       return
     }
     setEditingId(record.id)
-    setForm(formFromRecord(record))
+    const nextForm = formFromRecord(record)
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setModalMode('edit')
     setOpenSections({ general: true, location: true, drawings: false, training: false, special: false })
     setModalOpen(true)
+  }
+
+  function openStoreModal(record: StoreRecord): void {
+    openViewModal(record)
   }
 
   /* 挂载时自动将营建空间设计部已推送的图纸同步至对应门店 */
@@ -596,7 +650,9 @@ export default function StoresView() {
     if (!target) return
     const focusGeneral = searchParams.get('focus') === 'general'
     setEditingId(target.id)
-    setForm(formFromRecord(target))
+    const nextForm = formFromRecord(target)
+    setForm(nextForm)
+    setInitialFormSnapshot(JSON.stringify(nextForm))
     setModalMode(canEditStore ? 'edit' : 'view')
     setOpenSections(
       focusGeneral
@@ -740,20 +796,20 @@ export default function StoresView() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className={isMobileViewport ? 'mx-auto w-full max-w-2xl space-y-4 px-4 pt-4 pb-8' : 'space-y-5'}>
       {/* 页头：标题与操作 */}
       <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
         <div>
-          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
+          <h1 className={isMobileViewport ? 'text-[22px] font-bold tracking-[-0.03em] text-[var(--min-ink)]' : 'text-[28px] font-bold tracking-[-0.03em] text-[var(--min-ink)]'}>
             全门店管理
           </h1>
           <p className="mt-1 text-[12.5px] text-[var(--min-ink-2)]">
-            共 {summary.total} 家门店 · 覆盖 {summary.provinceCount} 个省市、{summary.warehouseCount} 个归属仓库
+            共 {summary.total} 家开业与筹备门店 · 覆盖 {summary.provinceCount} 个省市
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canSeeSpecial ? (
+          {canSeeSpecial && !isMobileViewport ? (
             <button
               type="button"
               onClick={() => setShowSpecialCols((v) => !v)}
@@ -769,14 +825,14 @@ export default function StoresView() {
               className="min-pill-btn"
             >
               <Ico name="lock" size={13} />
-              <span>特殊信息可见设置</span>
+              <span>{isMobileViewport ? '可见设置' : '特殊信息可见设置'}</span>
             </button>
           ) : null}
           {canEditStore ? (
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--min-black)] px-4 py-1.5 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--min-black)] px-4 py-1.5 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90 active:scale-95"
             >
               + 新增门店
             </button>
@@ -785,6 +841,54 @@ export default function StoresView() {
       </header>
 
       {/* 核心指标概览 */}
+      {isMobileViewport ? (
+        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
+            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">全部门店</span>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.total}
+              </b>
+              <span className="text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
+                {summary.provinceCount} 省市
+              </span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
+            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">单店合作</span>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.singleCount}
+              </b>
+              <span className="text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                单店签约
+              </span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
+            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">代理合作</span>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.agencyCount}
+              </b>
+              <span className="text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                区域代理
+              </span>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
+            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">筹备门店</span>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
+                {summary.preparingCount}
+              </b>
+              <span className="text-[10.5px] font-semibold text-[var(--min-lemon-ink)]">
+                筹建推进
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : (
       <section className="min-frosted-card p-6">
         <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="min-pod p-4">
@@ -824,26 +928,219 @@ export default function StoresView() {
           </div>
 
           <div className="min-pod p-4">
-            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">覆盖供货仓库</span>
+            <span className="text-[11px] font-semibold text-[var(--min-ink-3)]">筹备门店</span>
             <div className="mt-2 flex items-baseline gap-2">
               <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {summary.warehouseCount}
+                {summary.preparingCount}
               </b>
-              <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
-                协同配送
+              <span className="rounded-full bg-[var(--min-lemon-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lemon-ink)]">
+                筹建推进
               </span>
             </div>
           </div>
         </div>
       </section>
+      )}
 
       {/* 门店筛选与横向台账 */}
-      <section className="min-frosted-card p-6">
+      <section className={isMobileViewport ? 'space-y-3' : 'min-frosted-card p-6'}>
+        {isMobileViewport ? (
+          <div className="space-y-2.5">
+            {/* 移动端搜索 + 筛选开关 */}
+            <div className="flex items-center gap-2">
+              <label className="relative flex min-w-0 flex-1 items-center">
+                <Ico
+                  name="search"
+                  size={15}
+                  className="pointer-events-none absolute left-3.5 text-[var(--min-ink-3)]"
+                />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索店名、地址、加盟商…"
+                  className="h-10 w-full rounded-2xl bg-[var(--surface)] pl-9 pr-3 text-[13.5px] text-[var(--min-ink)] shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)] outline-none placeholder:text-[var(--min-ink-3)] dark:bg-[#1C222D]"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-[12.5px] font-semibold shadow-[0_4px_14px_-4px_rgba(15,23,42,0.08)] transition-all active:scale-95 ${
+                  mobileFiltersOpen || activeDropdownFilterCount > 0
+                    ? 'bg-[var(--primary)] text-white'
+                    : 'bg-[var(--surface)] text-[var(--min-ink)] dark:bg-[#1C222D]'
+                }`}
+              >
+                <Ico name="sliders" size={14} />
+                <span>筛选</span>
+                {activeDropdownFilterCount > 0 ? (
+                  <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] leading-none tabular-nums">
+                    {activeDropdownFilterCount}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+
+            {/* 移动端横向模式胶囊 */}
+            <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setLedgerMode('normal')
+                  setPinnedOnly(false)
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                  ledgerMode === 'normal' && !pinnedOnly
+                    ? 'bg-[var(--primary)] text-white shadow-sm'
+                    : 'bg-[var(--surface)] text-[var(--min-ink-2)] dark:bg-white/[0.07]'
+                }`}
+              >
+                全部 {summary.total}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLedgerMode('normal')
+                  setPinnedOnly((prev) => (ledgerMode === 'normal' ? !prev : true))
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                  pinnedOnly && ledgerMode === 'normal'
+                    ? 'bg-[var(--min-blue)] text-white shadow-sm'
+                    : 'bg-[var(--surface)] text-[var(--min-ink-2)] dark:bg-white/[0.07]'
+                }`}
+              >
+                已标注 {pinnedCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinnedOnly(false)
+                  setStatusFilter('all')
+                  setLedgerMode((prev) => (prev === 'abnormal' ? 'normal' : 'abnormal'))
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                  ledgerMode === 'abnormal'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'bg-[var(--surface)] text-[var(--min-ink-2)] dark:bg-white/[0.07]'
+                }`}
+              >
+                异常 {abnormalCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPinnedOnly(false)
+                  setStatusFilter('all')
+                  setLedgerMode((prev) => (prev === 'closed' ? 'normal' : 'closed'))
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                  ledgerMode === 'closed'
+                    ? 'bg-rose-500 text-white shadow-sm'
+                    : 'bg-[var(--surface)] text-[var(--min-ink-2)] dark:bg-white/[0.07]'
+                }`}
+              >
+                闭店 {closedCount}
+              </button>
+              {hasFilters ? (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="shrink-0 rounded-full bg-black/[0.06] px-3 py-1.5 text-[12px] font-medium text-[var(--min-ink-2)] dark:bg-white/[0.1]"
+                >
+                  重置
+                </button>
+              ) : null}
+            </div>
+
+            {/* 展开的高级筛选面板 */}
+            {mobileFiltersOpen ? (
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--surface)] p-3.5 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:bg-[#141820]">
+                <HandoverSelect
+                  size="sm"
+                  ariaLabel="按省份筛选"
+                  value={provinceFilter}
+                  options={[
+                    { value: 'all', label: '全部省份' },
+                    ...PROVINCE_LIST.map((prov) => ({ value: prov, label: prov }))
+                  ]}
+                  onChange={(val) => {
+                    setProvinceFilter(val)
+                    setCityFilter('all')
+                  }}
+                />
+                <HandoverSelect
+                  size="sm"
+                  ariaLabel="按城市筛选"
+                  value={cityFilter}
+                  options={[
+                    { value: 'all', label: '全部城市' },
+                    ...filterCityOptions.map((city) => ({ value: city, label: city }))
+                  ]}
+                  onChange={(val) => setCityFilter(val)}
+                />
+                {ledgerMode === 'normal' ? (
+                  <HandoverSelect
+                    size="sm"
+                    ariaLabel="按门店状态筛选"
+                    value={statusFilter}
+                    options={[
+                      { value: 'all', label: '全部门店状态' },
+                      { value: '营业中', label: '营业中' },
+                      { value: '筹备中', label: '筹备中' }
+                    ]}
+                    onChange={(val) => setStatusFilter(val as StatusFilter)}
+                  />
+                ) : null}
+                <HandoverSelect
+                  size="sm"
+                  ariaLabel="按合作模式筛选"
+                  value={modeFilter}
+                  options={[
+                    { value: 'all', label: '全部合作模式' },
+                    ...COOPERATION_MODES.map((m) => ({ value: m, label: m }))
+                  ]}
+                  onChange={(val) => setModeFilter(val as ModeFilter)}
+                />
+                <HandoverSelect
+                  size="sm"
+                  ariaLabel="按城市等级筛选"
+                  value={tierFilter}
+                  options={[
+                    { value: 'all', label: '全部城市等级' },
+                    ...CITY_TIERS.map((t) => ({ value: t, label: t }))
+                  ]}
+                  onChange={(val) => setTierFilter(val as TierFilter)}
+                />
+                <HandoverSelect
+                  size="sm"
+                  ariaLabel="按区域管理筛选"
+                  value={regionalManagerFilter}
+                  options={[
+                    { value: 'all', label: '全部区域管理' },
+                    ...regionAdminAccounts.map((acc) => ({
+                      value: acc.displayName,
+                      label: acc.displayName
+                    }))
+                  ]}
+                  onChange={setRegionalManagerFilter}
+                />
+              </div>
+            ) : null}
+
+            <div className="px-0.5 text-[11.5px] text-[var(--min-ink-3)]">
+              当前展示 {filteredStores.length} 家门店
+            </div>
+          </div>
+        ) : (
         <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div>
             <h2 className="text-[15.5px] font-semibold tracking-tight text-[var(--min-ink)]">门店信息台账</h2>
             <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-              当前展示 {filteredStores.length} / {stores.length} 家门店 · 点击任意门店行展开查看详细信息
+              {ledgerMode === 'abnormal'
+                ? `异常门店 · 当前展示 ${filteredStores.length} / ${abnormalCount} 家（签约未启动 / 待重选址）`
+                : ledgerMode === 'closed'
+                  ? `闭店门店 · 当前展示 ${filteredStores.length} / ${closedCount} 家`
+                  : `当前展示 ${filteredStores.length} / ${summary.total} 家门店 · 点击门店或右侧图标查看完整档案`}
             </p>
           </div>
 
@@ -891,17 +1188,20 @@ export default function StoresView() {
               onChange={(val) => setCityFilter(val)}
             />
 
-            <HandoverSelect
-              size="sm"
-              className="min-w-[118px]"
-              ariaLabel="按门店状态筛选"
-              value={statusFilter}
-              options={[
-                { value: 'all', label: '全部门店状态' },
-                ...STORE_STATUSES.map((st) => ({ value: st, label: st }))
-              ]}
-              onChange={(val) => setStatusFilter(val as StatusFilter)}
-            />
+            {ledgerMode === 'normal' ? (
+              <HandoverSelect
+                size="sm"
+                className="min-w-[118px]"
+                ariaLabel="按门店状态筛选"
+                value={statusFilter}
+                options={[
+                  { value: 'all', label: '全部门店状态' },
+                  { value: '营业中', label: '营业中' },
+                  { value: '筹备中', label: '筹备中' }
+                ]}
+                onChange={(val) => setStatusFilter(val as StatusFilter)}
+              />
+            ) : null}
 
             <HandoverSelect
               size="sm"
@@ -944,10 +1244,13 @@ export default function StoresView() {
 
             <button
               type="button"
-              aria-pressed={pinnedOnly}
-              onClick={() => setPinnedOnly((prev) => !prev)}
+              aria-pressed={pinnedOnly && ledgerMode === 'normal'}
+              onClick={() => {
+                setLedgerMode('normal')
+                setPinnedOnly((prev) => (ledgerMode === 'normal' ? !prev : true))
+              }}
               className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
-                pinnedOnly
+                pinnedOnly && ledgerMode === 'normal'
                   ? 'border-[var(--min-blue)] bg-[var(--min-blue)] text-white shadow-sm'
                   : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-[var(--min-blue)] hover:text-[var(--min-blue)]'
               }`}
@@ -964,12 +1267,75 @@ export default function StoresView() {
               <span>已标注门店</span>
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
-                  pinnedOnly
+                  pinnedOnly && ledgerMode === 'normal'
                     ? 'bg-white/20 text-white'
                     : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
                 }`}
               >
                 {pinnedCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              title="签约未启动、不确定是否开业或闭店后重新选址待开的门店"
+              aria-pressed={ledgerMode === 'abnormal'}
+              onClick={() => {
+                setPinnedOnly(false)
+                setStatusFilter('all')
+                setLedgerMode((prev) => (prev === 'abnormal' ? 'normal' : 'abnormal'))
+              }}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                ledgerMode === 'abnormal'
+                  ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+              }`}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+              <span>异常门店</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
+                  ledgerMode === 'abnormal'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {abnormalCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={ledgerMode === 'closed'}
+              onClick={() => {
+                setPinnedOnly(false)
+                setStatusFilter('all')
+                setLedgerMode((prev) => (prev === 'closed' ? 'normal' : 'closed'))
+              }}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                ledgerMode === 'closed'
+                  ? 'border-rose-500 bg-rose-500 text-white shadow-sm'
+                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-rose-500/60 hover:text-rose-600 dark:hover:text-rose-400'
+              }`}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <line x1="9" y1="9" x2="15" y2="15" />
+                <line x1="15" y1="9" x2="9" y2="15" />
+              </svg>
+              <span>闭店门店</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
+                  ledgerMode === 'closed'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {closedCount}
               </span>
             </button>
 
@@ -980,6 +1346,7 @@ export default function StoresView() {
             ) : null}
           </div>
         </div>
+        )}
 
         {/* 横向全量字段表格 */}
         {filteredStores.length === 0 ? (
@@ -992,128 +1359,146 @@ export default function StoresView() {
               可尝试调整省市或合作模式筛选，或点击右上角新增门店
             </p>
           </div>
-        ) : (
+        ) : isMobileViewport ? (
           <>
-            {/* 移动端卡片式展示（< 768px 替代 26 列宽表格） */}
-            <div className="space-y-3 md:hidden">
+            {/* 移动端与 iPad 卡片式展示：整卡可点击查看/编辑，去掉繁琐边框与冗余大按钮 */}
+            <div className="grid gap-3 sm:grid-cols-2">
               {pagedStores.map((store) => (
                 <article
                   key={store.id}
-                  className="min-pod rounded-2xl border border-[var(--min-frosted-border)] p-4"
+                  onClick={() => (canEditStore ? openEditModal(store) : openViewModal(store))}
+                  className="cursor-pointer rounded-2xl bg-[var(--surface)] p-4 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.10)] transition-transform active:scale-[0.985] dark:bg-[#141820] dark:shadow-[0_10px_26px_-12px_rgba(0,0,0,0.6)]"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div
+                      className="flex min-w-0 items-center gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <BouncyBookmarkButton
                         pinned={Boolean(store.pinned)}
                         onToggle={() => handleTogglePin(store)}
                       />
-                      <div className="min-w-0">
+                      <div
+                        className="min-w-0"
+                        onClick={() => (canEditStore ? openEditModal(store) : openViewModal(store))}
+                      >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => (canEditStore ? openEditModal(store) : openViewModal(store))}
-                            className="cursor-pointer truncate text-left text-[14.5px] font-bold text-[var(--min-ink)] hover:text-[var(--min-blue-ink)] hover:underline"
-                          >
+                          <span className="truncate text-[15px] font-bold text-[var(--min-ink)]">
                             {store.name}
-                          </button>
+                          </span>
                           {store.pinned ? (
-                            <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--min-blue-ink)]">
+                            <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
                               提前
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
+                        <p className="mt-0.5 truncate text-[12px] text-[var(--min-ink-3)]">
                           {[store.province, store.city, store.cityTier].filter(Boolean).join(' · ') || '未填省市'}
+                          {store.regionalManager && store.regionalManager !== '-'
+                            ? ` · ${store.regionalManager}`
+                            : ''}
                         </p>
                       </div>
                     </div>
-                    <Badge variant={statusBadgeVariant(store.status)}>
+                    <Badge variant={statusBadgeVariant(store.status)} className="shrink-0">
                       {store.status}
                     </Badge>
                   </div>
 
-                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-[var(--min-pod-soft)] p-3 text-[12px]">
-                    <div>
-                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">区域管理</dt>
-                      <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
-                        {store.regionalManager && store.regionalManager !== '-'
-                          ? store.regionalManager
-                          : '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">归属仓库 / 模式</dt>
-                      <dd className="mt-0.5 truncate text-[var(--min-ink-2)]">
-                        {[store.warehouse, store.cooperationMode].filter(Boolean).join(' · ') || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">开业时间</dt>
-                      <dd className="mt-0.5 truncate tabular-nums text-[var(--min-ink-2)]">
-                        {store.openedAt || '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[10.5px] text-[var(--min-ink-3)]">菜单定价</dt>
-                      <dd className="mt-0.5 truncate text-[var(--min-ink-2)]">
-                        {store.menuPricing || '—'}
-                      </dd>
-                    </div>
-                    {canSeeSpecial ? (
-                      <div className="col-span-2">
-                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">加盟商 / 电话（特殊信息）</dt>
-                        <dd className="mt-0.5 truncate font-medium text-[var(--min-ink)]">
-                          {store.franchiseeName || '—'} {store.phone ? `· ${store.phone}` : ''}
-                        </dd>
-                      </div>
+                  {/* 精简标签行 */}
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    {store.cooperationMode ? (
+                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 font-medium text-[var(--min-ink-2)]">
+                        {store.cooperationMode}
+                      </span>
                     ) : null}
-                    {store.address ? (
-                      <div className="col-span-2">
-                        <dt className="text-[10.5px] text-[var(--min-ink-3)]">
-                          门店详细地址
-                          {typeof store.lat === 'number' && typeof store.lng === 'number'
-                            ? ` · 打卡围栏 ${store.checkInRadius ?? 500}m`
-                            : ''}
-                        </dt>
-                        <dd className="mt-0.5 text-[var(--min-ink-2)]">{store.address}</dd>
-                      </div>
+                    {store.warehouse ? (
+                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 text-[var(--min-ink-2)]">
+                        {store.warehouse}
+                      </span>
                     ) : null}
-                  </dl>
+                    {store.openedAt ? (
+                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 tabular-nums text-[var(--min-ink-2)]">
+                        开业 {store.openedAt}
+                      </span>
+                    ) : null}
+                    {store.menuPricing ? (
+                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 text-[var(--min-ink-2)]">
+                        {store.menuPricing}
+                      </span>
+                    ) : null}
+                  </div>
 
-                  <div className="mt-3 flex items-center justify-end gap-2">
-                    {canEditStore ? (
-                      <>
+                  {canSeeSpecial && (store.franchiseeName || store.phone) ? (
+                    <div className="mt-2.5 truncate text-[12px] text-[var(--min-ink-2)]">
+                      加盟商：{store.franchiseeName || '—'}
+                      {store.phone ? ` · ${store.phone}` : ''}
+                    </div>
+                  ) : null}
+
+                  {store.address ? (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--min-ink-3)]">
+                      <span className="truncate">{store.address}</span>
+                      {canEditStore ? (
                         <button
                           type="button"
-                          onClick={() => openEditModal(store)}
-                          className="min-h-[44px] flex-1 rounded-xl bg-[var(--min-pod-soft)] px-3 text-[13px] font-semibold text-[var(--min-ink)] transition-colors active:opacity-80"
-                        >
-                          编辑 / 查看全部字段
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteStore(store)}
-                          className="min-h-[44px] min-w-[76px] rounded-xl bg-[var(--min-coral-soft)] px-3 text-[13px] font-semibold text-[var(--min-coral-ink)] transition-opacity active:opacity-80"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteStore(store)
+                          }}
+                          className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] hover:bg-[var(--min-coral-soft)]"
                         >
                           删除
                         </button>
-                      </>
-                    ) : (
+                      ) : null}
+                    </div>
+                  ) : canEditStore ? (
+                    <div className="mt-2 flex justify-end">
                       <button
                         type="button"
-                        onClick={() => openViewModal(store)}
-                        className="min-h-[44px] flex-1 rounded-xl bg-[var(--min-pod-soft)] px-3 text-[13px] font-semibold text-[var(--min-ink)] transition-colors active:opacity-80"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDeleteStore(store)
+                        }}
+                        className="rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] hover:bg-[var(--min-coral-soft)]"
                       >
-                        查看详情
+                        删除
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </div>
 
+            {/* 移动端简洁分页 */}
+            {totalPages > 1 ? (
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-9 items-center rounded-full bg-[var(--surface)] px-4 text-[12.5px] font-semibold text-[var(--min-ink)] shadow-sm disabled:opacity-40 dark:bg-[#141820]"
+                >
+                  上一页
+                </button>
+                <span className="text-[12.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex h-9 items-center rounded-full bg-[var(--surface)] px-4 text-[12.5px] font-semibold text-[var(--min-ink)] shadow-sm disabled:opacity-40 dark:bg-[#141820]"
+                >
+                  下一页
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <>
             {/* 桌面端可展开追踪式台账（默认紧凑摘要行，点击行下拉展开完整一般信息与特殊档案） */}
-            <div className="hidden overflow-hidden rounded-[12px] border border-[var(--border-default)] bg-[var(--surface)] md:block">
+            <div className="overflow-hidden rounded-[12px] border border-[var(--border-default)] bg-[var(--surface)]">
               <table className="w-full border-collapse text-left text-[12.5px]">
                 <thead>
                   <tr className="border-b border-[var(--border-default)] bg-[var(--bg-surface-subtle)]/80 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
@@ -1128,22 +1513,12 @@ export default function StoresView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-default)]">
-                  {pagedStores.map((store) => {
-                    const isExpanded = selectedStoreId === store.id
-                    const hasSpecial = canSeeSpecial && showSpecialCols
-                    return (
-                      <Fragment key={store.id}>
-                        <tr
-                          onClick={() =>
-                            setSelectedStoreId((prev) => (prev === store.id ? null : store.id))
-                          }
-                          aria-expanded={isExpanded}
-                          className={`group cursor-pointer transition-colors ${
-                            isExpanded
-                              ? 'bg-[var(--bg-surface-subtle)]/65'
-                              : 'hover:bg-[var(--bg-surface-hover)]/55'
-                          }`}
-                        >
+                  {pagedStores.map((store) => (
+                    <tr
+                      key={store.id}
+                      onClick={() => openStoreModal(store)}
+                      className="group cursor-pointer transition-colors hover:bg-[var(--bg-surface-hover)]/55"
+                    >
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2">
                               <span
@@ -1210,15 +1585,9 @@ export default function StoresView() {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  setSelectedStoreId((prev) =>
-                                    prev === store.id ? null : store.id
-                                  )
+                                  openStoreModal(store)
                                 }}
-                                className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-                                  isExpanded
-                                    ? 'border-[var(--border-strong)] bg-[var(--bg-surface-hover)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-default)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                                }`}
+                                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                               >
                                 <svg
                                   viewBox="0 0 16 16"
@@ -1234,215 +1603,12 @@ export default function StoresView() {
                                   <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z" />
                                   <circle cx="8" cy="8" r="2" />
                                 </svg>
-                                <span>{isExpanded ? '收起' : '检查'}</span>
+                                <span>查看</span>
                               </button>
                             </div>
                           </td>
                         </tr>
-
-                        {isExpanded ? (
-                          <tr className="bg-[var(--bg-canvas)]/60">
-                            <td colSpan={8} className="px-5 py-4">
-                              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                                {/* 左列：门店一般信息 */}
-                                <div className="space-y-3">
-                                  <div>
-                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-                                      位置与地址
-                                    </div>
-                                    <div className="rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-                                      <div className="font-medium">
-                                        {[store.province, store.city].filter(Boolean).join(' · ') || '未填写省市'}
-                                      </div>
-                                      <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                                        {store.address || '未填写详细地址'}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-                                      运营配置
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
-                                      <div>
-                                        <span className="text-[var(--text-muted)]">归属仓库：</span>
-                                        <span className="font-medium text-[var(--text-primary)]">
-                                          {store.warehouse || '—'}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-[var(--text-muted)]">商圈类型：</span>
-                                        <span className="font-medium text-[var(--text-primary)]">
-                                          {store.bizCircleType || '—'}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-[var(--text-muted)]">菜单定价：</span>
-                                        <span className="font-medium text-[var(--text-primary)]">
-                                          {store.menuPricing || '—'}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-[var(--text-muted)]">区域管理：</span>
-                                        <span className="font-medium text-[var(--text-primary)]">
-                                          {store.regionalManager && store.regionalManager !== '-'
-                                            ? store.regionalManager
-                                            : '—'}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* 右列：合作与特殊档案信息 */}
-                                <div className="space-y-3">
-                                  <div>
-                                    <div className="mb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-                                      合作概览
-                                    </div>
-                                    <div className="grid grid-cols-3 gap-2 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
-                                      <div>
-                                        <span className="block text-[11px] text-[var(--text-muted)]">合作模式</span>
-                                        <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
-                                          {store.cooperationMode || '—'}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="block text-[11px] text-[var(--text-muted)]">城市等级</span>
-                                        <span className="mt-0.5 block font-medium text-[var(--text-primary)]">
-                                          {store.cityTier || '—'}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="block text-[11px] text-[var(--text-muted)]">开业时间</span>
-                                        <span className="mt-0.5 block font-medium tabular-nums text-[var(--text-primary)]">
-                                          {store.openedAt || '—'}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  {hasSpecial ? (
-                                    <div>
-                                      <div className="mb-1.5 text-[11.5px] font-medium text-[var(--min-amber-ink)]">
-                                        特殊档案信息
-                                      </div>
-                                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-[9px] border border-[var(--border-default)] bg-[var(--surface)] px-3.5 py-2.5 text-[12px]">
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">加盟商：</span>
-                                          <span className="font-medium text-[var(--text-primary)]">
-                                            {store.franchiseeName || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">联系方式：</span>
-                                          <span className="font-mono text-[var(--text-primary)]">
-                                            {store.phone || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">邮箱：</span>
-                                          <span className="text-[var(--text-secondary)]">
-                                            {store.email || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">签约时间：</span>
-                                          <span className="tabular-nums text-[var(--text-secondary)]">
-                                            {store.signDate || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">合作期限：</span>
-                                          <span className="text-[var(--text-secondary)]">
-                                            {store.coopTerm || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">招商经理：</span>
-                                          <span className="text-[var(--text-secondary)]">
-                                            {store.bizManager || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">合同金额：</span>
-                                          <span className="tabular-nums text-[var(--text-primary)]">
-                                            {store.contractAmount || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">保证金：</span>
-                                          <span className="tabular-nums text-[var(--text-primary)]">
-                                            {store.deposit || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">门店面积：</span>
-                                          <span className="tabular-nums text-[var(--text-secondary)]">
-                                            {store.storeArea || '—'}
-                                          </span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[var(--text-muted)]">租金：</span>
-                                          <span className="tabular-nums text-[var(--text-secondary)]">
-                                            {store.rent || '—'}
-                                          </span>
-                                        </div>
-                                        {store.remark ? (
-                                          <div className="col-span-2 mt-1 border-t border-[var(--border-default)] pt-1.5 text-[var(--text-secondary)]">
-                                            <span className="text-[var(--text-muted)]">备注：</span>
-                                            {store.remark}
-                                          </div>
-                                        ) : null}
-                                      </div>
-                                    </div>
-                                  ) : null}
-                                </div>
-                              </div>
-
-                              <div className="mt-3.5 flex items-center justify-end gap-2 border-t border-[var(--border-default)] pt-3">
-                                {canEditStore ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        openEditModal(store)
-                                      }}
-                                      className="rounded-[7px] border border-[var(--border-default)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
-                                    >
-                                      编辑门店详情
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        handleDeleteStore(store)
-                                      }}
-                                      className="rounded-[7px] bg-[var(--min-coral-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--min-coral-ink)] transition-opacity hover:opacity-85"
-                                    >
-                                      删除门店
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      openViewModal(store)
-                                    }}
-                                    className="rounded-[7px] border border-[var(--border-default)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
-                                  >
-                                    打开完整详情
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    )
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1545,11 +1711,6 @@ export default function StoresView() {
                   <h2 id="store-form-title" className="text-[18px] font-bold text-[var(--min-ink)]">
                     {editingId ? form.name || editingStore?.name || '门店档案' : '新增门店档案'}
                   </h2>
-                  {isViewOnly ? (
-                    <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                      只读查看模式 · 如需修改门店信息请由管理员点击「编辑」
-                    </p>
-                  ) : null}
                 </div>
 
                 {kefuProgress ? (
@@ -1615,15 +1776,6 @@ export default function StoresView() {
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {isViewOnly && canEditStore ? (
-                  <button
-                    type="button"
-                    className="rounded-[8px] bg-[var(--min-black)] px-3 py-1 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90"
-                    onClick={() => setModalMode('edit')}
-                  >
-                    进入编辑
-                  </button>
-                ) : null}
                 {!editingId && !isViewOnly ? (
                   <button
                     type="button"
@@ -1887,7 +2039,7 @@ export default function StoresView() {
                           value={form.managementFee}
                           onChange={(e) => setForm((p) => ({ ...p, managementFee: e.target.value }))}
                           placeholder="请输入数字，如：30"
-                          className="w-full min-w-0 bg-transparent text-[12.5px] text-[var(--min-ink)] focus:outline-none"
+                          className="w-full min-w-0 border-0 bg-transparent text-[12.5px] text-[var(--min-ink)] shadow-none outline-none focus:outline-none"
                         />
                         <span className="shrink-0 text-[11.5px] text-[var(--min-ink-3)]">
                           元/天/店
@@ -2491,7 +2643,7 @@ export default function StoresView() {
                       onClick={() => setModalMode('edit')}
                       className="rounded-[8px] bg-[var(--min-black)] px-5 py-1.5 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90"
                     >
-                      进入编辑
+                      编辑
                     </button>
                   ) : null}
                 </>
@@ -2500,15 +2652,23 @@ export default function StoresView() {
                   <button
                     type="button"
                     className="min-pill-btn"
-                    onClick={() => setModalOpen(false)}
+                    onClick={() => {
+                      if (editingId && initialFormSnapshot) {
+                        setForm(JSON.parse(initialFormSnapshot) as StoreFormState)
+                        setModalMode('view')
+                      } else {
+                        setModalOpen(false)
+                      }
+                    }}
                   >
                     取消
                   </button>
                   <button
                     type="submit"
-                    className="rounded-[8px] bg-[var(--min-black)] px-5 py-1.5 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90"
+                    disabled={Boolean(editingId) && !isFormDirty}
+                    className="rounded-[8px] bg-[var(--min-black)] px-5 py-1.5 text-[12px] font-semibold text-[var(--min-black-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {editingId ? '保存修改' : '确认新增'}
+                    {editingId ? '保存' : '确认新增'}
                   </button>
                 </>
               )}

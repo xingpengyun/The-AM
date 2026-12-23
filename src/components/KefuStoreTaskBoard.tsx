@@ -1320,7 +1320,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                   <div className="flex min-w-0 items-center gap-2.5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[13.5px] font-bold text-[var(--min-ink)]">
+                        <span className="truncate text-[13.5px] font-bold tracking-[0.04em] text-[var(--min-ink)]">
                           {store.name}
                         </span>
                         {storeNotes[store.id]?.trim() ? (
@@ -1332,7 +1332,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                           </span>
                         ) : null}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[var(--min-ink-3)]">
+                      <div className="mt-1 text-[11px] tracking-[0.03em] text-[var(--min-ink-3)]">
                         {[store.province || store.city, currentStage].filter(Boolean).join(' · ')}
                       </div>
                     </div>

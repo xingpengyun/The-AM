@@ -17,7 +17,7 @@ import { findRegionalManagerByProvince, getSession } from '@/utils/auth'
 
 export type CooperationMode = '单店' | '代理'
 export type CityTier = '一线' | '新一线' | '二线' | '三线' | '四线及以下'
-export type StoreStatus = '营业中' | '筹备中' | '闭店'
+export type StoreStatus = '营业中' | '筹备中' | '异常' | '闭店'
 
 export interface StoreDrawingRecord {
   constructionFile?: string
@@ -110,7 +110,7 @@ export interface StoreImportField {
 
 export const COOPERATION_MODES: CooperationMode[] = ['单店', '代理']
 export const CITY_TIERS: CityTier[] = ['一线', '新一线', '二线', '三线', '四线及以下']
-export const STORE_STATUSES: StoreStatus[] = ['营业中', '筹备中', '闭店']
+export const STORE_STATUSES: StoreStatus[] = ['营业中', '筹备中', '异常', '闭店']
 
 export const WAREHOUSE_OPTIONS: string[] = [
   '昆明总仓',

@@ -13,6 +13,7 @@ import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
+import { useIsMobileViewport } from '@/lib/viewport'
 import { getSession, isExternalSession } from '@/utils/auth'
 
 const SIDEBAR_COLLAPSED_KEY = 'bonbon:sidebar-collapsed'
@@ -64,17 +65,7 @@ export default function AppLayout() {
     location.pathname.startsWith('/training') ||
     location.pathname.startsWith('/course-manage')
   const isExternalUser = isExternalSession(getSession())
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  )
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = () => setIsMobileViewport(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const isMobileViewport = useIsMobileViewport()
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
 
@@ -155,13 +146,16 @@ export default function AppLayout() {
     return (
       <div className="is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[var(--paper)] text-[var(--ink)]">
         {!isTabRoot ? (
-          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-3 backdrop-blur-md">
+          <header
+            className="sticky top-0 z-30 flex min-h-12 shrink-0 items-center gap-2 bg-[var(--paper)]/85 px-3 backdrop-blur-md"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+          >
             <button
               type="button"
               onClick={() => navigate('/workbench')}
-              className="flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 text-[13px] font-medium text-[var(--primary)] active:bg-[var(--primary)]/10"
+              className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-1 text-[13px] font-medium text-[var(--primary)] shadow-[0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 dark:bg-white/[0.08]"
             >
-              <Ico name="chevron-left" size={16} weight="bold" />
+              <Ico name="chevron-left" size={15} weight="bold" />
               <span>工作台</span>
             </button>
             <div className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-[var(--ink)]">

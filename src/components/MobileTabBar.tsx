@@ -1,8 +1,8 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import { MagnifyingDock, type MagnifyingDockItem } from '@/components/MagnifyingDock'
+import { FloatingPillTabBar, type FloatingPillTabItem } from '@/components/FloatingPillTabBar'
 import { allowedDepartmentsOf, canAccessStores, getSession } from '@/utils/auth'
 
-interface TabItem extends MagnifyingDockItem {
+interface TabItem extends FloatingPillTabItem {
   to: string
   match: (pathname: string) => boolean
 }
@@ -67,13 +67,12 @@ export default function MobileTabBar() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 md:hidden"
+      className="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4"
       style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      <MagnifyingDock
+      <FloatingPillTabBar
         ariaLabel="移动端主导航"
         size="lg"
-        tone="solid-glass"
         activeKey={activeKey}
         items={tabs.map(({ key, label, icon }) => ({ key, label, icon }))}
         onSelect={(key) => {

@@ -4,8 +4,8 @@ import { echarts, type EChartsCoreOption } from '@/lib/echarts'
 import Ico from '@/components/Ico'
 import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
-import { fmtMoneyShort, fmtNum, provinceByShort, provinceStoreByShort } from '@/data/business'
-import { useStoresStore } from '@/data/stores'
+import { fmtNum } from '@/data/business'
+import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { useWorkspaceTheme, type Theme } from '@/lib/theme'
 import type { GeoCollection, MapState } from '@/types/domain'
 
@@ -14,12 +14,12 @@ const CHINA_ASPECT_SCALE = Math.cos((35 * Math.PI) / 180)
 /* 不用 "china" 注册名：ECharts 会为它自动追加南海诸岛插图，导致主图偏移 */
 const CHINA_MAP_NAME = 'china-mainland'
 
-type MetricKey = 'stores' | 'orders' | 'amount'
+type MetricKey = 'all' | 'operating' | 'preparing'
 
 const METRICS: { key: MetricKey; label: string }[] = [
-  { key: 'stores', label: '门店数' },
-  { key: 'orders', label: '订单量' },
-  { key: 'amount', label: '营收' }
+  { key: 'all', label: '在营+筹备' },
+  { key: 'operating', label: '营业中' },
+  { key: 'preparing', label: '筹备中' }
 ]
 
 /* 供应链枢纽与默认色板 */
@@ -104,8 +104,9 @@ interface ProvinceNode {
   province: string
   role: 'hub' | 'leaf'
   stores: number
-  orders: number
-  amount: number
+  operating: number
+  preparing: number
+  closed: number
   color: string
   symbolSize: number
   itemStyle: { color: string; borderColor: string; borderWidth: number; shadowColor: string; shadowBlur: number }
@@ -124,31 +125,58 @@ function fadeColor(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`
 }
 
-/* 一个省一个省会节点，指标直接取 business.ts 的省份数据 */
-function buildNodes(): ProvinceNode[] {
+function normalizeProvName(raw: string): string {
+  return raw.replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '').trim()
+}
+
+/* 基于「全门店管理」台账统计各省份门店数量，并生成地图节点 */
+function buildNodesFromStores(allStores: StoreRecord[], metric: MetricKey): ProvinceNode[] {
+  const stats = new Map<string, { operating: number; preparing: number; closed: number }>()
+  for (const st of allStores) {
+    const prov = normalizeProvName(st.province || '')
+    if (!prov) continue
+    const cur = stats.get(prov) ?? { operating: 0, preparing: 0, closed: 0 }
+    if (st.status === '营业中') cur.operating += 1
+    else if (st.status === '筹备中') cur.preparing += 1
+    else if (st.status === '闭店') cur.closed += 1
+    stats.set(prov, cur)
+  }
+
   return PROVINCE_SEEDS.map((seed) => {
-    const order = provinceByShort[seed.province]
-    const stores = provinceStoreByShort[seed.province] || 0
+    const st = stats.get(seed.province) ?? { operating: 0, preparing: 0, closed: 0 }
+    const activeTotal = st.operating + st.preparing
+    const count =
+      metric === 'operating'
+        ? st.operating
+        : metric === 'preparing'
+          ? st.preparing
+          : activeTotal
     const role: 'hub' | 'leaf' = seed.hub ? 'hub' : 'leaf'
     const color = seed.hub ? HUB_COLORS[seed.hub] : LEAF_COLOR
-    const size = seed.hub ? 11 : 6.5
+    const size =
+      count === 0
+        ? role === 'hub'
+          ? 7
+          : 4.5
+        : Math.max(role === 'hub' ? 11 : 8, Math.min(20, 6 + Math.sqrt(count) * 2.6))
     return {
       name: seed.province,
-      value: [seed.lng, seed.lat, stores],
+      value: [seed.lng, seed.lat, count],
       city: seed.city,
       province: seed.province,
       role,
-      stores,
-      orders: order ? order.orders : 0,
-      amount: order ? order.amount : 0,
+      stores: count,
+      operating: st.operating,
+      preparing: st.preparing,
+      closed: st.closed,
       color,
       symbolSize: size,
       itemStyle: {
         color,
         borderColor: '#FFFFFF',
         borderWidth: role === 'hub' ? 1.8 : 1.2,
-        shadowColor: fadeColor(color, role === 'hub' ? 0.45 : 0.28),
-        shadowBlur: role === 'hub' ? 9 : 5
+        shadowColor: fadeColor(color, count > 0 ? 0.42 : 0.18),
+        shadowBlur: count > 0 ? 8 : 3
       }
     }
   })
@@ -169,10 +197,8 @@ function buildEdges(): SupplyEdge[] {
   )
 }
 
-const nodes = buildNodes()
 const edges = buildEdges()
-const provinceCount = nodes.length
-const hubCount = nodes.filter((n) => n.role === 'hub').length
+const hubCount = PROVINCE_SEEDS.filter((n) => n.hub).length
 const routeCount = edges.length
 
 function metricRow(
@@ -242,19 +268,43 @@ function tooltipHtml(
   }
   const node = params.data as ProvinceNode
   const roleText = node.role === 'hub' ? '供应链枢纽' : '末端节点'
+  const activeCount = node.operating + node.preparing
   return (
     `<div style="display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;">` +
     `<i style="width:5px;height:5px;border-radius:99px;background:${node.color};"></i>${node.province}</div>` +
     `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:5px;font-size:10.5px;color:${ink.muted};">` +
     `<span>省会 / 角色</span><b style="color:${ink.strong};">${node.city} · ${roleText}</b></div>` +
-    metricRow('门店数', `${fmtNum(node.stores)} 家`, metric === 'stores', node.color, ink.muted, ink.strong) +
-    metricRow('订单量', `${fmtNum(node.orders)} 单`, metric === 'orders', node.color, ink.muted, ink.strong) +
-    metricRow('营收', fmtMoneyShort(node.amount), metric === 'amount', node.color, ink.muted, ink.strong)
+    metricRow('在营+筹备', `${fmtNum(activeCount)} 家`, metric === 'all', node.color, ink.muted, ink.strong) +
+    metricRow('营业中', `${fmtNum(node.operating)} 家`, metric === 'operating', node.color, ink.muted, ink.strong) +
+    metricRow('筹备中', `${fmtNum(node.preparing)} 家`, metric === 'preparing', node.color, ink.muted, ink.strong) +
+    metricRow('闭店', `${fmtNum(node.closed)} 家`, false, node.color, ink.muted, ink.strong)
   )
 }
 
-function buildOption(getMetric: () => MetricKey, theme: Theme): EChartsCoreOption {
+type MapSizeTier = 'sm' | 'md' | 'lg'
+
+function getMapSizeTier(width: number): MapSizeTier {
+  if (width < 640) return 'sm'
+  if (width < 960) return 'md'
+  return 'lg'
+}
+
+function getGeoLayout(tier: MapSizeTier): { layoutCenter: [string, string]; layoutSize: string } {
+  if (tier === 'sm') return { layoutCenter: ['50%', '45%'], layoutSize: '96%' }
+  if (tier === 'md') return { layoutCenter: ['50%', '49%'], layoutSize: '112%' }
+  return { layoutCenter: ['50%', '52%'], layoutSize: '128%' }
+}
+
+function buildOption(
+  getMetric: () => MetricKey,
+  liveNodes: ProvinceNode[],
+  theme: Theme,
+  tier: MapSizeTier
+): EChartsCoreOption {
   const ink = mapInk(theme)
+  const dark = theme === 'dark'
+  const { layoutCenter, layoutSize } = getGeoLayout(tier)
+  const isCompact = tier === 'sm'
   return {
     backgroundColor: 'transparent',
     animationDuration: 600,
@@ -274,8 +324,8 @@ function buildOption(getMetric: () => MetricKey, theme: Theme): EChartsCoreOptio
       map: CHINA_MAP_NAME,
       roam: false,
       aspectScale: CHINA_ASPECT_SCALE,
-      layoutCenter: ['50%', '50%'],
-      layoutSize: '106%',
+      layoutCenter,
+      layoutSize,
       itemStyle: {
         areaColor: ink.area,
         borderColor: ink.border,
@@ -285,10 +335,10 @@ function buildOption(getMetric: () => MetricKey, theme: Theme): EChartsCoreOptio
       },
       emphasis: {
         itemStyle: { areaColor: ink.emphasisArea, borderColor: ink.emphasisBorder },
-        label: { color: ink.emphasisLabel }
+        label: { show: true, color: ink.emphasisLabel, fontSize: 10, fontWeight: 600 }
       },
       select: { disabled: true },
-      label: { show: true, color: ink.mapLabel, fontSize: 9.5 }
+      label: { show: false }
     },
     series: [
       {
@@ -296,14 +346,32 @@ function buildOption(getMetric: () => MetricKey, theme: Theme): EChartsCoreOptio
         coordinateSystem: 'geo',
         geoIndex: 0,
         symbol: 'circle',
-        label: { show: false },
+        label: {
+          show: true,
+          position: 'top',
+          distance: 4,
+          formatter: (params: { data?: unknown }) => {
+            const node = params.data as ProvinceNode | undefined
+            if (!node) return ''
+            return node.stores > 0 ? `${node.province} ${node.stores}` : ''
+          },
+          color: dark ? '#E2E8F0' : '#1E293B',
+          fontSize: isCompact ? 8.5 : 9.5,
+          fontWeight: 600,
+          backgroundColor: dark ? 'rgba(15,23,42,0.78)' : 'rgba(255,255,255,0.88)',
+          borderRadius: 6,
+          padding: isCompact ? [1, 4] : [2, 5]
+        },
+        labelLayout: {
+          hideOverlap: true
+        },
         emphasis: {
           scale: 1.3,
-          label: { show: true, color: ink.emphasisLabel, fontSize: 10, fontWeight: 600 }
+          label: { show: true, color: ink.emphasisLabel, fontSize: 11, fontWeight: 700 }
         },
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: 5,
-        data: nodes.map((node) => ({
+        data: liveNodes.map((node) => ({
           ...node,
           itemStyle: { ...node.itemStyle, borderColor: ink.nodeBorder }
         })),
@@ -380,8 +448,16 @@ export default function ProvinceMap() {
   const theme = useWorkspaceTheme()
   const [mapState, setMapState] = useState<MapState>('loading')
   const [mapError, setMapError] = useState('')
-  const [metric, setMetric] = useState<MetricKey>('stores')
-  const metricRef = useRef<MetricKey>('stores')
+  const [metric, setMetric] = useState<MetricKey>('all')
+  const metricRef = useRef<MetricKey>('all')
+  const sizeTierRef = useRef<MapSizeTier>('lg')
+  const allStores = useStoresStore()
+  const liveNodes = useMemo(
+    () => buildNodesFromStores(allStores, metric),
+    [allStores, metric]
+  )
+  const liveNodesRef = useRef<ProvinceNode[]>(liveNodes)
+  liveNodesRef.current = liveNodes
 
   function changeMetric(next: MetricKey): void {
     metricRef.current = next
@@ -411,10 +487,20 @@ export default function ProvinceMap() {
         echarts.getInstanceByDom(el)?.dispose()
         const instance = echarts.init(el)
         chartRef.current = instance
-        instance.setOption(buildOption(() => metricRef.current, theme))
+        const initialTier = getMapSizeTier(el.clientWidth)
+        sizeTierRef.current = initialTier
+        instance.setOption(buildOption(() => metricRef.current, liveNodesRef.current, theme, initialTier))
         instance.on('click', onChartClick)
 
-        const observer = new ResizeObserver(() => instance.resize())
+        const observer = new ResizeObserver((entries) => {
+          const width = entries[0]?.contentRect.width ?? el.clientWidth
+          const nextTier = getMapSizeTier(width)
+          if (nextTier !== sizeTierRef.current) {
+            sizeTierRef.current = nextTier
+            instance.setOption({ geo: getGeoLayout(nextTier) })
+          }
+          instance.resize()
+        })
         observer.observe(el)
         resizeObserverRef.current = observer
         instance.resize()
@@ -437,31 +523,28 @@ export default function ProvinceMap() {
     }
   }, [theme])
 
-  const allStores = useStoresStore()
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart || mapState !== 'ready') return
+    chart.setOption(buildOption(() => metricRef.current, liveNodes, theme, sizeTierRef.current), {
+      notMerge: false
+    })
+  }, [liveNodes, metric, theme, mapState])
+
   const { liveStoreCount, liveProvinceCount } = useMemo(() => {
-    if (allStores.length === 0) {
-      return {
-        liveStoreCount: nodes.reduce((s, n) => s + n.stores, 0),
-        liveProvinceCount: provinceCount
-      }
-    }
-    const provSet = new Set<string>()
-    for (const st of allStores) {
-      const prov = (st.province || '').replace(/(省|市|自治区|特别行政区|维吾尔|回族|壮族)/g, '').trim()
-      if (prov) provSet.add(prov)
-    }
+    const activeNodes = liveNodes.filter((n) => n.stores > 0)
     return {
-      liveStoreCount: allStores.length,
-      liveProvinceCount: provSet.size || provinceCount
+      liveStoreCount: activeNodes.reduce((s, n) => s + n.stores, 0),
+      liveProvinceCount: activeNodes.length
     }
-  }, [allStores])
+  }, [liveNodes])
 
   const metricTotalText =
-    metric === 'stores'
-      ? `覆盖 ${fmtNum(liveStoreCount)} 家`
-      : metric === 'orders'
-        ? `覆盖 ${fmtNum(nodes.reduce((s, n) => s + n.orders, 0))} 单`
-        : `覆盖 ¥${fmtNum(Math.round(nodes.reduce((s, n) => s + n.amount, 0) / 10000))} 万`
+    metric === 'operating'
+      ? `营业中 ${fmtNum(liveStoreCount)} 家`
+      : metric === 'preparing'
+        ? `筹备中 ${fmtNum(liveStoreCount)} 家`
+        : `共 ${fmtNum(liveStoreCount)} 家`
 
   return (
     <section className="panel map-card">

@@ -353,7 +353,7 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
     }
 
     function getDrawBounds() {
-      const padX = 16
+      const padX = Math.max(20, Math.round(cssW * 0.045))
       const padTop = 6
       const padBottom = 6
       const drawW = Math.max(120, cssW - padX * 2)
@@ -361,9 +361,9 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
       const cellW = drawW / FIELD_COLS
       const cellH = drawH / FIELD_ROWS
 
-      /* 首页横幅适度放大并垂直居中「云阿蛮」Logo 区域（窄屏等比缩放） */
-      const idealLogoW = drawH * LOGO_ASPECT * 1.24
-      const maxLogoW = drawW * 0.88
+      /* 首页横幅适度放大并垂直居中「云阿蛮」Logo 区域（窄屏等比缩放，确保两侧留白） */
+      const idealLogoW = drawH * LOGO_ASPECT * 1.18
+      const maxLogoW = drawW * 0.78
       const logoW = Math.min(maxLogoW, idealLogoW)
       const ratioScale = idealLogoW > 0 ? logoW / idealLogoW : 1
       const logoH = drawH * 0.92 * ratioScale
