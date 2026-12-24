@@ -61,7 +61,7 @@ const PROVINCE_SEEDS: ProvinceSeed[] = [
   { province: '河南', city: '郑州', lng: 113.625, lat: 34.746 },
   { province: '湖北', city: '武汉', lng: 114.305, lat: 30.593 },
   { province: '湖南', city: '长沙', lng: 112.939, lat: 28.228 },
-  { province: '广东', city: '广州', lng: 113.264, lat: 23.129, hub: '广东' },
+  { province: '广东', city: '佛山', lng: 113.121, lat: 23.021, hub: '广东' },
   { province: '广西', city: '南宁', lng: 108.366, lat: 22.817 },
   { province: '海南', city: '海口', lng: 110.331, lat: 20.032 },
   { province: '重庆', city: '重庆', lng: 106.551, lat: 29.563 },
@@ -558,7 +558,7 @@ export default function ProvinceMap() {
               <span className="card-title">门店地理分布</span>
               <span className="count-pill">{metricTotalText}</span>
             </div>
-            <div className="card-sub">省会节点 · 北京 / 上海 / 广东供应链枢纽 · 悬停查看门店</div>
+            <div className="card-sub">省会节点 · 北京 / 上海 / 广东（佛山）供应链枢纽 · 悬停查看门店</div>
           </div>
         </div>
         <div className="map-tabs" role="tablist" aria-label="地图指标">

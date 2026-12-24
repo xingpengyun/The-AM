@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import MobileGlassDateTimePicker from '@/components/MobileGlassDateTimePicker'
+import type { OpeningFormSnapshot } from '@/data/patrol-reports'
 
 export interface OpeningPreCheckItem {
   id: string
@@ -209,12 +210,14 @@ interface OpeningPreFormProps {
   storeName: string
   inspectorName: string
   defaultDate: string
+  onSnapshotChange?: (snapshot: Omit<OpeningFormSnapshot, 'day' | 'dayLabel'>) => void
 }
 
 export function OpeningPreForm({
   storeName,
   inspectorName,
-  defaultDate
+  defaultDate,
+  onSnapshotChange
 }: OpeningPreFormProps) {
   const [fillDate, setFillDate] = useState(defaultDate)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
@@ -248,6 +251,22 @@ export function OpeningPreForm({
   const [photos, setPhotos] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  useEffect(() => {
+    onSnapshotChange?.({
+      fillDate,
+      basicItems: basicItems.map(({ id, title, checked, text }) => ({ id, title, checked, text })),
+      materialItems: materialItems.map(({ id, title, checked, text }) => ({
+        id,
+        title,
+        checked,
+        text
+      })),
+      noticeItems: noticeItems.map(({ id, title, checked, text }) => ({ id, title, checked, text })),
+      planText,
+      photos
+    })
+  }, [fillDate, basicItems, materialItems, noticeItems, planText, photos, onSnapshotChange])
+
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
     if (files.length === 0) return
@@ -270,74 +289,38 @@ export function OpeningPreForm({
     setItems: React.Dispatch<React.SetStateAction<OpeningPreCheckItem[]>>
   ) => {
     const checkedCount = items.filter((i) => i.checked).length
+    const allChecked = checkedCount === items.length
     return (
-      <section className="space-y-2 rounded-2xl bg-[var(--ios-surface-2)]/70 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ios-ink)]">
-            <span className="inline-block h-3.5 w-1 rounded-full bg-[var(--primary,#2B7FD6)]" />
-            {title}
-          </h4>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setItems((prev) => prev.map((i) => ({ ...i, checked: true })))}
-              className="rounded-full bg-[var(--ios-surface)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--primary,#2B7FD6)] active:scale-95"
-            >
-              全选
-            </button>
-            <button
-              type="button"
-              onClick={() => setItems((prev) => prev.map((i) => ({ ...i, checked: false })))}
-              className="rounded-full bg-[var(--ios-surface)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ios-ink-2)] active:scale-95"
-            >
-              清空
-            </button>
-            <span className="text-[10.5px] tabular-nums text-[var(--ios-ink-3)]">
-              已选 {checkedCount}/{items.length}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h4 className="truncate text-[12.5px] font-semibold tracking-tight text-[var(--ios-ink-2)]">
+              {title}
+            </h4>
+            <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ios-orange)]">
+              {checkedCount}/{items.length}
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              setItems((prev) => prev.map((i) => ({ ...i, checked: !allChecked })))
+            }
+            className="shrink-0 text-[12px] font-medium text-[var(--ios-orange)] transition-opacity active:opacity-60"
+          >
+            {allChecked ? '取消全选' : '全部勾选'}
+          </button>
         </div>
 
-        <div className="divide-y divide-[var(--border-default,rgba(24,24,27,0.08))] overflow-hidden rounded-xl border border-[var(--border-default,rgba(24,24,27,0.09))] bg-[var(--ios-surface)]">
-          {items.map((item) => {
+        <div className="overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
+          {items.map((item, idx) => {
             const isOpen = expandedIds.has(item.id)
             return (
               <div
                 key={item.id}
-                className={`transition-colors ${item.checked ? '' : 'bg-[var(--ios-surface-2)]/30'}`}
+                className={idx > 0 ? 'border-t border-[var(--ios-border)]' : ''}
               >
-                <div className="flex w-full items-center gap-2 px-3 py-2.5">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleExpand(item.id)}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left active:scale-[0.99]"
-                  >
-                    <span
-                      className={`min-w-0 truncate text-[12px] font-semibold transition-colors ${
-                        item.checked ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-2)]'
-                      }`}
-                    >
-                      {item.warning ? '⚠️ ' : ''}
-                      {item.title}
-                    </span>
-                    <motion.svg
-                      animate={{ rotate: isOpen ? 180 : 0 }}
-                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                      viewBox="0 0 16 16"
-                      width={14}
-                      height={14}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="shrink-0 text-[var(--ios-ink-3)]"
-                      aria-hidden="true"
-                    >
-                      <path d="m4 6 4 4 4-4" />
-                    </motion.svg>
-                  </button>
+                <div className="flex min-h-[48px] w-full items-center gap-3 px-3.5 py-2.5">
                   <button
                     type="button"
                     aria-label={item.checked ? `取消勾选 ${item.title}` : `勾选 ${item.title}`}
@@ -348,13 +331,60 @@ export function OpeningPreForm({
                         prev.map((x) => (x.id === item.id ? { ...x, checked: !x.checked } : x))
                       )
                     }}
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold transition active:scale-90 ${
+                    className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full transition-all active:scale-90 ${
                       item.checked
-                        ? 'bg-[var(--primary,#2563EB)] text-white shadow-sm'
-                        : 'bg-[var(--ios-surface-2)] text-transparent'
+                        ? 'bg-[var(--ios-lime)] text-[var(--ios-lime-ink,#090b14)] shadow-sm'
+                        : 'border border-[var(--ios-border)] bg-[var(--ios-surface-2)]'
                     }`}
                   >
-                    ✓
+                    {item.checked ? (
+                      <svg
+                        viewBox="0 0 14 14"
+                        width={12}
+                        height={12}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M2.8 7.3 5.7 10.2 11.4 4.2" />
+                      </svg>
+                    ) : null}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleExpand(item.id)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left active:opacity-70"
+                  >
+                    <span
+                      className={`min-w-0 truncate text-[13.5px] leading-snug transition-colors ${
+                        item.checked
+                          ? 'font-medium text-[var(--ios-ink)]'
+                          : 'font-normal text-[var(--ios-ink-2)]'
+                      }`}
+                    >
+                      {item.title}
+                    </span>
+                    <motion.svg
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      viewBox="0 0 16 16"
+                      width={15}
+                      height={15}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0 text-[var(--ios-ink-3)]"
+                      aria-hidden="true"
+                    >
+                      <path d="m4 6 4 4 4-4" />
+                    </motion.svg>
                   </button>
                 </div>
 
@@ -367,16 +397,16 @@ export function OpeningPreForm({
                       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="px-3 pb-3 pt-0.5">
+                      <div className="px-3.5 pb-3.5 pt-0.5">
                         <textarea
-                          rows={Math.min(12, Math.max(2, item.text.split('\n').length))}
+                          rows={Math.min(10, Math.max(2, item.text.split('\n').length))}
                           value={item.text}
                           onChange={(e) =>
                             setItems((prev) =>
                               prev.map((x) => (x.id === item.id ? { ...x, text: e.target.value } : x))
                             )
                           }
-                          className="w-full resize-none rounded-lg bg-[var(--ios-surface-2)]/75 px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--ios-ink)] focus:outline-none"
+                          className="w-full resize-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-surface-2)] px-3 py-2.5 text-[12.5px] leading-[1.65] text-[var(--ios-ink)] focus:outline-none"
                         />
                       </div>
                     </motion.div>
@@ -391,68 +421,70 @@ export function OpeningPreForm({
   }
 
   return (
-    <div className="space-y-3">
-      {/* 基础信息：店名与督导来自运营部排班，只读不可改；日期可填 */}
-      <section className="grid grid-cols-1 gap-2 rounded-2xl bg-[var(--ios-surface-2)]/70 p-3">
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-[var(--ios-surface)] px-2.5 py-2">
-            <span className="block text-[10px] font-medium text-[var(--ios-ink-3)]">门店名称</span>
-            <input
-              type="text"
-              value={storeName}
-              readOnly
-              disabled
-              className="mt-0.5 w-full cursor-not-allowed bg-transparent text-[12px] font-semibold text-[var(--ios-ink)] focus:outline-none"
-            />
-          </div>
-          <div className="rounded-xl bg-[var(--ios-surface)] px-2.5 py-2">
-            <span className="block text-[10px] font-medium text-[var(--ios-ink-3)]">督导姓名</span>
-            <input
-              type="text"
-              value={inspectorName}
-              readOnly
-              disabled
-              className="mt-0.5 w-full cursor-not-allowed bg-transparent text-[12px] font-semibold text-[var(--ios-ink)] focus:outline-none"
-            />
-          </div>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => setDatePickerOpen((v) => !v)}
-            className="flex w-full items-center justify-between rounded-xl bg-[var(--ios-surface)] px-2.5 py-2 text-left active:scale-[0.99]"
-          >
-            <div>
-              <span className="block text-[10px] font-medium text-[var(--ios-ink-3)]">
-                填写日期（前置）
-              </span>
-              <span className="mt-0.5 block text-[12px] font-semibold tabular-nums text-[var(--ios-ink)]">
-                {fillDate}
-              </span>
-            </div>
-            <span className="rounded-full bg-[var(--min-blue-soft,#EAF3FC)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--min-blue-ink,#2270C4)]">
-              {datePickerOpen ? '收起' : '选择日期'}
+    <div className="space-y-5">
+      {/* 基础信息：单卡片 iOS Inset Grouped 列表 */}
+      <section className="space-y-2">
+        <h4 className="px-1 text-[12.5px] font-semibold tracking-tight text-[var(--ios-ink-2)]">
+          巡检信息
+        </h4>
+        <div className="overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
+          <div className="flex min-h-[46px] items-center justify-between gap-3 px-4 py-2.5">
+            <span className="text-[13px] text-[var(--ios-ink-3)]">门店名称</span>
+            <span className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
+              {storeName}
             </span>
-          </button>
-          <AnimatePresence initial={false}>
-            {datePickerOpen ? (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18 }}
-                className="overflow-hidden pt-2"
-              >
-                <MobileGlassDateTimePicker
-                  date={fillDate}
-                  onChangeDate={(nextDate) => {
-                    setFillDate(nextDate)
-                    setDatePickerOpen(false)
-                  }}
-                />
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
+          </div>
+          <div className="flex min-h-[46px] items-center justify-between gap-3 border-t border-[var(--ios-border)] px-4 py-2.5">
+            <span className="text-[13px] text-[var(--ios-ink-3)]">负责督导</span>
+            <span className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
+              {inspectorName}
+            </span>
+          </div>
+          <div className="border-t border-[var(--ios-border)]">
+            <button
+              type="button"
+              onClick={() => setDatePickerOpen((v) => !v)}
+              className="flex min-h-[46px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors active:opacity-80"
+            >
+              <span className="text-[13px] text-[var(--ios-ink-3)]">填报日期</span>
+              <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold tabular-nums text-[var(--ios-orange)]">
+                <span>{fillDate}</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  width={14}
+                  height={14}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`transition-transform ${datePickerOpen ? 'rotate-90' : ''}`}
+                  aria-hidden="true"
+                >
+                  <path d="m6 4 4 4-4 4" />
+                </svg>
+              </span>
+            </button>
+            <AnimatePresence initial={false}>
+              {datePickerOpen ? (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden px-3 pb-3"
+                >
+                  <MobileGlassDateTimePicker
+                    date={fillDate}
+                    onChangeDate={(nextDate) => {
+                      setFillDate(nextDate)
+                      setDatePickerOpen(false)
+                    }}
+                  />
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
         </div>
       </section>
 
@@ -461,97 +493,112 @@ export function OpeningPreForm({
       {renderSection('三、督导下店说明', noticeItems, setNoticeItems)}
 
       {/* 四、明日下店安排 */}
-      <section className="space-y-2 rounded-2xl bg-[var(--min-blue-soft,#EAF3FC)]/70 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-[12.5px] font-bold text-[var(--ios-ink)]">
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h4 className="text-[12.5px] font-semibold tracking-tight text-[var(--ios-ink-2)]">
             四、明日下店安排
           </h4>
-          <span className="rounded-full bg-[var(--ios-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--min-blue-ink,#2270C4)]">
-            按今日核对结果生成
-          </span>
-        </div>
-        <textarea
-          rows={10}
-          value={planText}
-          onChange={(e) => setPlanText(e.target.value)}
-          className="w-full resize-none rounded-xl bg-[var(--ios-surface)] px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--ios-ink)] focus:outline-none"
-        />
-        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => setPlanText(buildDefaultPlan(basicItems, materialItems, noticeItems))}
-            className="rounded-xl bg-[var(--ios-surface)] py-2 text-[11.5px] font-semibold text-[var(--min-blue-ink,#2270C4)] active:scale-[0.98]"
+            className="text-[12px] font-medium text-[var(--ios-orange)] active:opacity-60"
           >
-            按当前填写重新生成
+            按核对重新生成
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              setPlanText(
-                buildDefaultPlan(
-                  makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6'])),
-                  makeItems(DEFAULT_MATERIAL_ITEMS, new Set(['m1', 'm2', 'm3', 'm4', 'm5'])),
-                  makeItems(DEFAULT_NOTICE_ITEMS, new Set(['n1', 'n2', 'n3']))
+        </div>
+        <div className="overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
+          <textarea
+            rows={9}
+            value={planText}
+            onChange={(e) => setPlanText(e.target.value)}
+            className="w-full resize-none bg-transparent px-4 py-3.5 text-[12.5px] leading-[1.68] text-[var(--ios-ink)] focus:outline-none"
+          />
+          <div className="flex items-center justify-end border-t border-[var(--ios-border)] px-4 py-2">
+            <button
+              type="button"
+              onClick={() =>
+                setPlanText(
+                  buildDefaultPlan(
+                    makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6'])),
+                    makeItems(DEFAULT_MATERIAL_ITEMS, new Set(['m1', 'm2', 'm3', 'm4', 'm5'])),
+                    makeItems(DEFAULT_NOTICE_ITEMS, new Set(['n1', 'n2', 'n3']))
+                  )
                 )
-              )
-            }
-            className="rounded-xl bg-[var(--ios-surface)] py-2 text-[11.5px] font-semibold text-[var(--ios-ink-2)] active:scale-[0.98]"
-          >
-            恢复默认
-          </button>
+              }
+              className="text-[12px] font-medium text-[var(--ios-ink-3)] active:opacity-60"
+            >
+              恢复默认模板
+            </button>
+          </div>
         </div>
       </section>
 
       {/* 现场照片 */}
-      <section className="space-y-2 rounded-2xl bg-[var(--ios-surface-2)]/70 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <h4 className="text-[12.5px] font-bold text-[var(--ios-ink)]">现场照片</h4>
-            <span className="rounded-full bg-[var(--ios-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-ink-3)]">
-              最多 99 张 · {photos.length}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <h4 className="text-[12.5px] font-semibold tracking-tight text-[var(--ios-ink-2)]">
+              五、现场照片
+            </h4>
+            <span className="font-mono text-[11px] tabular-nums text-[var(--ios-ink-3)]">
+              {photos.length}/99
             </span>
           </div>
           {photos.length > 0 ? (
             <button
               type="button"
               onClick={() => setPhotos([])}
-              className="rounded-full bg-[var(--ios-surface)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ios-ink-2)] active:scale-95"
+              className="text-[12px] font-medium text-rose-500 active:opacity-60"
             >
-              清空
+              清空照片
             </button>
           ) : null}
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--ios-border)] bg-[var(--ios-surface)] text-[11px] font-medium text-[var(--ios-ink-3)] active:scale-[0.97]"
-          >
-            <span className="text-[18px] leading-none">+</span>
-            <span>拍照/上传</span>
-          </button>
-          {photos.map((src, idx) => (
-            <div key={idx} className="relative aspect-square overflow-hidden rounded-xl">
-              <img src={src} alt={`现场照片 ${idx + 1}`} className="h-full w-full object-cover" />
-              <button
-                type="button"
-                aria-label="删除照片"
-                onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-[11px] text-white"
+        <div className="rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] p-3.5 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[var(--ios-border)] bg-[var(--ios-surface-2)] text-[11.5px] font-medium text-[var(--ios-ink-3)] transition-colors active:scale-[0.97]"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width={20}
+                height={20}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                ×
-              </button>
-            </div>
-          ))}
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>添加照片</span>
+            </button>
+            {photos.map((src, idx) => (
+              <div key={idx} className="relative aspect-square overflow-hidden rounded-2xl">
+                <img src={src} alt={`现场照片 ${idx + 1}`} className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label="删除照片"
+                  onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                  className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-black/65 text-[11px] text-white backdrop-blur-sm"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={handlePhotoSelect}
+          />
         </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={handlePhotoSelect}
-        />
       </section>
     </div>
   )

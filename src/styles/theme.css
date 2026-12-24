@@ -563,8 +563,8 @@ body.workspace-active {
   position: sticky;
   top: 0;
   z-index: 40;
-  width: 232px;
-  flex: 0 0 232px;
+  width: 204px;
+  flex: 0 0 204px;
   height: 100vh;
   margin: 0;
   padding: 0;
@@ -1113,7 +1113,7 @@ body.workspace-active {
   justify-content: flex-start;
   gap: 11px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: transparent;
   color: var(--sb-text);
   font-size: 13.5px;
@@ -1201,7 +1201,7 @@ body.workspace-active {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   pointer-events: none;
   background: var(--sb-hover-bg);
 }
@@ -1214,7 +1214,7 @@ body.workspace-active {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   overflow: visible;
   background: var(--sb-active-bg);
   border: 0;
@@ -1594,7 +1594,7 @@ body.workspace-active {
     bottom: 0;
     z-index: 70;
     margin: 0;
-    border-radius: 0 20px 20px 0;
+    border-radius: 0;
     width: min(260px, 80vw);
     flex-basis: min(260px, 80vw);
     height: 100dvh;
@@ -2070,7 +2070,6 @@ body.workspace-active {
   z-index: 1;
   width: 100%;
   height: clamp(124px, 11vw, 148px);
-  padding-inline: clamp(12px, 2.5vw, 24px);
   box-sizing: border-box;
   outline: none;
 }
@@ -2254,16 +2253,16 @@ body.workspace-active {
   }
 }
 
-/* 顶栏：高不透明度柔和磨砂底，避免滚过深色 banner 时文字发糊 */
+/* 顶栏：极致通透玻璃质感，内容滚动经过时清晰透出 */
 .shell.is-minimal .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(247, 247, 250, 0.92) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
   border: 0 !important;
   box-shadow: none !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(3px) saturate(115%);
+  -webkit-backdrop-filter: blur(3px) saturate(115%);
 }
 .shell.is-minimal .topbar::after {
   content: '';
@@ -2276,18 +2275,18 @@ body.workspace-active {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(24, 24, 27, 0.06) 18%,
-    rgba(24, 24, 27, 0.06) 82%,
+    rgba(24, 24, 27, 0.05) 18%,
+    rgba(24, 24, 27, 0.05) 82%,
     transparent 100%
   );
 }
 
 [data-theme='dark'] .shell.is-minimal .topbar {
-  background: rgba(17, 19, 25, 0.92) !important;
+  background: rgba(9, 9, 12, 0.06) !important;
   border: 0 !important;
   box-shadow: none !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(3px) saturate(115%);
+  -webkit-backdrop-filter: blur(3px) saturate(115%);
 }
 [data-theme='dark'] .shell.is-minimal .topbar::after {
   background: linear-gradient(
@@ -2538,18 +2537,33 @@ body.workspace-active {
 .gsearch-popover {
   position: fixed;
   z-index: 95;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.30) 0%,
+    rgba(255, 255, 255, 0.16) 100%
+  ) !important;
+  backdrop-filter: blur(8px) saturate(1.85) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.85) !important;
+  box-shadow:
+    0 20px 48px -12px rgba(15, 23, 42, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.25);
   overflow: hidden;
 }
 [data-theme='dark'] .gsearch-popover {
-  background: rgba(16, 16, 20, 0.72);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: linear-gradient(
+    180deg,
+    rgba(24, 26, 34, 0.42) 0%,
+    rgba(16, 18, 24, 0.28) 100%
+  ) !important;
+  backdrop-filter: blur(8px) saturate(1.85) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.85) !important;
+  box-shadow:
+    0 24px 56px -12px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .gsearch-input-row {
   display: flex;
@@ -2626,13 +2640,15 @@ body.workspace-active {
   transition: background 0.12s var(--ease);
 }
 .gsearch-item.is-active {
-  background: rgba(24, 24, 27, 0.06);
+  background: rgba(255, 255, 255, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 [data-theme='dark'] .gsearch-item {
   color: rgba(255, 255, 255, 0.92);
 }
 [data-theme='dark'] .gsearch-item.is-active {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .gsearch-item-ico {
   width: 28px;
@@ -2641,12 +2657,14 @@ body.workspace-active {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: rgba(24, 24, 27, 0.045);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.04);
   color: var(--ink-2, #64748b);
 }
 [data-theme='dark'] .gsearch-item-ico {
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
 }
 .gsearch-item-main {
   flex: 1;
@@ -2710,7 +2728,7 @@ body.workspace-active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #93b4d8;
+  color: #d94436;
   animation-name: minDeptSnowFall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
@@ -2721,16 +2739,17 @@ body.workspace-active {
   display: block;
 }
 .min-dept-flake.is-crystal {
-  color: #7ea3cc;
-  filter: drop-shadow(0 0 3px rgba(126, 163, 204, 0.5));
+  color: #d94436;
+  filter: drop-shadow(0 1px 3px rgba(217, 68, 54, 0.25));
 }
 .min-dept-flake.is-star {
-  color: #9cb9da;
+  color: #e5b34c;
+  filter: drop-shadow(0 0 3px rgba(229, 179, 76, 0.45));
 }
 .min-dept-flake.is-dust {
   border-radius: 999px;
-  background: #a4bedc;
-  box-shadow: 0 0 3px rgba(164, 190, 220, 0.65);
+  background: #e8be5e;
+  box-shadow: 0 0 4px rgba(232, 190, 94, 0.55);
 }
 .min-dept-snow-bank {
   position: absolute;
@@ -2742,23 +2761,78 @@ body.workspace-active {
   display: block;
 }
 .min-dept-snow-bank path {
-  fill: rgba(214, 228, 244, 0.65);
+  fill: rgba(235, 168, 128, 0.24);
 }
 
 [data-theme='dark'] .min-dept-flake {
-  color: rgba(232, 244, 255, 0.92);
+  color: rgba(242, 248, 255, 0.9);
 }
 [data-theme='dark'] .min-dept-flake.is-crystal {
-  filter: drop-shadow(0 0 3px rgba(214, 236, 255, 0.55));
+  filter: none;
 }
 [data-theme='dark'] .min-dept-flake.is-star {
-  color: rgba(240, 248, 255, 0.88);
+  color: rgba(242, 248, 255, 0.78);
+  filter: none;
 }
 [data-theme='dark'] .min-dept-flake.is-dust {
-  background: rgba(232, 244, 255, 0.82);
+  background: rgba(245, 250, 255, 0.85);
+  box-shadow: none;
 }
 [data-theme='dark'] .min-dept-snow-bank path {
-  fill: rgba(226, 238, 252, 0.72);
+  fill: rgba(226, 238, 252, 0.18);
+}
+
+/* 浅色模式：万家灯火冉冉升起（从底部飘向顶部，保持端正不倒转） */
+.min-dept-lantern-rise {
+  position: absolute;
+  bottom: -24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation-name: minDeptLanternRise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  filter: drop-shadow(0 2px 5px rgba(224, 96, 48, 0.28));
+}
+.min-dept-lantern-rise svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.min-dept-lantern-rise.is-star {
+  filter: drop-shadow(0 0 3px rgba(229, 179, 76, 0.55));
+}
+.min-dept-lantern-rise.is-dust {
+  border-radius: 999px;
+  background: #ebb854;
+  box-shadow: 0 0 4px rgba(235, 184, 84, 0.65);
+  filter: none;
+}
+@keyframes minDeptLanternRise {
+  0% {
+    transform: translate3d(0, 14px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(calc(var(--snow-drift, 14px) * 0.6), -58px, 0) rotate(2.5deg);
+    opacity: 0.92;
+  }
+  88% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 14px), -128px, 0) rotate(-2deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .min-dept-lantern-rise {
+    animation: none;
+  }
 }
 
 @keyframes minDeptSnowFall {
@@ -3921,7 +3995,7 @@ body.workspace-active {
   height: 100%;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: transparent;
   color: var(--ink-2);
   font-size: 12px;

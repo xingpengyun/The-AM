@@ -9,38 +9,59 @@ interface Star {
   y: number
   z: number
   color: string
+  rgb: string
   baseSize: number
+  tier: 'dust' | 'star'
   twinklePhase: number
   twinkleSpeed: number
+  baseAlpha: number
 }
 
-const STAR_COLORS = [
-  '#FFFFFF',
-  '#E9D5FF',
-  '#C4B5FD',
-  '#93C5FD',
-  '#FDE68A',
-  '#A5F3FC',
-  '#FBCFE8'
+const STAR_PALETTE = [
+  { hex: '#FFFFFF', rgb: '255, 255, 255', weight: 46 },
+  { hex: '#EEF2FF', rgb: '238, 242, 255', weight: 22 },
+  { hex: '#DDD6FE', rgb: '221, 214, 254', weight: 14 },
+  { hex: '#CFFAFE', rgb: '207, 250, 254', weight: 8 },
+  { hex: '#BAE6FD', rgb: '186, 230, 253', weight: 5 },
+  { hex: '#FEF3C7', rgb: '254, 243, 199', weight: 5 }
 ] as const
 
-const IDLE_COUNT = 34
-const WARP_COUNT = 82
-const MAX_STARS = WARP_COUNT
-const IDLE_SPEED = 0.0014
-const WARP_SPEED = 0.0048
+const TOTAL_WEIGHT = STAR_PALETTE.reduce((sum, item) => sum + item.weight, 0)
 
-function resetStar(star: Star, randomDepth: boolean) {
-  // 从中心略微向外分散生成，避免星星正中贴脸闪烁
+function pickStarColor() {
+  let r = Math.random() * TOTAL_WEIGHT
+  for (const item of STAR_PALETTE) {
+    r -= item.weight
+    if (r <= 0) return item
+  }
+  return STAR_PALETTE[0]
+}
+
+const IDLE_COUNT = 82
+const WARP_COUNT = 152
+const MAX_STARS = WARP_COUNT
+const IDLE_SPEED = 0.0022
+const WARP_SPEED = 0.0072
+
+function resetStar(star: Star, randomDepth: boolean, index: number) {
+  // 极坐标分布，从中心向四周自然扩散，保留星辰扑面而来的纵深感
   const angle = Math.random() * Math.PI * 2
-  const radius = 0.06 + Math.pow(Math.random(), 0.72) * 0.94
+  const radius = 0.05 + Math.pow(Math.random(), 0.72) * 0.95
   star.x = Math.cos(angle) * radius
   star.y = Math.sin(angle) * radius
-  star.z = randomDepth ? 0.14 + Math.random() * 0.86 : 0.9 + Math.random() * 0.1
-  star.color = STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)]
-  star.baseSize = 0.65 + Math.random() * 1.15
+  star.z = randomDepth ? 0.1 + Math.random() * 0.9 : 0.88 + Math.random() * 0.12
+
+  const palette = pickStarColor()
+  star.color = palette.hex
+  star.rgb = palette.rgb
+
+  // 全部为细腻圆点：大多数是极细微尘点，少数是带微晕的亮星点
+  const isBright = index % 5 === 0
+  star.tier = isBright ? 'star' : 'dust'
+  star.baseSize = isBright ? 0.58 + Math.random() * 0.34 : 0.3 + Math.random() * 0.34
   star.twinklePhase = Math.random() * Math.PI * 2
-  star.twinkleSpeed = 0.02 + Math.random() * 0.04
+  star.twinkleSpeed = isBright ? 0.04 + Math.random() * 0.055 : 0.025 + Math.random() * 0.045
+  star.baseAlpha = isBright ? 0.78 + Math.random() * 0.22 : 0.45 + Math.random() * 0.4
 }
 
 export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayProps) {
@@ -59,17 +80,20 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-    const stars: Star[] = Array.from({ length: MAX_STARS }, () => {
+    const stars: Star[] = Array.from({ length: MAX_STARS }, (_, idx) => {
       const s: Star = {
         x: 0,
         y: 0,
         z: 1,
         color: '#FFFFFF',
-        baseSize: 1,
+        rgb: '255, 255, 255',
+        baseSize: 0.5,
+        tier: 'dust',
         twinklePhase: 0,
-        twinkleSpeed: 0.03
+        twinkleSpeed: 0.03,
+        baseAlpha: 0.6
       }
-      resetStar(s, true)
+      resetStar(s, true, idx)
       return s
     })
 
@@ -78,7 +102,7 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
     let dpr = 1
     let speed = IDLE_SPEED
     let visibleCount = IDLE_COUNT
-    let nebulaGlow = 0.18
+    let nebulaGlow = 0.14
     let rafId = 0
 
     const resize = () => {
@@ -87,7 +111,8 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
       const rect = parent.getBoundingClientRect()
       width = Math.max(1, rect.width)
       height = Math.max(1, rect.height)
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      // 保留更高 DPR，确保细小星点边缘锐利
+      dpr = Math.min(window.devicePixelRatio || 1, 2)
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       canvas.style.width = `${width}px`
@@ -99,7 +124,7 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
       const isWarp = activeRef.current
       const targetSpeed = isWarp ? WARP_SPEED : IDLE_SPEED
       const targetCount = isWarp ? WARP_COUNT : IDLE_COUNT
-      const targetGlow = isWarp ? 0.56 : 0.18
+      const targetGlow = isWarp ? 0.36 : 0.14
 
       speed += (targetSpeed - speed) * 0.08
       visibleCount += (targetCount - visibleCount) * 0.1
@@ -111,10 +136,10 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
 
       ctx.clearRect(0, 0, width, height)
 
-      // 中心紫雾星云辉光：触碰加速时柔和绽放
+      // 柔和的中心星云微光，随悬停加速轻柔绽放
       const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(width, height) * 0.72)
       grad.addColorStop(0, `rgba(139, 92, 246, ${nebulaGlow.toFixed(3)})`)
-      grad.addColorStop(0.45, `rgba(88, 28, 135, ${(nebulaGlow * 0.36).toFixed(3)})`)
+      grad.addColorStop(0.46, `rgba(88, 28, 135, ${(nebulaGlow * 0.34).toFixed(3)})`)
       grad.addColorStop(1, 'rgba(10, 8, 20, 0)')
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, width, height)
@@ -126,42 +151,61 @@ export default function AppsStarfieldOverlay({ active }: AppsStarfieldOverlayPro
         const s = stars[i]
         if (!reducedMotion) {
           s.z -= speed
-          s.twinklePhase += s.twinkleSpeed
+          s.twinklePhase += s.twinkleSpeed * (1 + warpFactor * 0.5)
         }
 
-        if (s.z <= 0.08) {
-          resetStar(s, false)
+        if (s.z <= 0.07) {
+          resetStar(s, false, i)
           continue
         }
 
         if (i >= count) continue
 
+        // 真 3D 透视投影：恢复星星由远及近、扑面而来的穿梭感
         const sx = cx + (s.x / s.z) * fov
         const sy = cy + (s.y / s.z) * fov
 
-        if (sx < -24 || sx > width + 24 || sy < -24 || sy > height + 24) {
-          resetStar(s, false)
+        if (sx < -12 || sx > width + 12 || sy < -12 || sy > height + 12) {
+          resetStar(s, false, i)
           continue
         }
 
         const depth = Math.min(1, Math.max(0, 1 - s.z))
-        const twinkle = reducedMotion ? 1 : 0.7 + 0.3 * Math.sin(s.twinklePhase)
-        const alpha = Math.min(1, depth * 1.45) * (0.68 + warpFactor * 0.32) * twinkle
-        const radius = s.baseSize * (0.45 + depth * (1.35 + warpFactor * 0.5))
+        // 远处平滑渐显，避免中心突兀闪出
+        const fadeIn = Math.min(1, depth * 2.4)
+        // 用高次幂正弦波做出明显「一闪一闪」的星光呼吸感
+        const wave = reducedMotion ? 0.8 : 0.5 + 0.5 * Math.sin(s.twinklePhase)
+        const twinkle =
+          s.tier === 'star'
+            ? 0.25 + 0.75 * Math.pow(wave, 1.8)
+            : 0.3 + 0.7 * Math.pow(wave, 1.4)
 
-        // 靠近镜头的星点附带柔和微光晕，保留精致「星星点点」质感
-        if (depth > 0.55 && radius > 1.1) {
+        const alpha = Math.min(1, fadeIn * s.baseAlpha * twinkle * (0.9 + warpFactor * 0.2))
+        if (alpha <= 0.03) continue
+
+        // 近大远小但严格限制最大半径（上限 ~1.35px），保证永远是精致的小圆点而不是大圆斑
+        const radius = Math.min(
+          1.35,
+          s.baseSize * (0.42 + depth * (0.92 + warpFactor * 0.28))
+        )
+
+        if (s.tier === 'star' && depth > 0.35) {
+          ctx.globalAlpha = 1
+          const glowR = radius * 3.2
+          const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, glowR)
+          glow.addColorStop(0, `rgba(${s.rgb}, ${(alpha * 0.48).toFixed(3)})`)
+          glow.addColorStop(0.4, `rgba(${s.rgb}, ${(alpha * 0.12).toFixed(3)})`)
+          glow.addColorStop(1, `rgba(${s.rgb}, 0)`)
+          ctx.fillStyle = glow
           ctx.beginPath()
-          ctx.arc(sx, sy, radius * 2.2, 0, Math.PI * 2)
-          ctx.fillStyle = s.color
-          ctx.globalAlpha = alpha * 0.16
+          ctx.arc(sx, sy, glowR, 0, Math.PI * 2)
           ctx.fill()
         }
 
-        ctx.beginPath()
-        ctx.arc(sx, sy, radius, 0, Math.PI * 2)
         ctx.fillStyle = s.color
         ctx.globalAlpha = alpha
+        ctx.beginPath()
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2)
         ctx.fill()
       }
 

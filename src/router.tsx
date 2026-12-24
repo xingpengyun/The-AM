@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { Navigate, Outlet, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import AppLayout from '@/App'
 import { IS_STANDALONE_LEARNER } from '@/api/client'
+import { useIsMobileViewport } from '@/lib/viewport'
 import { toast } from '@/lib/toast'
 
 const LoginView = lazy(() => import('@/views/LoginView'))
@@ -162,6 +163,12 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
 }
 
 /* 根路径 / 未知路径：优先回到刷新前停留的页面，避免被重置 */
+function WorkbenchGuard({ children }: { children: ReactNode }) {
+  const isMobileViewport = useIsMobileViewport()
+  if (!isMobileViewport) return <Navigate to="/home" replace />
+  return <>{children}</>
+}
+
 function RestoreRoute() {
   if (IS_STANDALONE_LEARNER || isExternalSession(getSession())) {
     return <Navigate to="/course-manage" replace />
@@ -180,7 +187,7 @@ export default function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />
-          <Route path="/workbench" element={<InternalOnly><MobileWorkbenchView /></InternalOnly>} />
+          <Route path="/workbench" element={<InternalOnly><WorkbenchGuard><MobileWorkbenchView /></WorkbenchGuard></InternalOnly>} />
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
           <Route path="/stores" element={<StoresGuard><StoresView /></StoresGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />

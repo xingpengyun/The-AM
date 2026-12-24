@@ -115,14 +115,14 @@ export function QuyuTaskDeck({
     return active ? [active, ...rest] : orderedCards
   })()
 
-  /* 双主题差异化实体卡色板：
-     - 浅色模式：柔和瓷感冰透色卡 + 深色高对比字，契合纯白工作台，避免高饱和霓虹色刺眼
-     - 深色模式：深邃曜石烟熏色卡 + 亮色字与微光彩边，契合 #09090B 黑曜石基调 */
+  /* 双主题淡雅实体卡色板（呼应下方 PeixunWalletCardStack 的瓷感/金属体系，略沉稳半阶以拉开主次）：
+     - 浅色模式：低饱和矿石/瓷感金属灰调，淡雅不艳丽，靠明暗层级与投影稳稳压住下方门店列表
+     - 深色模式：黑曜石玄武钢 / 枪灰 / 冷青黑曜 / 暗绯玫瑰钛 + 精致微光边，与下方暗色金属卡浑然一体 */
   const GLASS_TONE: Record<QuyuTaskDeckItem['tone'], string> = {
-    blue: 'from-[#E2ECFA] to-[#C8DBF4] text-[#3D4B61] border-[#4A78B8]/25 dark:from-[#1E2E4A] dark:to-[#131D30] dark:text-[#E2EEFC] dark:border-[#6B9FE6]/32',
-    mint: 'from-[#DAF0E6] to-[#BBE2D1] text-[#3B524A] border-[#388A6B]/25 dark:from-[#18352C] dark:to-[#0F211C] dark:text-[#D8F3E8] dark:border-[#4CC49A]/30',
-    violet: 'from-[#E4E7F8] to-[#CFD5F0] text-[#484D66] border-[#5D66B8]/25 dark:from-[#262B47] dark:to-[#171A2E] dark:text-[#E4E7FC] dark:border-[#8590E6]/30',
-    coral: 'from-[#F7E0E3] to-[#ECC4CA] text-[#63484E] border-[#B85C6C]/25 dark:from-[#3D212A] dark:to-[#241319] dark:text-[#FADCE2] dark:border-[#E07A8E]/30'
+    blue: 'from-[#E4EAF3] to-[#CDD7E6] text-[#1A2433] border-[#334E68]/[0.20] dark:from-[#2C3A4E] dark:to-[#161E29] dark:text-[#EDF3FA] dark:border-[#94B0CE]/[0.38]',
+    mint: 'from-[#E2EBE8] to-[#CBDBD5] text-[#1F2F2A] border-[#3E5C52]/[0.19] dark:from-[#243833] dark:to-[#121D1A] dark:text-[#E4F0EC] dark:border-[#7CA89B]/[0.36]',
+    violet: 'from-[#E7E9F0] to-[#D3D6E2] text-[#222534] border-[#4A4E69]/[0.18] dark:from-[#3B3F4D] dark:to-[#1C1F27] dark:text-[#F1F3F8] dark:border-[#B6BCCB]/[0.34]',
+    coral: 'from-[#F1E8E2] to-[#E1D2C9] text-[#352620] border-[#7D5E52]/[0.20] dark:from-[#47332F] dark:to-[#201614] dark:text-[#F7EAE5] dark:border-[#CE9C8F]/[0.38]'
   }
 
   return (
@@ -183,14 +183,14 @@ export function QuyuTaskDeck({
                 GLASS_TONE[card.tone]
               } ${
                 isActive
-                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.88),inset_0_-1px_0_rgba(15,23,42,0.06),0_10px_20px_-10px_rgba(15,23,42,0.22),0_2px_5px_-1px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.4),0_12px_24px_-8px_rgba(0,0,0,0.68)]'
-                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.78),inset_0_-1px_0_rgba(15,23,42,0.05),0_8px_16px_-10px_rgba(15,23,42,0.18),0_2px_4px_-1px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_20px_-8px_rgba(0,0,0,0.6)]'
+                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(15,23,42,0.06),0_12px_26px_-10px_rgba(15,23,42,0.26),0_3px_6px_-2px_rgba(15,23,42,0.10)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-1px_0_rgba(0,0,0,0.58),0_14px_28px_-10px_rgba(0,0,0,0.86),0_2px_6px_-1px_rgba(0,0,0,0.55)]'
+                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.80),inset_0_-1px_0_rgba(15,23,42,0.05),0_8px_18px_-10px_rgba(15,23,42,0.19),0_2px_4px_-1px_rgba(15,23,42,0.07)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.45),0_10px_22px_-9px_rgba(0,0,0,0.72)]'
               }`}
             >
-              {/* 斜向玻璃反光层 */}
+              {/* 柔和哑光斜向反光层 */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/10 via-white/25 to-white/50 dark:from-white/[0.02] dark:via-white/[0.05] dark:to-white/[0.11]"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-white/[0.04] via-white/[0.14] to-white/[0.32] dark:from-white/[0.01] dark:via-white/[0.04] dark:to-white/[0.09]"
               />
 
               {/* 切换为激活态时单次斜向高光扫过（0.55s，仅播放一次） */}

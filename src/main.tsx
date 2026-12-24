@@ -9,6 +9,7 @@ import './styles/tailwind.css'
 import './styles/fonts.css'
 import './styles/base.css'
 import './styles/extra.css'
+import './styles/collectorThemes.css'
 import './styles/minimal.css'
 import './styles/theme.css'
 

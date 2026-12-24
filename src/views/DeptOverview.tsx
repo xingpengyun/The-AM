@@ -10,6 +10,12 @@ import HomeTrendShaderChart from '@/components/HomeTrendShaderChart'
 import ProvinceGrowthCard from '@/components/ProvinceGrowthCard'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
+import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
+import {
+  PATROL_CATEGORIES,
+  useScopedPatrolReportCounts,
+  type PatrolCategory
+} from '@/data/patrol-reports'
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
 import { QuyuIdleStaffSection } from '@/components/QuyuIdleStaffSection'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
@@ -19,6 +25,7 @@ import DeptSnowDrift from '@/components/DeptSnowDrift'
 import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
+const ComplianceDailyScoreBoard = lazy(() => import('@/components/ComplianceDailyScoreBoard'))
 const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
 import { toast } from '@/lib/toast'
 import { useWorkspaceTheme } from '@/lib/theme'
@@ -596,6 +603,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     () => Object.values(kefuStageCounts).reduce((sum, n) => sum + n, 0),
     [kefuStageCounts]
   )
+  const compliancePatrolCounts = useScopedPatrolReportCounts()
+  const [compliancePatrolCategory, setCompliancePatrolCategory] = useState<PatrolCategory | null>(
+    null
+  )
+  const isComplianceS8Board = dept?.key === 'compliance' && focusedStageKey === 's8'
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
     if (!dept || !selectedTask) return
@@ -1390,6 +1402,33 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         ) : null
                       }
                     />
+                  ) : isComplianceS8Board ? (
+                    <CompliancePatrolBoard
+                      activeCategory={compliancePatrolCategory ?? undefined}
+                      headerRight={
+                        formHasOverflow ? (
+                          <figure className="min-scroll-ring" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-bg"
+                              />
+                              <motion.circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-indicator"
+                                style={{ pathLength: formScrollYProgress }}
+                              />
+                            </svg>
+                          </figure>
+                        ) : null
+                      }
+                    />
                   ) : selectedTask && dept && selectedTask.id !== 'yunnan-online:s5:D7-N3' ? (
                     <DeptPipelineForm
                       tasks={pipelineTasks}
@@ -1489,12 +1528,60 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       </span>
                     </button>
                   </div>
+                ) : isComplianceS8Board ? (
+                  <div className="mb-1 flex w-full shrink-0 justify-start">
+                    <button
+                      type="button"
+                      onClick={() => setCompliancePatrolCategory(null)}
+                      aria-pressed={compliancePatrolCategory === null}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 text-[12px] transition-colors ${
+                        compliancePatrolCategory === null
+                          ? 'font-semibold text-[var(--primary)]'
+                          : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>全部阶段</span>
+                      <span className="font-mono text-[11.5px] tabular-nums opacity-75">
+                        {compliancePatrolCounts.total}
+                      </span>
+                    </button>
+                  </div>
                 ) : null}
                 <div
                   ref={flowCanvasRef}
                   className="min-flow-canvas"
                 >
                   <div className="min-flow-track">
+                  {isComplianceS8Board ? (
+                    PATROL_CATEGORIES.map((cat, idx) => {
+                      const isSelected = compliancePatrolCategory === cat.key
+                      const count = compliancePatrolCounts[cat.key]
+                      const showNextConnector = idx < PATROL_CATEGORIES.length - 1
+                      return (
+                        <div key={cat.key} className="min-stage-group">
+                          <div className="min-single-pod-wrap">
+                            <div
+                              className={`min-pod min-stage-pod min-single-pod is-tone-${cat.tone}${isSelected ? ' is-selected' : ''}`}
+                              onClick={() => setCompliancePatrolCategory(cat.key)}
+                            >
+                              {count > 0 ? (
+                                <div className="min-single-head">
+                                  <div className="min-node-icons">
+                                    <span className="min-card-count-pill">{count} 份报告</span>
+                                  </div>
+                                </div>
+                              ) : null}
+                              <div className="min-single-title">{cat.stageName}</div>
+                            </div>
+                          </div>
+                          {showNextConnector ? (
+                            <div className="min-flow-connector is-down" aria-hidden="true" />
+                          ) : null}
+                        </div>
+                      )
+                    })
+                  ) : (
+                  <>
                   {flowSteps.length > 0 ? (
                     <FlowTrackBeamOverlay
                       depsKey={`${dept?.key ?? ''}-${focusedStageKey ?? 'all'}-${flowSteps.length}`}
@@ -1674,6 +1761,8 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       )
                     })
                   )}
+                  </>
+                  )}
                   </div>
                 </div>
               </div>
@@ -1686,18 +1775,22 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     </div>
                   }
                 >
-                  <DeptCustomerCalendar
-                    deptKey={dept.key}
-                    cases={visibleCases}
-                    allDeptTasks={deptTasks}
-                    scopeLabel={
-                      dept.key === 'yingjian'
-                        ? `${dept.name} · 出图记录`
-                        : isAnyAdmin(session)
-                          ? `${dept.name} · 全部人员`
-                          : `${session?.displayName ?? '当前员工'} · 我的客户`
-                    }
-                  />
+                  {dept.key === 'compliance' ? (
+                    <ComplianceDailyScoreBoard />
+                  ) : (
+                    <DeptCustomerCalendar
+                      deptKey={dept.key}
+                      cases={visibleCases}
+                      allDeptTasks={deptTasks}
+                      scopeLabel={
+                        dept.key === 'yingjian'
+                          ? `${dept.name} · 出图记录`
+                          : isAnyAdmin(session)
+                            ? `${dept.name} · 全部人员`
+                            : `${session?.displayName ?? '当前员工'} · 我的客户`
+                      }
+                    />
+                  )}
                 </Suspense>
               ) : null}
                 </>

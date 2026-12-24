@@ -292,34 +292,6 @@ export const standardTasks: StandardTask[] = [
     parent: null
   },
   {
-    id: "peixun:s8:N-10",
-    code: "N-10",
-    stage: "s8",
-    dept: "peixun",
-    name: "人力与训练管理",
-    action: "排班/训练/绩效/流失率，超阈值回连 S6",
-    iface: "—",
-    trigger: "T4 条件触发｜流失率超阈值 → 触发复训需求（回连 S6）",
-    deliverable: "月度人力报表",
-    partner: "区域运营部",
-    note: "",
-    parent: null
-  },
-  {
-    id: "peixun:s8:N-12d",
-    code: "N-12d",
-    stage: "s8",
-    dept: "peixun",
-    name: "培训任务下发追踪",
-    action: "产品/差评/食安合规/活动命中 → 派培训任务 → 追踪完成 → 回执归档",
-    iface: "—",
-    trigger: "T4 条件触发｜培训任务下发 → 培训完成回执闭环（回连 S6 复训机制）",
-    deliverable: "培训下发记录",
-    partner: "区域运营部",
-    note: "产品问题→培训任务下发",
-    parent: null
-  },
-  {
     id: "quyu:s5:1",
     code: "1",
     stage: "s5",

@@ -110,11 +110,11 @@ export default function LocationReviewModal({ item, onClose }: LocationReviewMod
                     : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
                 }`}
               >
-                {item.status === 'reviewed' ? '督导已留言' : '待督导查看'}
+                {item.status === 'reviewed' ? '主管已留言' : '待主管查看'}
               </span>
             </div>
             <p className="mt-1 text-[12px] text-[var(--min-ink-3)]">
-              提交人：{item.submitter} · 指派区域督导：{item.supervisor} · {fmtTime(item.createdAt)}
+              提交人：{item.submitter} · 指派区域主管：{item.supervisor} · {fmtTime(item.createdAt)}
             </p>
           </div>
           <button

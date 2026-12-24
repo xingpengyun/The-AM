@@ -382,27 +382,44 @@ function TreeConnector({
   )
 }
 
-/* 完成度圆圈：0% 空心蓝环 → 子集部分完成时顺时针描蓝弧 → 100% 实心蓝圆+白勾 */
+/* 5×5 马赛克点阵完成状态指示器（参考 Install / Build / Check）：
+   idle → 浅灰点阵（部分完成时点亮蓝点）
+   spinning → 蓝色点阵顺时针旋转跑马灯
+   done / 100% → 翠绿像素对勾 */
+const MOSAIC_CHECK = new Set(['0,4', '1,3', '2,2', '3,1', '2,0'])
+const MOSAIC_RING_ORDER = [
+  '0,0', '0,1', '0,2', '0,3', '0,4',
+  '1,4', '2,4', '3,4', '4,4',
+  '4,3', '4,2', '4,1', '4,0',
+  '3,0', '2,0', '1,0'
+]
+
 function ProgressRing({
   value,
   size = 18,
-  color = 'var(--min-blue)',
-  strokeWidth = 2.3,
-  active = false
+  active = false,
+  phase = 'idle'
 }: {
   value: number // 0-100
   size?: number
   color?: string
   strokeWidth?: number
-  active?: boolean // 当前节点：蓝色高亮
+  active?: boolean
+  phase?: 'idle' | 'spinning' | 'done'
 }) {
   const pct = Math.max(0, Math.min(100, value))
-  const full = pct >= 100
-  const s = strokeWidth / 2
-  const e = 24 - s
-  /* 从顶部起笔、顺时针一周的圆形路径（便于按百分比描边） */
-  const ringPath = `M12 ${s} A${12 - s} ${12 - s} 0 1 1 12 ${e} A${12 - s} ${12 - s} 0 1 1 12 ${s} Z`
-  const arcColor = active ? 'var(--min-blue)' : color
+  const isDone = phase === 'done' || (phase === 'idle' && pct >= 100)
+  const isSpinning = phase === 'spinning'
+  const filledCount = !isDone && !isSpinning && pct > 0 ? Math.max(1, Math.round((pct / 100) * 16)) : 0
+  const gap = 1.2
+  const cell = (24 - gap * 4) / 5
+  const cells: Array<{ r: number; c: number; key: string }> = []
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      cells.push({ r, c, key: `${r},${c}` })
+    }
+  }
+
   return (
     <svg
       width={size}
@@ -410,38 +427,74 @@ function ProgressRing({
       viewBox="0 0 24 24"
       className="relative shrink-0"
       role="img"
-      aria-label={`完成度 ${Math.round(pct)}%`}
+      aria-label={isDone ? '已完成' : isSpinning ? '完成中' : `完成度 ${Math.round(pct)}%`}
     >
-      <path d={ringPath} fill={full ? 'var(--min-blue)' : 'var(--surface)'} stroke="none" />
-      <path
-        d={ringPath}
-        fill="none"
-        stroke="var(--min-blue)"
-        strokeWidth={strokeWidth}
-        opacity={full ? 1 : pct > 0 ? 0.24 : active ? 0.48 : 0.36}
-      />
-      {pct > 0 && !full ? (
-        <path
-          d={ringPath}
-          fill="none"
-          pathLength={100}
-          stroke={arcColor}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={`${pct} 100`}
-          style={{ transition: 'stroke-dasharray 0.3s ease' }}
-        />
-      ) : null}
-      {full ? (
-        <path
-          d="M17 8.5 10.5 15 7 11.5"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth={2.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : null}
+      {cells.map(({ r, c, key }) => {
+        const x = c * (cell + gap)
+        const y = r * (cell + gap)
+        const ringIdx = MOSAIC_RING_ORDER.indexOf(key)
+
+        if (isDone) {
+          const isCheck = MOSAIC_CHECK.has(key)
+          return (
+            <rect
+              key={key}
+              x={x}
+              y={y}
+              width={cell}
+              height={cell}
+              rx={0.9}
+              fill={isCheck ? '#16a34a' : 'currentColor'}
+              fillOpacity={isCheck ? 1 : 0.14}
+              style={{
+                transition: 'fill 160ms ease, fill-opacity 160ms ease',
+                transitionDelay: isCheck ? `${(4 - c) * 28}ms` : '0ms'
+              }}
+            />
+          )
+        }
+
+        if (isSpinning) {
+          const isEdge = ringIdx >= 0
+          return (
+            <rect
+              key={key}
+              x={x}
+              y={y}
+              width={cell}
+              height={cell}
+              rx={0.9}
+              fill={isEdge ? '#2563eb' : 'currentColor'}
+              fillOpacity={isEdge ? 0.16 : 0.08}
+            >
+              {isEdge ? (
+                <animate
+                  attributeName="fill-opacity"
+                  values="1;0.55;0.14;0.14;0.14;1"
+                  dur="0.64s"
+                  begin={`${(-ringIdx * (0.64 / MOSAIC_RING_ORDER.length)).toFixed(3)}s`}
+                  repeatCount="indefinite"
+                />
+              ) : null}
+            </rect>
+          )
+        }
+
+        const isPartial = ringIdx >= 0 && ringIdx < filledCount
+        return (
+          <rect
+            key={key}
+            x={x}
+            y={y}
+            width={cell}
+            height={cell}
+            rx={0.9}
+            fill={isPartial ? 'var(--min-blue)' : 'currentColor'}
+            fillOpacity={isPartial ? 0.92 : active ? 0.24 : 0.18}
+            style={{ transition: 'fill 200ms ease, fill-opacity 200ms ease' }}
+          />
+        )
+      })}
     </svg>
   )
 }
@@ -725,13 +778,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
     storeId: string
     targetStage: string
     advancesStore: boolean
+    phase: 'spinning' | 'done'
   } | null>(null)
   const completeTimerRef = useRef<number | null>(null)
+  const completePhaseTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     return () => {
       if (completeTimerRef.current !== null) {
         window.clearTimeout(completeTimerRef.current)
+      }
+      if (completePhaseTimerRef.current !== null) {
+        window.clearTimeout(completePhaseTimerRef.current)
       }
     }
   }, [])
@@ -1066,8 +1124,17 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       taskId: task.id,
       storeId: store.id,
       targetStage,
-      advancesStore
+      advancesStore,
+      phase: 'spinning'
     })
+
+    // 阶段 1：蓝色点阵旋转跑马灯（650ms）→ 阶段 2：定格绿色像素对勾（550ms）→ 再归档跳转
+    completePhaseTimerRef.current = window.setTimeout(() => {
+      completePhaseTimerRef.current = null
+      setCompletingInfo((prev) =>
+        prev && prev.taskId === task.id ? { ...prev, phase: 'done' } : prev
+      )
+    }, 650)
 
     completeTimerRef.current = window.setTimeout(() => {
       completeTimerRef.current = null
@@ -1094,7 +1161,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
       } else {
         toast(`「${store.name}」已记录完成「${task.title}」`, 'success')
       }
-    }, 160)
+    }, 1200)
   }
 
   const handleCompleteTask = (store: StoreRecord, task: StoreMilestoneTask) => {
@@ -1510,6 +1577,11 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                       }
                                       size={18}
                                       active={isCurrentTask}
+                                      phase={
+                                        isCompleting && completingInfo
+                                          ? completingInfo.phase
+                                          : 'idle'
+                                      }
                                     />
                                     <span
                                       className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-[6px] text-white"
@@ -1771,9 +1843,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                               className="flex w-full items-center justify-between rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--surface)]/65 px-3 py-2 text-[11.5px] font-medium text-[var(--min-ink-3)] transition-colors hover:border-[var(--line)] hover:text-[var(--min-ink-2)]"
                             >
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--min-blue)] text-white">
-                                  <Ico name="check" size={10} strokeWidth={2.5} />
-                                </span>
+                                <ProgressRing value={100} size={15} phase="done" />
                                 已完成 {completedTasks.length} 项
                               </span>
                               <span className="inline-flex items-center gap-1 text-[11px]">
@@ -1808,9 +1878,7 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 opacity-75 transition-opacity hover:opacity-100"
                                         >
                                           <div className="flex min-w-0 items-center gap-2.5">
-                                            <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[var(--min-blue)] text-white">
-                                              <Ico name="check" size={10} strokeWidth={2.5} />
-                                            </span>
+                                            <ProgressRing value={100} size={16} phase="done" />
                                             <span
                                               className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] text-white"
                                               style={{ backgroundColor: nextStyle.solid }}

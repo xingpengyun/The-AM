@@ -1,0 +1,890 @@
+/* ============================================================
+   10 阶「窗边光影与天气」移动端皮肤与氛围系统
+   data-window-theme="window-1" .. "window-10"（兼容 data-theme="window-1" .. "window-10"）
+
+   核心设计约束：
+   1. 视频封面（.win-video-card）100% 清晰锐利，严禁在缩略图上叠加毛玻璃或糊层
+   2. 视觉重点集中在：全屏氛围底层 / 顶栏与筛选与推荐卡 / 悬浮底栏 / 视频卡片外框与角标 / 前景边缘氛围层
+   3. 预留 /themes/window-{n}.jpg 壁纸槽位，缺失时自动呈现高质感渐变回退
+   ============================================================ */
+
+/* ── window-1【晨雾初醒】清透浅灰白 ── */
+[data-window-theme='window-1'],
+[data-theme='window-1'] {
+  --theme-accent: #4f6b73;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #e7eef0;
+  --theme-wallpaper: url('/themes/window-1.jpg'),
+    radial-gradient(ellipse 92% 60% at 8% 0%, rgba(255, 255, 255, 0.96) 0%, rgba(226, 236, 240, 0.72) 48%, transparent 82%),
+    linear-gradient(168deg, #f3f7f8 0%, #e4ecee 52%, #d4e0e4 100%);
+  --theme-glass-bg: rgba(255, 255, 255, 0.62);
+  --theme-glass-border: rgba(255, 255, 255, 0.85);
+  --theme-card-border: rgba(130, 155, 165, 0.42);
+  --theme-card-shadow: 0 10px 24px -10px rgba(45, 68, 76, 0.18);
+  --theme-badge-bg: rgba(244, 248, 249, 0.88);
+  --theme-badge-ink: #274048;
+  --theme-pill-bg: rgba(248, 251, 252, 0.88);
+  --theme-pill-ink: #1e333a;
+  --theme-dock-bg: rgba(246, 250, 251, 0.56);
+  --theme-dock-border: rgba(255, 255, 255, 0.9);
+  --theme-dock-blur: 20px;
+  --theme-dock-pill-bg: rgba(79, 107, 115, 0.18);
+  --theme-dock-pill-ink: #274048;
+  --theme-dock-glow: 0 4px 16px -4px rgba(79, 107, 115, 0.32);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(255, 255, 255, 0.78);
+  --ios-surface-2: rgba(226, 236, 239, 0.86);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #1e2d32;
+  --ios-ink-2: #4a6068;
+  --ios-ink-3: #6c828a;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(79, 107, 115, 0.16);
+  --ios-accent-text: #365058;
+}
+
+/* ── window-2【微风白纱】轻盈窗纱 ── */
+[data-window-theme='window-2'],
+[data-theme='window-2'] {
+  --theme-accent: #4c736b;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #eaf0ee;
+  --theme-wallpaper: url('/themes/window-2.jpg'),
+    radial-gradient(ellipse 88% 58% at 18% 0%, rgba(255, 255, 255, 0.98) 0%, rgba(224, 236, 232, 0.76) 46%, transparent 80%),
+    linear-gradient(155deg, #f6f9f8 0%, #e7f0ed 50%, #d4e2de 100%);
+  --theme-glass-bg: rgba(255, 255, 255, 0.64);
+  --theme-glass-border: rgba(255, 255, 255, 0.88);
+  --theme-card-border: rgba(112, 146, 138, 0.40);
+  --theme-card-shadow: 0 10px 24px -10px rgba(42, 68, 63, 0.18);
+  --theme-badge-bg: rgba(246, 250, 249, 0.88);
+  --theme-badge-ink: #24403a;
+  --theme-pill-bg: rgba(248, 252, 250, 0.90);
+  --theme-pill-ink: #1d3530;
+  --theme-dock-bg: rgba(245, 250, 248, 0.54);
+  --theme-dock-border: rgba(255, 255, 255, 0.92);
+  --theme-dock-blur: 20px;
+  --theme-dock-pill-bg: rgba(76, 115, 107, 0.18);
+  --theme-dock-pill-ink: #23413b;
+  --theme-dock-glow: 0 4px 16px -4px rgba(76, 115, 107, 0.34);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(255, 255, 255, 0.80);
+  --ios-surface-2: rgba(230, 239, 236, 0.88);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #1f2e2c;
+  --ios-ink-2: #4b615e;
+  --ios-ink-3: #6c827f;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(76, 115, 107, 0.16);
+  --ios-accent-text: #385952;
+}
+
+/* ── window-3【晴日百叶】重点打磨：浅暖米白墙面 + 斜向百叶窗阳光阴影 ── */
+[data-window-theme='window-3'],
+[data-theme='window-3'] {
+  --theme-accent: #a87442;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #efe4d2;
+  --theme-wallpaper: url('/themes/window-3.jpg'),
+    radial-gradient(ellipse 84% 58% at 88% 6%, rgba(255, 240, 200, 0.92) 0%, rgba(238, 212, 168, 0.56) 44%, transparent 78%),
+    repeating-linear-gradient(
+      34deg,
+      rgba(255, 248, 228, 0.72) 0px,
+      rgba(255, 248, 228, 0.72) 22px,
+      rgba(168, 116, 66, 0.22) 22px,
+      rgba(168, 116, 66, 0.22) 48px
+    ),
+    linear-gradient(158deg, #faf2e4 0%, #efe2cc 52%, #e2cfa9 100%);
+  --theme-glass-bg: rgba(255, 250, 240, 0.62);
+  --theme-glass-border: rgba(255, 244, 224, 0.88);
+  --theme-card-border: rgba(168, 116, 66, 0.36);
+  --theme-card-shadow: 0 12px 26px -10px rgba(120, 78, 36, 0.24);
+  --theme-badge-bg: rgba(255, 248, 236, 0.90);
+  --theme-badge-ink: #6e4622;
+  --theme-pill-bg: rgba(255, 249, 239, 0.92);
+  --theme-pill-ink: #3c2614;
+  --theme-dock-bg: rgba(255, 248, 234, 0.60);
+  --theme-dock-border: rgba(255, 238, 205, 0.92);
+  --theme-dock-blur: 20px;
+  --theme-dock-pill-bg: rgba(168, 116, 66, 0.22);
+  --theme-dock-pill-ink: #6a421e;
+  --theme-dock-glow: 0 6px 20px -4px rgba(168, 116, 66, 0.42);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(255, 251, 244, 0.78);
+  --ios-surface-2: rgba(242, 230, 212, 0.88);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #312113;
+  --ios-ink-2: #6b4e32;
+  --ios-ink-3: #927252;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(168, 116, 66, 0.18);
+  --ios-accent-text: #8c5a2c;
+}
+
+/* ── window-4【初春细雨】冷雾磨砂 ── */
+[data-window-theme='window-4'],
+[data-theme='window-4'] {
+  --theme-accent: #38657c;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #d9e5eb;
+  --theme-wallpaper: url('/themes/window-4.jpg'),
+    radial-gradient(ellipse 86% 62% at 22% 0%, rgba(235, 246, 252, 0.88) 0%, rgba(182, 208, 222, 0.48) 50%, transparent 82%),
+    linear-gradient(168deg, #e7f0f4 0%, #d2e1e8 54%, #b9ced8 100%);
+  --theme-glass-bg: rgba(238, 246, 250, 0.56);
+  --theme-glass-border: rgba(255, 255, 255, 0.78);
+  --theme-card-border: rgba(56, 101, 124, 0.34);
+  --theme-card-shadow: 0 12px 26px -10px rgba(32, 64, 82, 0.24);
+  --theme-badge-bg: rgba(235, 245, 250, 0.88);
+  --theme-badge-ink: #1f4457;
+  --theme-pill-bg: rgba(242, 249, 252, 0.90);
+  --theme-pill-ink: #173545;
+  --theme-dock-bg: rgba(226, 239, 246, 0.54);
+  --theme-dock-border: rgba(255, 255, 255, 0.84);
+  --theme-dock-blur: 22px;
+  --theme-dock-pill-bg: rgba(56, 101, 124, 0.20);
+  --theme-dock-pill-ink: #1a3e52;
+  --theme-dock-glow: 0 6px 18px -4px rgba(56, 101, 124, 0.38);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(245, 249, 252, 0.68);
+  --ios-surface-2: rgba(218, 232, 240, 0.82);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #182c38;
+  --ios-ink-2: #3a5b6d;
+  --ios-ink-3: #5f7f90;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(56, 101, 124, 0.16);
+  --ios-accent-text: #2a5266;
+}
+
+/* ── window-5【绿荫斑驳】温润玻璃 ── */
+[data-window-theme='window-5'],
+[data-theme='window-5'] {
+  --theme-accent: #3a6e4f;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #dce8de;
+  --theme-wallpaper: url('/themes/window-5.jpg'),
+    radial-gradient(ellipse 68% 48% at 88% 8%, rgba(252, 246, 202, 0.72) 0%, transparent 68%),
+    radial-gradient(ellipse 84% 58% at 14% 92%, rgba(132, 178, 146, 0.42) 0%, transparent 72%),
+    linear-gradient(164deg, #edf4ee 0%, #dae8dc 54%, #c2d8c7 100%);
+  --theme-glass-bg: rgba(245, 251, 246, 0.58);
+  --theme-glass-border: rgba(255, 255, 255, 0.80);
+  --theme-card-border: rgba(58, 110, 79, 0.34);
+  --theme-card-shadow: 0 12px 26px -10px rgba(34, 68, 47, 0.22);
+  --theme-badge-bg: rgba(242, 250, 243, 0.88);
+  --theme-badge-ink: #224b33;
+  --theme-pill-bg: rgba(247, 252, 248, 0.90);
+  --theme-pill-ink: #193826;
+  --theme-dock-bg: rgba(235, 245, 237, 0.56);
+  --theme-dock-border: rgba(255, 255, 255, 0.85);
+  --theme-dock-blur: 20px;
+  --theme-dock-pill-bg: rgba(58, 110, 79, 0.20);
+  --theme-dock-pill-ink: #1f452e;
+  --theme-dock-glow: 0 6px 18px -4px rgba(58, 110, 79, 0.36);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(250, 253, 250, 0.72);
+  --ios-surface-2: rgba(224, 238, 227, 0.84);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #182d20;
+  --ios-ink-2: #3b5d47;
+  --ios-ink-3: #61826c;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(58, 110, 79, 0.16);
+  --ios-accent-text: #2a553b;
+}
+
+/* ── window-6【梅雨听窗】雾面玻璃 ── */
+[data-window-theme='window-6'],
+[data-theme='window-6'] {
+  --theme-accent: #315f70;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #cfdce0;
+  --theme-wallpaper: url('/themes/window-6.jpg'),
+    radial-gradient(ellipse 84% 58% at 50% 0%, rgba(234, 244, 248, 0.84) 0%, rgba(162, 188, 198, 0.44) 52%, transparent 82%),
+    linear-gradient(170deg, #e1eaed 0%, #ccd9de 52%, #b0c4cc 100%);
+  --theme-glass-bg: rgba(235, 243, 246, 0.50);
+  --theme-glass-border: rgba(255, 255, 255, 0.72);
+  --theme-card-border: rgba(255, 255, 255, 0.68);
+  --theme-card-shadow: 0 12px 28px -10px rgba(26, 54, 66, 0.26);
+  --theme-badge-bg: rgba(226, 238, 242, 0.88);
+  --theme-badge-ink: #1b3f4d;
+  --theme-pill-bg: rgba(236, 244, 247, 0.90);
+  --theme-pill-ink: #15323d;
+  --theme-dock-bg: rgba(220, 234, 239, 0.48);
+  --theme-dock-border: rgba(255, 255, 255, 0.80);
+  --theme-dock-blur: 24px;
+  --theme-dock-pill-bg: rgba(49, 95, 112, 0.22);
+  --theme-dock-pill-ink: #183a47;
+  --theme-dock-glow: 0 6px 20px -4px rgba(49, 95, 112, 0.40);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(242, 247, 248, 0.62);
+  --ios-surface-2: rgba(214, 228, 233, 0.76);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #172b33;
+  --ios-ink-2: #365662;
+  --ios-ink-3: #5b7985;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(49, 95, 112, 0.18);
+  --ios-accent-text: #264c5a;
+}
+
+/* ── window-7【秋日银杏】暖透玻璃 ── */
+[data-window-theme='window-7'],
+[data-theme='window-7'] {
+  --theme-accent: #b86b1e;
+  --theme-accent-ink: #ffffff;
+  --theme-bg: #f1e0c4;
+  --theme-wallpaper: url('/themes/window-7.jpg'),
+    radial-gradient(ellipse 88% 60% at 88% 6%, rgba(255, 220, 128, 0.86) 0%, rgba(232, 168, 74, 0.40) 46%, transparent 78%),
+    linear-gradient(156deg, #faf0de 0%, #f0ddc0 52%, #e0be8a 100%);
+  --theme-glass-bg: rgba(255, 248, 234, 0.58);
+  --theme-glass-border: rgba(255, 236, 198, 0.84);
+  --theme-card-border: rgba(184, 107, 30, 0.36);
+  --theme-card-shadow: 0 12px 28px -10px rgba(132, 74, 18, 0.28);
+  --theme-badge-bg: rgba(255, 246, 226, 0.90);
+  --theme-badge-ink: #76420f;
+  --theme-pill-bg: rgba(255, 248, 232, 0.92);
+  --theme-pill-ink: #422409;
+  --theme-dock-bg: rgba(255, 243, 220, 0.58);
+  --theme-dock-border: rgba(255, 228, 178, 0.90);
+  --theme-dock-blur: 22px;
+  --theme-dock-pill-bg: rgba(184, 107, 30, 0.22);
+  --theme-dock-pill-ink: #713e0c;
+  --theme-dock-glow: 0 6px 20px -4px rgba(184, 107, 30, 0.44);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(255, 249, 239, 0.74);
+  --ios-surface-2: rgba(242, 224, 196, 0.84);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #341f0d;
+  --ios-ink-2: #724922;
+  --ios-ink-3: #997044;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(184, 107, 30, 0.18);
+  --ios-accent-text: #945212;
+}
+
+/* ── window-8【暮色橘光】深色过渡里程碑 ── */
+[data-window-theme='window-8'],
+[data-theme='window-8'] {
+  --theme-accent: #e89b5d;
+  --theme-accent-ink: #241710;
+  --theme-bg: #2a2220;
+  --theme-wallpaper: url('/themes/window-8.jpg'),
+    radial-gradient(ellipse 84% 64% at 96% 24%, rgba(236, 146, 78, 0.56) 0%, rgba(196, 102, 58, 0.28) 44%, transparent 78%),
+    radial-gradient(ellipse 68% 52% at 8% 88%, rgba(112, 74, 62, 0.36) 0%, transparent 72%),
+    linear-gradient(152deg, #282120 0%, #382a25 52%, #483329 100%);
+  --theme-glass-bg: rgba(46, 36, 33, 0.56);
+  --theme-glass-border: rgba(255, 212, 168, 0.28);
+  --theme-card-border: rgba(255, 206, 158, 0.30);
+  --theme-card-shadow: 0 14px 30px -10px rgba(12, 6, 4, 0.54);
+  --theme-badge-bg: rgba(42, 30, 26, 0.78);
+  --theme-badge-ink: #f8e3cc;
+  --theme-pill-bg: rgba(34, 24, 21, 0.80);
+  --theme-pill-ink: #faf0e4;
+  --theme-dock-bg: rgba(40, 30, 27, 0.58);
+  --theme-dock-border: rgba(255, 212, 168, 0.34);
+  --theme-dock-blur: 22px;
+  --theme-dock-pill-bg: rgba(232, 155, 93, 0.28);
+  --theme-dock-pill-ink: #ffe6ca;
+  --theme-dock-glow: 0 0 22px -2px rgba(232, 155, 93, 0.48);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(46, 37, 34, 0.72);
+  --ios-surface-2: rgba(66, 52, 46, 0.80);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #f6eee5;
+  --ios-ink-2: #decab6;
+  --ios-ink-3: #ad9480;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(232, 155, 93, 0.24);
+  --ios-accent-text: #f3b27e;
+}
+
+/* ── window-9【夜雨书房】典藏深色 ── */
+[data-window-theme='window-9'],
+[data-theme='window-9'] {
+  --theme-accent: #cfa668;
+  --theme-accent-ink: #1b150c;
+  --theme-bg: #1b2228;
+  --theme-wallpaper: url('/themes/window-9.jpg'),
+    radial-gradient(ellipse 76% 62% at 92% 4%, rgba(244, 184, 96, 0.44) 0%, rgba(204, 148, 72, 0.18) 42%, transparent 74%),
+    radial-gradient(ellipse 72% 60% at 10% 90%, rgba(62, 92, 114, 0.34) 0%, transparent 72%),
+    linear-gradient(168deg, #212a32 0%, #192026 52%, #13191e 100%);
+  --theme-glass-bg: rgba(28, 36, 43, 0.56);
+  --theme-glass-border: rgba(226, 206, 174, 0.24);
+  --theme-card-border: rgba(210, 224, 236, 0.26);
+  --theme-card-shadow: 0 14px 32px -10px rgba(6, 10, 14, 0.60);
+  --theme-badge-bg: rgba(22, 29, 36, 0.80);
+  --theme-badge-ink: #e8eef2;
+  --theme-pill-bg: rgba(18, 24, 30, 0.82);
+  --theme-pill-ink: #f0f4f7;
+  --theme-dock-bg: rgba(24, 31, 38, 0.58);
+  --theme-dock-border: rgba(218, 192, 148, 0.32);
+  --theme-dock-blur: 24px;
+  --theme-dock-pill-bg: rgba(207, 166, 104, 0.26);
+  --theme-dock-pill-ink: #f5dfc0;
+  --theme-dock-glow: 0 0 22px -2px rgba(244, 184, 96, 0.44);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(30, 38, 45, 0.70);
+  --ios-surface-2: rgba(44, 54, 62, 0.80);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #ecf1f4;
+  --ios-ink-2: #c4d1da;
+  --ios-ink-3: #8c9eaa;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(207, 166, 104, 0.22);
+  --ios-accent-text: #e3c18c;
+}
+
+/* ── window-10【雪夜暖灯】终极旗舰：暖炭冬夜 + 右上角斜射琥珀暖灯 ── */
+[data-window-theme='window-10'],
+[data-theme='window-10'] {
+  --theme-accent: #e8b16d;
+  --theme-accent-ink: #1e140a;
+  --theme-bg: #171a20;
+  --theme-wallpaper: url('/themes/window-10.jpg'),
+    radial-gradient(ellipse 80% 62% at 94% 2%, rgba(248, 196, 118, 0.56) 0%, rgba(226, 158, 78, 0.26) 38%, transparent 72%),
+    radial-gradient(ellipse 68% 54% at 8% 84%, rgba(92, 116, 148, 0.30) 0%, transparent 70%),
+    linear-gradient(156deg, #1d2129 0%, #191b20 48%, #261e1a 100%);
+  --theme-glass-bg: rgba(32, 30, 34, 0.50);
+  --theme-glass-border: rgba(246, 214, 168, 0.34);
+  --theme-card-border: rgba(246, 214, 168, 0.28);
+  --theme-card-shadow: 0 16px 34px -10px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(246, 214, 168, 0.08);
+  --theme-badge-bg: rgba(24, 22, 24, 0.80);
+  --theme-badge-ink: #f7dfc0;
+  --theme-pill-bg: rgba(20, 18, 20, 0.84);
+  --theme-pill-ink: #faf2e6;
+  --theme-dock-bg: rgba(28, 26, 30, 0.56);
+  --theme-dock-border: rgba(246, 214, 168, 0.42);
+  --theme-dock-blur: 24px;
+  --theme-dock-pill-bg: rgba(232, 177, 109, 0.30);
+  --theme-dock-pill-ink: #ffe9c7;
+  --theme-dock-glow: 0 0 26px -2px rgba(232, 177, 109, 0.56), inset 0 1px 0 rgba(255, 236, 205, 0.55);
+
+  --ios-bg: var(--theme-bg);
+  --ios-surface: rgba(34, 34, 38, 0.62);
+  --ios-surface-2: rgba(50, 46, 50, 0.78);
+  --ios-border: var(--theme-card-border);
+  --ios-ink: #f8f2e9;
+  --ios-ink-2: #e0d3c2;
+  --ios-ink-3: #ac9e8e;
+  --ios-orange: var(--theme-accent);
+  --ios-lime: var(--theme-accent);
+  --ios-lime-ink: var(--theme-accent-ink);
+  --ios-lime-soft: rgba(232, 177, 109, 0.24);
+  --ios-accent-text: #f3c88f;
+}
+
+/* ============================================================
+   位置 1：全屏氛围底层（壁纸槽位 /themes/window-{n}.jpg + 高质感渐变回退）
+   ============================================================ */
+.win-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--theme-bg);
+  background-image: var(--theme-wallpaper);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.win-bg-layer.is-contained {
+  position: absolute;
+}
+
+/* ============================================================
+   位置 2：顶部控制栏（日历/搜索/+号）、筛选胶囊、推荐卡真磨砂材质
+   ============================================================ */
+[data-window-theme] .ios-glass,
+[data-theme^='window-'] .ios-glass {
+  background: var(--theme-glass-bg) !important;
+  border: 1px solid var(--theme-glass-border) !important;
+  backdrop-filter: blur(18px) saturate(1.45) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.45) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 10px 24px -10px rgba(0, 0, 0, 0.16) !important;
+}
+
+[data-window-theme] .ios-segment,
+[data-theme^='window-'] .ios-segment {
+  background: var(--theme-glass-bg) !important;
+  border: 1px solid var(--theme-glass-border) !important;
+  backdrop-filter: blur(18px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.4) !important;
+}
+
+[data-window-theme] .win-hero-card,
+[data-theme^='window-'] .win-hero-card {
+  border: 1px solid var(--theme-glass-border) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    var(--theme-card-shadow) !important;
+}
+
+[data-window-theme] .ios-card:not(.win-video-card),
+[data-theme^='window-'] .ios-card:not(.win-video-card) {
+  border: 1px solid var(--theme-card-border) !important;
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: var(--theme-card-shadow) !important;
+}
+
+/* 跟随主题主色的进度条与强调胶囊 */
+[data-window-theme] .win-accent-bar,
+[data-theme^='window-'] .win-accent-bar {
+  background: var(--theme-accent) !important;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--theme-accent) 65%, transparent);
+}
+
+/* ============================================================
+   位置 3：悬浮底部导航栏（材质焦点）
+   ============================================================ */
+[data-window-theme] .ios-dock,
+[data-theme^='window-'] .ios-dock {
+  background: var(--theme-dock-bg) !important;
+  border: 1px solid var(--theme-dock-border) !important;
+  backdrop-filter: blur(var(--theme-dock-blur)) saturate(1.65) !important;
+  -webkit-backdrop-filter: blur(var(--theme-dock-blur)) saturate(1.65) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 16px 34px -10px rgba(0, 0, 0, 0.30) !important;
+}
+
+[data-window-theme] .ios-dock-pill,
+[data-theme^='window-'] .ios-dock-pill {
+  background: var(--theme-dock-pill-bg) !important;
+  color: var(--theme-dock-pill-ink) !important;
+  border: 1px solid var(--theme-dock-border) !important;
+  box-shadow: var(--theme-dock-glow) !important;
+}
+
+/* ============================================================
+   位置 4：视频封面卡片“只换框架、不糊内容”（严禁模糊遮罩）
+   ============================================================ */
+[data-window-theme] .win-video-card,
+[data-theme^='window-'] .win-video-card {
+  border: 1px solid var(--theme-card-border) !important;
+  box-shadow: var(--theme-card-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-window-theme] .win-video-badge,
+[data-window-theme] .win-video-icon,
+[data-theme^='window-'] .win-video-badge,
+[data-theme^='window-'] .win-video-icon {
+  background: var(--theme-badge-bg) !important;
+  color: var(--theme-badge-ink) !important;
+  border: 1px solid var(--theme-card-border) !important;
+}
+
+[data-window-theme] .win-video-title-pill,
+[data-theme^='window-'] .win-video-title-pill {
+  background: var(--theme-pill-bg) !important;
+  color: var(--theme-pill-ink) !important;
+  border: 1px solid var(--theme-card-border) !important;
+}
+[data-window-theme] .win-video-title-pill span,
+[data-theme^='window-'] .win-video-title-pill span {
+  color: var(--theme-pill-ink) !important;
+}
+
+/* ============================================================
+   位置 5：肉眼可见的轻量前景氛围层（z-index: 5，opacity 0.35–0.70）
+   ============================================================ */
+.win-fg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.win-fg-layer.is-contained {
+  position: absolute;
+}
+
+/* window-2 微风白纱：明显可见的半透柔白光带左右轻拂 */
+@keyframes winCurtainSweep {
+  0%, 100% {
+    transform: translate3d(-10%, 0, 0);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(12%, 0, 0);
+    opacity: 0.68;
+  }
+}
+.win-curtain-beam {
+  position: absolute;
+  inset: -12% -20%;
+  background: linear-gradient(
+    112deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.58) 42%,
+    rgba(220, 238, 232, 0.34) 56%,
+    transparent 74%
+  );
+  filter: blur(14px);
+  animation: winCurtainSweep 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* window-3 晴日百叶：清晰斜向阳光条纹缓慢推移 */
+@keyframes winBlindsDrift {
+  0%, 100% {
+    transform: translate3d(-14px, -10px, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(20px, 14px, 0);
+    opacity: 0.66;
+  }
+}
+.win-blinds-beam {
+  position: absolute;
+  inset: -26%;
+  background: repeating-linear-gradient(
+    34deg,
+    rgba(255, 246, 218, 0.46) 0px,
+    rgba(255, 246, 218, 0.46) 24px,
+    rgba(168, 116, 66, 0.14) 24px,
+    rgba(168, 116, 66, 0.14) 50px
+  );
+  filter: blur(6px);
+  animation: winBlindsDrift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* window-8 / window-9 / window-10 暖光呼吸（夕阳 / 台灯） */
+@keyframes winWarmHalo {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.46;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.68;
+  }
+}
+.win-sunset-beam {
+  position: absolute;
+  top: -12%;
+  right: -14%;
+  width: 78%;
+  height: 52%;
+  background: radial-gradient(
+    ellipse at 82% 24%,
+    rgba(248, 162, 92, 0.56) 0%,
+    rgba(226, 126, 64, 0.24) 44%,
+    transparent 74%
+  );
+  animation: winWarmHalo 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.win-lamp-beam {
+  position: absolute;
+  top: -10%;
+  right: -12%;
+  width: 76%;
+  height: 46%;
+  background: radial-gradient(
+    ellipse at 86% 10%,
+    rgba(252, 206, 128, 0.64) 0%,
+    rgba(232, 166, 86, 0.28) 40%,
+    transparent 72%
+  );
+  animation: winWarmHalo 8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 尊重减弱动态偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .win-curtain-beam,
+  .win-blinds-beam,
+  .win-sunset-beam,
+  .win-lamp-beam,
+  .brand-default-glint::after {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
+   云阿蛮默认品牌主题：data-theme="default"（移动端 8pt 极简规范 · 统一深色字阶）
+   - 全屏壁纸叠加柔和暖白空气感薄纱，保留松墨绿琉璃韵味同时保证整页深墨字 100% 清晰
+   - 全页统一单一字阶（#18241F / #56665F / #86948D），杜绝黑白字混杂跳色
+   - 视频封面 100% 清晰锐利，零毛玻璃遮挡
+   ============================================================ */
+[data-ios-skin='skin-default'][data-theme='default'] {
+  --brand-pine: #0b5d3e;
+  --brand-pine-deep: #14261f;
+  --brand-ink: #18241f;
+  --brand-ink-muted: #66756e;
+  --brand-gold: #c49354;
+  --brand-gold-soft: #f4e1bf;
+  --brand-paper: #f6f5f2;
+
+  --ios-bg: var(--brand-paper);
+  --ios-surface: rgba(255, 255, 255, 0.92);
+  --ios-surface-2: rgba(242, 241, 237, 0.92);
+  --ios-ink: var(--brand-ink);
+  --ios-ink-2: #4b5b54;
+  --ios-ink-3: var(--brand-ink-muted);
+  --ios-border: rgba(18, 35, 28, 0.08);
+  --ios-orange: var(--brand-pine);
+  --ios-lime: var(--brand-pine);
+  --ios-lime-ink: #ffffff;
+  --ios-lime-soft: rgba(11, 93, 62, 0.1);
+}
+
+/* 1. 全屏底层壁纸：柔和暖白薄纱柔化顶部/底部重色，让琉璃质感成为安静背景而非视觉干扰 */
+.brand-default-wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #f6f5f2;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(246, 245, 242, 0.72) 0%,
+      rgba(246, 245, 242, 0.56) 18%,
+      rgba(246, 245, 242, 0.42) 52%,
+      rgba(246, 245, 242, 0.58) 84%,
+      rgba(246, 245, 242, 0.68) 100%
+    ),
+    url('/themes/default-brand.jpg');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.brand-default-wallpaper.is-contained {
+  position: absolute;
+}
+
+/* 轻量顶部金线微光（极克制，不抢内容视线） */
+@keyframes brandGoldGlint {
+  0%, 100% {
+    transform: translate3d(-115%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.42;
+  }
+  34% {
+    transform: translate3d(135%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(135%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.brand-default-glint {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 180px;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.brand-default-glint.is-contained {
+  position: absolute;
+}
+.brand-default-glint::after {
+  content: '';
+  position: absolute;
+  top: 12%;
+  left: 0;
+  width: 38%;
+  height: 64px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(196, 147, 84, 0.24) 50%,
+    transparent 100%
+  );
+  filter: blur(12px);
+  animation: brandGoldGlint 6s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* 2. 顶部区域：统一极简浅白磨砂 + 深墨松黑字，与整页字阶完全一致 */
+[data-ios-skin='skin-default'][data-theme='default'] .brand-status-bar {
+  color: #18241f;
+}
+
+[data-ios-skin='skin-default'][data-theme='default'] .ios-glass {
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(20px) saturate(1.2) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.2) !important;
+  border: 1px solid rgba(18, 35, 28, 0.08) !important;
+  color: #18241f !important;
+  box-shadow: 0 4px 16px -6px rgba(18, 35, 28, 0.08) !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .ios-glass svg,
+[data-ios-skin='skin-default'][data-theme='default'] .ios-glass button {
+  color: #394b44 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .ios-glass input {
+  color: #18241f !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .ios-glass input::placeholder {
+  color: #7c8b84 !important;
+}
+
+[data-ios-skin='skin-default'][data-theme='default'] .brand-top-action {
+  background: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(18, 35, 28, 0.08) !important;
+  color: #18241f !important;
+  box-shadow: 0 2px 10px -4px rgba(18, 35, 28, 0.08);
+}
+
+/* 顶部推荐卡：纯净暖白卡片 + 细微香槟金边 + 克制留白 */
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card {
+  background: rgba(255, 255, 255, 0.9) !important;
+  background-image: none !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid rgba(196, 147, 84, 0.28) !important;
+  box-shadow: 0 8px 24px -10px rgba(11, 93, 62, 0.12) !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card .ios-hero-title {
+  color: #18241f !important;
+  text-shadow: none !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card p {
+  color: #5f6f68 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card > div:first-child > span {
+  background: rgba(11, 93, 62, 0.08) !important;
+  color: #0b5d3e !important;
+  border: 0 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card > div:first-child button {
+  background: rgba(18, 35, 28, 0.06) !important;
+  color: #394b44 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card .win-accent-bar {
+  background: linear-gradient(90deg, #0b5d3e 0%, #c49354 100%) !important;
+  box-shadow: none !important;
+}
+[data-ios-skin='skin-default'][data-theme='default']
+  .win-hero-card
+  button[aria-label^='切换到第']:not(.win-accent-bar) {
+  background: rgba(18, 35, 28, 0.14) !important;
+}
+
+/* 推荐卡主按钮「立即学习」 */
+[data-ios-skin='skin-default'][data-theme='default'] .brand-cta-btn {
+  position: relative;
+  overflow: hidden;
+  background: #0b5d3e !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  box-shadow: 0 4px 12px -4px rgba(11, 93, 62, 0.36);
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .brand-cta-btn:active {
+  transform: scale(0.96);
+  box-shadow: 0 0 0 3px rgba(196, 147, 84, 0.26);
+}
+
+/* 3. 中间内容区与视频卡片（统一简洁字色，去掉多余套壳） */
+[data-ios-skin='skin-default'][data-theme='default'] .brand-section-title {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  color: #18241f !important;
+}
+
+[data-ios-skin='skin-default'][data-theme='default'] .ios-segment {
+  background: rgba(255, 255, 255, 0.84) !important;
+  border: 1px solid rgba(18, 35, 28, 0.08) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+[data-ios-skin='skin-default'][data-theme='default'] .ios-lime-pill {
+  background: #0b5d3e !important;
+  color: #ffffff !important;
+}
+
+/* 通用卡片：纯白柔和无边框感（避免灰边套壳） */
+[data-ios-skin='skin-default'][data-theme='default'] .ios-card:not(.win-video-card):not(.win-hero-card) {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(18, 35, 28, 0.06);
+  box-shadow: 0 4px 16px -8px rgba(18, 35, 28, 0.08);
+}
+
+/* 视频封面 100% 清晰锐利，零糊层 */
+[data-ios-skin='skin-default'][data-theme='default'] .win-video-card {
+  border: 1px solid rgba(18, 35, 28, 0.08) !important;
+  box-shadow: 0 6px 18px -6px rgba(18, 35, 28, 0.1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-video-badge,
+[data-ios-skin='skin-default'][data-theme='default'] .win-video-icon {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0b5d3e !important;
+  border: 0 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-video-title-pill {
+  background: rgba(16, 34, 27, 0.82) !important;
+  color: #f8f7f4 !important;
+  border: 0 !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .win-video-title-pill span {
+  color: #f8f7f4 !important;
+}
+
+/* 4. 底部悬浮 Tab 栏：沉稳深墨松绿磨砂 + 暖白香槟金高亮 */
+[data-ios-skin='skin-default'][data-theme='default'] .brand-floating-dock {
+  background: rgba(15, 42, 32, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.3) !important;
+  border: 1px solid rgba(226, 198, 150, 0.24) !important;
+  box-shadow: 0 12px 30px -6px rgba(10, 30, 22, 0.34) !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .brand-dock-item {
+  color: rgba(244, 242, 237, 0.62) !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .brand-dock-item[data-active='true'] {
+  color: #f6e7cb !important;
+}
+[data-ios-skin='skin-default'][data-theme='default'] .brand-dock-active-pill {
+  background: rgba(246, 231, 203, 0.16) !important;
+  border: 1px solid rgba(246, 231, 203, 0.22);
+  box-shadow: none;
+}

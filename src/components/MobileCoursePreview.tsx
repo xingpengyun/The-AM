@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import '@/styles/windowThemes.css'
 import AchievementBadgeSvg from '@/components/AchievementBadgeSvg'
 import Ico from '@/components/Ico'
 import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
@@ -158,7 +159,7 @@ function ProgressRing({ pct, active }: { pct: number; active: boolean }) {
           cy="17"
           r={r}
           fill="none"
-          stroke={safe >= 100 || active || safe > 0 ? '#d9ff3f' : 'rgba(255,255,255,0.28)'}
+          stroke={safe >= 100 || active || safe > 0 ? 'var(--theme-accent, var(--ios-lime))' : 'rgba(255,255,255,0.28)'}
           strokeWidth="2.8"
           strokeLinecap="round"
           strokeDasharray={c}
@@ -702,6 +703,8 @@ export default function MobileCoursePreview({
   const screenBody = (
     <div
       data-ios-skin={activeSkin.id}
+      data-theme={!activeSkin.collectorTheme ? 'default' : undefined}
+      data-collector-theme={activeSkin.collectorTheme}
       style={{
         ...(activeSkin.vars as CSSProperties),
         background: activeSkin.screenBg,
@@ -721,7 +724,18 @@ export default function MobileCoursePreview({
           : 'min-h-[100dvh] w-full flex-1 rounded-none border-0'
       } ${justSynced ? 'ring-2 ring-[var(--ios-orange)] ring-offset-2 ring-offset-[var(--paper)]' : ''}`}
     >
-      <SkinThemeMotif skinId={activeSkin.id} variant="screen" />
+      <SkinThemeMotif
+        skinId={activeSkin.id}
+        variant="screen"
+        layer="bg"
+        contained={mode === 'phone'}
+      />
+      <SkinThemeMotif
+        skinId={activeSkin.id}
+        variant="screen"
+        layer="fg"
+        contained={mode === 'phone'}
+      />
 
       {/* 手机内居中毛玻璃弹窗提示 */}
       {phoneNotice ? (
@@ -789,26 +803,22 @@ export default function MobileCoursePreview({
           </filter>
         </defs>
       </svg>
-      {/* 支付宝风格顶部丝绸曲线装饰层 */}
-      <svg
-        viewBox="0 0 380 180"
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[180px] w-full opacity-90"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M0,0 L380,0 L380,108 C305,152 210,64 118,108 C55,138 18,120 0,96 Z"
-          fill={activeSkin.silkTint}
-        />
-        <path
-          d="M0,0 L380,0 L380,76 C290,118 220,38 112,78 C54,99 20,86 0,68 Z"
-          fill={activeSkin.silkTint}
-          opacity="0.7"
-        />
-      </svg>
+      {/* 默认品牌主题：全屏三段式松墨绿琉璃壁纸 + 顶部 6s 香槟金细流光（不影响其他 10 套成就皮肤） */}
+      {!activeSkin.collectorTheme ? (
+        <>
+          <div
+            aria-hidden="true"
+            className={`brand-default-wallpaper ${mode === 'phone' ? 'is-contained' : ''}`}
+          />
+          <div
+            aria-hidden="true"
+            className={`brand-default-glint ${mode === 'phone' ? 'is-contained' : ''}`}
+          />
+        </>
+      ) : null}
       {/* iOS 状态栏 + 灵动岛 */}
       {mode === 'phone' ? (
-        <div className="flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-[11px] font-semibold tracking-tight text-[var(--ios-ink)]">
+        <div className="brand-status-bar relative z-10 flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-[11px] font-semibold tracking-tight text-[var(--ios-ink)]">
           <span className="tabular-nums">7:18</span>
           <div className="h-[22px] w-[86px] rounded-full border border-white/10 bg-black" aria-hidden="true" />
           <div className="flex items-center gap-1.5 text-[10px] font-bold">
@@ -821,7 +831,7 @@ export default function MobileCoursePreview({
       ) : null}
 
       {/* 主体内容容器：首页顶部玻璃胶囊悬浮在滚动区之上，内容可从顶部玻璃与底部 Dock 背后透出 */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
           <div
             className={`pointer-events-none inset-x-0 top-0 z-20 ${
@@ -831,29 +841,6 @@ export default function MobileCoursePreview({
             }`}
           >
             <div className="pointer-events-auto flex items-center gap-2">
-            {mode === 'responsive' && onExitToAdmin ? (
-              <button
-                type="button"
-                onClick={onExitToAdmin}
-                aria-label="返回管理后台"
-                title="返回管理后台"
-                className="ios-glass grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-all duration-200 active:scale-90"
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width={18}
-                  height={18}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M10 3.5 5.5 8 10 12.5" />
-                </svg>
-              </button>
-            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -1036,7 +1023,7 @@ export default function MobileCoursePreview({
               ? { transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)' }
               : undefined
         }
-        className={`flex-1 overflow-y-auto no-scrollbar ${
+        className={`relative z-10 flex-1 overflow-y-auto no-scrollbar ${
           mode === 'responsive'
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
                 !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
@@ -1850,8 +1837,8 @@ export default function MobileCoursePreview({
               ] as const
 
               return (
-                <div className="space-y-3.5">
-                  {/* 顶部全幅轮播图 Banner（参考图顶部大图排布） */}
+                <div className="space-y-4">
+                  {/* 顶部全幅轮播图 Banner */}
                   {slide ? (
                     <div
                       style={
@@ -1865,7 +1852,7 @@ export default function MobileCoursePreview({
                               background: 'linear-gradient(135deg, #1b1538 0%, #4c2db8 58%, #0d1326 100%)'
                             }
                       }
-                      className="ios-card relative flex min-h-[138px] flex-col justify-between overflow-hidden rounded-[22px] p-4"
+                      className="ios-card win-hero-card relative flex min-h-[138px] flex-col justify-between overflow-hidden rounded-[22px] p-4"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
@@ -1933,7 +1920,9 @@ export default function MobileCoursePreview({
                               onClick={() => setCarouselIdx(idx)}
                               aria-label={`切换到第 ${idx + 1} 张`}
                               className={`h-1.5 rounded-full transition-all duration-300 ${
-                                idx === activeIdx ? 'w-5 bg-[#d9ff3f]' : 'w-1.5 bg-white/35'
+                                idx === activeIdx
+                                  ? 'win-accent-bar w-5 bg-[var(--theme-accent,var(--ios-lime))]'
+                                  : 'w-1.5 bg-white/35'
                               }`}
                             />
                           ))}
@@ -1952,7 +1941,7 @@ export default function MobileCoursePreview({
                               progressLabel: '精选轮播进入'
                             })
                           }}
-                          className="rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-sm hover:bg-white/28"
+                          className="brand-cta-btn rounded-full bg-white/18 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-sm hover:bg-white/28"
                         >
                           立即学习 →
                         </button>
@@ -1960,10 +1949,10 @@ export default function MobileCoursePreview({
                     </div>
                   ) : null}
 
-                  {/* 下方：我的课程 双列画廊卡片（底部深色半透标题条 + ↗ 箭头，复刻参考图排布） */}
-                  <div className="space-y-2.5">
+                  {/* 下方：我的课程 双列画廊卡片 */}
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2 px-0.5">
-                      <h2 className="shrink-0 text-[15px] font-bold tracking-tight text-[var(--ios-ink)]">
+                      <h2 className="brand-section-title shrink-0 text-[15px] font-bold tracking-tight text-[var(--ios-ink)]">
                         我的课程 ({visibleCourseCards.length})
                       </h2>
                       <div
@@ -2022,7 +2011,7 @@ export default function MobileCoursePreview({
                     </div>
 
                     <div
-                      className={`grid gap-2.5 ${
+                      className={`grid gap-3 ${
                         mode === 'responsive'
                           ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
                           : 'grid-cols-2'
@@ -2068,24 +2057,24 @@ export default function MobileCoursePreview({
                                   }
                                 : { background: bgFallback }
                             }
-                            className="ios-card group relative flex min-h-[144px] flex-col justify-between overflow-hidden rounded-[20px] p-2.5 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97]"
+                            className="win-video-card group relative flex min-h-[144px] flex-col justify-between overflow-hidden rounded-[20px] p-2.5 text-left transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.97]"
                           >
-                            {/* 顶部角标：左份数 + 右类型图标 */}
+                            {/* 顶部角标：左份数 + 右类型图标（只换边框与角标底色，不糊封面） */}
                             <div className="flex items-center justify-between">
-                              <span className="rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold text-white backdrop-blur-sm">
+                              <span className="win-video-badge rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold text-white">
                                 {fileCount} 份
                               </span>
-                              <span className="grid h-6 w-6 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm">
+                              <span className="win-video-icon grid h-6 w-6 place-items-center rounded-full bg-black/40 text-white/90">
                                 <Ico name={TYPE_META[course.type].icon} size={12} />
                               </span>
                             </div>
 
-                            {/* 底部半透明深色标题条 + 右侧 ↗ 箭头（完全复刻参考图样式） */}
-                            <div className="mt-auto flex items-center justify-between gap-1.5 rounded-xl bg-black/55 px-2.5 py-1.5 backdrop-blur-md">
+                            {/* 底部标题胶囊 + 右侧 ↗ 箭头 */}
+                            <div className="win-video-title-pill mt-auto flex items-center justify-between gap-1.5 rounded-xl bg-black/55 px-2.5 py-1.5">
                               <span className="truncate text-[11.5px] font-semibold text-white">
                                 {course.title}
                               </span>
-                              <span className="shrink-0 text-[11px] font-bold text-white/85 transition-transform group-hover:translate-x-0.5">
+                              <span className="shrink-0 text-[11px] font-bold opacity-85 transition-transform group-hover:translate-x-0.5">
                                 ↗
                               </span>
                             </div>
@@ -2101,10 +2090,7 @@ export default function MobileCoursePreview({
         ) : dockTab === 'exam' ? (
           /* ==================== Tab 2：考试（复刻图一 Evenings + 图二 荧光绿日期/模块条） ==================== */
           <div className="space-y-4 pt-1">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[24px] font-bold tracking-tight text-[var(--ios-ink)]">
-                随堂考核
-              </h2>
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setQuizAnswer(null)}
@@ -2234,10 +2220,7 @@ export default function MobileCoursePreview({
         ) : dockTab === 'explore' ? (
           /* ==================== Tab 3：探索（全国学习进度排行 + 100 名段位成就墙） ==================== */
           <div className="space-y-3.5 pt-1">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[22px] font-bold tracking-tight text-[var(--ios-ink)]">
-                排行与成就
-              </h2>
+            <div className="flex items-center justify-end">
               <span className="ios-lime-pill rounded-full px-2.5 py-0.5 text-[10.5px] font-bold">
                 第 {learnerRanking.rank} 名 · 超越 {learnerRanking.beatPercent}%
               </span>
@@ -2341,7 +2324,7 @@ export default function MobileCoursePreview({
                       onClick={() => selectTitleTier(previewTier === t.tier ? null : t.tier)}
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-semibold transition-colors ${
                         previewTier === t.tier
-                          ? 'bg-[#d9ff3f] text-[#090b14]'
+                          ? 'bg-[var(--ios-lime)] text-[var(--ios-lime-ink,#090b14)]'
                           : 'bg-black/25 text-white/80 hover:bg-black/40'
                       }`}
                     >
@@ -2894,10 +2877,6 @@ export default function MobileCoursePreview({
         ) : (
           /* ==================== Tab 4：设置 ==================== */
           <div className="space-y-4 pt-1">
-            <h2 className="text-[24px] font-bold tracking-tight text-[var(--ios-ink)]">
-              学习设置
-            </h2>
-
             <div className="ios-card flex items-center gap-3 rounded-[22px] p-4">
               <div className="ios-orange-card grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold">
                 {(session?.displayName ?? '学').slice(0, 1)}
@@ -3069,7 +3048,7 @@ export default function MobileCoursePreview({
             <button
               type="button"
               onClick={() => setScoreFormulaOpen(false)}
-              className="min-h-[44px] w-full rounded-2xl bg-[#d9ff3f] text-[13px] font-bold text-[#090b14] transition active:scale-[0.98]"
+              className="min-h-[44px] w-full rounded-2xl bg-[#d9ff3f] text-[13px] font-bold text-[var(--ios-lime-ink,#090b14)] transition active:scale-[0.98]"
             >
               知道了
             </button>
@@ -3160,7 +3139,7 @@ export default function MobileCoursePreview({
                 type="button"
                 disabled={pwdSaving}
                 onClick={() => void handleSaveMyPassword()}
-                className="min-h-[42px] flex-1 rounded-2xl bg-[#d9ff3f] text-[12.5px] font-bold text-[#090b14] transition active:scale-[0.98] disabled:opacity-60"
+                className="min-h-[42px] flex-1 rounded-2xl bg-[#d9ff3f] text-[12.5px] font-bold text-[var(--ios-lime-ink,#090b14)] transition active:scale-[0.98] disabled:opacity-60"
               >
                 {pwdSaving ? '保存中…' : '确认修改'}
               </button>
@@ -3259,14 +3238,38 @@ export default function MobileCoursePreview({
   }
 
   return (
-    <div
-      style={{
-        background: activeSkin.bezelBg,
-        boxShadow: `0 0 0 1.5px ${activeSkin.bezelRing}, 0 28px 56px -14px rgba(4, 6, 18, 0.5)`
-      }}
-      className="ios-bezel mx-auto w-full max-w-[384px]"
-    >
-      {screenBody}
+    <div className="mx-auto flex w-full max-w-[384px] flex-col items-center gap-3">
+      <div
+        style={{
+          background: activeSkin.bezelBg,
+          boxShadow: `0 0 0 1.5px ${activeSkin.bezelRing}, 0 28px 56px -14px rgba(4, 6, 18, 0.5)`
+        }}
+        className="ios-bezel w-full"
+      >
+        {screenBody}
+      </div>
+
+      {/* 临时皮肤预览切换条（仅显示在手机模拟器下方，便于逐阶对比 window-1 ~ window-10，不影响 App 内布局） */}
+      <div className="flex w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-black/[0.04] p-1.5 dark:bg-white/[0.06]">
+        {COURSE_SKINS.map((skin) => {
+          const active = activeSkin.id === skin.id
+          return (
+            <button
+              key={`preview-${skin.id}`}
+              type="button"
+              onClick={() => selectSkin(skin.id)}
+              title={`${skin.collectorTheme ?? skin.id} · ${skin.shortName}`}
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition active:scale-95 ${
+                active
+                  ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                  : 'text-slate-600 hover:bg-black/[0.06] dark:text-slate-300 dark:hover:bg-white/[0.08]'
+              }`}
+            >
+              {skin.shortName}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

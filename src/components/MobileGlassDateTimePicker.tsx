@@ -149,7 +149,7 @@ export default function MobileGlassDateTimePicker({
               }}
               className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[12px] tabular-nums transition active:scale-90 ${
                 selected
-                  ? 'bg-[var(--ios-lime)] font-bold text-[#090b14] shadow-sm'
+                  ? 'bg-[var(--ios-lime)] font-bold text-[var(--ios-lime-ink,#090b14)] shadow-sm'
                   : cell.inMonth
                     ? 'font-medium text-[var(--ios-ink)] hover:bg-[var(--ios-surface)]'
                     : 'text-[var(--ios-ink-3)]/45'

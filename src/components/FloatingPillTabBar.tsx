@@ -1,5 +1,7 @@
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
+import { SPRING_PILL } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 export type FloatingPillTabItem = {
@@ -34,7 +36,7 @@ export function FloatingPillTabBar({
     <nav
       aria-label={ariaLabel}
       className={cn(
-        'pointer-events-auto inline-flex items-center rounded-full backdrop-blur-[8px] backdrop-saturate-150',
+        'brand-floating-dock pointer-events-auto inline-flex items-center rounded-full backdrop-blur-[8px] backdrop-saturate-150',
         isDarkTone
           ? 'bg-[#12151E]/46 text-white shadow-[0_12px_34px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_0_0_1px_rgba(255,255,255,0.12)]'
           : [
@@ -57,37 +59,51 @@ export function FloatingPillTabBar({
             type="button"
             aria-label={label}
             aria-current={isActive ? 'page' : undefined}
+            data-active={isActive ? 'true' : 'false'}
             onClick={() => onSelect(key)}
             className={cn(
-              'flex flex-1 min-w-0 flex-col items-center justify-center rounded-full select-none',
-              'transition-[background-color,color,transform] duration-150 active:scale-[0.96]',
+              'brand-dock-item relative flex flex-1 min-w-0 flex-col items-center justify-center rounded-full select-none',
+              'transition-[color,transform] duration-150 active:scale-[0.96]',
               isDarkTone
                 ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70'
                 : 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent,#3B5BDB)]',
               isLarge ? 'gap-0.5 px-2.5 py-2' : 'gap-0.5 px-1.5 py-1.5',
               isDarkTone
                 ? isActive
-                  ? 'bg-white/[0.18] text-white'
-                  : 'bg-transparent text-white/65 hover:text-white/90'
+                  ? 'text-white'
+                  : 'text-white/65 hover:text-white/90'
                 : isActive
-                  ? 'bg-black/[0.08] text-[var(--accent,#3B5BDB)] dark:bg-white/[0.14]'
-                  : 'bg-transparent text-[var(--text-primary,#14181F)]/75 hover:text-[var(--text-primary,#14181F)] dark:text-[var(--text-primary,#F1F3F7)]/75 dark:hover:text-[var(--text-primary,#F1F3F7)]'
+                  ? 'text-[var(--accent,#3B5BDB)]'
+                  : 'text-[var(--text-primary,#14181F)]/75 hover:text-[var(--text-primary,#14181F)] dark:text-[var(--text-primary,#F1F3F7)]/75 dark:hover:text-[var(--text-primary,#F1F3F7)]'
             )}
           >
-            <Ico
-              name={icon}
-              size={isLarge ? 21 : 19}
-              strokeWidth={isActive ? 2.1 : 1.75}
-              weight={isActive ? 'fill' : 'regular'}
-            />
-            <span
-              className={cn(
-                'max-w-full truncate leading-tight tracking-tight',
-                isLarge ? 'text-[11px]' : 'text-[10px]',
-                isActive ? 'font-semibold' : 'font-medium'
-              )}
-            >
-              {label}
+            {isActive ? (
+              <motion.span
+                layoutId="floating-dock-active-pill"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+                className={cn(
+                  'brand-dock-active-pill pointer-events-none absolute inset-0 rounded-full',
+                  isDarkTone ? 'bg-white/[0.18]' : 'bg-black/[0.08] dark:bg-white/[0.14]'
+                )}
+              />
+            ) : null}
+            <span className="relative z-10 flex flex-col items-center justify-center gap-0.5">
+              <Ico
+                name={icon}
+                size={isLarge ? 21 : 19}
+                strokeWidth={isActive ? 2.1 : 1.75}
+                weight={isActive ? 'fill' : 'regular'}
+              />
+              <span
+                className={cn(
+                  'max-w-full truncate leading-tight tracking-tight',
+                  isLarge ? 'text-[11px]' : 'text-[10px]',
+                  isActive ? 'font-semibold' : 'font-medium'
+                )}
+              >
+                {label}
+              </span>
             </span>
           </button>
         )

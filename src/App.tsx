@@ -9,12 +9,14 @@ import MobileTabBar from '@/components/MobileTabBar'
 import Ico from '@/components/Ico'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
+import MobileFloatingSwitcher from '@/components/MobileFloatingSwitcher'
+import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
 import { useIsMobileViewport } from '@/lib/viewport'
-import { getSession, isExternalSession } from '@/utils/auth'
+import { canAccessModule, getSession, isExternalSession } from '@/utils/auth'
 
 const SIDEBAR_COLLAPSED_KEY = 'bonbon:sidebar-collapsed'
 
@@ -64,7 +66,10 @@ export default function AppLayout() {
     location.pathname.startsWith('/inspection') ||
     location.pathname.startsWith('/training') ||
     location.pathname.startsWith('/course-manage')
-  const isExternalUser = isExternalSession(getSession())
+  const session = getSession()
+  const isExternalUser = isExternalSession(session)
+  const canSwitchAcademy =
+    !IS_STANDALONE_LEARNER && !isExternalUser && canAccessModule('course_manage', session)
   const isMobileViewport = useIsMobileViewport()
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
@@ -129,6 +134,7 @@ export default function AppLayout() {
         <main className="w-full flex-1">
           <Outlet />
         </main>
+        {canSwitchAcademy ? <MobileFloatingSwitcher /> : null}
         <Toaster />
       </div>
     )
@@ -175,6 +181,7 @@ export default function AppLayout() {
           </motion.div>
         </main>
         <MobileTabBar />
+        {canSwitchAcademy ? <MobileFloatingSwitcher /> : null}
         <AssignmentPushPopup />
         <Toaster />
       </div>

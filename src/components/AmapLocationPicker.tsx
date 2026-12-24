@@ -305,7 +305,7 @@ export default function AmapLocationPicker({
             <Ico name="map" size={20} className="text-[var(--min-ink-3)]" />
             <p className="text-[12px] font-medium text-[var(--min-ink-2)]">{loadError}</p>
             <p className="text-[11px] text-[var(--min-ink-3)]">
-              仍可下方手动填写商场名称与地址提交给区域督导
+              仍可下方手动填写商场名称与地址提交给区域主管
             </p>
           </div>
         ) : null}

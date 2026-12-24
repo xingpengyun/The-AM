@@ -528,9 +528,17 @@ export function allowedDepartmentsOf(session?: Session | null): DepartmentKey[] 
   if (s.isExternal) return []
   if (s.role === 'admin') return null
   const valid = (s.departments ?? []).filter(isDepartmentKey)
-  if (valid.length > 0) return valid
-  if (s.department && isDepartmentKey(s.department)) return [s.department]
-  return [defaultDepartmentKey]
+  const base =
+    valid.length > 0
+      ? valid
+      : s.department && isDepartmentKey(s.department)
+        ? [s.department]
+        : [defaultDepartmentKey]
+  /* 区域运营部成员（部门主管/区域主管/区域督导）需进入合规管理部查看权限内的巡店报告与汇总 */
+  if (base.includes('quyu') && !base.includes('compliance')) {
+    return [...base, 'compliance']
+  }
+  return base
 }
 
 /**

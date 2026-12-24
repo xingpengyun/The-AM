@@ -97,22 +97,23 @@ void main() {
   float smoothPeak = (bR + bG + bB) * 0.38;
 
   if (u_dark > 0.5) {
-    // 深色模式：原汁原味的高亮白炽芯 + 加色极光色散
-    float whiteHot = coreEdge * bG * 0.92;
-    vec3 col = spectral * (coreEdge * 1.05 + midHalo + outerSoft + innerWash) + vec3(whiteHot);
-    float alpha = clamp((coreEdge * smoothPeak * 1.3 + (midHalo + outerSoft + innerWash) * smoothPeak) * u_env, 0.0, 1.0);
+    // 深色模式：更亮的白炽高光芯 + 加色极光色散
+    float whiteHot = coreEdge * bG * 1.38 + midHalo * bG * 0.42;
+    vec3 col = spectral * (coreEdge * 1.15 + midHalo * 1.12 + outerSoft + innerWash * 1.1) + vec3(whiteHot);
+    float alpha = clamp((coreEdge * smoothPeak * 1.48 + (midHalo + outerSoft + innerWash) * smoothPeak * 1.15) * u_env, 0.0, 1.0);
     gl_FragColor = vec4(col * u_env, alpha);
   } else {
-    // 浅色模式：恢复柔和清透的淡淡光感，保留宽幅三色水平渐变（u_c1 → u_c2 → u_c3）
+    // 浅色模式：更清亮的白色高光芯 + 三色柔和边缘渐变
     float lx = clamp((v_uv.x - cx) / 0.30, -1.0, 1.0);
     vec3 gradCol = lx < 0.0
       ? mix(u_c1, u_c2, smoothstep(-1.0, 0.0, lx))
       : mix(u_c2, u_c3, smoothstep(0.0, 1.0, lx));
     float bell = exp(-lx * lx * 2.0);
-    float centerWash = insideMask * 0.18 * bell;
-    float edgeLine = (coreEdge * 1.50 + midHalo * 0.73 + outerSoft * 0.31) * bell;
-    float alpha = clamp((centerWash + edgeLine * 0.90) * u_env, 0.0, 0.88);
-    gl_FragColor = vec4(gradCol * alpha, alpha);
+    vec3 brightCol = mix(gradCol, vec3(1.0), coreEdge * 0.72 * bell);
+    float centerWash = insideMask * 0.24 * bell;
+    float edgeLine = (coreEdge * 1.85 + midHalo * 0.90 + outerSoft * 0.38) * bell;
+    float alpha = clamp((centerWash + edgeLine * 0.95) * u_env, 0.0, 0.96);
+    gl_FragColor = vec4(brightCol * alpha, alpha);
   }
 }
 `
@@ -237,12 +238,14 @@ export default function ActiveNavGlow({ triggerKey }: ActiveNavGlowProps) {
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.useProgram(prog)
       gl.uniform2f(uRes, cw, ch)
+      const rawRad = parseFloat(window.getComputedStyle(parent).borderTopLeftRadius) || 10
+      const effectiveRad = Math.min(rawRad, Math.min(w, h) * 0.5)
+      gl.uniform1f(uRad, effectiveRad)
     }
 
     syncSize()
     const [c1, c2, c3] = pickPalette()
     gl.uniform1f(uPad, PAD)
-    gl.uniform1f(uRad, 10)
     gl.uniform1f(uDark, theme === 'dark' ? 1.0 : 0.0)
     gl.uniform3f(uC1, c1[0], c1[1], c1[2])
     gl.uniform3f(uC2, c2[0], c2[1], c2[2])

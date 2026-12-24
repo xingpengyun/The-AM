@@ -353,7 +353,7 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
     }
 
     function getDrawBounds() {
-      const padX = Math.max(20, Math.round(cssW * 0.045))
+      const padX = 16
       const padTop = 6
       const padBottom = 6
       const drawW = Math.max(120, cssW - padX * 2)

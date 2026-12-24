@@ -113,7 +113,7 @@ export default function MobileWorkbenchView() {
         )
     })).filter((g) => g.items.length > 0)
 
-    const builtSpecial: WorkbenchItem[] = [
+    const rawSpecial: WorkbenchItem[] = [
       {
         key: 'stores',
         label: '全门店管理',
@@ -140,17 +140,9 @@ export default function MobileWorkbenchView() {
         cartoonKind: 'training',
         tileBgClass: 'bg-gradient-to-b from-violet-50 to-purple-50/90 dark:from-violet-500/18 dark:to-purple-500/14',
         allowed: canAccessModule('training', session)
-      },
-      {
-        key: 'course-manage',
-        label: '阿蛮学院',
-        desc: '移动端课程学习与考试',
-        to: '/course-manage',
-        cartoonKind: 'academy',
-        tileBgClass: 'bg-gradient-to-b from-rose-50 to-pink-50/90 dark:from-rose-500/18 dark:to-pink-500/14',
-        allowed: canAccessModule('course_manage', session)
       }
     ]
+    const builtSpecial: WorkbenchItem[] = rawSpecial
       .filter((item) => item.allowed)
       .filter(
         (item) =>

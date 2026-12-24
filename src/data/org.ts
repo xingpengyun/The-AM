@@ -220,11 +220,15 @@ const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey,
     s6: { routeKey: 'tab1', legacyRouteKey: 's6', no: '', name: '加盟商赋能培训规划' }
   },
   quyu: {
-    s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '培训交付' }
+    s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '行程管理' },
+    s10: { routeKey: 'tab2', legacyRouteKey: 's10', no: '', name: '其他' }
   },
   'yunnan-online': {
     s5: { routeKey: 'tab1', legacyRouteKey: 's5', no: '', name: '美团建档' },
     s7: { routeKey: 'tab2', legacyRouteKey: 's7', no: '', name: '营运推广前知' }
+  },
+  compliance: {
+    s8: { routeKey: 'tab1', legacyRouteKey: 's8', no: '', name: '巡店后台' }
   }
 }
 

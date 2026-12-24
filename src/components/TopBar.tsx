@@ -206,30 +206,28 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
   return (
     <header className="topbar">
       <div className="top-left">
-        <Tooltip content={sidebarCollapsed ? '展开导航栏' : '收起导航栏'} side="bottom" delay={100}>
-          <button
-            type="button"
-            className="top-nav-trigger"
-            aria-label={sidebarCollapsed ? '展开导航栏' : '收起导航栏'}
-            aria-expanded={!sidebarCollapsed}
-            onClick={onToggleSidebar}
+        <button
+          type="button"
+          className="top-nav-trigger"
+          aria-label={sidebarCollapsed ? '展开导航栏' : '收起导航栏'}
+          aria-expanded={!sidebarCollapsed}
+          onClick={onToggleSidebar}
+        >
+          <svg
+            viewBox="0 0 18 18"
+            width={17}
+            height={17}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              viewBox="0 0 18 18"
-              width={17}
-              height={17}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="2.5" y="2.75" width="13" height="12.5" rx="2.5" />
-              <path d="M6.75 2.75v12.5" />
-            </svg>
-          </button>
-        </Tooltip>
+            <rect x="2.5" y="2.75" width="13" height="12.5" rx="2.5" />
+            <path d="M6.75 2.75v12.5" />
+          </svg>
+        </button>
 
         {showMobileBack ? (
           <button

@@ -141,12 +141,21 @@ export function DeptPipelineForm({
   const supervisorOptions = useMemo(() => {
     const names = new Set<string>()
     for (const st of staffRoster) {
-      if (st.dept === 'quyu' && st.name.trim()) names.add(st.name.trim())
+      if (
+        st.dept === 'quyu' &&
+        (st.position.includes('主管') || st.position.includes('区域管理')) &&
+        st.name.trim()
+      ) {
+        names.add(st.name.trim())
+      }
     }
     try {
       for (const acc of listAccounts()) {
         if (acc.permission !== 'active') continue
-        if (acc.department === 'quyu' || acc.departments?.includes('quyu')) {
+        const isQuyuMember = acc.department === 'quyu' || acc.departments?.includes('quyu')
+        const isRegionalManager =
+          acc.role === 'region_admin' || acc.quyuRole === 'regional_manager'
+        if (isQuyuMember && isRegionalManager) {
           const name = (acc.displayName || acc.username).trim()
           if (name) names.add(name)
         }
@@ -273,7 +282,7 @@ export function DeptPipelineForm({
         return
       }
       if (!supervisor) {
-        toast('请选择或填写要提交的区域督导', 'warning')
+        toast('请选择或填写要提交的区域主管', 'warning')
         return
       }
       const created = addLocationReview({
@@ -299,7 +308,7 @@ export function DeptPipelineForm({
       })
       setPickedLocation(null)
       setLocationRemark('')
-      toast(`已将「${mallName}」提交给区域督导 ${supervisor}`, 'success')
+      toast(`已将「${mallName}」提交给区域主管 ${supervisor}`, 'success')
       return
     }
     if (isLeadRegistration) {
@@ -666,19 +675,19 @@ export function DeptPipelineForm({
 
                 <div>
                   <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
-                    提交给区域督导 <span className="text-[var(--min-coral-ink)]">*</span>
+                    提交给区域主管 <span className="text-[var(--min-coral-ink)]">*</span>
                   </label>
                   <div className="space-y-1.5">
                     <input
                       type="text"
                       className={inputCls}
                       value={locationSupervisor}
-                      placeholder="选择或输入区域督导姓名"
+                      placeholder="选择或输入区域主管姓名"
                       onChange={(e) => setLocationSupervisor(e.target.value)}
                     />
                     {supervisorOptions.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-[var(--min-ink-3)]">区域督导：</span>
+                        <span className="text-[11px] text-[var(--min-ink-3)]">区域主管：</span>
                         {supervisorOptions.map((name) => {
                           const active = locationSupervisor === name
                           return (
@@ -1067,7 +1076,7 @@ export function DeptPipelineForm({
               {isLocationRecommend ? (
                 <button type="submit" className="min-pill-btn is-primary">
                   <Ico name="check" size={14} />
-                  <span>提交给区域督导</span>
+                  <span>提交给区域主管</span>
                 </button>
               ) : isLeadRegistration ? (
                 <button type="submit" className="min-pill-btn is-primary">
@@ -1342,7 +1351,7 @@ export function DeptPipelineRecords({
             {locationReviews.length === 0 ? (
               <div className="dept-rec-empty">
                 <p>暂无已提交的点位推荐</p>
-                <span>请在上方高德地图搜索定位商场并提交给区域督导</span>
+                <span>请在上方高德地图搜索定位商场并提交给区域主管</span>
               </div>
             ) : (
               locationReviews.map((loc) => (
@@ -1364,8 +1373,8 @@ export function DeptPipelineRecords({
                         }`}
                       >
                         {loc.status === 'reviewed'
-                          ? `督导已留言 (${loc.comments.length})`
-                          : '待督导查看'}
+                          ? `主管已留言 (${loc.comments.length})`
+                          : '待主管查看'}
                       </span>
                     </div>
                   </div>
@@ -1385,7 +1394,7 @@ export function DeptPipelineRecords({
                           {loc.address}
                         </span>
                         <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-blue-ink)]">
-                          督导：{loc.supervisor}
+                          主管：{loc.supervisor}
                         </span>
                       </span>
                     </div>

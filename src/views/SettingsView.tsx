@@ -15,11 +15,14 @@ import { toast } from '@/lib/toast'
 import { departmentName, departments } from '@/data/org'
 import { clearTaskRecords, getAllTaskRecords } from '@/data/task-records'
 import { standardTasks } from '@/data/tasks'
+import { useIsMobileViewport } from '@/lib/viewport'
 import {
   allowedDepartmentsOf,
+  canAccessModule,
   changeMyPassword,
   getSession,
   isAnyAdmin,
+  isExternalSession,
   isSuperAdmin,
   listAccounts,
   logout,
@@ -31,6 +34,9 @@ export default function SettingsView() {
   const navigate = useNavigate()
   const themePref = useWorkspaceThemePreference()
   const session = getSession()
+  const isMobileViewport = useIsMobileViewport()
+  const canSwitchAcademy =
+    isMobileViewport && !isExternalSession(session) && canAccessModule('course_manage', session)
   const isAdmin = isAnyAdmin(session)
   const isRootAdmin = isSuperAdmin(session)
 
@@ -166,6 +172,27 @@ export default function SettingsView() {
             退出登录
           </Button>
         </section>
+
+        {canSwitchAcademy ? (
+          <section className="settings-card">
+            <div className="settings-row-card">
+              <div className="settings-row-left">
+                <span className="settings-icon-tile">
+                  <Ico name="graduation" size={18} />
+                </span>
+                <div className="settings-copy">
+                  <div className="settings-title-line">
+                    <h2>阿蛮学院</h2>
+                  </div>
+                  <p>已开通移动端学习与督导巡店权限</p>
+                </div>
+              </div>
+              <Button size="sm" onClick={() => navigate('/course-manage')}>
+                进入学院
+              </Button>
+            </div>
+          </section>
+        ) : null}
 
         <section className="settings-card">
           <div className="settings-row-card">
