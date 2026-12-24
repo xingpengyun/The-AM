@@ -238,29 +238,29 @@ export function PatrolInspectFormModal({
             className="flex h-[93%] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] bg-[var(--ios-bg,#F2F2F7)] text-left text-[var(--ios-ink)] shadow-[0_-18px_48px_rgba(0,0,0,0.28)]"
           >
             {/* 顶部拉手 + 吸顶导航头 */}
-            <header className="shrink-0 border-b border-[var(--ios-border)] bg-[var(--ios-bg,#F2F2F7)] px-4 pt-2.5 pb-3">
-              <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--ios-ink-3)]/40" />
+            <header className="shrink-0 bg-[var(--ios-bg,#0e0e11)] px-5 pt-3 pb-4">
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/18" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-[19px] font-bold tracking-tight text-[var(--ios-ink)]">
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="text-[20px] font-semibold tracking-tight text-[var(--ios-ink)]">
                       {meta.moduleLabel}
                     </h3>
                     {category !== 'opening' ? (
                       <span
-                        className={`rounded-full px-2.5 py-0.5 font-mono text-[12px] font-bold tabular-nums ${
+                        className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${
                           liveScore >= 90
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            ? 'bg-emerald-500/14 text-emerald-300'
                             : liveScore >= 80
-                              ? 'bg-[var(--ios-lime-soft)] text-[var(--ios-orange)]'
-                              : 'bg-rose-500/15 text-rose-500'
+                              ? 'bg-[#2c231a] text-[#e5c7a3]'
+                              : 'bg-rose-500/16 text-rose-300'
                         }`}
                       >
                         {liveScore} 分
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate text-[12px] text-[var(--ios-ink-3)]">
+                  <p className="mt-1 truncate text-[12.5px] text-[var(--ios-ink-3)]">
                     {store.name} · {store.scheduledDate}
                   </p>
                 </div>
@@ -268,7 +268,7 @@ export function PatrolInspectFormModal({
                   type="button"
                   onClick={onClose}
                   aria-label="关闭"
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[var(--ios-border)] bg-[var(--ios-surface-2)] text-[15px] font-medium text-[var(--ios-ink)] transition-transform active:scale-90"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-[16px] font-normal text-[var(--ios-ink-2)] transition active:scale-90"
                 >
                   ×
                 </button>
@@ -388,46 +388,45 @@ export function PatrolInspectFormModal({
                 )
               ) : (
                 <>
-                  {/* 线下 / 线上检查清单 */}
-                  <section className="space-y-2">
+                  {/* 线下 / 线上检查清单：分类与状态同一行，正文满宽排版杜绝单字换行 */}
+                  <section className="space-y-3">
                     <div className="flex items-center justify-between px-1">
-                      <h4 className="text-[12.5px] font-semibold text-[var(--ios-ink-2)]">
+                      <h4 className="text-[12px] font-medium tracking-[0.06em] text-[var(--ios-ink-3)]">
                         {category === 'offline' ? 'QSC 现场核查' : '线上监控与运营核查'}
                       </h4>
-                      <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[var(--ios-orange)]">
-                        合格 {passedCount}/{checklist.length}
+                      <span className="text-[12px] font-medium tabular-nums text-[#e5c7a3]">
+                        {passedCount} / {checklist.length} 合格
                       </span>
                     </div>
 
-                    <div className="overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
+                    <div className="overflow-hidden rounded-[22px] bg-[var(--ios-surface)]">
                       {checklist.map((item, idx) => (
                         <div
                           key={item.id}
-                          className={`px-4 py-3 ${
-                            idx > 0 ? 'border-t border-[var(--ios-border)]' : ''
+                          className={`px-4 py-4 ${
+                            idx > 0 ? 'border-t border-white/[0.06]' : ''
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <span className="inline-block rounded-md border border-[var(--ios-border)] bg-[var(--ios-surface-2)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ios-ink-2)]">
-                                {item.group}
-                              </span>
-                              <p className="mt-1.5 text-[13.5px] leading-snug font-medium text-[var(--ios-ink)]">
-                                {item.title}
-                              </p>
-                            </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[11px] font-medium tracking-[0.08em] text-[var(--ios-ink-3)]">
+                              {item.group}
+                            </span>
                             <button
                               type="button"
                               onClick={() => toggleCheckItem(item.id)}
-                              className={`mt-0.5 shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold transition-all active:scale-95 ${
+                              className={`min-h-[28px] shrink-0 rounded-full px-3.5 text-[11.5px] font-medium transition-all active:scale-95 ${
                                 item.passed
-                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                  : 'bg-rose-500/15 text-rose-500'
+                                  ? 'bg-emerald-500/14 text-emerald-300'
+                                  : 'bg-rose-500/16 text-rose-300'
                               }`}
                             >
                               {item.passed ? '合格' : '异常'}
                             </button>
                           </div>
+
+                          <p className="mt-2 text-[14.5px] leading-[1.6] font-normal text-[var(--ios-ink)]">
+                            {item.title}
+                          </p>
 
                           <AnimatePresence initial={false}>
                             {!item.passed ? (
@@ -443,7 +442,7 @@ export function PatrolInspectFormModal({
                                   value={item.note ?? ''}
                                   onChange={(e) => updateCheckNote(item.id, e.target.value)}
                                   placeholder="填写异常说明或整改要求…"
-                                  className="mt-2.5 w-full rounded-xl bg-rose-500/[0.07] px-3 py-2 text-[12.5px] text-[var(--ios-ink)] placeholder:text-rose-400/80 focus:outline-none"
+                                  className="mt-3 w-full rounded-xl bg-rose-500/[0.08] px-3.5 py-2.5 text-[13px] text-[var(--ios-ink)] placeholder:text-rose-300/70 focus:outline-none"
                                 />
                               </motion.div>
                             ) : null}

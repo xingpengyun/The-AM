@@ -791,11 +791,11 @@
     opacity 0.2s ease;
 }
 
-/* 浅色皮肤（默认 + 壹~陆階 + 拾階极光白金）液态玻璃控件、底部导航栏与高对比度强调字色 */
+/* 默认风格（暗夜影廊 CINE·ARCHIVE 编排） */
 .ios-preview-frame[data-ios-skin='skin-default'] {
-  --ios-accent-text: #4f46e5;
-  --ios-lime-ink: #ffffff;
-  --ios-lime-soft: rgba(79, 70, 229, 0.14);
+  --ios-accent-text: #e5c7a3;
+  --ios-lime-ink: #141210;
+  --ios-lime-soft: rgba(229, 199, 163, 0.14);
 }
 .ios-preview-frame[data-ios-skin='skin-10'] {
   --ios-accent-text: #334155;

@@ -842,50 +842,30 @@ export default function StoresView() {
 
       {/* 核心指标概览 */}
       {isMobileViewport ? (
-        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
-            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">全部门店</span>
-            <div className="mt-1 flex items-baseline gap-1.5">
-              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {summary.total}
-              </b>
-              <span className="text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                {summary.provinceCount} 省市
-              </span>
-            </div>
+        <section className="grid grid-cols-4 divide-x divide-black/[0.06] rounded-[22px] bg-[var(--surface)] py-3.5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:divide-white/[0.06] dark:bg-[#1a1a1d]">
+          <div className="px-2 text-center">
+            <b className="block text-[20px] font-bold leading-none tracking-tight tabular-nums text-[var(--min-ink)]">
+              {summary.total}
+            </b>
+            <span className="mt-1.5 block text-[10.5px] text-[var(--min-ink-3)]">全部</span>
           </div>
-          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
-            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">单店合作</span>
-            <div className="mt-1 flex items-baseline gap-1.5">
-              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {summary.singleCount}
-              </b>
-              <span className="text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
-                单店签约
-              </span>
-            </div>
+          <div className="px-2 text-center">
+            <b className="block text-[20px] font-bold leading-none tracking-tight tabular-nums text-[var(--min-ink)]">
+              {summary.singleCount}
+            </b>
+            <span className="mt-1.5 block text-[10.5px] text-[var(--min-ink-3)]">单店</span>
           </div>
-          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
-            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">代理合作</span>
-            <div className="mt-1 flex items-baseline gap-1.5">
-              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {summary.agencyCount}
-              </b>
-              <span className="text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
-                区域代理
-              </span>
-            </div>
+          <div className="px-2 text-center">
+            <b className="block text-[20px] font-bold leading-none tracking-tight tabular-nums text-[var(--min-ink)]">
+              {summary.agencyCount}
+            </b>
+            <span className="mt-1.5 block text-[10.5px] text-[var(--min-ink-3)]">代理</span>
           </div>
-          <div className="rounded-2xl bg-[var(--surface)] px-3.5 py-3 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)] dark:bg-[#141820]">
-            <span className="text-[11px] font-medium text-[var(--min-ink-3)]">筹备门店</span>
-            <div className="mt-1 flex items-baseline gap-1.5">
-              <b className="text-[22px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
-                {summary.preparingCount}
-              </b>
-              <span className="text-[10.5px] font-semibold text-[var(--min-lemon-ink)]">
-                筹建推进
-              </span>
-            </div>
+          <div className="px-2 text-center">
+            <b className="block text-[20px] font-bold leading-none tracking-tight tabular-nums text-[var(--min-ink)]">
+              {summary.preparingCount}
+            </b>
+            <span className="mt-1.5 block text-[10.5px] text-[var(--min-ink-3)]">筹备</span>
           </div>
         </section>
       ) : (
@@ -1361,17 +1341,17 @@ export default function StoresView() {
           </div>
         ) : isMobileViewport ? (
           <>
-            {/* 移动端与 iPad 卡片式展示：整卡可点击查看/编辑，去掉繁琐边框与冗余大按钮 */}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {/* 移动端与 iPad 卡片式展示：留白舒展、3 层信息呼吸感，点击整卡查看完整详情 */}
+            <div className="grid gap-3.5 sm:grid-cols-2">
               {pagedStores.map((store) => (
                 <article
                   key={store.id}
                   onClick={() => (canEditStore ? openEditModal(store) : openViewModal(store))}
-                  className="cursor-pointer rounded-2xl bg-[var(--surface)] p-4 shadow-[0_6px_20px_-8px_rgba(15,23,42,0.10)] transition-transform active:scale-[0.985] dark:bg-[#141820] dark:shadow-[0_10px_26px_-12px_rgba(0,0,0,0.6)]"
+                  className="cursor-pointer rounded-[22px] bg-[var(--surface)] p-4.5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.09)] transition-transform active:scale-[0.985] dark:bg-[#1a1a1d] dark:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.65)]"
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-3">
                     <div
-                      className="flex min-w-0 items-center gap-2"
+                      className="flex min-w-0 items-center gap-2.5"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <BouncyBookmarkButton
@@ -1382,21 +1362,16 @@ export default function StoresView() {
                         className="min-w-0"
                         onClick={() => (canEditStore ? openEditModal(store) : openViewModal(store))}
                       >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[15px] font-bold text-[var(--min-ink)]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[15.5px] font-semibold tracking-tight text-[var(--min-ink)]">
                             {store.name}
                           </span>
-                          {store.pinned ? (
-                            <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
-                              提前
-                            </span>
-                          ) : null}
                         </div>
-                        <p className="mt-0.5 truncate text-[12px] text-[var(--min-ink-3)]">
-                          {[store.province, store.city, store.cityTier].filter(Boolean).join(' · ') || '未填省市'}
-                          {store.regionalManager && store.regionalManager !== '-'
-                            ? ` · ${store.regionalManager}`
-                            : ''}
+                        <p className="mt-1 truncate text-[12px] text-[var(--min-ink-3)]">
+                          {[store.province, store.city, store.regionalManager && store.regionalManager !== '-' ? store.regionalManager : '']
+                            .filter(Boolean)
+                            .join(' · ') || '未填省市'}
+                          {store.openedAt ? ` · ${store.openedAt}` : ''}
                         </p>
                       </div>
                     </div>
@@ -1405,40 +1380,29 @@ export default function StoresView() {
                     </Badge>
                   </div>
 
-                  {/* 精简标签行 */}
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                    {store.cooperationMode ? (
-                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 font-medium text-[var(--min-ink-2)]">
-                        {store.cooperationMode}
-                      </span>
-                    ) : null}
-                    {store.warehouse ? (
-                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 text-[var(--min-ink-2)]">
-                        {store.warehouse}
-                      </span>
-                    ) : null}
-                    {store.openedAt ? (
-                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 tabular-nums text-[var(--min-ink-2)]">
-                        开业 {store.openedAt}
-                      </span>
-                    ) : null}
-                    {store.menuPricing ? (
-                      <span className="rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 text-[var(--min-ink-2)]">
-                        {store.menuPricing}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {canSeeSpecial && (store.franchiseeName || store.phone) ? (
-                    <div className="mt-2.5 truncate text-[12px] text-[var(--min-ink-2)]">
-                      加盟商：{store.franchiseeName || '—'}
-                      {store.phone ? ` · ${store.phone}` : ''}
+                  {/* 精简核心元信息（最多展示 2 项关键标签，去掉冗余标签墙） */}
+                  {store.cooperationMode || store.warehouse ? (
+                    <div className="mt-3.5 flex items-center gap-2 text-[11.5px]">
+                      {store.cooperationMode ? (
+                        <span className="rounded-lg bg-black/[0.04] px-2.5 py-1 font-medium text-[var(--min-ink-2)] dark:bg-white/[0.06]">
+                          {store.cooperationMode}
+                        </span>
+                      ) : null}
+                      {store.warehouse ? (
+                        <span className="rounded-lg bg-black/[0.04] px-2.5 py-1 text-[var(--min-ink-2)] dark:bg-white/[0.06]">
+                          {store.warehouse}
+                        </span>
+                      ) : null}
                     </div>
                   ) : null}
 
-                  {store.address ? (
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--min-ink-3)]">
-                      <span className="truncate">{store.address}</span>
+                  {store.address || (canSeeSpecial && store.franchiseeName) ? (
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-black/[0.05] pt-3 text-[12px] text-[var(--min-ink-3)] dark:border-white/[0.06]">
+                      <span className="truncate">
+                        {canSeeSpecial && store.franchiseeName
+                          ? `${store.franchiseeName}${store.phone ? ` · ${store.phone}` : ''}`
+                          : store.address}
+                      </span>
                       {canEditStore ? (
                         <button
                           type="button"
@@ -1446,24 +1410,11 @@ export default function StoresView() {
                             e.stopPropagation()
                             handleDeleteStore(store)
                           }}
-                          className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] hover:bg-[var(--min-coral-soft)]"
+                          className="shrink-0 rounded-lg px-2 py-0.5 text-[11.5px] font-medium text-[var(--min-coral-ink)] active:bg-[var(--min-coral-soft)]"
                         >
                           删除
                         </button>
                       ) : null}
-                    </div>
-                  ) : canEditStore ? (
-                    <div className="mt-2 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleDeleteStore(store)
-                        }}
-                        className="rounded-lg px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] hover:bg-[var(--min-coral-soft)]"
-                      >
-                        删除
-                      </button>
                     </div>
                   ) : null}
                 </article>
@@ -1694,7 +1645,7 @@ export default function StoresView() {
       {/* 新增 / 编辑门店弹窗（含省市级联选择） */}
       {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[4px] sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="store-form-title"
@@ -1703,15 +1654,31 @@ export default function StoresView() {
           <form
             onSubmit={handleSaveStore}
             onClick={(e) => e.stopPropagation()}
-            className="min-frosted-card max-h-[90vh] w-full max-w-3xl overflow-y-auto p-6 shadow-2xl"
+            className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-[26px] bg-[var(--paper)] p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-[var(--ink)] shadow-2xl sm:max-h-[90vh] sm:rounded-[22px] sm:p-6 dark:bg-[#121215]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--min-frosted-border)] pb-3">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-                <div className="min-w-0">
-                  <h2 id="store-form-title" className="text-[18px] font-bold text-[var(--min-ink)]">
+            {/* 移动端顶部小拉手 */}
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-black/15 sm:hidden dark:bg-white/20" />
+            <div className="flex flex-col gap-3 border-b border-black/[0.06] pb-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08]">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2
+                    id="store-form-title"
+                    className="truncate text-[18px] font-bold tracking-tight text-[var(--ink)]"
+                  >
                     {editingId ? form.name || editingStore?.name || '门店档案' : '新增门店档案'}
                   </h2>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label="关闭"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[15px] text-[var(--ink-2)] active:scale-90 sm:hidden dark:bg-white/[0.08]"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
 
                 {kefuProgress ? (
                   <div
@@ -1821,7 +1788,7 @@ export default function StoresView() {
                 </button>
                 <button
                   type="button"
-                  className="min-pill-btn"
+                  className="min-pill-btn hidden sm:inline-flex"
                   onClick={() => setModalOpen(false)}
                 >
                   关闭 ×
@@ -1831,7 +1798,7 @@ export default function StoresView() {
 
             <div className="mt-4 space-y-3">
               {/* 折叠分区一：一般信息（所有人可见） */}
-              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="overflow-hidden rounded-[18px] bg-[var(--surface)] shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, general: !p.general }))}
@@ -2082,7 +2049,7 @@ export default function StoresView() {
               </div>
 
               {/* 独立折叠分区：门店定位 */}
-              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="overflow-hidden rounded-[18px] bg-[var(--surface)] shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, location: !p.location }))}
@@ -2164,7 +2131,7 @@ export default function StoresView() {
               </div>
 
               {/* 折叠分区二：图纸信息（所有人可见） */}
-              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="overflow-hidden rounded-[18px] bg-[var(--surface)] shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, drawings: !p.drawings }))}
@@ -2327,7 +2294,7 @@ export default function StoresView() {
               </div>
 
               {/* 折叠分区三：门店培训信息（培训时间 · 培训结果 · 个人考核成绩） */}
-              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="overflow-hidden rounded-[18px] bg-[var(--surface)] shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
                 <button
                   type="button"
                   onClick={() => setOpenSections((p) => ({ ...p, training: !p.training }))}
@@ -2443,7 +2410,7 @@ export default function StoresView() {
               </div>
 
               {/* 折叠分区四：特殊信息（可设置部分人不可见） */}
-              <div className="rounded-xl border border-[var(--min-frosted-border)] bg-[var(--min-pod)]">
+              <div className="overflow-hidden rounded-[18px] bg-[var(--surface)] shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
                 <button
                   type="button"
                   disabled={!canSeeSpecial}

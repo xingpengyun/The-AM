@@ -6,17 +6,17 @@ import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
 import MobileTabBar from '@/components/MobileTabBar'
+import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import Ico from '@/components/Ico'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
-import MobileFloatingSwitcher from '@/components/MobileFloatingSwitcher'
-import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
+import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
 import { useIsMobileViewport } from '@/lib/viewport'
-import { canAccessModule, getSession, isExternalSession } from '@/utils/auth'
+import { getSession, isExternalSession } from '@/utils/auth'
 
 const SIDEBAR_COLLAPSED_KEY = 'bonbon:sidebar-collapsed'
 
@@ -68,9 +68,17 @@ export default function AppLayout() {
     location.pathname.startsWith('/course-manage')
   const session = getSession()
   const isExternalUser = isExternalSession(session)
-  const canSwitchAcademy =
-    !IS_STANDALONE_LEARNER && !isExternalUser && canAccessModule('course_manage', session)
   const isMobileViewport = useIsMobileViewport()
+  const enableShellPullRefresh =
+    isMobileViewport && !isExternalUser && !location.pathname.startsWith('/course-manage')
+  const {
+    pullY: mobilePullY,
+    pullState: mobilePullState,
+    dragging: mobilePullDragging
+  } = useWeatherPullRefresh({
+    enabled: enableShellPullRefresh,
+    threshold: 64
+  })
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
 
@@ -130,11 +138,10 @@ export default function AppLayout() {
   /* 外部员工，或移动端访问培训管理时：隐藏后台侧栏、顶栏、Bot 与页脚，所有人统一呈现纯粹的移动端学习界面 */
   if (isExternalUser || (isMobileViewport && location.pathname.startsWith('/course-manage'))) {
     return (
-      <div className="shell is-minimal min-h-[100dvh] w-full bg-[#070914]">
+      <div className="shell is-minimal min-h-[100dvh] w-full bg-[#f4f4f5] dark:bg-[#09090b]">
         <main className="w-full flex-1">
           <Outlet />
         </main>
-        {canSwitchAcademy ? <MobileFloatingSwitcher /> : null}
         <Toaster />
       </div>
     )
@@ -147,10 +154,18 @@ export default function AppLayout() {
       location.pathname === '/workbench' ||
       location.pathname === '/stores' ||
       location.pathname === '/settings'
+    const isWorkbench = location.pathname === '/workbench'
     const shortTitle = titleFor(location.pathname).replace(/^云阿蛮 · /, '')
 
     return (
-      <div className="is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-[var(--paper)] text-[var(--ink)]">
+      <div
+        style={{ overscrollBehaviorY: 'contain' }}
+        className={`is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-hidden ${
+          isWorkbench
+            ? 'bg-[#f4f4f5] text-[#18181b] dark:bg-[#09090b] dark:text-white'
+            : 'bg-[var(--paper)] text-[var(--ink)]'
+        }`}
+      >
         {!isTabRoot ? (
           <header
             className="sticky top-0 z-30 flex min-h-12 shrink-0 items-center gap-2 bg-[var(--paper)]/85 px-3 backdrop-blur-md"
@@ -170,7 +185,17 @@ export default function AppLayout() {
             <div className="w-16 shrink-0" aria-hidden="true" />
           </header>
         ) : null}
-        <main className="flex-1 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+        <WeatherPullRefreshHeader
+          pullY={mobilePullY}
+          state={mobilePullState}
+          threshold={64}
+          dragging={mobilePullDragging}
+        />
+        <main
+          className={
+            isWorkbench ? 'flex-1' : 'flex-1 pb-[calc(7.5rem+env(safe-area-inset-bottom))]'
+          }
+        >
           <motion.div
             key={location.pathname}
             initial={PAGE_TRANSITION_VARIANTS.initial}
@@ -181,7 +206,6 @@ export default function AppLayout() {
           </motion.div>
         </main>
         <MobileTabBar />
-        {canSwitchAcademy ? <MobileFloatingSwitcher /> : null}
         <AssignmentPushPopup />
         <Toaster />
       </div>

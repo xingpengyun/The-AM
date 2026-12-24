@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FloatingPillTabBar, type FloatingPillTabItem } from '@/components/FloatingPillTabBar'
+import { useWorkspaceTheme } from '@/lib/theme'
 import { allowedDepartmentsOf, canAccessStores, getSession } from '@/utils/auth'
 
 interface TabItem extends FloatingPillTabItem {
@@ -10,6 +11,7 @@ interface TabItem extends FloatingPillTabItem {
 export default function MobileTabBar() {
   const location = useLocation()
   const navigate = useNavigate()
+  const workspaceTheme = useWorkspaceTheme()
   const session = getSession()
   const scope = allowedDepartmentsOf(session)
   const canSeeGlobal = !scope || scope.length === 0
@@ -73,6 +75,8 @@ export default function MobileTabBar() {
       <FloatingPillTabBar
         ariaLabel="移动端主导航"
         size="lg"
+        tone={workspaceTheme === 'dark' ? 'dark' : 'auto'}
+        iconOnly
         activeKey={activeKey}
         items={tabs.map(({ key, label, icon }) => ({ key, label, icon }))}
         onSelect={(key) => {

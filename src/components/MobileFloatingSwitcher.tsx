@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import { useWorkspaceTheme } from '@/lib/theme'
 
-const ORB_SIZE = 50
-const EDGE_MARGIN = 12
+const PILL_W = 74
+const PILL_H = 36
+const EDGE_MARGIN = 10
 const TOP_SAFE = 68
 const BOTTOM_SAFE = 96
 const STORAGE_KEY = 'bonbon:mobile-switcher-pos'
@@ -17,14 +19,14 @@ interface SwitcherPref {
 }
 
 function clampY(y: number, viewportH: number): number {
-  const maxY = Math.max(TOP_SAFE, viewportH - ORB_SIZE - BOTTOM_SAFE)
+  const maxY = Math.max(TOP_SAFE, viewportH - PILL_H - BOTTOM_SAFE)
   return Math.min(maxY, Math.max(TOP_SAFE, y))
 }
 
 function dockX(side: DockSide, viewportW: number): number {
   return side === 'left'
     ? EDGE_MARGIN
-    : Math.max(EDGE_MARGIN, viewportW - ORB_SIZE - EDGE_MARGIN)
+    : Math.max(EDGE_MARGIN, viewportW - PILL_W - EDGE_MARGIN)
 }
 
 function loadPref(): SwitcherPref {
@@ -65,6 +67,7 @@ function savePref(pref: SwitcherPref): void {
 export default function MobileFloatingSwitcher() {
   const location = useLocation()
   const navigate = useNavigate()
+  const isDark = useWorkspaceTheme() === 'dark'
   const inAcademy = location.pathname.startsWith('/course-manage')
 
   const initialPrefRef = useRef<SwitcherPref>(loadPref())
@@ -72,7 +75,7 @@ export default function MobileFloatingSwitcher() {
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 390
     const vh = typeof window !== 'undefined' ? window.innerHeight : 844
-    const range = Math.max(1, vh - ORB_SIZE - TOP_SAFE - BOTTOM_SAFE)
+    const range = Math.max(1, vh - PILL_H - TOP_SAFE - BOTTOM_SAFE)
     return {
       x: dockX(initialPrefRef.current.side, vw),
       y: clampY(TOP_SAFE + initialPrefRef.current.yRatio * range, vh)
@@ -127,7 +130,7 @@ export default function MobileFloatingSwitcher() {
     if (!d.moved) return
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const nextX = Math.min(vw - ORB_SIZE - 4, Math.max(4, d.originX + dx))
+    const nextX = Math.min(vw - PILL_W - 4, Math.max(4, d.originX + dx))
     const nextY = clampY(d.originY + dy, vh)
     setPos({ x: nextX, y: nextY })
   }
@@ -145,11 +148,11 @@ export default function MobileFloatingSwitcher() {
 
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const centerX = pos.x + ORB_SIZE / 2
+    const centerX = pos.x + PILL_W / 2
     const nextSide: DockSide = centerX < vw / 2 ? 'left' : 'right'
     const snappedX = dockX(nextSide, vw)
     const snappedY = clampY(pos.y, vh)
-    const range = Math.max(1, vh - ORB_SIZE - TOP_SAFE - BOTTOM_SAFE)
+    const range = Math.max(1, vh - PILL_H - TOP_SAFE - BOTTOM_SAFE)
     setSide(nextSide)
     setPos({ x: snappedX, y: snappedY })
     savePref({ side: nextSide, yRatio: (snappedY - TOP_SAFE) / range })
@@ -163,8 +166,8 @@ export default function MobileFloatingSwitcher() {
         position: 'fixed',
         left: `${pos.x}px`,
         top: `${pos.y}px`,
-        width: `${ORB_SIZE}px`,
-        height: `${ORB_SIZE}px`,
+        width: `${PILL_W}px`,
+        height: `${PILL_H}px`,
         zIndex: 60,
         transition: dragging
           ? 'none'
@@ -180,22 +183,35 @@ export default function MobileFloatingSwitcher() {
         aria-label={inAcademy ? '切换到管理后台' : '切换到阿蛮学院'}
         title={inAcademy ? '点击切回管理后台，长按可拖动' : '点击进入阿蛮学院，长按可拖动'}
         style={{
-          width: `${ORB_SIZE}px`,
-          height: `${ORB_SIZE}px`,
+          width: `${PILL_W}px`,
+          height: `${PILL_H}px`,
           touchAction: 'none',
-          background:
-            'linear-gradient(145deg, rgba(18, 62, 46, 0.90) 0%, rgba(10, 34, 25, 0.95) 100%)',
-          border: '1px solid rgba(244, 225, 191, 0.38)',
+          background: isDark ? 'rgba(18, 18, 22, 0.56)' : 'rgba(255, 255, 255, 0.72)',
+          backdropFilter: 'blur(22px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(22px) saturate(180%)',
+          border: isDark
+            ? '1px solid rgba(255, 255, 255, 0.14)'
+            : '1px solid rgba(24, 24, 27, 0.08)',
           boxShadow: dragging
-            ? '0 16px 34px -6px rgba(8, 28, 20, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.3)'
-            : '0 10px 26px -6px rgba(8, 28, 20, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
-          transform: dragging ? 'scale(1.08)' : 'scale(1)',
+            ? isDark
+              ? '0 16px 34px -8px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.24)'
+              : '0 14px 30px -8px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95)'
+            : isDark
+              ? '0 10px 26px -8px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+              : '0 10px 24px -8px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+          transform: dragging ? 'scale(1.06)' : 'scale(1)',
           transition: 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease'
         }}
-        className="flex cursor-grab flex-col items-center justify-center gap-0.5 rounded-full text-[#F6E7CB] backdrop-blur-xl select-none active:cursor-grabbing"
+        className={`flex cursor-grab items-center justify-center gap-1.5 rounded-full px-3 select-none active:cursor-grabbing ${
+          isDark ? 'text-[#637bff]' : 'text-[#4f46e5]'
+        }`}
       >
-        <Ico name={inAcademy ? 'grid' : 'graduation'} size={17} />
-        <span className="text-[9.5px] leading-none font-semibold tracking-tight">
+        <Ico name={inAcademy ? 'grid' : 'graduation'} size={14} className="shrink-0" />
+        <span
+          className={`text-[11px] leading-none font-medium tracking-[0.04em] ${
+            isDark ? 'text-white/92' : 'text-[#18181b]'
+          }`}
+        >
           {inAcademy ? '后台' : '学院'}
         </span>
       </button>

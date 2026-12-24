@@ -1005,11 +1005,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
             <div className="home-panel home-panel--kpi">
               <div className="home-cards home-cards-4">
                 <article className="home-card home-kpi home-kpi-clean">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="home-kpi-label">全国门店总数</div>
-                    <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="home-kpi-label truncate">全国门店总数</div>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
                       {liveHomeStats.yearTrend.growthRate >= 0 ? '+' : ''}
-                      {liveHomeStats.yearTrend.growthRate}% 年增
+                      {liveHomeStats.yearTrend.growthRate}%
                     </span>
                   </div>
                   <div className="home-kpi-num">

@@ -1,141 +1,108 @@
-/* 培训管理移动端：100 名段位成就体系与全国学习进度排行算法 */
+/* 培训管理移动端：5 阶段成就体系与全国学习进度排行算法 */
 
 export interface RankTierMeta {
-  tier: number // 1 (最高: 登峰造极) ~ 10 (起步: 初入江湖)
+  tier: number // 1 (最高: 典范) ~ 5 (起步: 初阶)
+  stageNo: number // 1 (初阶) ~ 5 (典范)
+  stageCode: string // I ~ V
+  material: string // 曜石 / 精钢 / 琥珀 / 黑金 / 铂钻
   name: string
   color: string
   softBg: string
-  mode: 'quota' | 'score' // quota: 高阶限量席位 + 最低分门槛; score: 低阶个人积分保底
-  quota?: number // 限量席位数（5 / 10 / 20 / 30）
+  mode: 'quota' | 'score' // quota: 高阶限量席位 + 最低分门槛; score: 个人积分达标晋级
+  quota?: number // 限量席位数（5 / 15）
   rankFrom?: number
   rankTo?: number
   minScore: number
   badgeTag: string
   ruleLabel: string
+  intro: string
 }
 
 export const RANK_TIERS: readonly RankTierMeta[] = [
   {
     tier: 1,
-    name: '登峰造极',
-    color: '#f6d28b',
-    softBg: 'rgba(246, 210, 139, 0.2)',
+    stageNo: 5,
+    stageCode: 'V',
+    material: '铂钻',
+    name: '典范',
+    color: '#F5E6C8',
+    softBg: 'rgba(245, 230, 200, 0.16)',
     mode: 'quota',
     quota: 5,
     rankFrom: 1,
     rankTo: 5,
-    minScore: 1000,
-    badgeTag: '限量 5 席',
-    ruleLabel: '全国前 5 名 · ≥1000分'
+    minScore: 900,
+    badgeTag: '全国前 5',
+    ruleLabel: '全国前 5 名 · ≥900 分',
+    intro: '最高荣誉席位，授予全国综合学习分与执行力俱佳的标杆门店代表。'
   },
   {
     tier: 2,
-    name: '盖世英雄',
-    color: '#eab308',
-    softBg: 'rgba(234, 179, 8, 0.2)',
+    stageNo: 4,
+    stageCode: 'IV',
+    material: '黑金',
+    name: '大师',
+    color: '#D4A853',
+    softBg: 'rgba(212, 168, 83, 0.16)',
     mode: 'quota',
-    quota: 10,
+    quota: 15,
     rankFrom: 6,
-    rankTo: 15,
-    minScore: 850,
-    badgeTag: '限量 10 席',
-    ruleLabel: '第 6–15 名 · ≥850分'
+    rankTo: 20,
+    minScore: 560,
+    badgeTag: '全国前 20',
+    ruleLabel: '第 6–20 名 · ≥560 分',
+    intro: '具备完整的门店运营与带教能力，处于全国领先梯队。'
   },
   {
     tier: 3,
-    name: '威震一方',
-    color: '#60a5fa',
-    softBg: 'rgba(96, 165, 250, 0.2)',
-    mode: 'quota',
-    quota: 20,
-    rankFrom: 16,
-    rankTo: 35,
-    minScore: 680,
-    badgeTag: '限量 20 席',
-    ruleLabel: '第 16–35 名 · ≥680分'
+    stageNo: 3,
+    stageCode: 'III',
+    material: '琥珀',
+    name: '精进',
+    color: '#D9A760',
+    softBg: 'rgba(217, 167, 96, 0.16)',
+    mode: 'score',
+    minScore: 300,
+    badgeTag: '积分晋级',
+    ruleLabel: '满 300 分晋级',
+    intro: '核心课程与日常打卡均保持高完成度，可独立承担日常标准执行。'
   },
   {
     tier: 4,
-    name: '风云人物',
-    color: '#f05252',
-    softBg: 'rgba(240, 82, 82, 0.18)',
-    mode: 'quota',
-    quota: 30,
-    rankFrom: 36,
-    rankTo: 65,
-    minScore: 520,
-    badgeTag: '限量 30 席',
-    ruleLabel: '第 36–65 名 · ≥520分'
+    stageNo: 2,
+    stageCode: 'II',
+    material: '精钢',
+    name: '进阶',
+    color: '#CBD5E1',
+    softBg: 'rgba(203, 213, 225, 0.14)',
+    mode: 'score',
+    minScore: 120,
+    badgeTag: '积分晋级',
+    ruleLabel: '满 120 分晋级',
+    intro: '已掌握基础 SOP 与课件规范，正在稳步积累实操经验。'
   },
   {
     tier: 5,
-    name: '武林新锐',
-    color: '#e879f9',
-    softBg: 'rgba(232, 121, 249, 0.18)',
-    mode: 'score',
-    minScore: 520,
-    badgeTag: '积分保底',
-    ruleLabel: '满 520 分必升'
-  },
-  {
-    tier: 6,
-    name: '独当一面',
-    color: '#a855f7',
-    softBg: 'rgba(168, 85, 247, 0.18)',
-    mode: 'score',
-    minScore: 380,
-    badgeTag: '积分保底',
-    ruleLabel: '满 380 分必升'
-  },
-  {
-    tier: 7,
-    name: '声名渐起',
-    color: '#5eead4',
-    softBg: 'rgba(94, 234, 212, 0.18)',
-    mode: 'score',
-    minScore: 260,
-    badgeTag: '积分保底',
-    ruleLabel: '满 260 分必升'
-  },
-  {
-    tier: 8,
-    name: '崭露头角',
-    color: '#e2b068',
-    softBg: 'rgba(226, 176, 104, 0.18)',
-    mode: 'score',
-    minScore: 150,
-    badgeTag: '积分保底',
-    ruleLabel: '满 150 分必升'
-  },
-  {
-    tier: 9,
-    name: '小有所成',
-    color: '#7da6e8',
-    softBg: 'rgba(125, 166, 232, 0.18)',
-    mode: 'score',
-    minScore: 60,
-    badgeTag: '积分保底',
-    ruleLabel: '满 60 分必升'
-  },
-  {
-    tier: 10,
-    name: '初入江湖',
-    color: '#cbd5e1',
-    softBg: 'rgba(203, 213, 225, 0.14)',
+    stageNo: 1,
+    stageCode: 'I',
+    material: '曜石',
+    name: '初阶',
+    color: '#94A3B8',
+    softBg: 'rgba(148, 163, 184, 0.14)',
     mode: 'score',
     minScore: 0,
     badgeTag: '默认起步',
-    ruleLabel: '0 分起步默认'
+    ruleLabel: '0 分起步',
+    intro: '完成账号激活后的默认起点，开启云阿蛮门店学习之旅。'
   }
 ] as const
 
-const ROMAN_STEPS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'] as const
-
 export interface AchievementRank {
   rank: number // 1 ~ 100
-  tier: number // 1 ~ 10
+  tier: number // 1 ~ 5
+  stageNo: number // 1 ~ 5
   tierName: string
-  stepLabel: string
+  stepLabel: string // I ~ V
   fullTitle: string
   minScore: number
   color: string
@@ -143,34 +110,28 @@ export interface AchievementRank {
 }
 
 function tierOfNationalRank(rank: number): RankTierMeta {
-  if (rank <= 5) return RANK_TIERS[0] // 登峰造极 (5席)
-  if (rank <= 15) return RANK_TIERS[1] // 盖世英雄 (10席)
-  if (rank <= 35) return RANK_TIERS[2] // 威震一方 (20席)
-  if (rank <= 65) return RANK_TIERS[3] // 风云人物 (30席)
-  if (rank <= 72) return RANK_TIERS[4] // 武林新锐
-  if (rank <= 79) return RANK_TIERS[5] // 独当一面
-  if (rank <= 85) return RANK_TIERS[6] // 声名渐起
-  if (rank <= 91) return RANK_TIERS[7] // 崭露头角
-  if (rank <= 96) return RANK_TIERS[8] // 小有所成
-  return RANK_TIERS[9] // 初入江湖
+  if (rank <= 5) return RANK_TIERS[0] // 典范 (5席)
+  if (rank <= 20) return RANK_TIERS[1] // 大师 (15席)
+  if (rank <= 45) return RANK_TIERS[2] // 精进
+  if (rank <= 75) return RANK_TIERS[3] // 进阶
+  return RANK_TIERS[4] // 初阶
 }
 
 /**
- * 100 名全国席位映射：
- * - 前 65 名为高阶金字塔限量席位：前5登峰造极 / 6-15盖世英雄 / 16-35威震一方 / 36-65风云人物
- * - 66~100 名对应中低阶个人积分保底成长段位（初入江湖 → 武林新锐）
+ * 100 名全国席位映射（5 阶段）：
+ * - 前 20 名为高阶限量席位：前 5 典范 / 6–20 大师
+ * - 21–100 名对应个人积分达标阶段：初阶 → 进阶 → 精进
  */
 export const ALL_100_ACHIEVEMENTS: readonly AchievementRank[] = Array.from({ length: 100 }, (_, i) => {
   const rank = i + 1
   const meta = tierOfNationalRank(rank)
-  const stepIdx = Math.max(0, Math.min(9, 9 - (i % 10)))
-  const stepLabel = ROMAN_STEPS[stepIdx] ?? 'I'
   return {
     rank,
     tier: meta.tier,
+    stageNo: meta.stageNo,
     tierName: meta.name,
-    stepLabel,
-    fullTitle: `${meta.name} · ${stepLabel}`,
+    stepLabel: meta.stageCode,
+    fullTitle: `${meta.name} · ${meta.stageCode}`,
     minScore: meta.minScore,
     color: meta.color,
     softBg: meta.softBg
@@ -179,15 +140,11 @@ export const ALL_100_ACHIEVEMENTS: readonly AchievementRank[] = Array.from({ len
 
 export function rankOfScore(score: number): number {
   const s = Math.max(0, score)
-  if (s >= 1000) return Math.max(1, 5 - Math.floor((s - 1000) / 80))
-  if (s >= 850) return Math.max(6, 15 - Math.floor(((s - 850) / 150) * 9))
-  if (s >= 680) return Math.max(16, 35 - Math.floor(((s - 680) / 170) * 19))
-  if (s >= 520) return Math.max(36, 65 - Math.floor(((s - 520) / 160) * 29))
-  if (s >= 380) return Math.max(73, 79 - Math.floor(((s - 380) / 140) * 6))
-  if (s >= 260) return Math.max(80, 85 - Math.floor(((s - 260) / 120) * 5))
-  if (s >= 150) return Math.max(86, 91 - Math.floor(((s - 150) / 110) * 5))
-  if (s >= 60) return Math.max(92, 96 - Math.floor(((s - 60) / 90) * 4))
-  return Math.max(97, 100 - Math.floor((s / 60) * 3))
+  if (s >= 900) return Math.max(1, 5 - Math.floor((s - 900) / 100))
+  if (s >= 560) return Math.max(6, 20 - Math.floor(((s - 560) / 340) * 14))
+  if (s >= 300) return Math.max(21, 45 - Math.floor(((s - 300) / 260) * 24))
+  if (s >= 120) return Math.max(46, 75 - Math.floor(((s - 120) / 180) * 29))
+  return Math.max(76, 100 - Math.floor((s / 120) * 24))
 }
 
 export function achievementOfScore(score: number): AchievementRank {
@@ -196,7 +153,7 @@ export function achievementOfScore(score: number): AchievementRank {
 }
 
 export interface LearnerScoreResult {
-  score: number // 三维度累积总分（无满分封顶，谁分高谁排前面）
+  score: number // 三维度累积总分（无满分封顶）
   durationScore: number // 课程时长累积积分（每 10 秒 +2 分）
   durationRate: number // 单节时长平均达标率 (%)
   totalStudySeconds: number // 累计有效学习秒数
@@ -208,13 +165,14 @@ export interface LearnerScoreResult {
   streakRate: number // 本周打卡率 (%)
   checkedDaysCount: number // 已打卡天数
   rank: number // 1 ~ 100
-  beatPercent: number // 超越全国百分比 (e.g. 68.4)
+  beatPercent: number // 超越全国百分比
   achievement: AchievementRank
+  nextTier: RankTierMeta | null
   nextAchievement: AchievementRank | null
 }
 
 /**
- * 排行算法（三维度累积积分制，无“学满 100 分”限制，谁总分高谁上榜）：
+ * 排行算法（三维度累积积分制）：
  * 总分 = 课程时长分（每累计学习 10 秒 +2 分）+ 课程覆盖分（每学 1 节 +25 分）+ 学习打卡分（每打卡 1 天 +30 分）
  */
 export function computeLearnerRanking(params: {
@@ -253,11 +211,14 @@ export function computeLearnerRanking(params: {
 
   const rank = rankOfScore(score)
   const achievement = ALL_100_ACHIEVEMENTS[rank - 1] ?? ALL_100_ACHIEVEMENTS[99]
-  const nextAchievement = rank > 1 ? (ALL_100_ACHIEVEMENTS[rank - 2] ?? null) : null
+  const currentTierIdx = RANK_TIERS.findIndex((t) => t.tier === achievement.tier)
+  const nextTier = currentTierIdx > 0 ? RANK_TIERS[currentTierIdx - 1] : null
+  const nextAchievement = nextTier
+    ? (ALL_100_ACHIEVEMENTS.find((a) => a.tier === nextTier.tier) ?? null)
+    : null
 
-  /* S 型分布曲线映射为「超越全国百分之几」 */
-  const normalized = Math.min(1.2, score / 1000)
-  const sCurve = 1 / (1 + Math.exp(-5.2 * (normalized - 0.42)))
+  const normalized = Math.min(1.2, score / 900)
+  const sCurve = 1 / (1 + Math.exp(-5.0 * (normalized - 0.42)))
   const beatPercent =
     score === 0 ? 5.0 : Number(Math.min(99.9, Math.max(8.0, sCurve * 100)).toFixed(1))
 
@@ -276,6 +237,7 @@ export function computeLearnerRanking(params: {
     rank,
     beatPercent,
     achievement,
+    nextTier,
     nextAchievement
   }
 }

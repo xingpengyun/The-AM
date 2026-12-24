@@ -641,47 +641,35 @@
    - 视频封面 100% 清晰锐利，零毛玻璃遮挡
    ============================================================ */
 [data-ios-skin='skin-default'][data-theme='default'] {
-  --brand-pine: #0b5d3e;
-  --brand-pine-deep: #14261f;
-  --brand-ink: #18241f;
-  --brand-ink-muted: #66756e;
-  --brand-gold: #c49354;
-  --brand-gold-soft: #f4e1bf;
-  --brand-paper: #f6f5f2;
+  --brand-pine: #637bff;
+  --brand-pine-deep: #121214;
+  --brand-ink: #ffffff;
+  --brand-ink-muted: rgba(255, 255, 255, 0.48);
+  --brand-gold: #637bff;
+  --brand-gold-soft: rgba(99, 123, 255, 0.16);
+  --brand-paper: #09090b;
 
-  --ios-bg: var(--brand-paper);
-  --ios-surface: rgba(255, 255, 255, 0.92);
-  --ios-surface-2: rgba(242, 241, 237, 0.92);
-  --ios-ink: var(--brand-ink);
-  --ios-ink-2: #4b5b54;
-  --ios-ink-3: var(--brand-ink-muted);
-  --ios-border: rgba(18, 35, 28, 0.08);
-  --ios-orange: var(--brand-pine);
-  --ios-lime: var(--brand-pine);
+  --ios-bg: #09090b;
+  --ios-surface: #1a1a1d;
+  --ios-surface-2: #242428;
+  --ios-ink: #ffffff;
+  --ios-ink-2: rgba(255, 255, 255, 0.68);
+  --ios-ink-3: rgba(255, 255, 255, 0.44);
+  --ios-border: rgba(255, 255, 255, 0.08);
+  --ios-orange: #637bff;
+  --ios-lime: #637bff;
   --ios-lime-ink: #ffffff;
-  --ios-lime-soft: rgba(11, 93, 62, 0.1);
+  --ios-lime-soft: rgba(99, 123, 255, 0.16);
 }
 
-/* 1. 全屏底层壁纸：柔和暖白薄纱柔化顶部/底部重色，让琉璃质感成为安静背景而非视觉干扰 */
+/* 1. 全屏底层壁纸：与 PC 深色模式同源的纯黑 OLED 画布 */
 .brand-default-wallpaper {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-color: #f6f5f2;
-  background-image:
-    linear-gradient(
-      180deg,
-      rgba(246, 245, 242, 0.72) 0%,
-      rgba(246, 245, 242, 0.56) 18%,
-      rgba(246, 245, 242, 0.42) 52%,
-      rgba(246, 245, 242, 0.58) 84%,
-      rgba(246, 245, 242, 0.68) 100%
-    ),
-    url('/themes/default-brand.jpg');
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
+  background-color: #09090b;
+  background-image: none;
 }
 .brand-default-wallpaper.is-contained {
   position: absolute;
@@ -737,127 +725,91 @@
   will-change: transform, opacity;
 }
 
-/* 2. 顶部区域：统一极简浅白磨砂 + 深墨松黑字，与整页字阶完全一致 */
+/* 2. 顶部区域：CINE·ARCHIVE 暗夜影廊极简状态栏与磨砂控件 */
 [data-ios-skin='skin-default'][data-theme='default'] .brand-status-bar {
-  color: #18241f;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 [data-ios-skin='skin-default'][data-theme='default'] .ios-glass {
-  background: rgba(255, 255, 255, 0.82) !important;
+  background: rgba(20, 20, 24, 0.78) !important;
   backdrop-filter: blur(20px) saturate(1.2) !important;
   -webkit-backdrop-filter: blur(20px) saturate(1.2) !important;
-  border: 1px solid rgba(18, 35, 28, 0.08) !important;
-  color: #18241f !important;
-  box-shadow: 0 4px 16px -6px rgba(18, 35, 28, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #fafafa !important;
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.65) !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .ios-glass svg,
 [data-ios-skin='skin-default'][data-theme='default'] .ios-glass button {
-  color: #394b44 !important;
+  color: rgba(255, 255, 255, 0.75) !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .ios-glass input {
-  color: #18241f !important;
+  color: #fafafa !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .ios-glass input::placeholder {
-  color: #7c8b84 !important;
+  color: rgba(255, 255, 255, 0.42) !important;
 }
 
 [data-ios-skin='skin-default'][data-theme='default'] .brand-top-action {
-  background: rgba(255, 255, 255, 0.84) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(18, 35, 28, 0.08) !important;
-  color: #18241f !important;
-  box-shadow: 0 2px 10px -4px rgba(18, 35, 28, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #fafafa !important;
+  box-shadow: none;
 }
 
-/* 顶部推荐卡：纯净暖白卡片 + 细微香槟金边 + 克制留白 */
+/* 顶部推荐卡：保留组件自身暗夜影院背景与封面图，不强制白底覆盖 */
 [data-ios-skin='skin-default'][data-theme='default'] .win-hero-card {
-  background: rgba(255, 255, 255, 0.9) !important;
-  background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(196, 147, 84, 0.28) !important;
-  box-shadow: 0 8px 24px -10px rgba(11, 93, 62, 0.12) !important;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card .ios-hero-title {
-  color: #18241f !important;
-  text-shadow: none !important;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card p {
-  color: #5f6f68 !important;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card > div:first-child > span {
-  background: rgba(11, 93, 62, 0.08) !important;
-  color: #0b5d3e !important;
   border: 0 !important;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card > div:first-child button {
-  background: rgba(18, 35, 28, 0.06) !important;
-  color: #394b44 !important;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .win-hero-card .win-accent-bar {
-  background: linear-gradient(90deg, #0b5d3e 0%, #c49354 100%) !important;
-  box-shadow: none !important;
-}
-[data-ios-skin='skin-default'][data-theme='default']
-  .win-hero-card
-  button[aria-label^='切换到第']:not(.win-accent-bar) {
-  background: rgba(18, 35, 28, 0.14) !important;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.82) !important;
 }
 
-/* 推荐卡主按钮「立即学习」 */
+/* 推荐卡主按钮 */
 [data-ios-skin='skin-default'][data-theme='default'] .brand-cta-btn {
-  position: relative;
-  overflow: hidden;
-  background: #0b5d3e !important;
+  background: #637bff !important;
   color: #ffffff !important;
   border: 0 !important;
-  box-shadow: 0 4px 12px -4px rgba(11, 93, 62, 0.36);
-  transition: transform 0.16s ease, box-shadow 0.2s ease;
-}
-[data-ios-skin='skin-default'][data-theme='default'] .brand-cta-btn:active {
-  transform: scale(0.96);
-  box-shadow: 0 0 0 3px rgba(196, 147, 84, 0.26);
+  box-shadow: 0 6px 16px -6px rgba(99, 123, 255, 0.42);
 }
 
-/* 3. 中间内容区与视频卡片（统一简洁字色，去掉多余套壳） */
+/* 3. 中间内容区与视频卡片（CINE·ARCHIVE 暗夜影廊极简风） */
 [data-ios-skin='skin-default'][data-theme='default'] .brand-section-title {
   background: transparent;
   border: 0;
   padding: 0;
   box-shadow: none;
-  color: #18241f !important;
+  color: rgba(255, 255, 255, 0.52) !important;
 }
 
 [data-ios-skin='skin-default'][data-theme='default'] .ios-segment {
-  background: rgba(255, 255, 255, 0.84) !important;
-  border: 1px solid rgba(18, 35, 28, 0.08) !important;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 0 !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 [data-ios-skin='skin-default'][data-theme='default'] .ios-lime-pill {
-  background: #0b5d3e !important;
+  background: #637bff !important;
   color: #ffffff !important;
 }
 
-/* 通用卡片：纯白柔和无边框感（避免灰边套壳） */
+/* 通用卡片：与 PC 深色一致的 #1A1A1D 无边框暗卡 */
 [data-ios-skin='skin-default'][data-theme='default'] .ios-card:not(.win-video-card):not(.win-hero-card) {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(18, 35, 28, 0.06);
-  box-shadow: 0 4px 16px -8px rgba(18, 35, 28, 0.08);
+  background: #1a1a1d;
+  border: 0;
+  box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.72);
 }
 
-/* 视频封面 100% 清晰锐利，零糊层 */
+/* 视频封面 100% 清晰锐利，深黑边缘 */
 [data-ios-skin='skin-default'][data-theme='default'] .win-video-card {
-  border: 1px solid rgba(18, 35, 28, 0.08) !important;
-  box-shadow: 0 6px 18px -6px rgba(18, 35, 28, 0.1) !important;
+  border: 0 !important;
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.75) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .win-video-badge,
 [data-ios-skin='skin-default'][data-theme='default'] .win-video-icon {
-  background: rgba(255, 255, 255, 0.92) !important;
-  color: #0b5d3e !important;
+  background: rgba(9, 9, 11, 0.62) !important;
+  color: rgba(255, 255, 255, 0.92) !important;
   border: 0 !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .win-video-title-pill {
@@ -869,22 +821,57 @@
   color: #f8f7f4 !important;
 }
 
-/* 4. 底部悬浮 Tab 栏：沉稳深墨松绿磨砂 + 暖白香槟金高亮 */
+/* 4. 底部悬浮 Tab 栏：高透磨砂玻璃胶囊（可清晰透视模糊下方内容） */
 [data-ios-skin='skin-default'][data-theme='default'] .brand-floating-dock {
-  background: rgba(15, 42, 32, 0.84) !important;
-  backdrop-filter: blur(22px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.3) !important;
-  border: 1px solid rgba(226, 198, 150, 0.24) !important;
-  box-shadow: 0 12px 30px -6px rgba(10, 30, 22, 0.34) !important;
+  background: rgba(18, 18, 22, 0.38) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 18px 36px -12px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .brand-dock-item {
-  color: rgba(244, 242, 237, 0.62) !important;
+  color: rgba(255, 255, 255, 0.5) !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .brand-dock-item[data-active='true'] {
-  color: #f6e7cb !important;
+  color: #637bff !important;
 }
 [data-ios-skin='skin-default'][data-theme='default'] .brand-dock-active-pill {
-  background: rgba(246, 231, 203, 0.16) !important;
-  border: 1px solid rgba(246, 231, 203, 0.22);
+  background: rgba(99, 123, 255, 0.16) !important;
+  border: 0;
   box-shadow: none;
+}
+
+/* 5. 浅色主题（与 PC SnowUI 中性灰 + 品牌靛蓝完全同源） */
+[data-ios-skin='skin-default-light'][data-theme='default'] .brand-status-bar {
+  color: #18181b;
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .brand-default-wallpaper {
+  background-color: #f4f4f5;
+  background-image: none;
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .ios-card:not(.win-video-card):not(.win-hero-card) {
+  background: #ffffff;
+  border: 0;
+  box-shadow: 0 6px 20px -10px rgba(24, 24, 27, 0.08);
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .ios-segment {
+  background: #ebecef !important;
+  border: 0 !important;
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .brand-floating-dock {
+  background: rgba(255, 255, 255, 0.68) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border: 1px solid rgba(24, 24, 27, 0.08) !important;
+  box-shadow:
+    0 14px 32px -12px rgba(24, 24, 27, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .brand-dock-item {
+  color: #71717a !important;
+}
+[data-ios-skin='skin-default-light'][data-theme='default'] .brand-dock-item[data-active='true'] {
+  color: #4f46e5 !important;
 }

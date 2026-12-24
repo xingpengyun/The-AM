@@ -658,14 +658,14 @@
 
 @media (max-width: 767px) {
   .home-page {
-    padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 12px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 20px;
   }
   .home-title {
-    font-size: 20px;
+    font-size: 21px;
     line-height: 1.25;
   }
   .home-top {
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .home-meta {
     margin-top: 4px;
@@ -678,23 +678,54 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
   .home-panel {
-    border-radius: 16px;
+    border-radius: 20px;
   }
-  .home-card {
-    padding: 14px 15px;
+  .home-panel--kpi {
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
+  .home-cards-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .home-cards-4 .home-card,
+  .home-cards-4 .home-card + .home-card {
+    border: 0 !important;
+    border-radius: 20px !important;
+    padding: 14px 14px 15px !important;
+    background: var(--surface) !important;
+    box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.08) !important;
+  }
+  [data-theme='dark'] .home-cards-4 .home-card,
+  [data-theme='dark'] .home-cards-4 .home-card + .home-card {
+    background: #1a1a1d !important;
+    box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.72) !important;
+  }
+  .home-kpi-label {
+    font-size: 11.5px;
+  }
+  .home-kpi-clean .home-kpi-num,
   .home-kpi-num {
-    font-size: 30px;
+    font-size: 24px;
+    margin-top: 6px;
+  }
+  .home-kpi-subline {
+    font-size: 11px;
+    margin-top: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .home-kpi-meta {
     flex-wrap: wrap;
     gap: 6px;
   }
   .home-page .home-map-wrap .map-plot {
-    min-height: 270px;
+    min-height: 260px;
   }
   .home-trend-stats {
     display: grid;
@@ -3458,6 +3489,36 @@ button.min-task-cell.is-selected .min-task-code {
     flex-wrap: wrap;
     padding-top: 8px;
     border-top: 1px solid var(--line-soft);
+  }
+}
+
+/* 移动端各部门模块详情页留白与呼吸感优化（仅 <= 767px 生效，桌面端完全不变） */
+@media (max-width: 767px) {
+  .min-dept-page {
+    padding: 12px 16px 24px;
+    gap: 16px;
+  }
+  .min-dept-head {
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0;
+  }
+  .min-dept-head-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .min-flow-shell {
+    border-radius: 22px;
+  }
+  .min-flow-body.has-store-side {
+    padding: 16px 14px 20px;
+    gap: 18px;
+  }
+  .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
+    padding: 14px;
+    border-radius: 16px;
+    gap: 10px;
   }
 }
 

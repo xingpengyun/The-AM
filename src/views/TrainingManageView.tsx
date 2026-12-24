@@ -127,9 +127,6 @@ export default function TrainingManageView() {
   })
   const [justSynced, setJustSynced] = useState(false)
 
-  /* 预览模式：手机框 / 自适应宽屏 */
-  const [previewMode, setPreviewMode] = useState<'phone' | 'responsive'>('phone')
-
   /* 右侧课程设置交互状态 */
   const [expandedId, setExpandedId] = useState<string | null>(saved.courses[0]?.id ?? null)
   const [posterPickerCourseId, setPosterPickerCourseId] = useState<string | null>(null)
@@ -197,7 +194,9 @@ export default function TrainingManageView() {
           courses={mobileCourses}
           mode="responsive"
           learnerBadge={badge}
-          onExitToAdmin={!isExternal ? () => navigate('/home') : undefined}
+          onExitToAdmin={
+            !isExternal ? () => navigate(isMobileViewport ? '/workbench' : '/home') : undefined
+          }
           onLogout={() => {
             logout()
             toast('已退出登录', 'info')
@@ -582,43 +581,14 @@ export default function TrainingManageView() {
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
         {/* ==================== 左侧：课程预览 ==================== */}
         <section className="min-frosted-card p-5 xl:sticky xl:top-4 xl:col-span-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">课程预览</h2>
-            </div>
-
-            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--min-pod-soft)] p-1">
-              <button
-                type="button"
-                onClick={() => setPreviewMode('phone')}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
-                  previewMode === 'phone'
-                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                    : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                }`}
-              >
-                <Ico name="smartphone" size={12} />
-                手机预览
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewMode('responsive')}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
-                  previewMode === 'responsive'
-                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                    : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                }`}
-              >
-                <Ico name="grid" size={12} />
-                自适应铺满
-              </button>
-            </div>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">课程预览</h2>
           </div>
 
           <MobileCoursePreview
             categories={draftCategories}
             courses={draftCourses}
-            mode={previewMode}
+            mode="phone"
             justSynced={justSynced}
             studySeconds={studySeconds}
             itemStudySecondsMap={itemStudySecondsMap}
