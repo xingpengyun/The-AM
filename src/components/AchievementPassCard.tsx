@@ -702,7 +702,7 @@ export default function AchievementPassCard({
   return (
     <div className="w-full space-y-4 overflow-x-hidden">
       <div
-        className="mx-auto flex w-full justify-center overflow-hidden py-3 select-none"
+        className="mx-auto flex w-full justify-center overflow-hidden py-5 select-none"
         style={{ perspective: 1100 }}
       >
         <div
@@ -731,10 +731,21 @@ export default function AchievementPassCard({
                 : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             touchAction: dragging || isHalfOpen ? 'none' : 'pan-y'
           }}
-          className={`relative overflow-visible rounded-[18px] shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_28px_60px_-18px_rgba(0,0,0,0.85)] ${
+          className={`relative overflow-visible rounded-[18px] shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_26px_58px_-16px_rgba(0,0,0,0.92)] ${
             dragging ? 'cursor-grabbing' : isHalfOpen ? 'cursor-grab' : 'cursor-default'
           }`}
         >
+          {/* 深色主题专属：卡底柔和舞台背光，让纯黑实体卡在深色背景中清晰浮现轮廓 */}
+          <div
+            aria-hidden="true"
+            style={{
+              background: isUnlocked
+                ? `radial-gradient(ellipse 76% 68% at 50% 48%, ${stage.palette[1]}55 0%, ${stage.accent}24 44%, transparent 76%)`
+                : 'radial-gradient(ellipse 76% 68% at 50% 48%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.04) 48%, transparent 76%)'
+            }}
+            className="pointer-events-none absolute -inset-3 -z-10 hidden rounded-[26px] blur-xl dark:block"
+          />
+
           {/* 右上角独立专属抓取热区（仅已解锁阶段可撕开，未解锁时保持平整无折角） */}
           {isUnlocked ? (
             <div
@@ -752,103 +763,139 @@ export default function AchievementPassCard({
           {/* ================= 底层 1：炽焰焦外光幕（仅已解锁阶段渲染流光与背面姓名/NO.1） ================= */}
           {isUnlocked ? (
             <div
-              style={{ clipPath: geom.revealedClip }}
+              style={{
+                clipPath: 'inset(0 round 18px)',
+                WebkitClipPath: 'inset(0 round 18px)'
+              }}
               className="absolute inset-0 overflow-hidden rounded-[18px]"
             >
-              <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/32 via-black/10 to-black/35"
-              />
-              <div className="pointer-events-none absolute top-3.5 left-1/2 h-3 w-12 -translate-x-1/2 rounded-full bg-[#09090b]" />
-
-              {/* 底层微弱护底字（防止流光暗部吞字，无重黑阴影） */}
               <div
                 style={{
-                  opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)) * 0.34,
-                  transition: dragging ? 'none' : 'opacity 260ms ease'
+                  clipPath: geom.revealedClip,
+                  WebkitClipPath: geom.revealedClip
                 }}
-                className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
+                className="absolute inset-0 overflow-hidden rounded-[18px]"
               >
-                <div className="min-w-0">
-                  <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/70 uppercase">
-                    {stage.label} · {stage.roleTag}
-                  </p>
-                  <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
-                    {holderName}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white/80">
-                  NO.1
-                </span>
-              </div>
+                <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/32 via-black/10 to-black/35"
+                />
+                <div className="pointer-events-none absolute top-3.5 left-1/2 h-3 w-12 -translate-x-1/2 rounded-full bg-[#09090b]" />
 
-              {/* 熔金蚀刻融合层（直接与底层 WebGL 流光 overlay 混合，随光波实时染色） */}
-              <div
-                aria-hidden="true"
-                style={{
-                  opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)),
-                  mixBlendMode: 'overlay',
-                  transition: dragging ? 'none' : 'opacity 260ms ease'
-                }}
-                className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/90 uppercase">
-                    {stage.label} · {stage.roleTag}
-                  </p>
-                  <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
-                    {holderName}
-                  </p>
+                {/* 底层微弱护底字（防止流光暗部吞字，无重黑阴影） */}
+                <div
+                  style={{
+                    opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)) * 0.34,
+                    transition: dragging ? 'none' : 'opacity 260ms ease'
+                  }}
+                  className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/70 uppercase">
+                      {stage.label} · {stage.roleTag}
+                    </p>
+                    <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
+                      {holderName}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white/80">
+                    NO.1
+                  </span>
                 </div>
-                <span className="shrink-0 rounded-full bg-white/[0.16] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white ring-1 ring-inset ring-white/35">
-                  NO.1
-                </span>
-              </div>
 
-              <div
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  left: geom.p0x - 280,
-                  top: geom.p0y - 24,
-                  width: 560,
-                  height: 24,
-                  transformOrigin: '280px 24px',
-                  transform: `rotate(${geom.alphaDeg}deg)`,
-                  background:
-                    'linear-gradient(0deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.18) 38%, rgba(0,0,0,0) 100%)'
-                }}
-                className="pointer-events-none"
-              />
+                {/* 熔金蚀刻融合层（直接与底层 WebGL 流光 overlay 混合，随光波实时染色） */}
+                <div
+                  aria-hidden="true"
+                  style={{
+                    opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)),
+                    mixBlendMode: 'overlay',
+                    transition: dragging ? 'none' : 'opacity 260ms ease'
+                  }}
+                  className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/90 uppercase">
+                      {stage.label} · {stage.roleTag}
+                    </p>
+                    <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
+                      {holderName}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-white/[0.16] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white ring-1 ring-inset ring-white/35">
+                    NO.1
+                  </span>
+                </div>
+
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    left: geom.p0x - 280,
+                    top: geom.p0y - 24,
+                    width: 560,
+                    height: 24,
+                    transformOrigin: '280px 24px',
+                    transform: `rotate(${geom.alphaDeg}deg)`,
+                    background:
+                      'linear-gradient(0deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.18) 38%, rgba(0,0,0,0) 100%)'
+                  }}
+                  className="pointer-events-none"
+                />
+                {/* 底层流光切边高光环（随撕开区域裁剪） */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ring-white/[0.16] dark:ring-white/[0.24]"
+                />
+              </div>
             </div>
           ) : null}
 
           {/* ================= 中层：正面实体印刷通行证（已解锁：流光镂空黑卡；未解锁：哑光灰卡 + 未解锁标） ================= */}
           <div
-            style={isUnlocked ? { clipPath: geom.frontClip } : undefined}
-            className={`absolute inset-0 overflow-hidden rounded-[18px] ring-1 ring-inset ${
-              isUnlocked
-                ? 'bg-[#070709] ring-white/[0.1]'
-                : 'bg-gradient-to-br from-[#686872] via-[#52525b] to-[#3f3f46] ring-white/[0.16] dark:from-[#323238] dark:via-[#26262b] dark:to-[#1d1d21] dark:ring-white/[0.08]'
-            }`}
+            style={{
+              clipPath: 'inset(0 round 18px)',
+              WebkitClipPath: 'inset(0 round 18px)'
+            }}
+            className="absolute inset-0 overflow-hidden rounded-[18px]"
           >
-            {isUnlocked ? (
-              <div className="absolute inset-0 bg-black">
-                <div className="absolute inset-[2px] overflow-hidden rounded-[16px]">
-                  <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
+            <div
+              style={
+                isUnlocked
+                  ? {
+                      clipPath: geom.frontClip,
+                      WebkitClipPath: geom.frontClip
+                    }
+                  : undefined
+              }
+              className={`absolute inset-0 overflow-hidden rounded-[18px] ${
+                isUnlocked
+                  ? 'bg-[#070709]'
+                  : 'bg-gradient-to-br from-[#686872] via-[#52525b] to-[#3f3f46] dark:from-[#323238] dark:via-[#26262b] dark:to-[#1d1d21]'
+              }`}
+            >
+              {isUnlocked ? (
+                <div className="absolute inset-0 bg-black">
+                  <div
+                    style={{
+                      clipPath: 'inset(0 round 16px)',
+                      WebkitClipPath: 'inset(0 round 16px)'
+                    }}
+                    className="absolute inset-[2px] overflow-hidden rounded-[16px]"
+                  >
+                    <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    style={{ mixBlendMode: 'multiply' }}
+                    className="absolute inset-0 flex items-start justify-center bg-black pt-[74px]"
+                  >
+                    <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-white lowercase">
+                      {stage.code}
+                    </span>
+                  </div>
                 </div>
-                <div
-                  aria-hidden="true"
-                  style={{ mixBlendMode: 'multiply' }}
-                  className="absolute inset-0 flex items-start justify-center bg-black pt-[74px]"
-                >
-                  <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-white lowercase">
-                    {stage.code}
-                  </span>
-                </div>
-              </div>
-            ) : (
+              ) : (
               <div
                 aria-hidden="true"
                 className="absolute inset-0 flex items-start justify-center pt-[74px]"
@@ -975,6 +1022,17 @@ export default function AchievementPassCard({
               }}
               className="pointer-events-none absolute inset-0 z-20 mix-blend-screen"
             />
+
+            {/* 顶层实体倒角微光轮廓（位于 bg-black 之上且随 frontClip 裁剪，确保深色模式下卡片边缘清晰可辨） */}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 z-30 rounded-[18px] ring-1 ring-inset ${
+                isUnlocked
+                  ? 'ring-white/[0.14] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.09)_0%,rgba(255,255,255,0.02)_14%,transparent_38%)] dark:ring-white/[0.26]'
+                  : 'ring-white/[0.18] dark:ring-white/[0.18]'
+              }`}
+            />
+            </div>
           </div>
 
           {/* ================= 顶层：真实圆角物理卷起背面哑光灰胶（仅已解锁阶段呈现折角） ================= */}
@@ -991,34 +1049,45 @@ export default function AchievementPassCard({
               className="pointer-events-none absolute inset-0 z-30"
             >
               <div
-                style={{ clipPath: geom.revealedClip }}
-                className="relative h-full w-full overflow-hidden rounded-[18px] bg-[#4a4d54]"
+                style={{
+                  clipPath: 'inset(0 round 18px)',
+                  WebkitClipPath: 'inset(0 round 18px)'
+                }}
+                className="relative h-full w-full overflow-hidden rounded-[18px]"
               >
                 <div
                   style={{
-                    background: `linear-gradient(${geom.creaseGradAngle}deg, rgba(255,255,255,0.06) 0%, rgba(28,30,36,0.22) 100%)`
+                    clipPath: geom.revealedClip,
+                    WebkitClipPath: geom.revealedClip
                   }}
-                  className="absolute inset-0"
-                />
-                <div className="absolute top-3.5 left-1/2 h-3 w-12 -translate-x-1/2 rounded-full bg-[#09090b] shadow-[inset_0_1px_2px_rgba(255,255,255,0.22)]" />
-                <div className="absolute inset-x-0 top-[74px] flex justify-center">
-                  <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-black/11 lowercase">
-                    {stage.code}
-                  </span>
+                  className="relative h-full w-full overflow-hidden rounded-[18px] bg-[#4a4d54]"
+                >
+                  <div
+                    style={{
+                      background: `linear-gradient(${geom.creaseGradAngle}deg, rgba(255,255,255,0.06) 0%, rgba(28,30,36,0.22) 100%)`
+                    }}
+                    className="absolute inset-0"
+                  />
+                  <div className="absolute top-3.5 left-1/2 h-3 w-12 -translate-x-1/2 rounded-full bg-[#09090b] shadow-[inset_0_1px_2px_rgba(255,255,255,0.22)]" />
+                  <div className="absolute inset-x-0 top-[74px] flex justify-center">
+                    <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-black/11 lowercase">
+                      {stage.code}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: geom.p0x - 280,
+                      top: geom.p0y - 72,
+                      width: 560,
+                      height: 72,
+                      transformOrigin: '280px 72px',
+                      transform: `rotate(${geom.alphaDeg}deg)`,
+                      background:
+                        'linear-gradient(0deg, rgba(18,20,24,0.74) 0%, rgba(44,47,54,0.46) 9%, rgba(164,170,182,0.34) 24%, rgba(108,113,124,0.12) 48%, rgba(74,77,84,0) 100%)'
+                    }}
+                  />
                 </div>
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: geom.p0x - 280,
-                    top: geom.p0y - 72,
-                    width: 560,
-                    height: 72,
-                    transformOrigin: '280px 72px',
-                    transform: `rotate(${geom.alphaDeg}deg)`,
-                    background:
-                      'linear-gradient(0deg, rgba(18,20,24,0.74) 0%, rgba(44,47,54,0.46) 9%, rgba(164,170,182,0.34) 24%, rgba(108,113,124,0.12) 48%, rgba(74,77,84,0) 100%)'
-                  }}
-                />
               </div>
             </div>
           ) : null}

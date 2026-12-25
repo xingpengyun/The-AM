@@ -8,6 +8,10 @@ export interface UseWeatherPullRefreshOptions {
   enabled?: boolean
   /** 触发刷新的下拉阈值（默认 64px） */
   threshold?: number
+  /** 启动下拉前的防误触死区距离（默认 36px，超过该垂直位移才真正开始下拉） */
+  activationDistance?: number
+  /** 下拉阻尼系数（默认 0.45） */
+  damping?: number
   /** 真正刷新回调（可返回 Promise） */
   onRefresh?: () => Promise<unknown> | void
 }
@@ -27,6 +31,8 @@ export function useWeatherPullRefresh({
   containerRef,
   enabled = true,
   threshold = 64,
+  activationDistance = 36,
+  damping = 0.45,
   onRefresh
 }: UseWeatherPullRefreshOptions = {}): UseWeatherPullRefreshResult {
   const [pullY, setPullY] = useState(0)
@@ -48,6 +54,7 @@ export function useWeatherPullRefresh({
     let startY: number | null = null
     let startX: number | null = null
     let activeMode: 'touch' | 'mouse' | null = null
+    let gestureLock: 'pending' | 'pull' | 'rejected' = 'pending'
 
     const getScrollTop = (): number => {
       if (containerRef?.current) {
@@ -70,14 +77,30 @@ export function useWeatherPullRefresh({
       startX = clientX
       startY = clientY
       activeMode = mode
+      gestureLock = 'pending'
     }
 
     const moveGesture = (clientX: number, clientY: number, ev?: Event) => {
-      if (startY === null || startX === null) return
+      if (startY === null || startX === null || gestureLock === 'rejected') return
       const dy = clientY - startY
       const dx = Math.abs(clientX - startX)
 
-      if (dy <= 6 || dy < dx * 1.15) {
+      if (gestureLock === 'pending') {
+        if (getScrollTop() > 2 || dy < -8 || (dx > 12 && dy < dx * 1.5)) {
+          gestureLock = 'rejected'
+          return
+        }
+        if (dy < activationDistance) {
+          return
+        }
+        if (dy < dx * 1.5) {
+          gestureLock = 'rejected'
+          return
+        }
+        gestureLock = 'pull'
+      }
+
+      if (dy <= activationDistance) {
         if (pullYRef.current > 0) {
           pullYRef.current = 0
           setPullY(0)
@@ -87,18 +110,11 @@ export function useWeatherPullRefresh({
         return
       }
 
-      if (getScrollTop() > 2) {
-        startY = null
-        startX = null
-        activeMode = null
-        return
-      }
-
       if (ev && ev.cancelable) {
         ev.preventDefault()
       }
 
-      const nextPull = Math.min(104, Math.round((dy - 6) * 0.5))
+      const nextPull = Math.min(104, Math.round((dy - activationDistance) * damping))
       pullYRef.current = nextPull
       setDragging(true)
       setPullY(nextPull)
@@ -110,6 +126,7 @@ export function useWeatherPullRefresh({
       startY = null
       startX = null
       activeMode = null
+      gestureLock = 'pending'
       setDragging(false)
 
       if (pullYRef.current >= threshold) {
@@ -193,7 +210,7 @@ export function useWeatherPullRefresh({
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
     }
-  }, [containerRef, enabled, threshold])
+  }, [containerRef, enabled, threshold, activationDistance, damping])
 
   return { pullY, pullState, dragging }
 }
