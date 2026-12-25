@@ -113,14 +113,9 @@ export const CITY_TIERS: CityTier[] = ['一线', '新一线', '二线', '三线'
 export const STORE_STATUSES: StoreStatus[] = ['营业中', '筹备中', '异常', '闭店']
 
 export const WAREHOUSE_OPTIONS: string[] = [
-  '昆明总仓',
-  '成都分仓',
-  '广州分仓',
-  '杭州分仓',
-  '上海分仓',
-  '北京分仓',
-  '武汉分仓',
-  '西安分仓'
+  '广州仓',
+  '北京仓',
+  '上海仓'
 ]
 
 export const MENU_PRICING_OPTIONS: string[] = [
