@@ -7,6 +7,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import type { StoreRecord } from '@/data/stores'
 
 export type PeixunGanttTone = 'coral' | 'amber' | 'emerald' | 'violet' | 'sky'
@@ -71,12 +72,7 @@ export const PEIXUN_TONE_META: Record<
   sky: { label: '补训与复训', short: '跟进' }
 }
 
-export const DEFAULT_TRAINING_STORES: PeixunTrainingStore[] = [
-  { id: 'ts-1', name: '昆明总店', capacity: 4, tone: 'violet' },
-  { id: 'ts-2', name: '成都春熙路店', capacity: 4, tone: 'sky' },
-  { id: 'ts-3', name: '广州天河店', capacity: 4, tone: 'emerald' },
-  { id: 'ts-4', name: '杭州湖滨店', capacity: 4, tone: 'amber' }
-]
+export const DEFAULT_TRAINING_STORES: PeixunTrainingStore[] = []
 
 export const DEFAULT_OPENING_SUPERVISORS: PeixunTrainingStore[] = []
 
@@ -252,7 +248,7 @@ function resolveValidLaneId(
   candidate: string | undefined,
   lanes: PeixunTrainingStore[]
 ): string {
-  const fallback = lanes[0]?.id ?? DEFAULT_TRAINING_STORES[0].id
+  const fallback = lanes[0]?.id ?? DEFAULT_TRAINING_STORES[0]?.id ?? ''
   if (!candidate) return fallback
   return lanes.some((s) => s.id === candidate) ? candidate : fallback
 }
@@ -441,6 +437,15 @@ export function createGanttScheduleStore(
 
   const getItemsSnapshot = (): PeixunGanttItem[] => cachedItems
 
+  if (typeof window !== 'undefined') {
+    window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+      cachedLanes = readLanes()
+      cachedItems = readItems()
+      emitLanes()
+      emitItems()
+    })
+  }
+
   const useItems = (): PeixunGanttItem[] =>
     useSyncExternalStore(subscribeItems, getItemsSnapshot, getItemsSnapshot)
 
@@ -526,7 +531,8 @@ export function createGanttScheduleStore(
     const fallbackId =
       cachedLanes[0]?.id ??
       config.defaultLanes[0]?.id ??
-      DEFAULT_TRAINING_STORES[0].id
+      DEFAULT_TRAINING_STORES[0]?.id ??
+      ''
     let changed = false
     const next = cachedItems.map((it) => {
       if (!validSet.has(it.trainingStoreId)) {
@@ -760,7 +766,7 @@ export function computeDailyLoadMap(
   for (const ts of trainingStores) {
     map.set(ts.id, new Map<string, number>())
   }
-  const fallbackId = trainingStores[0]?.id ?? DEFAULT_TRAINING_STORES[0].id
+  const fallbackId = trainingStores[0]?.id ?? DEFAULT_TRAINING_STORES[0]?.id ?? ''
   for (const item of items) {
     if (item.completed) continue
     const tsId = resolveValidLaneId(item.trainingStoreId, trainingStores) || fallbackId

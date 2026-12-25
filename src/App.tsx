@@ -35,7 +35,6 @@ function titleFor(pathname: string): string {
   if (pathname === '/workbench') return '云阿蛮 · 工作台'
   if (pathname === '/overview') return '云阿蛮 · 总览'
   if (pathname === '/stores') return '云阿蛮 · 全门店管理'
-  if (pathname.startsWith('/inspection')) return '云阿蛮 · 督导巡店'
   if (pathname.startsWith('/training')) return '云阿蛮 · 加盟商管理'
   if (pathname.startsWith('/course-manage')) return '云阿蛮 · 培训管理'
   if (pathname === '/register') return '云阿蛮 · 注册'
@@ -63,7 +62,6 @@ export default function AppLayout() {
   /* 设置页及独立业务模块不显示部门阶段轴 */
   const isSettings = location.pathname.startsWith('/settings')
   const isStandaloneModule =
-    location.pathname.startsWith('/inspection') ||
     location.pathname.startsWith('/training') ||
     location.pathname.startsWith('/course-manage')
   const session = getSession()

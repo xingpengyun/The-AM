@@ -75,7 +75,6 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isHome = location.pathname === '/home'
   const isOverview = location.pathname === '/overview'
   const isStores = location.pathname === '/stores'
-  const isInspection = location.pathname.startsWith('/inspection')
   const isTraining = location.pathname.startsWith('/training')
   const isCourseManage = location.pathname.startsWith('/course-manage')
   const currentDeptKey = parseDeptKey(location.pathname)
@@ -121,7 +120,6 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const allowedKeys = scopeList ? new Set(scopeList) : null
   const canSeeGlobal = !isExternal && allowedKeys === null
   const canSeeStores = canAccessStores(session)
-  const canInspection = !isExternal && canAccessModule('inspection', session)
   const canTraining = !isExternal && canAccessModule('training', session)
   const canCourseManage = isExternal || canAccessModule('course_manage', session)
 
@@ -275,38 +273,21 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <AppsStarfieldOverlay active={appsWarp} />
             <div className="side-group-title">{isExternal ? '门店学习' : '专项应用'}</div>
             {!isExternal ? (
-              <>
-                <button
-                  type="button"
-                  disabled={!canInspection}
-                  title={!canInspection ? '未开通「督导巡店」权限，请联系管理员' : '督导巡店'}
-                  className={`side-item${isInspection ? ' active' : ''}${!canInspection ? ' is-disabled' : ''}`}
-                  aria-current={isInspection ? 'page' : undefined}
-                  onMouseEnter={() => canInspection && setHoveredApp('inspection')}
-                  onClick={() => goTo('/inspection', isInspection, !canInspection)}
-                >
-                  {hoveredApp === 'inspection' && !isInspection ? <HoverPill scope="apps" /> : null}
-                  {isInspection ? <ActivePill /> : null}
-                  <Ico name="clipboard" size={16} weight={isInspection ? 'bold' : 'regular'} />
-                  <span className="side-item-label">督导巡店</span>
-                  {!canInspection ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-                </button>
-                <button
-                  type="button"
-                  disabled={!canTraining}
-                  title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
-                  className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
-                  aria-current={isTraining ? 'page' : undefined}
-                  onMouseEnter={() => canTraining && setHoveredApp('training')}
-                  onClick={() => goTo('/training', isTraining, !canTraining)}
-                >
-                  {hoveredApp === 'training' && !isTraining ? <HoverPill scope="apps" /> : null}
-                  {isTraining ? <ActivePill /> : null}
-                  <Ico name="book" size={16} weight={isTraining ? 'bold' : 'regular'} />
-                  <span className="side-item-label">加盟商管理</span>
-                  {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
-                </button>
-              </>
+              <button
+                type="button"
+                disabled={!canTraining}
+                title={!canTraining ? '未开通「加盟商管理」权限，请联系管理员' : '加盟商管理'}
+                className={`side-item${isTraining ? ' active' : ''}${!canTraining ? ' is-disabled' : ''}`}
+                aria-current={isTraining ? 'page' : undefined}
+                onMouseEnter={() => canTraining && setHoveredApp('training')}
+                onClick={() => goTo('/training', isTraining, !canTraining)}
+              >
+                {hoveredApp === 'training' && !isTraining ? <HoverPill scope="apps" /> : null}
+                {isTraining ? <ActivePill /> : null}
+                <Ico name="book" size={16} weight={isTraining ? 'bold' : 'regular'} />
+                <span className="side-item-label">加盟商管理</span>
+                {!canTraining ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              </button>
             ) : null}
             <button
               type="button"

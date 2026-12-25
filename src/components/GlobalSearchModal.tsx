@@ -109,9 +109,6 @@ export default function GlobalSearchModal({ open, onClose, anchorRef }: GlobalSe
     if (canAccessStores(session)) {
       items.push({ id: 'page-stores', group: '页面', label: '全门店管理', icon: 'store', to: '/stores' })
     }
-    if (canAccessModule('inspection', session)) {
-      items.push({ id: 'page-insp', group: '页面', label: '督导巡店', icon: 'check', to: '/inspection' })
-    }
     if (canAccessModule('training', session)) {
       items.push({ id: 'page-train', group: '页面', label: '加盟商管理', icon: 'users', to: '/training' })
     }

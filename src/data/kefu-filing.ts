@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 
 export interface FilingFileItem {
   name: string
@@ -49,6 +50,13 @@ function readAll(): Record<string, StoreFilingRecord> {
 }
 
 let memoryMap: Record<string, StoreFilingRecord> = readAll()
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    memoryMap = readAll()
+    emit()
+  })
+}
 
 function emit(): void {
   for (const fn of listeners) fn()

@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
+import {
+  clearAllBusinessDataAndSync,
+  forcePushAllToCloud,
+  useCloudSyncStatus
+} from '@/api/cloud-sync'
 import Ico from '@/components/Ico'
 import { QuyuInspectionPolicyCard } from '@/components/settings/QuyuInspectionPolicyCard'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +18,7 @@ import {
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { departmentName, departments } from '@/data/org'
-import { clearTaskRecords, getAllTaskRecords } from '@/data/task-records'
+import { clearTaskRecords } from '@/data/task-records'
 import { standardTasks } from '@/data/tasks'
 import { useIsMobileViewport } from '@/lib/viewport'
 import {
@@ -39,11 +44,11 @@ export default function SettingsView() {
     isMobileViewport && !isExternalSession(session) && canAccessModule('course_manage', session)
   const isAdmin = isAnyAdmin(session)
   const isRootAdmin = isSuperAdmin(session)
+  const cloudStatus = useCloudSyncStatus()
 
-  const [recordCount, setRecordCount] = useState(
-    () => Object.keys(getAllTaskRecords()).length
-  )
   const [confirmClear, setConfirmClear] = useState(false)
+  const [clearingAll, setClearingAll] = useState(false)
+  const [syncingCloud, setSyncingCloud] = useState(false)
   const [policyOpen, setPolicyOpen] = useState(false)
   const [pwdOpen, setPwdOpen] = useState(false)
   const [pwdCurrent, setPwdCurrent] = useState('')
@@ -118,16 +123,45 @@ export default function SettingsView() {
     navigate('/settings/permissions')
   }
 
-  function handleResetRecords(): void {
+  async function handleClearAllData(): Promise<void> {
     if (!confirmClear) {
       setConfirmClear(true)
       return
     }
-    clearTaskRecords()
-    setRecordCount(0)
-    setConfirmClear(false)
-    toast('已清空本地任务演示记录', 'success')
+    setClearingAll(true)
+    try {
+      clearTaskRecords()
+      const res = await clearAllBusinessDataAndSync()
+      setConfirmClear(false)
+      toast(
+        res.syncedCloud
+          ? '已清空全部业务数据并同步至云端（账号已保留）'
+          : '已清空本地全部业务数据（账号已保留）',
+        'success'
+      )
+    } finally {
+      setClearingAll(false)
+    }
   }
+
+  async function handleForceSyncCloud(): Promise<void> {
+    setSyncingCloud(true)
+    try {
+      const ok = await forcePushAllToCloud()
+      toast(ok ? '已同步全部数据至云端' : '云端暂不可用，请检查接口配置', ok ? 'success' : 'warning')
+    } finally {
+      setSyncingCloud(false)
+    }
+  }
+
+  const cloudStatusText =
+    cloudStatus.mode === 'cloud'
+      ? '云端已连接'
+      : cloudStatus.mode === 'syncing'
+        ? '正在同步'
+        : cloudStatus.mode === 'offline'
+          ? '同步异常'
+          : '仅本地模式'
 
   function handleLogout(): void {
     logout()
@@ -338,12 +372,13 @@ export default function SettingsView() {
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-2)]">
                   <Ico name="sliders" size={16} />
                 </span>
-                <span className="text-[14px] font-medium text-[var(--ink)]">本地演示档案</span>
+                <span className="text-[14px] font-medium text-[var(--ink)]">全部业务数据</span>
               </div>
               {confirmClear ? (
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
+                    disabled={clearingAll}
                     onClick={() => setConfirmClear(false)}
                     className="rounded-full bg-[var(--neutral-3)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)]"
                   >
@@ -351,20 +386,20 @@ export default function SettingsView() {
                   </button>
                   <button
                     type="button"
-                    onClick={handleResetRecords}
+                    disabled={clearingAll}
+                    onClick={() => void handleClearAllData()}
                     className="rounded-full bg-rose-500 px-2.5 py-1 text-[11.5px] font-semibold text-white"
                   >
-                    确认清空
+                    {clearingAll ? '清空中...' : '确认清空'}
                   </button>
                 </div>
               ) : (
                 <button
                   type="button"
-                  disabled={recordCount === 0}
-                  onClick={handleResetRecords}
-                  className="shrink-0 rounded-full bg-[var(--neutral-3)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-2)] disabled:opacity-45"
+                  onClick={() => void handleClearAllData()}
+                  className="shrink-0 rounded-full bg-[var(--neutral-3)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-2)]"
                 >
-                  {recordCount === 0 ? '已清空' : `重置 (${recordCount})`}
+                  清空数据
                 </button>
               )}
             </div>
@@ -682,40 +717,53 @@ export default function SettingsView() {
               </span>
               <div className="settings-copy">
                 <div className="settings-title-line">
-                  <h2>本地任务演示档案</h2>
+                  <h2>云端数据同步与清空</h2>
+                  <Badge variant={cloudStatus.mode === 'cloud' ? 'mint' : 'default'}>
+                    {cloudStatusText}
+                  </Badge>
                 </div>
                 <p>
-                  当前环境将标准任务表单提交记录保存在浏览器 localStorage 中，可随时重置为初始状态。
+                  全站业务增删改查自动同步至云端接口；清空数据将同时清除本地与云端业务数据，保留账号与权限。
                 </p>
               </div>
             </div>
 
             <div className="settings-reset-actions">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={syncingCloud || clearingAll}
+                onClick={() => void handleForceSyncCloud()}
+              >
+                {syncingCloud ? '同步中...' : '立即同步'}
+              </Button>
               {confirmClear ? (
                 <>
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={clearingAll}
                     onClick={() => setConfirmClear(false)}
                   >
                     取消
                   </Button>
                   <Button
                     size="sm"
-                    onClick={handleResetRecords}
+                    disabled={clearingAll}
+                    onClick={() => void handleClearAllData()}
                     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                   >
-                    确认清空
+                    {clearingAll ? '清空中...' : '确认清空'}
                   </Button>
                 </>
               ) : (
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={recordCount === 0}
-                  onClick={handleResetRecords}
+                  disabled={clearingAll}
+                  onClick={() => void handleClearAllData()}
                 >
-                  重置演示记录
+                  清空全部业务数据
                 </Button>
               )}
             </div>

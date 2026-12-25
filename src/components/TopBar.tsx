@@ -80,9 +80,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     if (pathname === '/stores') {
       return [{ label: '全门店管理' }]
     }
-    if (pathname.startsWith('/inspection')) {
-      return [{ label: '督导巡店' }]
-    }
     if (pathname.startsWith('/training')) {
       return [{ label: '加盟商管理' }]
     }

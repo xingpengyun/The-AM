@@ -463,3 +463,75 @@ export async function importAllLocalStateJson(raw: string): Promise<number> {
   }
   return count
 }
+
+/* 一键清空全部业务数据（本地 + 云端），保留账号表、登录会话与界面主题偏好 */
+export async function clearAllBusinessDataAndSync(): Promise<{
+  removedLocalKeys: number
+  syncedCloud: boolean
+}> {
+  if (typeof window === 'undefined') {
+    return { removedLocalKeys: 0, syncedCloud: false }
+  }
+
+  clearPendingEntries()
+
+  const keepKeys = new Set<string>([
+    ...EXCLUDED_SYNC_KEYS,
+    'bonbon.accounts.v1'
+  ])
+
+  const deletionBatch: Record<string, null> = {}
+  const localKeysToRemove: string[] = []
+
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i)
+    if (!key) continue
+    if (key.startsWith('bonbon') && !keepKeys.has(key)) {
+      localKeysToRemove.push(key)
+      if (isCloudSyncKey(key)) {
+        deletionBatch[key] = null
+      }
+    }
+  }
+
+  /* 顺带确保云端可能存在的其他业务键也一并置空删除 */
+  const remote = await fetchCloudState(4000, 'full').catch(() => null)
+  if (remote?.ok && remote.entries) {
+    for (const key of Object.keys(remote.entries)) {
+      if (isCloudSyncKey(key) && !keepKeys.has(key)) {
+        deletionBatch[key] = null
+      }
+    }
+  }
+
+  suppressHook = true
+  try {
+    for (const key of localKeysToRemove) {
+      window.localStorage.removeItem(key)
+    }
+  } finally {
+    suppressHook = false
+  }
+
+  let syncedCloud = false
+  if (Object.keys(deletionBatch).length > 0) {
+    setStatus({ mode: 'syncing' })
+    syncedCloud = await pushCloudState(deletionBatch)
+    if (syncedCloud) {
+      cloudAvailable = true
+      setStatus({
+        mode: 'cloud',
+        configured: true,
+        lastSyncedAt: new Date().toISOString()
+      })
+    } else {
+      setStatus({ mode: 'offline' })
+    }
+  }
+
+  dispatchHydratedEvent('full')
+  return {
+    removedLocalKeys: localKeysToRemove.length,
+    syncedCloud
+  }
+}

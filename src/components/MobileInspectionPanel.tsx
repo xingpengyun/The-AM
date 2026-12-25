@@ -191,22 +191,6 @@ export default function MobileInspectionPanel({
         statusTag: s?.status || '筹备中'
       })
     }
-    if (list.length === 0) {
-      const today = todayIsoDate()
-      list.push({
-        id: 'demo-opening-shihezi-001',
-        name: '石河子 幸福路店',
-        region: '新疆 · 石河子',
-        address: '新疆石河子市幸福路商业街 108 号',
-        lat: 44.3059,
-        lng: 86.0804,
-        checkInRadius: DEFAULT_CHECKIN_RADIUS_METERS,
-        scheduledDate: today,
-        scheduleRange: `${today.slice(5)} ~ 试营业`,
-        supervisorName: inspectorName || '巡检督导',
-        statusTag: '筹备中'
-      })
-    }
     return list
   }, [ganttItems, myLaneIds, isFullScope, storeById, laneNameById, inspectorName])
 
@@ -255,20 +239,6 @@ export default function MobileInspectionPanel({
         scheduledDate: todayIsoDate(),
         supervisorName: s.regionalManager || undefined,
         statusTag: '营业中'
-      })
-    }
-    if (list.length === 0) {
-      list.push({
-        id: 'demo-offline-shihezi-001',
-        name: '石河子 幸福路店',
-        region: '新疆 · 石河子',
-        address: '新疆石河子市幸福路商业街 108 号',
-        lat: 44.3059,
-        lng: 86.0804,
-        checkInRadius: DEFAULT_CHECKIN_RADIUS_METERS,
-        scheduledDate: todayIsoDate(),
-        supervisorName: inspectorName || '巡检督导',
-        statusTag: '已排期巡检'
       })
     }
     return list

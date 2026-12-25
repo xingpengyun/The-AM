@@ -26,7 +26,6 @@ export default function MobileHomePage() {
   const allStores = useStores()
   const scope = allowedDepartmentsOf(session)
   const canAccessAcademy = canAccessModule('course_manage', session)
-  const canInspection = canAccessModule('inspection', session)
   const canTraining = canAccessModule('training', session)
   const canStores = canAccessStores(session)
 
@@ -72,12 +71,12 @@ export default function MobileHomePage() {
       progress: visibleStores.length > 0 ? Math.max(18, avgStagePct) : 35
     },
     {
-      key: 'inspection',
-      tag: '日常运维',
-      title: canInspection ? '督导巡店' : '业务工作台',
-      sub: canInspection ? '现场评分与定位打卡' : '全部授权部门入口',
-      icon: canInspection ? 'clipboard' : 'grid',
-      to: canInspection ? '/inspection' : '/m-admin/workbench',
+      key: 'workbench',
+      tag: '业务协作',
+      title: '业务工作台',
+      sub: '全部授权部门入口',
+      icon: 'grid',
+      to: '/m-admin/workbench',
       progress: 68
     },
     {

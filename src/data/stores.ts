@@ -131,7 +131,6 @@ export const MENU_PRICING_OPTIONS: string[] = [
 ]
 
 import { CHINA_REGIONS } from '@/data/china-regions'
-import { generateDemoStores } from '@/data/stores-seed'
 
 export const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
   CHINA_REGIONS.map((reg) => [reg.province, reg.cities])
@@ -139,10 +138,9 @@ export const PROVINCE_CITIES: Record<string, string[]> = Object.fromEntries(
 
 export const PROVINCE_LIST: string[] = CHINA_REGIONS.map((reg) => reg.province)
 
-export const initialStoreRecords: StoreRecord[] = generateDemoStores(100)
+export const initialStoreRecords: StoreRecord[] = []
 
 const STORAGE_KEY = 'bonbon:stores-directory:v2'
-const DEMO_100_SEED_FLAG = 'bonbon:stores-demo-100:v1'
 
 function loadStores(): StoreRecord[] {
   try {
@@ -187,27 +185,7 @@ function loadStores(): StoreRecord[] {
   return initialStoreRecords
 }
 
-let memoryStores: StoreRecord[] = (() => {
-  const loaded = loadStores()
-  if (typeof window !== 'undefined') {
-    try {
-      if (!window.localStorage.getItem(DEMO_100_SEED_FLAG)) {
-        const existingIds = new Set(loaded.map((s) => s.id))
-        const existingNames = new Set(loaded.map((s) => s.name))
-        const toAppend = initialStoreRecords.filter(
-          (s) => !existingIds.has(s.id) && !existingNames.has(s.name)
-        )
-        const merged = [...loaded, ...toAppend]
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-        window.localStorage.setItem(DEMO_100_SEED_FLAG, '1')
-        return merged
-      }
-    } catch {
-      /* ignore storage errors */
-    }
-  }
-  return loaded
-})()
+let memoryStores: StoreRecord[] = loadStores()
 const listeners = new Set<() => void>()
 
 if (typeof window !== 'undefined') {

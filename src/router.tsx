@@ -15,7 +15,6 @@ const StageBoard = lazy(() => import('@/views/StageBoard'))
 const TaskFormView = lazy(() => import('@/views/TaskFormView'))
 const OverviewView = lazy(() => import('@/views/OverviewView'))
 const StoresView = lazy(() => import('@/views/StoresView'))
-const InspectionView = lazy(() => import('@/views/InspectionView'))
 const TrainingView = lazy(() => import('@/views/TrainingView'))
 const TrainingManageView = lazy(() => import('@/views/TrainingManageView'))
 const MobileWorkbenchView = lazy(() => import('@/views/MobileWorkbenchView'))
@@ -157,7 +156,7 @@ function DeptGuard({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/* 独立专项模块守卫（督导巡店 / 加盟商培训 / 培训管理） */
+/* 独立专项模块守卫（加盟商管理 / 培训管理） */
 function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode }) {
   const session = getSession()
   const external = isExternalSession(session)
@@ -166,8 +165,7 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
   useEffect(() => {
     if (denied && !notified.current) {
       notified.current = true
-      const label =
-        mod === 'inspection' ? '督导巡店' : mod === 'training' ? '加盟商管理' : '培训管理'
+      const label = mod === 'training' ? '加盟商管理' : '培训管理'
       toast(`当前账号未开通「${label}」权限`, 'warning')
     }
   }, [denied, mod])
@@ -231,10 +229,6 @@ export default function AppRoutes() {
             element={<DeptGuard><TaskFormView /></DeptGuard>}
           />
           <Route path="/dept/:dept/todo" element={<DeptGuard><DeptTodo /></DeptGuard>} />
-          <Route
-            path="/inspection"
-            element={<ModuleGuard mod="inspection"><InspectionView /></ModuleGuard>}
-          />
           <Route
             path="/training"
             element={<ModuleGuard mod="training"><TrainingView /></ModuleGuard>}

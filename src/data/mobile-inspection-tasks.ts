@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 
 export type MobileInspectionTaskStatus =
   | 'pending'
@@ -191,6 +192,13 @@ function getSnapshot(): MobileInspectionTask[] {
     cachedSnapshot = readTasksFromStorage()
   }
   return cachedSnapshot
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedSnapshot = readTasksFromStorage()
+    listeners.forEach((fn) => fn())
+  })
 }
 
 function subscribe(listener: () => void): () => void {

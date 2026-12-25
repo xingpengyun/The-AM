@@ -47,7 +47,6 @@ export default function MobileTabBar() {
         p === '/workbench' ||
         p.startsWith('/m-admin/workbench') ||
         p.startsWith('/dept/') ||
-        p.startsWith('/inspection') ||
         p.startsWith('/training')
     },
     {

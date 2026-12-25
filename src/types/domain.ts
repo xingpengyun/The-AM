@@ -168,9 +168,9 @@ export interface GeoCollection {
   features: GeoFeature[]
 }
 
-/* ---------------- 独立业务模块（督导巡店 / 加盟商培训 / 培训管理） ---------------- */
+/* ---------------- 独立业务模块（加盟商管理 / 培训管理） ---------------- */
 
-export type AppModuleKey = 'inspection' | 'training' | 'course_manage'
+export type AppModuleKey = 'training' | 'course_manage'
 
 export type CoursewareType = 'video' | 'pdf' | 'doc'
 export type CourseTone = 'blue' | 'mint' | 'lavender' | 'coral' | 'lemon'

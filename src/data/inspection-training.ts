@@ -748,11 +748,11 @@ export interface InspectionTrainingState {
 
 function defaultState(): InspectionTrainingState {
   return {
-    stores: initialStores,
-    inspections: initialInspections,
-    rectifications: initialRectifications,
-    assignments: initialAssignments,
-    staffAccounts: initialStaffAccounts
+    stores: [],
+    inspections: [],
+    rectifications: [],
+    assignments: [],
+    staffAccounts: []
   }
 }
 
@@ -767,9 +767,9 @@ function readState(): InspectionTrainingState {
     return {
       stores: parsed.stores,
       inspections: parsed.inspections,
-      rectifications: Array.isArray(parsed.rectifications) ? parsed.rectifications : initialRectifications,
-      assignments: Array.isArray(parsed.assignments) ? parsed.assignments : initialAssignments,
-      staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : initialStaffAccounts
+      rectifications: Array.isArray(parsed.rectifications) ? parsed.rectifications : [],
+      assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
+      staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : []
     }
   } catch {
     return defaultState()

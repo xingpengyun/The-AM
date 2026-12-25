@@ -415,18 +415,16 @@ function sanitizeTaskIds(
 function sanitizeModules(modules: AppModuleKey[] | undefined): AppModuleKey[] {
   if (!modules?.length) return []
   const valid: AppModuleKey[] = []
-  if (modules.includes('inspection')) valid.push('inspection')
   if (modules.includes('training')) valid.push('training')
   if (modules.includes('course_manage')) valid.push('course_manage')
   return valid
 }
 
 function defaultModulesFor(account: Pick<StoredAccount, 'role' | 'department' | 'departments'>): AppModuleKey[] {
-  if (account.role === 'admin') return ['inspection', 'training', 'course_manage']
+  if (account.role === 'admin') return ['training', 'course_manage']
   const depts = account.departments ?? (account.department ? [account.department] : [])
   const set = new Set<AppModuleKey>()
   if (depts.includes('quyu') || depts.includes('compliance')) {
-    set.add('inspection')
     set.add('training')
     set.add('course_manage')
   }
@@ -438,7 +436,7 @@ function defaultModulesFor(account: Pick<StoredAccount, 'role' | 'department' | 
 }
 
 function resolveAccountModules(account: StoredAccount): AppModuleKey[] {
-  if (account.role === 'admin') return ['inspection', 'training', 'course_manage']
+  if (account.role === 'admin') return ['training', 'course_manage']
   if (account.modules !== undefined) return sanitizeModules(account.modules)
   return defaultModulesFor(account)
 }

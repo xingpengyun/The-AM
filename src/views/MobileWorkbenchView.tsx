@@ -160,16 +160,6 @@ export default function MobileWorkbenchView() {
         allowed: canAccessStores(session)
       },
       {
-        key: 'inspection',
-        label: '督导巡店',
-        desc: '现场巡检评分与定位打卡',
-        to: '/inspection',
-        icon: 'clipboard',
-        lightTile: 'bg-amber-500/[0.12] text-amber-600',
-        darkTile: 'bg-amber-500/[0.18] text-amber-300',
-        allowed: canAccessModule('inspection', session)
-      },
-      {
         key: 'training',
         label: '加盟商管理',
         desc: '开店排期与培训赋能规划',

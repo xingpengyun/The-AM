@@ -46,7 +46,6 @@ interface MemberManageModalProps {
 }
 
 const MODULE_OPTIONS: ReadonlyArray<{ key: AppModuleKey; label: string }> = [
-  { key: 'inspection', label: '督导巡店' },
   { key: 'training', label: '加盟商管理' },
   { key: 'course_manage', label: '培训管理' }
 ]

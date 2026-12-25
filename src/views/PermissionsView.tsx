@@ -501,7 +501,7 @@ export default function PermissionsView() {
     try {
       updateAccountModules(row.username, next)
       toast(
-        `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${mod === 'inspection' ? '督导巡店' : '加盟商培训'}」权限`,
+        `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${mod === 'training' ? '加盟商管理' : '培训管理'}」权限`,
         'success'
       )
       refresh()
@@ -811,7 +811,6 @@ export default function PermissionsView() {
                       <div className="flex flex-wrap gap-1.5">
                         {(
                           [
-                            { key: 'inspection', label: '巡店' },
                             { key: 'training', label: '加盟商' },
                             { key: 'course_manage', label: '培训管理' }
                           ] as const
@@ -832,9 +831,7 @@ export default function PermissionsView() {
                       <span className="text-[var(--min-ink-2)]">
                         {row.modules.length > 0
                           ? row.modules
-                              .map((m) =>
-                                m === 'inspection' ? '巡店' : m === 'training' ? '加盟商' : '培训管理'
-                              )
+                              .map((m) => (m === 'training' ? '加盟商' : '培训管理'))
                               .join(' / ')
                           : '未开通'}
                       </span>
@@ -877,7 +874,7 @@ export default function PermissionsView() {
                 <th>角色身份</th>
                 <th>所属 / 分管部门</th>
                 <th>任务操作权限</th>
-                <th>专项模块（巡店 / 培训）</th>
+                <th>专项模块</th>
                 <th>账号状态</th>
                 <th className="right">操作</th>
               </tr>
@@ -988,16 +985,6 @@ export default function PermissionsView() {
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
-                            className={`scope-pill-btn ${row.modules.includes('inspection') ? 'is-module-on' : 'is-module-off'}`}
-                            onClick={() => toggleModuleAccess(row, 'inspection')}
-                            title="点击切换「督导巡店」模块权限"
-                          >
-                            <span className="scope-text">
-                              {row.modules.includes('inspection') ? '✓ 巡店' : '+ 巡店'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
                             className={`scope-pill-btn ${row.modules.includes('training') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'training')}
                             title="点击切换「加盟商管理」模块权限"
@@ -1021,9 +1008,7 @@ export default function PermissionsView() {
                         <span className="scope-text muted">
                           {row.modules.length > 0
                             ? row.modules
-                                .map((m) =>
-                                  m === 'inspection' ? '巡店' : m === 'training' ? '加盟商' : '培训管理'
-                                )
+                                .map((m) => (m === 'training' ? '加盟商' : '培训管理'))
                                 .join(' / ')
                             : '未开通'}
                         </span>

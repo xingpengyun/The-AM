@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import type { DepartmentKey } from '@/types/domain'
 import type { Session } from '@/utils/auth'
 
@@ -70,6 +71,10 @@ if (typeof window !== 'undefined') {
       cachedRaw = null
       emitChange()
     }
+  })
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedRaw = null
+    emitChange()
   })
 }
 

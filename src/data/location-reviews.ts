@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 
 export interface LocationComment {
   id: string
@@ -33,6 +34,13 @@ const listeners = new Set<() => void>()
 
 function emitChange(): void {
   listeners.forEach((fn) => fn())
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedRaw = null
+    emitChange()
+  })
 }
 
 function readAll(): LocationReviewItem[] {

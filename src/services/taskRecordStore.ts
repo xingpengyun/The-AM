@@ -9,6 +9,7 @@
  *   - 监听 storage 事件，多个标签页之间保持同步。
  */
 import { useMemo, useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { apiSuccess, MAX_PAGE_SIZE, type ApiResponse } from '@/services/api'
 import {
   STORE_TASK_RECORDS_STORAGE_KEY,
@@ -117,6 +118,9 @@ function bindStorage(): void {
   if (storageBound) return
   storageBound = true
   window.addEventListener('storage', handleStorage)
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    void refreshStoreData()
+  })
 }
 
 async function refreshStoreData(): Promise<void> {

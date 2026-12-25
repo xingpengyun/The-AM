@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { normalizeProvinceName } from '@/data/china-regions'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { getSession, listQuyuAccounts, resolveQuyuRole } from '@/utils/auth'
@@ -289,6 +290,15 @@ function getCheckInsSnapshot(): Record<string, PatrolCheckInRecord> {
     checkInsCache = readCheckIns()
   }
   return checkInsCache
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    reportsCache = readReports()
+    checkInsCache = readCheckIns()
+    reportListeners.forEach((fn) => fn())
+    checkInListeners.forEach((fn) => fn())
+  })
 }
 
 function subscribeCheckIns(listener: () => void): () => void {
