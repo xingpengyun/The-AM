@@ -24,7 +24,7 @@ function getWeatherMeta(): { label: string; temp: string; isNight: boolean } {
  * 商业级极简天气下拉刷新头部：
  * - 下拉阶段：太阳/新月随拉动进度从云后升起并轻微旋转，云朵柔滑移开
  * - 刷新阶段：光晕呼吸、云层轻漂、星光/日光流转
- * - 完成阶段：短暂展示「已更新」后丝滑回弹收起
+ * - 完成阶段：短暂展示「刷新完成」后丝滑回弹收起
  */
 export default function WeatherPullRefreshHeader({
   pullY,
@@ -43,7 +43,7 @@ export default function WeatherPullRefreshHeader({
   const statusText = isRefreshing
     ? '正在更新'
     : isDone
-      ? '已更新'
+      ? '刷新完成'
       : isReady
         ? '松开刷新'
         : '下拉刷新'
