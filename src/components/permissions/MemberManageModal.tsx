@@ -236,7 +236,7 @@ export function MemberManageModal({
     <AnimatePresence>
       {account ? (
         <motion.div
-          className="scope-mask"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/32 p-4 backdrop-blur-[8px]"
           variants={BACKDROP_VARIANTS}
           initial="initial"
           animate="animate"
@@ -247,7 +247,7 @@ export function MemberManageModal({
           }}
         >
           <motion.div
-            className="scope-modal max-w-[520px]"
+            className="w-full max-w-[480px] max-h-[90vh] overflow-y-auto rounded-[22px] bg-white/82 p-6 ring-1 ring-inset ring-white/75 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_28px_64px_-16px_rgba(15,23,42,0.24)] dark:bg-[#16161a]/86 dark:ring-white/10 dark:shadow-[0_28px_64px_-12px_rgba(0,0,0,0.78)]"
             role="dialog"
             aria-modal="true"
             aria-label="编辑人员信息与权限"
@@ -257,10 +257,12 @@ export function MemberManageModal({
             exit="exit"
             transition={SPRING_PANEL}
           >
-            <div className="scope-modal-head">
+            <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <strong className="truncate">{account.displayName}</strong>
+                  <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[var(--neutral-12)]">
+                    {account.displayName}
+                  </h2>
                   <Badge
                     variant={
                       account.role === 'admin'
@@ -275,11 +277,13 @@ export function MemberManageModal({
                     {roleLabel(account.role)}
                   </Badge>
                 </div>
-                <span>登录账号：{account.username}</span>
+                <p className="mt-1 font-mono text-[12px] text-[var(--neutral-11)]">
+                  账号：{account.username}
+                </p>
               </div>
               <button
                 type="button"
-                className="scope-close"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-black/[0.04] text-[15px] text-[var(--neutral-11)] transition-colors hover:bg-black/[0.08] hover:text-[var(--neutral-12)] active:scale-[0.96] dark:bg-white/[0.06] dark:hover:bg-white/[0.12]"
                 onClick={onClose}
                 aria-label="关闭"
               >
@@ -318,9 +322,11 @@ export function MemberManageModal({
 
             {activeTab === 'profile' ? (
               <form onSubmit={handleSaveProfile}>
-                <div className="space-y-3 py-3.5">
-                  <label className="perm-field">
-                    <span>姓名</span>
+                <div className="mt-5 space-y-4">
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      姓名
+                    </span>
                     <Input
                       value={displayName}
                       onChange={(e) => {
@@ -329,11 +335,14 @@ export function MemberManageModal({
                       }}
                       placeholder="请输入成员姓名"
                       maxLength={20}
+                      className="h-10 rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] text-[var(--neutral-12)] shadow-none focus-visible:border-[var(--primary)] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus-visible:bg-white/[0.08]"
                     />
                   </label>
 
-                  <label className="perm-field">
-                    <span>{isAdmin ? '联系手机号（选填）' : '手机号（登录账号）'}</span>
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      {isAdmin ? '联系手机号' : '手机号（登录账号）'}
+                    </span>
                     <Input
                       value={phone}
                       onChange={(e) => {
@@ -343,13 +352,16 @@ export function MemberManageModal({
                       placeholder="请输入 11 位手机号"
                       inputMode="tel"
                       maxLength={11}
+                      className="h-10 rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] tabular-nums text-[var(--neutral-12)] shadow-none focus-visible:border-[var(--primary)] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus-visible:bg-white/[0.08]"
                     />
                   </label>
 
                   {!isAdmin && isQuyu ? (
                     <>
-                      <div className="perm-field">
-                        <span>运营部角色职级</span>
+                      <div className="block space-y-1.5">
+                        <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                          运营部角色职级
+                        </span>
                         <HandoverSelect
                           value={roleDraft}
                           options={[
@@ -366,8 +378,10 @@ export function MemberManageModal({
                       </div>
 
                       {roleDraft === 'staff' ? (
-                        <div className="perm-field">
-                          <span>直属区域管理</span>
+                        <div className="block space-y-1.5">
+                          <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                            直属区域管理
+                          </span>
                           <HandoverSelect
                             value={quyuManagerDraft}
                             options={quyuManagers.map((m) => ({
@@ -384,20 +398,18 @@ export function MemberManageModal({
                         <ProvinceScopePicker
                           value={managedProvincesDraft}
                           onChange={setManagedProvincesDraft}
-                          label={
-                            roleDraft === 'region_admin'
-                              ? '分管区域 / 省份（建店将按地区自动分配给该经理）'
-                              : '负责区域 / 省份（支持按华南、华东大区或具体省份选择）'
-                          }
+                          label={roleDraft === 'region_admin' ? '分管区域 / 省份' : '负责区域 / 省份'}
                         />
                       ) : null}
                     </>
                   ) : null}
 
                   {!isAdmin && !isQuyu && isRootAdmin ? (
-                    <div className="perm-field">
-                      <span>管理身份</span>
-                      <div className="grid grid-cols-2 gap-2">
+                    <div className="block space-y-1.5">
+                      <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                        管理身份
+                      </span>
+                      <div className="grid h-10 grid-cols-2 gap-1 rounded-[11px] bg-black/[0.045] p-1 dark:bg-white/[0.06]">
                         {(
                           [
                             { value: 'staff', label: '部门成员' },
@@ -410,10 +422,10 @@ export function MemberManageModal({
                               key={opt.value}
                               type="button"
                               onClick={() => setRoleDraft(opt.value)}
-                              className={`h-9 rounded-[9px] border text-[12.5px] font-medium transition-colors ${
+                              className={`cursor-pointer rounded-[8px] text-[12.5px] font-medium transition-all active:scale-[0.985] ${
                                 active
-                                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                  : 'border-[var(--line)] bg-[var(--neutral-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                                  ? 'bg-white text-[var(--neutral-12)] shadow-xs dark:bg-[#26262b]'
+                                  : 'text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
                               }`}
                             >
                               {opt.label}
@@ -424,24 +436,21 @@ export function MemberManageModal({
                     </div>
                   ) : null}
 
-                  <label className="perm-field">
-                    <span>重置登录密码（留空则不修改）</span>
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      重置登录密码
+                    </span>
                     <Input
                       value={newPassword}
                       onChange={(e) => {
                         setNewPassword(e.target.value)
                         if (errorText) setErrorText('')
                       }}
-                      placeholder="输入至少 6 位新密码（默认创建密码为 123456）"
+                      placeholder="留空则不修改，新密码至少 6 位"
                       autoComplete="new-password"
+                      className="h-10 rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] text-[var(--neutral-12)] shadow-none focus-visible:border-[var(--primary)] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus-visible:bg-white/[0.08]"
                     />
                   </label>
-
-                  <p className="text-[11.5px] leading-relaxed text-[var(--ink-3)]">
-                    {isAdmin
-                      ? '原始管理员登录账号 admin 保持不变，仅更新显示姓名与联系手机号。'
-                      : '修改手机号后会同步更新该成员的登录账号，密码与已分配权限保持不变。'}
-                  </p>
 
                   {errorText ? (
                     <p className="text-[12px] font-medium text-[var(--destructive-ink)]">
@@ -450,13 +459,21 @@ export function MemberManageModal({
                   ) : null}
                 </div>
 
-                <div className="scope-foot">
-                  <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                <div className="mt-6 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.05] px-5 text-[13px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.09] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
+                  >
                     取消
-                  </Button>
-                  <Button type="submit" size="sm" loading={saving}>
-                    保存修改
-                  </Button>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--primary)] px-6 text-[13px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-92 active:scale-[0.985] disabled:opacity-50"
+                  >
+                    {saving ? '保存中…' : '保存修改'}
+                  </button>
                 </div>
               </form>
             ) : (
