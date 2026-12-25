@@ -119,10 +119,13 @@ export const WAREHOUSE_OPTIONS: string[] = [
 ]
 
 export const MENU_PRICING_OPTIONS: string[] = [
-  'A类一线标准价',
-  'B类核心商圈价',
-  'C类区域普惠价',
-  'D类校园/下沉价'
+  '新一线',
+  '新二线',
+  '新三线',
+  '旧一线',
+  '旧二线',
+  '旧三线',
+  '其他'
 ]
 
 import { CHINA_REGIONS } from '@/data/china-regions'
