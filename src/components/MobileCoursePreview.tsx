@@ -71,11 +71,16 @@ const STUDY_PROGRESS_KEY = 'bonbon:learner-study-progress'
 const STUDY_ELAPSED_KEY = 'bonbon:learner-study-elapsed'
 const STUDY_SECONDS_KEY = 'bonbon:course-study-seconds'
 const ITEM_STUDY_SECONDS_KEY = 'bonbon:item-study-seconds'
-const CHECKED_DAYS_KEY = 'bonbon:learner-checked-days:v2'
+const CHECKED_DAYS_KEY_PREFIX = 'bonbon:learner-checked-days:v3:'
 
-function readCheckedDays(): number[] {
+function checkedDaysStorageKey(username?: string | null): string {
+  const clean = (username ?? 'guest').trim().toLowerCase() || 'guest'
+  return `${CHECKED_DAYS_KEY_PREFIX}${clean}`
+}
+
+function readCheckedDays(username?: string | null): number[] {
   try {
-    const raw = window.localStorage.getItem(CHECKED_DAYS_KEY)
+    const raw = window.localStorage.getItem(checkedDaysStorageKey(username))
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed)
@@ -408,15 +413,25 @@ export default function MobileCoursePreview({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
-  const [checkedDays, setCheckedDays] = useState<number[]>(readCheckedDays)
+  const checkedDaysOwner = session?.username ?? 'guest'
+  const [checkedDays, setCheckedDays] = useState<number[]>(() =>
+    readCheckedDays(checkedDaysOwner)
+  )
+
+  useEffect(() => {
+    setCheckedDays(readCheckedDays(checkedDaysOwner))
+  }, [checkedDaysOwner])
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(CHECKED_DAYS_KEY, JSON.stringify(checkedDays))
+      window.localStorage.setItem(
+        checkedDaysStorageKey(checkedDaysOwner),
+        JSON.stringify(checkedDays)
+      )
     } catch {
       /* ignore */
     }
-  }, [checkedDays])
+  }, [checkedDays, checkedDaysOwner])
 
   const [carouselIdx, setCarouselIdx] = useState(0)
   const [openedCatId, setOpenedCatId] = useState<string | null>(null)
