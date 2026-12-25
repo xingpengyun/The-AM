@@ -184,6 +184,43 @@ export interface TaskRecordApi {
 
 export const STORES_STORAGE_KEY = 'bonbon:stores'
 export const STORE_TASK_RECORDS_STORAGE_KEY = 'bonbon:store-task-records'
+const STORES_SEEDED_KEY = 'bonbon:stores:seeded.v1'
+
+const SEED_DEMO_STORES: StoreMap = {
+  'store-demo-wuhan': {
+    id: 'store-demo-wuhan',
+    code: 'MD-0001',
+    name: '武汉楚河汉街店',
+    city: '武汉',
+    region: '武昌区 · 楚河汉街',
+    dept: 'quyu',
+    currentStage: 's9',
+    createdAt: '2026-12-10T09:00:00.000Z',
+    updatedAt: '今天 10:30'
+  },
+  'store-demo-hangzhou': {
+    id: 'store-demo-hangzhou',
+    code: 'MD-0002',
+    name: '杭州湖滨银泰店',
+    city: '杭州',
+    region: '上城区 · 湖滨商圈',
+    dept: 'yingjian',
+    currentStage: 's5',
+    createdAt: '2026-12-14T11:20:00.000Z',
+    updatedAt: '昨天 16:45'
+  },
+  'store-demo-chengdu': {
+    id: 'store-demo-chengdu',
+    code: 'MD-0003',
+    name: '成都春熙路太古里店',
+    city: '成都',
+    region: '锦江区 · 春熙路',
+    dept: 'zhaoshang',
+    currentStage: 's2',
+    createdAt: '2026-12-20T14:15:00.000Z',
+    updatedAt: '2天前'
+  }
+}
 
 const TASK_STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'late', 'done']
 const TASK_RESULTS: TaskResult[] = ['pass', 'conditional', 'rework', 'reject']
@@ -223,7 +260,18 @@ function writeJson(key: string, value: object): ReturnType<typeof apiFailure> | 
 }
 
 function readStores(): { ok: true; value: StoreMap } | { ok: false; failure: ReturnType<typeof apiFailure> } {
-  return readJson<StoreMap>(STORES_STORAGE_KEY)
+  const res = readJson<StoreMap>(STORES_STORAGE_KEY)
+  if (!res.ok) return res
+  try {
+    if (Object.keys(res.value).length === 0 && !window.localStorage.getItem(STORES_SEEDED_KEY)) {
+      window.localStorage.setItem(STORES_STORAGE_KEY, JSON.stringify(SEED_DEMO_STORES))
+      window.localStorage.setItem(STORES_SEEDED_KEY, '1')
+      return { ok: true, value: { ...SEED_DEMO_STORES } }
+    }
+  } catch {
+    /* 忽略本地存储权限异常 */
+  }
+  return res
 }
 
 function readRecords(): { ok: true; value: RecordMap } | { ok: false; failure: ReturnType<typeof apiFailure> } {

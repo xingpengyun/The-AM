@@ -49,12 +49,14 @@ export default function MobileAdminLayout() {
         isDark ? 'bg-[#09090B] text-white' : 'bg-[#FFFFFF] text-[#24252C]'
       )}
     >
-      {/* 与阿蛮学院完全同源的四角柔和弥散背景 */}
+      {/* 与阿蛮学院完全同源的弥散柔光背景（顶部 0~72px 强制纯透明，与 iOS 灵动岛 / Android 状态栏零色差融合） */}
       <div
         aria-hidden="true"
         style={{
           background:
-            'radial-gradient(circle 220px at 8% 10%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 16%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)'
+            'radial-gradient(circle 220px at 8% 32%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 36%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)',
+          maskImage: 'linear-gradient(to bottom, transparent 0px, transparent 72px, black 170px)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, transparent 72px, black 170px)'
         }}
         className={cn(
           'pointer-events-none fixed inset-0 z-0',

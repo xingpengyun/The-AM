@@ -741,18 +741,20 @@ export default function MobileCoursePreview({
         aria-hidden="true"
         className={`brand-default-glint ${mode === 'phone' ? 'is-contained' : ''}`}
       />
-      {/* 柔和弥散浅彩氛围背景（还原 Task Management UI 通透纸面柔光，深色下自动克制） */}
+      {/* 柔和弥散浅彩氛围背景（顶部 0~92px 通过 mask 强制纯透明，确保与 iOS 灵动岛、Android 状态栏及顶栏 0 色差融合） */}
       <div
         aria-hidden="true"
         style={{
           background:
-            'radial-gradient(circle 220px at 8% 12%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 18%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)'
+            'radial-gradient(circle 220px at 8% 32%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 36%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)',
+          maskImage: 'linear-gradient(to bottom, transparent 0px, transparent 92px, black 190px)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, transparent 92px, black 190px)'
         }}
         className="pointer-events-none absolute inset-0 z-0 opacity-95 dark:opacity-15"
       />
-      {/* iOS 状态栏 + 灵动岛 */}
+      {/* iOS 状态栏 + 灵动岛（与页面顶部、iOS/Android 状态栏严格同色） */}
       {mode === 'phone' ? (
-        <div className="brand-status-bar relative z-10 flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-[11px] font-semibold tracking-tight text-[var(--ios-ink)]">
+        <div className="brand-status-bar relative z-20 flex shrink-0 items-center justify-between bg-white px-6 pt-3 pb-1 text-[11px] font-semibold tracking-tight text-[#24252C] dark:bg-[#09090b] dark:text-white">
           <span className="tabular-nums">7:18</span>
           <div className="h-[22px] w-[86px] rounded-full border border-white/10 bg-black" aria-hidden="true" />
           <div className="flex items-center gap-1.5 text-[10px] font-bold">
@@ -764,11 +766,11 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 主体内容容器：首页顶部为独立分割的固定顶栏区域（延伸覆盖灵动岛安全区），内容从分割线下方干净滚过 */}
+      {/* 主体内容容器：首页顶部为纯净同色固定顶栏，与 iOS 灵动岛和 Android 状态栏零色差衔接 */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
           <header
-            className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white/92 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#09090b]/92 ${
+            className={`inset-x-0 top-0 z-20 border-b border-black/[0.05] bg-white/95 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#09090b]/95 ${
               mode === 'responsive'
                 ? 'fixed pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5'
                 : 'absolute pt-2 pb-2.5'
@@ -931,8 +933,8 @@ export default function MobileCoursePreview({
             : `px-4 pb-24 space-y-3.5 ${
                 !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
-                    ? 'pt-[102px]'
-                    : 'pt-[54px]'
+                    ? 'pt-[118px]'
+                    : 'pt-[68px]'
                   : 'pt-2'
               }`
         }`}

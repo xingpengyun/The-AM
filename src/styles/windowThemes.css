@@ -848,7 +848,7 @@
   color: #18181b;
 }
 [data-ios-skin='skin-default-light'][data-theme='default'] .brand-default-wallpaper {
-  background-color: #f4f4f5;
+  background-color: #ffffff;
   background-image: none;
 }
 [data-ios-skin='skin-default-light'][data-theme='default'] .ios-card:not(.win-video-card):not(.win-hero-card) {

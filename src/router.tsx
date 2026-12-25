@@ -100,8 +100,12 @@ function StoresGuard({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/* 首页：受限账号不展示全局首页，直接进入授权部门 */
+/* 首页：移动端统一跳转至 /m-admin/home；PC 端受限账号直接进入授权部门 */
 function HomeGuard() {
+  const isMobileViewport = useIsMobileViewport()
+  if (isMobileViewport) {
+    return <Navigate to="/m-admin/home" replace />
+  }
   return (
     <GlobalGuard>
       <DeptOverview global />
@@ -172,11 +176,12 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
   return <>{children}</>
 }
 
-/* 根路径 / 未知路径：优先回到刷新前停留的页面，避免被重置 */
+/* 工作台入口：移动端统一收口至 /m-admin/workbench，PC 端回落至 /home */
 function WorkbenchGuard({ children }: { children: ReactNode }) {
   const isMobileViewport = useIsMobileViewport()
   if (!isMobileViewport) return <Navigate to="/home" replace />
-  return <>{children}</>
+  if (children) return <Navigate to="/m-admin/workbench" replace />
+  return <Navigate to="/m-admin/workbench" replace />
 }
 
 function RestoreRoute() {
