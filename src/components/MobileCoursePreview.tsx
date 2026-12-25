@@ -71,18 +71,18 @@ const STUDY_PROGRESS_KEY = 'bonbon:learner-study-progress'
 const STUDY_ELAPSED_KEY = 'bonbon:learner-study-elapsed'
 const STUDY_SECONDS_KEY = 'bonbon:course-study-seconds'
 const ITEM_STUDY_SECONDS_KEY = 'bonbon:item-study-seconds'
-const CHECKED_DAYS_KEY = 'bonbon:learner-checked-days'
+const CHECKED_DAYS_KEY = 'bonbon:learner-checked-days:v2'
 
 function readCheckedDays(): number[] {
   try {
     const raw = window.localStorage.getItem(CHECKED_DAYS_KEY)
-    if (!raw) return [0, 1, 2, 4]
+    if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed)
       ? parsed.filter((x): x is number => typeof x === 'number' && x >= 0 && x <= 6)
-      : [0, 1, 2, 4]
+      : []
   } catch {
-    return [0, 1, 2, 4]
+    return []
   }
 }
 

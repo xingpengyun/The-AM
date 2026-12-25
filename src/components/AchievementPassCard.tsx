@@ -19,7 +19,7 @@ export const PASS_STAGES: readonly PassStageSpec[] = [
     label: '初阶',
     roleTag: 'FOUNDATION',
     serial: '№ 0100',
-    minScore: 0,
+    minScore: 30,
     palette: ['#0f172a', '#475569', '#94a3b8', '#f1f5f9'],
     accent: '#cbd5e1',
     sealColors: ['#94a3b8', '#f8fafc', '#64748b']
