@@ -2357,19 +2357,10 @@ export default function MobileCoursePreview({
           </div>
         ) : dockTab === 'explore' ? (
           /* ==================== Tab 3：探索（可撕开 3D 荣誉通行证 + 学习数据与榜单） ==================== */
-          <div className="space-y-5 pt-1">
-            <div className="px-0.5">
-              <span className="text-[10px] font-semibold tracking-[0.16em] text-[var(--ios-ink-3)] uppercase">
-                01 / 荣誉通行证
-              </span>
-              <h2 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ios-ink)]">
-                成就卡
-              </h2>
-            </div>
-
+          <div className="space-y-5 pt-2">
             <AchievementPassCard
               holderName={session?.displayName ?? '授权学员'}
-              storeName={session?.storeName ?? 'AMAN · ACADEMY'}
+              storeName={session?.storeName ?? '云阿蛮生烫牛肉米线'}
               score={learnerRanking.score}
             />
 

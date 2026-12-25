@@ -64,56 +64,22 @@ export const PASS_STAGES: readonly PassStageSpec[] = [
     roleTag: 'APEX',
     serial: '№ 0001',
     minScore: 900,
-    palette: ['#18122b', '#a855f7', '#fde047', '#ffffff'],
-    accent: '#f5e6c8',
-    sealColors: ['#f5e6c8', '#c4b5fd', '#7dd3fc']
+    palette: ['#070b1e', '#4f46e5', '#38bdf8', '#e0f2fe'],
+    accent: '#7dd3fc',
+    sealColors: ['#38bdf8', '#818cf8', '#e0f2fe']
+  },
+  {
+    id: 'stage-6',
+    code: 'icon',
+    label: '传奇',
+    roleTag: 'ICON',
+    serial: '№ 0000',
+    minScore: 1300,
+    palette: ['#09040c', '#e11d48', '#fde047', '#ffffff'],
+    accent: '#fff3c4',
+    sealColors: ['#fff3c4', '#fb7185', '#fde047']
   }
 ]
-
-/** 标准 Code 39 条形码编码表（真实可扫、零依赖、高密度矢量锐利呈现） */
-const CODE39_MAP: Record<string, string> = {
-  '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn',
-  '4': 'nnnwwnnnw', '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw',
-  '8': 'wnnwnnwnn', '9': 'nnwwnnwnn', A: 'wnnnnwnnw', B: 'nnwnnwnnw',
-  C: 'wnwnnwnnn', D: 'nnnnwwnnw', E: 'wnnnwwnnn', F: 'nnwnwwnnn',
-  G: 'nnnnnwwnw', H: 'wnnnnwwnn', I: 'nnwnnwwnn', J: 'nnnnwwwnn',
-  K: 'wnnnnnnww', L: 'nnwnnnnww', M: 'wnwnnnnwn', N: 'nnnnwnnww',
-  O: 'wnnnwnnwn', P: 'nnwnwnnwn', Q: 'nnnnnnwww', R: 'wnnnnnwwn',
-  S: 'nnwnnnwwn', T: 'nnnnwnwwn', U: 'wwnnnnnnw', V: 'nwwnnnnnw',
-  W: 'wwwnnnnnn', X: 'nwnnwnnnw', Y: 'wwnnwnnnn', Z: 'nwwnwnnnn',
-  '-': 'nwnnnnwnw', '*': 'nwnnwnwnn'
-}
-
-function Code39BarcodeSvg({ value }: { value: string }) {
-  const { rects, totalWidth } = useMemo(() => {
-    const clean = `*${value.toUpperCase().replace(/[^0-9A-Z-]/g, '')}*`
-    const bars: Array<{ x: number; w: number }> = []
-    let x = 0
-    for (let c = 0; c < clean.length; c++) {
-      const pattern = CODE39_MAP[clean[c]] ?? CODE39_MAP['0']
-      for (let i = 0; i < pattern.length; i++) {
-        const w = pattern[i] === 'w' ? 3 : 1.15
-        if (i % 2 === 0) bars.push({ x, w })
-        x += w
-      }
-      x += 1.4 // 字符间隔
-    }
-    return { rects: bars, totalWidth: x }
-  }, [value])
-
-  return (
-    <svg
-      viewBox={`0 0 ${totalWidth} 32`}
-      preserveAspectRatio="none"
-      className="h-8 w-full"
-      aria-label={`通行证条形码 ${value}`}
-    >
-      {rects.map((r, i) => (
-        <rect key={i} x={r.x} y={0} width={r.w} height={32} fill="#ffffff" fillOpacity="0.95" />
-      ))}
-    </svg>
-  )
-}
 
 const CARD_W = 280
 const CARD_H = 400
@@ -177,12 +143,13 @@ void main() {
 }
 `
 
-// 视网膜级「金光闪闪」液态流金 + 钻闪星芒 + 倾斜高光着色器
+// 视网膜级「高阶全息流金 + 钻面细闪 + 阶梯光学棱镜」着色器（阶数越高，金属光泽/钻闪/折射越璀璨）
 const FRAG_SRC = `
 precision highp float;
 varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_tilt;
+uniform float u_tier;
 uniform vec3 u_c0;
 uniform vec3 u_c1;
 uniform vec3 u_c2;
@@ -207,102 +174,132 @@ float noise(vec2 p) {
 
 float fbm(vec2 p) {
   float v = 0.0;
-  float a = 0.52;
+  float a = 0.54;
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
   for (int i = 0; i < 4; i++) {
     v += a * noise(p);
-    p = rot * p * 2.03 + vec2(1.7, 9.2);
-    a *= 0.5;
+    p = rot * p * 2.04 + vec2(1.7, 9.2);
+    a *= 0.48;
   }
   return v;
 }
 
-// 璀璨十字星芒（奢侈品级钻闪光斑）
+// 物理虹彩薄膜干涉色（用于高阶 APEX / ICON 的极光与钻石折射）
+vec3 iridescence(float phase) {
+  return 0.52 + 0.48 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
+}
+
+// 锐利钻切十字星芒
 float starFlare(vec2 uv, vec2 center, float size, float twinkle) {
   vec2 d = (uv - center) / size;
   float dist = length(d);
-  float core = exp(-dist * 5.2);
-  float crossH = exp(-abs(d.y) * 18.0) * exp(-abs(d.x) * 2.2);
-  float crossV = exp(-abs(d.x) * 18.0) * exp(-abs(d.y) * 2.2);
-  float diag1 = exp(-abs(d.x + d.y) * 16.0) * exp(-abs(d.x - d.y) * 3.0) * 0.45;
-  float diag2 = exp(-abs(d.x - d.y) * 16.0) * exp(-abs(d.x + d.y) * 3.0) * 0.45;
-  return (core + (crossH + crossV) * 0.72 + diag1 + diag2) * twinkle;
+  float core = exp(-dist * 7.5);
+  float crossH = exp(-abs(d.y) * 28.0) * exp(-abs(d.x) * 2.6);
+  float crossV = exp(-abs(d.x) * 28.0) * exp(-abs(d.y) * 2.6);
+  float diag1 = exp(-abs(d.x + d.y) * 24.0) * exp(-abs(d.x - d.y) * 3.4) * 0.52;
+  float diag2 = exp(-abs(d.x - d.y) * 24.0) * exp(-abs(d.x + d.y) * 3.4) * 0.52;
+  return (core * 1.35 + (crossH + crossV) * 0.85 + diag1 + diag2) * twinkle;
 }
 
-// 金箔细闪微粒层（随时间与倾角闪烁）
-float glitterLayer(vec2 uv, float scale, float t, vec2 tilt) {
+// 微观热烫金箔钻闪晶粒（倾斜时真实闪烁）
+float foilSparkle(vec2 uv, float scale, float t, vec2 tilt, float density) {
   vec2 gv = uv * scale;
   vec2 id = floor(gv);
   vec2 f = fract(gv) - 0.5;
   float rnd = hash21(id);
-  vec2 offset = (vec2(hash21(id + 13.7), hash21(id + 71.3)) - 0.5) * 0.62;
-  float dist = length(f - offset);
-  float phase = rnd * 6.2831 + t * (2.6 + rnd * 3.8) + dot(tilt, id * 0.14);
-  float flash = pow(max(0.0, sin(phase)), 14.0);
-  return smoothstep(0.18, 0.0, dist) * flash * step(0.42, rnd);
+  vec2 offset = (vec2(hash21(id + 17.3), hash21(id + 63.1)) - 0.5) * 0.58;
+  vec2 d = abs(f - offset);
+  // 菱形微晶切面，比圆形光点更有金属碎钻感
+  float diamond = d.x + d.y;
+  float phase = rnd * 6.2831 + t * (3.0 + rnd * 4.2) + dot(tilt, id * 0.22);
+  float flash = pow(max(0.0, sin(phase)), 12.0);
+  return smoothstep(0.22, 0.0, diamond) * flash * step(1.0 - density, rnd);
 }
 
 void main() {
   vec2 uv = v_uv;
-  vec2 aspectUv = vec2(uv.x, uv.y * 1.42);
-  vec2 p = (uv - 0.5) * vec2(1.7, 2.4) + u_tilt * 0.16;
-  float t = u_time * 0.42;
+  vec2 aspectUv = vec2(uv.x, uv.y * 1.428);
+  float tierNorm = clamp(u_tier / 5.0, 0.0, 1.0);
+  vec2 p = (uv - 0.5) * vec2(1.85, 2.55) + u_tilt * 0.14;
+  float t = u_time * (0.36 + tierNorm * 0.16);
 
-  // 1. 液态熔金流动底纹
-  vec2 q = vec2(fbm(p + vec2(0.0, t * 0.75)), fbm(p + vec2(5.2, -t * 0.6)));
-  vec2 r = vec2(fbm(p + 2.2 * q + vec2(1.7, t * 0.5)), fbm(p + 2.2 * q + vec2(8.3, -t * 0.45)));
-  float f = fbm(p + 1.9 * r);
+  // 1. 高对比液态金属丝绸（深邃暗谷 + 锐利高光脊线，彻底告别发灰发雾）
+  vec2 q = vec2(fbm(p + vec2(0.0, t * 0.72)), fbm(p + vec2(5.2, -t * 0.58)));
+  vec2 r = vec2(fbm(p + 2.35 * q + vec2(1.7, t * 0.48)), fbm(p + 2.35 * q + vec2(8.3, -t * 0.42)));
+  float f = fbm(p + 2.05 * r);
 
-  // 2. 斜向扫过的高亮金光光束
-  float beamPos = fract(t * 0.22 + dot(u_tilt, vec2(0.04, -0.02)));
-  float diagCoord = uv.x * 0.72 + uv.y * 0.58;
-  float sweep1 = exp(-pow((diagCoord - beamPos * 1.4 + 0.15) * 5.2, 2.0));
-  float sweep2 = exp(-pow((diagCoord - fract(beamPos + 0.5) * 1.4 + 0.15) * 7.5, 2.0)) * 0.65;
+  // 锐利液态金属脊线（类似拉丝金属/熔金反光）
+  float ridge1 = pow(clamp(1.0 - abs(sin((p.x * 2.8 + p.y * 1.8 + r.x * 4.2 - t * 1.45) * 1.35)), 0.0, 1.0), 4.2);
+  float ridge2 = pow(clamp(1.0 - abs(sin((p.x * 4.4 - p.y * 2.5 + q.y * 3.8 + t * 1.1) * 1.2)), 0.0, 1.0), 5.0);
 
-  // 3. 丝绸焦散脊线
-  float ribbon = pow(clamp(1.0 - abs(sin((p.x * 2.4 + p.y * 1.5 + r.x * 3.6 - t * 1.3) * 1.3)), 0.0, 1.0), 2.8);
+  // 2. 刀锋级斜向高光扫光（随 3D 倾角实时滑过）
+  float diagCoord = uv.x * 0.78 + uv.y * 0.62;
+  float beamPos = fract(t * 0.20 + dot(u_tilt, vec2(0.032, -0.018)));
+  float blade1 = exp(-pow((diagCoord - beamPos * 1.55 + 0.2) * 7.8, 2.0));
+  float blade2 = exp(-pow((diagCoord - fract(beamPos + 0.48) * 1.55 + 0.2) * 11.5, 2.0)) * 0.72;
 
-  vec3 col = mix(u_c0, u_c1, smoothstep(0.12, 0.68, f));
-  col = mix(col, u_c2, smoothstep(0.24, 0.85, f * 0.85 + ribbon * 0.6 + sweep1 * 0.45));
-  col += u_c3 * (ribbon * 0.58 + sweep1 * 0.62 + sweep2 * 0.45);
+  // 深邃底色 → 饱和中调 → 高亮金属脊线
+  vec3 col = mix(u_c0 * 0.72, u_c1, smoothstep(0.18, 0.72, f));
+  col = mix(col, u_c2, smoothstep(0.28, 0.84, f * 0.78 + ridge1 * 0.75 + blade1 * 0.55));
+  col += u_c3 * (ridge1 * (0.55 + tierNorm * 0.35) + ridge2 * (0.28 + tierNorm * 0.26));
+  col += mix(u_c2, u_c3, 0.7) * (blade1 * (0.58 + tierNorm * 0.42) + blade2 * (0.35 + tierNorm * 0.3));
 
-  // 4. 双层高密度金箔细闪（微观闪烁感）
-  float g1 = glitterLayer(aspectUv + vec2(0.0, -u_time * 0.03), 18.0, u_time, u_tilt);
-  float g2 = glitterLayer(aspectUv + vec2(0.17, -u_time * 0.018), 32.0, u_time * 1.25, u_tilt * 1.3);
-  col += mix(u_c2, vec3(1.0, 0.98, 0.88), 0.78) * (g1 * 1.55 + g2 * 1.2);
-
-  // 5. 5 颗流动十字钻闪星芒（肉眼可见的金光闪闪焦点）
-  float stars = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    vec2 sc = vec2(
-      0.16 + 0.68 * fract(hash21(vec2(fi, 3.1)) + sin(u_time * (0.25 + fi * 0.05) + fi) * 0.12),
-      0.18 + 0.96 * fract(hash21(vec2(fi, 7.7)) - u_time * (0.04 + fi * 0.008))
-    );
-    float tw = pow(0.5 + 0.5 * sin(u_time * (2.2 + fi * 0.65) + fi * 2.1 + u_tilt.x * 0.5), 3.0);
-    stars += starFlare(aspectUv, sc, 0.11 + 0.04 * hash21(vec2(fi, 1.9)), tw);
+  // 3. 高阶专属：全息虹彩棱镜折射（APEX 极光清透 / ICON 满格黑曜石钻石彩虹）
+  float prismAmt = smoothstep(2.6, 5.0, u_tier);
+  if (prismAmt > 0.01) {
+    float prismPhase = diagCoord * 1.85 + f * 1.4 + dot(u_tilt, vec2(0.06, 0.04)) + t * 0.28;
+    vec3 rainbow = iridescence(prismPhase);
+    float prismMask = (ridge1 * 0.65 + blade1 * 0.85 + ridge2 * 0.55);
+    col += rainbow * prismMask * prismAmt * (u_tier > 4.5 ? 0.68 : 0.34);
   }
-  col += vec3(1.0, 0.97, 0.84) * stars * 0.95;
 
-  // 高动态柔顺映射（保留高光璀璨亮度）
-  col = 1.0 - exp(-col * 1.18);
+  // 4. 三层阶梯式热烫金箔碎钻闪烁（随阶数从细微一路升到满屏流金碎钻）
+  float density = mix(0.22, 0.78, tierNorm);
+  float sp1 = foilSparkle(aspectUv + vec2(0.0, -u_time * 0.022), 20.0, u_time, u_tilt, density);
+  float sp2 = foilSparkle(aspectUv + vec2(0.19, -u_time * 0.014), 38.0, u_time * 1.32, u_tilt * 1.4, density);
+  float sp3 = foilSparkle(aspectUv + vec2(0.41, u_time * 0.01), 62.0, u_time * 1.65, u_tilt * 1.8, density * 0.85);
+  vec3 sparkleTint = u_tier > 4.5
+    ? mix(vec3(1.0, 0.96, 0.86), iridescence(uv.x * 2.5 + u_time * 0.4), 0.38)
+    : mix(u_c2, vec3(1.0, 0.98, 0.88), 0.72);
+  col += sparkleTint * (sp1 * 1.75 + sp2 * 1.45 + sp3 * 1.1) * (0.45 + tierNorm * 0.95);
+
+  // 5. 流动钻切十字星芒（高阶数量与亮度更璀璨）
+  float stars = 0.0;
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float activeStar = step(fi, 2.5 + u_tier * 0.95);
+    vec2 sc = vec2(
+      0.14 + 0.72 * fract(hash21(vec2(fi, 3.1)) + sin(u_time * (0.24 + fi * 0.04) + fi) * 0.14),
+      0.14 + 0.98 * fract(hash21(vec2(fi, 7.7)) - u_time * (0.035 + fi * 0.007))
+    );
+    float tw = pow(0.5 + 0.5 * sin(u_time * (2.4 + fi * 0.62) + fi * 2.3 + u_tilt.x * 0.55), 3.4);
+    stars += activeStar * starFlare(aspectUv, sc, 0.10 + 0.045 * hash21(vec2(fi, 1.9)), tw);
+  }
+  col += mix(u_c3, vec3(1.0, 0.98, 0.90), 0.75) * stars * (0.55 + tierNorm * 0.75);
+
+  // 高对比电影感色调映射（保留纯白钻闪高光，同时暗部通透不发灰）
+  col = 1.0 - exp(-col * (1.12 + tierNorm * 0.24));
+  col = pow(max(col, vec3(0.0)), vec3(1.06));
   gl_FragColor = vec4(col, 1.0);
 }
 `
 
-/** 视网膜级 WebGL「金光闪闪」流金星芒画布（全局时间 + 倾角同步） */
 function BokehGlowCanvas({
   palette,
+  tier = 3,
   tiltX = 0,
   tiltY = 0
 }: {
   palette: [string, string, string, string]
+  tier?: number
   tiltX?: number
   tiltY?: number
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const tiltRef = useRef({ x: tiltX, y: tiltY })
   tiltRef.current = { x: tiltX, y: tiltY }
+  const tierRef = useRef(tier)
+  tierRef.current = tier
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -347,6 +344,7 @@ function BokehGlowCanvas({
 
     const uTime = gl.getUniformLocation(prog, 'u_time')
     const uTilt = gl.getUniformLocation(prog, 'u_tilt')
+    const uTier = gl.getUniformLocation(prog, 'u_tier')
     const c0 = hexToRgb01(palette[0])
     const c1 = hexToRgb01(palette[1])
     const c2 = hexToRgb01(palette[2])
@@ -361,6 +359,7 @@ function BokehGlowCanvas({
     const render = () => {
       gl.uniform1f(uTime, performance.now() * 0.001)
       gl.uniform2f(uTilt, tiltRef.current.x, tiltRef.current.y)
+      gl.uniform1f(uTier, tierRef.current)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       raf = requestAnimationFrame(render)
     }
@@ -487,6 +486,23 @@ export interface AchievementPassCardProps {
   previewAllUnlocked?: boolean
 }
 
+const WORLD_QUOTES: ReadonlyArray<{ text: string; author: string }> = [
+  { text: '优秀不是一种行为，而是一种习惯。', author: '亚里士多德' },
+  { text: '千里之行，始于足下。', author: '老子' },
+  { text: '凡是过去，皆为序章。', author: '莎士比亚' },
+  { text: '想象力比知识更重要。', author: '爱因斯坦' },
+  { text: '简单是终极的复杂。', author: '达·芬奇' },
+  { text: '预测未来的最好方式，就是去创造它。', author: '彼得·德鲁克' },
+  { text: '不要等待机会，而要创造机会。', author: '萧伯纳' },
+  { text: '知之者不如好之者，好之者不如乐之者。', author: '孔子' },
+  { text: '道阻且长，行则将至。', author: '荀子' },
+  { text: '未经审视的人生不值得过。', author: '苏格拉底' },
+  { text: 'Stay hungry, stay foolish.', author: '史蒂夫·乔布斯' },
+  { text: '认清生活的真相后依然热爱它。', author: '罗曼·罗兰' },
+  { text: '伟大的作品不是靠力量，而是靠坚持完成的。', author: '塞缪尔·约翰逊' },
+  { text: '成功是从失败走向失败，却依然不失热情。', author: '丘吉尔' }
+]
+
 export default function AchievementPassCard({
   holderName,
   storeName,
@@ -501,15 +517,47 @@ export default function AchievementPassCard({
     }
     return best
   })
+  const [quoteIdx, setQuoteIdx] = useState(() =>
+    Math.floor(Math.random() * WORLD_QUOTES.length)
+  )
+  const wasOpenedRef = useRef(false)
   const [progress, setProgress] = useState(IDLE_T) // 0（静置右上角圆润微翘）~ 1（水平对折撕开到黄金位置）
   const [cornerHover, setCornerHover] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [swiping, setSwiping] = useState(false)
+  const [swipeX, setSwipeX] = useState(0)
   const [activeTilt, setActiveTilt] = useState({ rx: 0, ry: 0, ty: 0 })
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragStartRef = useRef<{ x: number; y: number; p: number } | null>(null)
+  const swipeStartRef = useRef<{
+    x: number
+    y: number
+    time: number
+    locked: 'none' | 'horizontal' | 'vertical'
+  } | null>(null)
+  const swipeXRef = useRef(0)
+  swipeXRef.current = swipeX
+  const stageIdxRef = useRef(stageIdx)
+  stageIdxRef.current = stageIdx
   const animRafRef = useRef<number | null>(null)
   const progressRef = useRef(IDLE_T)
   progressRef.current = progress
+
+  // 每次重新撕开成就卡或切换阶段时，随机换一条世界名言
+  useEffect(() => {
+    const isNowOpen = progress > 0.35
+    if (isNowOpen && !wasOpenedRef.current) {
+      setQuoteIdx((prev) => {
+        if (WORLD_QUOTES.length <= 1) return 0
+        let next = Math.floor(Math.random() * WORLD_QUOTES.length)
+        if (next === prev) next = (prev + 1) % WORLD_QUOTES.length
+        return next
+      })
+    }
+    wasOpenedRef.current = isNowOpen
+  }, [progress])
+
+  const activeQuote = WORLD_QUOTES[quoteIdx] ?? WORLD_QUOTES[0]
 
   // 统一 60fps 物理姿态状态：指针介入平滑跟随，离开时按当前角度对齐相位无缝接续自然浮动
   const hoveringRef = useRef(false)
@@ -691,10 +739,38 @@ export default function AchievementPassCard({
     dragStartRef.current = { x: e.clientX, y: e.clientY, p: progressRef.current }
   }
 
+  function switchStageBy(delta: -1 | 1): void {
+    const cur = stageIdxRef.current
+    const next = Math.max(0, Math.min(PASS_STAGES.length - 1, cur + delta))
+    if (next === cur) {
+      setSwipeX(0)
+      return
+    }
+    setStageIdx(next)
+    setQuoteIdx(
+      (prev) => (prev + 1 + Math.floor(Math.random() * (WORLD_QUOTES.length - 1))) % WORLD_QUOTES.length
+    )
+    // 从目标方向轻滑入场，再回弹归中
+    setSwiping(true)
+    setSwipeX(delta > 0 ? 44 : -44)
+    requestAnimationFrame(() => {
+      setSwiping(false)
+      setSwipeX(0)
+    })
+  }
+
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>): void {
-    // 卡片已处于半撕开态时，按住卡片任意处都可继续拖动/推回；静置态仅右上角专属热区触发
+    // 卡片已处于半撕开态时，按住卡片任意处都可继续拖动/推回
     if (progressRef.current > IDLE_T + 0.02) {
       beginPeelDrag(e)
+      return
+    }
+    // 静置态：记录起点，用于判断左右滑动切换成就卡阶段
+    swipeStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      locked: 'none'
     }
   }
 
@@ -705,25 +781,61 @@ export default function AchievementPassCard({
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
 
-    if (!dragging) {
-      hoveringRef.current = true
-      // 限制最大 3D 倾角（左右 ±16°、上下 ±10°）
-      pointerTiltRef.current = {
-        rx: Math.max(-10, Math.min(10, -ny * 10)),
-        ry: Math.max(-16, Math.min(16, nx * 16)),
-        ty: -4
-      }
+    // 1. 优先处理右上角撕开拖拽
+    if (dragging) {
+      const start = dragStartRef.current
+      if (!start) return
+      const dx = e.clientX - start.x
+      const dy = e.clientY - start.y
+      const diagAssist = dy > 0 ? Math.max(0, Math.min(dy * 0.35, -dx * 0.25)) : 0
+      const delta = (dy * 0.9 + diagAssist) / 185
+      setProgress(Math.max(IDLE_T, Math.min(MAX_T, start.p + delta)))
       return
     }
 
-    const start = dragStartRef.current
-    if (!start) return
-    const dx = e.clientX - start.x
-    const dy = e.clientY - start.y
-    // 严格限制拉伸方向：必须以「向下」为主导（强行纯左右横拉不触发撕开，也不会带偏卡片）
-    const diagAssist = dy > 0 ? Math.max(0, Math.min(dy * 0.35, -dx * 0.25)) : 0
-    const delta = (dy * 0.9 + diagAssist) / 185
-    setProgress(Math.max(IDLE_T, Math.min(MAX_T, start.p + delta)))
+    // 2. 处理卡片左右滑动切换阶段（初阶 / 进阶 / 精进 / 大师 / 典范）
+    const swipeStart = swipeStartRef.current
+    if (swipeStart && swipeStart.locked !== 'vertical') {
+      const dx = e.clientX - swipeStart.x
+      const dy = e.clientY - swipeStart.y
+      if (swipeStart.locked === 'none') {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          swipeStart.locked = 'horizontal'
+          setSwiping(true)
+          if (!el.hasPointerCapture(e.pointerId)) {
+            try {
+              el.setPointerCapture(e.pointerId)
+            } catch {
+              // ignore capture error on synthetic pointer
+            }
+          }
+        } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          swipeStart.locked = 'vertical'
+        }
+      }
+      if (swipeStart.locked === 'horizontal') {
+        const atStartEdge = stageIdxRef.current === 0 && dx > 0
+        const atEndEdge = stageIdxRef.current === PASS_STAGES.length - 1 && dx < 0
+        const damped = atStartEdge || atEndEdge ? dx * 0.26 : dx * 0.85
+        const clamped = Math.max(-150, Math.min(150, damped))
+        setSwipeX(clamped)
+        hoveringRef.current = true
+        pointerTiltRef.current = {
+          rx: 0,
+          ry: Math.max(-16, Math.min(16, clamped * 0.12)),
+          ty: -4
+        }
+        return
+      }
+    }
+
+    // 3. 常规 3D 指针跟随倾角
+    hoveringRef.current = true
+    pointerTiltRef.current = {
+      rx: Math.max(-10, Math.min(10, -ny * 10)),
+      ry: Math.max(-16, Math.min(16, nx * 16)),
+      ty: -4
+    }
   }
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>): void {
@@ -731,6 +843,27 @@ export default function AchievementPassCard({
     if (el?.hasPointerCapture(e.pointerId)) {
       el.releasePointerCapture(e.pointerId)
     }
+
+    // 处理左右滑卡松手结算
+    const swipeStart = swipeStartRef.current
+    swipeStartRef.current = null
+    if (swipeStart?.locked === 'horizontal') {
+      const dx = e.clientX - swipeStart.x
+      const dt = Math.max(1, performance.now() - swipeStart.time)
+      const velocity = dx / dt // px/ms
+      setSwiping(false)
+      hoveringRef.current = false
+      syncPhaseFromCurrent()
+      if ((dx < -46 || velocity < -0.35) && stageIdxRef.current < PASS_STAGES.length - 1) {
+        switchStageBy(1)
+      } else if ((dx > 46 || velocity > 0.35) && stageIdxRef.current > 0) {
+        switchStageBy(-1)
+      } else {
+        setSwipeX(0)
+      }
+      return
+    }
+
     const wasDragging = draggingRef.current
     setDragging(false)
     dragStartRef.current = null
@@ -758,10 +891,14 @@ export default function AchievementPassCard({
 
   return (
     <div className="w-full space-y-4 overflow-x-hidden">
-      <div
-        className="mx-auto flex w-full justify-center overflow-hidden py-6 select-none"
-        style={{ perspective: 920 }}
-      >
+      <div className="mx-auto flex w-full justify-center overflow-hidden py-6 select-none">
+        <div
+          style={{
+            perspective: 920,
+            transform: `translate3d(${swipeX.toFixed(1)}px, 0, 0)`,
+            transition: swiping ? 'none' : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+        >
         <div
           ref={stageRef}
           onPointerDown={handlePointerDown}
@@ -773,19 +910,19 @@ export default function AchievementPassCard({
             if (progressRef.current > IDLE_T + 0.02) e.stopPropagation()
           }}
           onTouchMove={(e) => {
-            if (dragging) e.stopPropagation()
+            if (dragging || swiping) e.stopPropagation()
           }}
           onTouchEnd={(e) => {
-            if (dragging) e.stopPropagation()
+            if (dragging || swiping) e.stopPropagation()
           }}
           style={{
             width: CARD_W,
             height: CARD_H,
             transform: `translate3d(0, ${activeTilt.ty.toFixed(2)}px, 0) rotateX(${activeTilt.rx.toFixed(2)}deg) rotateY(${activeTilt.ry.toFixed(2)}deg)`,
-            touchAction: dragging || isHalfOpen ? 'none' : 'pan-y'
+            touchAction: dragging || isHalfOpen || swiping ? 'none' : 'pan-y'
           }}
           className={`relative overflow-visible rounded-[18px] drop-shadow-[0_20px_32px_rgba(15,23,42,0.26)] dark:drop-shadow-[0_24px_42px_rgba(0,0,0,0.92)] ${
-            dragging ? 'cursor-grabbing' : isHalfOpen ? 'cursor-grab' : 'cursor-default'
+            dragging || swiping ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           {/* 深色主题专属：卡底柔和舞台背光，让纯黑实体卡在深色背景中清晰浮现轮廓 */}
@@ -829,7 +966,7 @@ export default function AchievementPassCard({
                 }}
                 className="absolute inset-0 overflow-hidden rounded-[18px]"
               >
-                <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
+                <BokehGlowCanvas palette={stage.palette} tier={stageIdx} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/32 via-black/10 to-black/35"
@@ -839,22 +976,32 @@ export default function AchievementPassCard({
                 {/* 底层微弱护底字（防止流光暗部吞字，无重黑阴影） */}
                 <div
                   style={{
-                    opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)) * 0.34,
+                    opacity: Math.max(0, Math.min(1, (p - 0.38) / 0.35)) * 0.42,
                     transition: dragging ? 'none' : 'opacity 260ms ease'
                   }}
-                  className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
+                  className="pointer-events-none absolute inset-x-5 top-12 space-y-2.5"
                 >
-                  <div className="min-w-0">
-                    <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/70 uppercase">
-                      {stage.label} · {stage.roleTag}
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/70 uppercase">
+                        {stage.label} · {stage.roleTag}
+                      </p>
+                      <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
+                        {holderName}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white/80">
+                      NO.1
+                    </span>
+                  </div>
+                  <div className="max-w-[224px] space-y-0.5">
+                    <p className="text-[11px] leading-[1.55] font-medium tracking-[0.02em] text-white/90">
+                      “{activeQuote.text}”
                     </p>
-                    <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
-                      {holderName}
+                    <p className="text-[9.5px] tracking-[0.08em] text-white/65">
+                      —— {activeQuote.author}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white/80">
-                    NO.1
-                  </span>
                 </div>
 
                 {/* 熔金蚀刻融合层（直接与底层 WebGL 流光 overlay 混合，随光波实时染色） */}
@@ -865,19 +1012,29 @@ export default function AchievementPassCard({
                     mixBlendMode: 'overlay',
                     transition: dragging ? 'none' : 'opacity 260ms ease'
                   }}
-                  className="pointer-events-none absolute inset-x-5 top-12 flex items-end justify-between gap-2"
+                  className="pointer-events-none absolute inset-x-5 top-12 space-y-2.5"
                 >
-                  <div className="min-w-0">
-                    <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/90 uppercase">
-                      {stage.label} · {stage.roleTag}
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[9.5px] font-semibold tracking-[0.2em] text-white/90 uppercase">
+                        {stage.label} · {stage.roleTag}
+                      </p>
+                      <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
+                        {holderName}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white/[0.16] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white ring-1 ring-inset ring-white/35">
+                      NO.1
+                    </span>
+                  </div>
+                  <div className="max-w-[224px] space-y-0.5">
+                    <p className="text-[11px] leading-[1.55] font-medium tracking-[0.02em] text-white/95">
+                      “{activeQuote.text}”
                     </p>
-                    <p className="mt-1 truncate text-[23px] font-semibold leading-tight tracking-[0.06em] text-white">
-                      {holderName}
+                    <p className="text-[9.5px] tracking-[0.08em] text-white/75">
+                      —— {activeQuote.author}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-white/[0.16] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.14em] text-white ring-1 ring-inset ring-white/35">
-                    NO.1
-                  </span>
                 </div>
 
                 <div
@@ -936,14 +1093,14 @@ export default function AchievementPassCard({
                     }}
                     className="absolute inset-[2px] overflow-hidden rounded-[16px]"
                   >
-                    <BokehGlowCanvas palette={stage.palette} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
+                    <BokehGlowCanvas palette={stage.palette} tier={stageIdx} tiltX={activeTilt.ry} tiltY={activeTilt.rx} />
                   </div>
                   <div
                     aria-hidden="true"
                     style={{ mixBlendMode: 'multiply' }}
-                    className="absolute inset-0 flex items-start justify-center bg-black pt-[74px]"
+                    className="absolute inset-0 flex items-start justify-center bg-black pt-[64px]"
                   >
-                    <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-white lowercase">
+                    <span className="text-[98px] font-black leading-none tracking-[-0.06em] text-white lowercase">
                       {stage.code}
                     </span>
                   </div>
@@ -951,11 +1108,11 @@ export default function AchievementPassCard({
               ) : (
               <div
                 aria-hidden="true"
-                className="absolute inset-0 flex items-start justify-center pt-[74px]"
+                className="absolute inset-0 flex items-start justify-center pt-[64px]"
               >
                 <span
                   style={{ WebkitTextStroke: '1.25px rgba(255,255,255,0.28)' }}
-                  className="text-[82px] font-black leading-none tracking-[-0.06em] text-transparent lowercase"
+                  className="text-[98px] font-black leading-none tracking-[-0.06em] text-transparent lowercase"
                 >
                   {stage.code}
                 </span>
@@ -1056,8 +1213,12 @@ export default function AchievementPassCard({
 
                 {/* 底部票根区（固定 94px，顶部虚线精确对齐 y=306px 的左右半圆凹槽圆心） */}
                 <div className="-mx-5 flex h-[94px] flex-col justify-center border-t border-dashed border-white/22 px-5">
-                  <div className={`space-y-2 ${isUnlocked ? '' : 'opacity-60'}`}>
-                    <Code39BarcodeSvg value={`AMAN-${stage.serial.replace(/\D/g, '')}`} />
+                  <div className={`space-y-2.5 ${isUnlocked ? '' : 'opacity-60'}`}>
+                    <p className="truncate text-center text-[15px] font-bold tracking-[0.14em] text-white/95">
+                      {storeName.trim() && storeName.trim() !== 'AMAN · ACADEMY'
+                        ? storeName.trim()
+                        : '云阿蛮生烫牛肉米线'}
+                    </p>
                     <div className="flex items-center justify-between font-mono text-[9px] font-semibold tracking-[0.12em] text-white/80">
                       <span>{isUnlocked ? stage.serial : 'Nº ----'}</span>
                       <span>{isUnlocked ? 'ADMIT ONE' : '未解锁'}</span>
@@ -1138,8 +1299,8 @@ export default function AchievementPassCard({
                     className="absolute inset-0"
                   />
                   <div className="absolute top-3.5 left-1/2 h-3 w-12 -translate-x-1/2 rounded-full bg-[#09090b] shadow-[inset_0_1px_2px_rgba(255,255,255,0.22)]" />
-                  <div className="absolute inset-x-0 top-[74px] flex justify-center">
-                    <span className="text-[82px] font-black leading-none tracking-[-0.06em] text-black/11 lowercase">
+                  <div className="absolute inset-x-0 top-[64px] flex justify-center">
+                    <span className="text-[98px] font-black leading-none tracking-[-0.06em] text-black/11 lowercase">
                       {stage.code}
                     </span>
                   </div>
@@ -1160,6 +1321,7 @@ export default function AchievementPassCard({
               </div>
             </div>
           ) : null}
+        </div>
         </div>
       </div>
 
@@ -1183,30 +1345,22 @@ export default function AchievementPassCard({
         </div>
       ) : null}
 
-      {/* 阶段预览切换 + 复原（统一品牌靛蓝激活态） */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {PASS_STAGES.map((s, idx) => {
-          const active = idx === stageIdx
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setStageIdx(idx)}
-              className={`rounded-full px-3 py-1 text-[11px] font-medium transition active:scale-95 ${
-                active
-                  ? 'bg-[var(--primary,#4f46e5)] text-white'
-                  : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
-              }`}
-            >
-              {s.label}
-            </button>
-          )
-        })}
+      {/* 卡片底部：居中展示「成就卡」与当前滑动到的英文阶段称号（支持左右滑动卡片切换） */}
+      <div className="flex items-center justify-center gap-2">
+        <span className="text-[13px] font-bold tracking-tight text-[var(--ios-ink)]">
+          成就卡
+        </span>
+        <span className="rounded-full bg-[var(--primary,#5F33E1)] px-3 py-0.5 font-mono text-[11px] font-bold tracking-[0.08em] text-white uppercase">
+          {stage.code}
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-[var(--ios-ink-3)]">
+          {stageIdx + 1} / {PASS_STAGES.length}
+        </span>
         {isHalfOpen || progress > IDLE_T + 0.01 ? (
           <button
             type="button"
             onClick={() => animateProgressTo(IDLE_T, 480)}
-            className="ml-1 rounded-full bg-[var(--ios-surface-2)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--ios-ink-2)] transition active:scale-95"
+            className="ml-1 rounded-full bg-[var(--ios-surface-2)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ios-ink-2)] transition active:scale-95"
           >
             复原
           </button>
