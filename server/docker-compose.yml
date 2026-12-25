@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: bonbon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bonbon
+      POSTGRES_PASSWORD: bonbon_dev_password
+      POSTGRES_DB: bonbon_admin
+    ports:
+      - '5432:5432'
+    volumes:
+      - bonbon_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bonbon -d bonbon_admin']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: bonbon-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - bonbon_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bonbon_pg_data:
+  bonbon_redis_data:

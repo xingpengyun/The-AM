@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// 内部员工账号表
+model SysUser {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  displayName  String    @map("display_name")
+  passwordHash String    @map("password_hash")
+  role         String    @default("member") // admin | dept_admin | region_admin | member
+  department   String?
+  status       String    @default("pending") // active | pending | disabled
+  isRootAdmin  Boolean   @default(false) @map("is_root_admin")
+  extraJson    Json?     @map("extra_json")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  scopes SysUserScope[]
+
+  @@index([status])
+  @@index([role])
+  @@map("sys_users")
+}
+
+/// 员工权限范围表（部门 / 任务节点 / 专项模块）
+model SysUserScope {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  scopeType String   @map("scope_type") // dept | task | module | province
+  scopeKey  String   @map("scope_key")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user SysUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scopeType, scopeKey])
+  @@index([userId, scopeType])
+  @@map("sys_user_scopes")
+}
+
+/// 登录失败锁定记录表（5 次失败锁 5 分钟）
+model SysLoginGuard {
+  username      String    @id
+  failedCount   Int       @default(0) @map("failed_count")
+  lockedUntil   DateTime? @map("locked_until")
+  lastAttemptAt DateTime  @default(now()) @map("last_attempt_at")
+
+  @@map("sys_login_guards")
+}
+
+/// 全门店主档表（支持置顶、软删除与扩展字段 JSON）
+model Store {
+  id              String    @id @default(cuid())
+  code            String?   @unique
+  name            String
+  status          String    @default("筹备中") // 营业中 | 筹备中 | 已闭店
+  province        String    @default("")
+  city            String    @default("")
+  district        String    @default("")
+  address         String    @default("")
+  warehouse       String    @default("")
+  regionalManager String    @default("") @map("regional_manager")
+  franchiseeName  String    @default("") @map("franchisee_name")
+  phone           String    @default("")
+  openedAt        String    @default("") @map("opened_at")
+  sourceCaseId    String?   @map("source_case_id")
+  pinned          Boolean   @default(false)
+  pinnedAt        DateTime? @map("pinned_at")
+  extraJson       Json?     @map("extra_json")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  @@index([status])
+  @@index([province, city])
+  @@index([pinned, pinnedAt])
+  @@index([deletedAt])
+  @@map("stores")
+}
+
+/// 通用业务状态 KV 表（承接 /api/state，保证尚未拆表的模块数据全部持久化入库）
+model AppKvState {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_kv_states")
+}
