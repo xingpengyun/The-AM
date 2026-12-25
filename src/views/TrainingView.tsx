@@ -674,11 +674,39 @@ export default function TrainingView() {
 
             {/* 右侧：总部管理员按手机号开通门店员工权限 */}
             <section className="min-frosted-card p-6">
-              <div className="flex items-center gap-2">
-                <Ico name="user-plus" size={16} />
-                <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
-                  总部开通员工账号
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Ico name="user-plus" size={16} />
+                  <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                    总部开通员工账号
+                  </h2>
+                </div>
+                {canHqManage ? (
+                  <button
+                    type="button"
+                    className="min-pill-btn border-blue-500/30 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+                    onClick={() => {
+                      const prefixes = ['138', '139', '158', '186', '177']
+                      const names = ['王小美', '陈思远', '林嘉豪', '周雨晴', '赵明轩', '杨清欢', '李诗涵']
+                      const roles: StoreStaffAccount['role'][] = ['店员', '店长', '加盟商']
+                      const prefix = prefixes[Math.floor(Math.random() * prefixes.length)] ?? '138'
+                      const tail = String(10000000 + Math.floor(Math.random() * 90000000))
+                      const name = names[Math.floor(Math.random() * names.length)] ?? '王小美'
+                      if (!isCompanyForm && stores.length > 0 && !effectiveFormStoreId) {
+                        handleFormStoreChange(stores[0].id)
+                      }
+                      setFormPhone(`${prefix}${tail}`)
+                      setFormName(name)
+                      if (!isCompanyForm) {
+                        setFormRole(roles[Math.floor(Math.random() * roles.length)] ?? '店员')
+                      }
+                      setFormCanViewSop(true)
+                      toast('已一键填写测试员工信息，可直接确认开通', 'success')
+                    }}
+                  >
+                    ✨ 一键填写
+                  </button>
+                ) : null}
               </div>
               <p className="mt-1 text-[11.5px] text-[var(--min-ink-3)]">
                 支持为门店员工或公司内部员工直接开通账号与 SOP 查看权限，默认密码为手机号后 4 位
