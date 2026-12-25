@@ -8,6 +8,11 @@ import { healthRoutes } from './routes/health.js'
 import { authRoutes } from './routes/auth.js'
 import { storeRoutes } from './routes/stores.js'
 import { stateRoutes } from './routes/state.js'
+import { pipelineRoutes } from './routes/pipeline.js'
+import { kefuRoutes } from './routes/kefu.js'
+import { peixunPatrolRoutes } from './routes/peixun-patrol.js'
+import { trainingCourseRoutes } from './routes/training-courses.js'
+import { locationNotificationRoutes } from './routes/location-notifications.js'
 
 const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '0.0.0.0'
@@ -19,7 +24,7 @@ const CORS_ORIGINS = (process.env.CORS_ORIGIN || '*')
 
 const app = Fastify({
   logger: true,
-  bodyLimit: 25 * 1024 * 1024 // 25MB，兼容带图片/状态快照的请求体
+  bodyLimit: 25 * 1024 * 1024
 })
 
 await app.register(cors, {
@@ -45,6 +50,11 @@ await app.register(healthRoutes)
 await app.register(authRoutes)
 await app.register(storeRoutes)
 await app.register(stateRoutes)
+await app.register(pipelineRoutes)
+await app.register(kefuRoutes)
+await app.register(peixunPatrolRoutes)
+await app.register(trainingCourseRoutes)
+await app.register(locationNotificationRoutes)
 
 const shutdown = async () => {
   await app.close()

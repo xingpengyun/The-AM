@@ -7,7 +7,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// 内部员工账号表
+/// ======================== 1. 账号与权限 ========================
+
 model SysUser {
   id           String    @id @default(cuid())
   username     String    @unique
@@ -29,7 +30,6 @@ model SysUser {
   @@map("sys_users")
 }
 
-/// 员工权限范围表（部门 / 任务节点 / 专项模块）
 model SysUserScope {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
@@ -44,7 +44,6 @@ model SysUserScope {
   @@map("sys_user_scopes")
 }
 
-/// 登录失败锁定记录表（5 次失败锁 5 分钟）
 model SysLoginGuard {
   username      String    @id
   failedCount   Int       @default(0) @map("failed_count")
@@ -54,12 +53,15 @@ model SysLoginGuard {
   @@map("sys_login_guards")
 }
 
-/// 全门店主档表（支持置顶、软删除与扩展字段 JSON）
+/// ======================== 2. 全门店主档与阶段任务档案 ========================
+
 model Store {
   id              String    @id @default(cuid())
   code            String?   @unique
   name            String
-  status          String    @default("筹备中") // 营业中 | 筹备中 | 已闭店
+  status          String    @default("筹备中") // 营业中 | 筹备中 | 异常 | 闭店
+  dept            String    @default("zhaoshang") // 当前归属推进部门
+  currentStage    String    @default("s1") @map("current_stage")
   province        String    @default("")
   city            String    @default("")
   district        String    @default("")
@@ -77,18 +79,311 @@ model Store {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   deletedAt       DateTime? @map("deleted_at")
 
+  taskRecords StoreTaskRecord[]
+
   @@index([status])
+  @@index([dept])
   @@index([province, city])
   @@index([pinned, pinnedAt])
   @@index([deletedAt])
   @@map("stores")
 }
 
-/// 通用业务状态 KV 表（承接 /api/state，保证尚未拆表的模块数据全部持久化入库）
+model StoreTaskRecord {
+  id             String   @id @default(cuid())
+  storeId        String   @map("store_id")
+  taskId         String   @map("task_id")
+  result         String   @default("pass")
+  status         String   @default("done")
+  executor       String   @default("")
+  completedAt    String   @default("") @map("completed_at")
+  partnerConfirm String   @default("") @map("partner_confirm")
+  note           String   @default("") @db.Text
+  checked        Boolean  @default(false)
+  attachments    Json?
+  extraJson      Json?    @map("extra_json")
+  submittedAt    DateTime @default(now()) @map("submitted_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  store          Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  communications StoreTaskCommunication[]
+
+  @@unique([storeId, taskId])
+  @@index([storeId])
+  @@map("store_task_records")
+}
+
+model StoreTaskCommunication {
+  id           String   @id @default(cuid())
+  taskRecordId String   @map("task_record_id")
+  channel      String   @default("phone") // phone | wechat
+  summary      String   @db.Text
+  at           String
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  taskRecord StoreTaskRecord @relation(fields: [taskRecordId], references: [id], onDelete: Cascade)
+
+  @@index([taskRecordId])
+  @@map("store_task_communications")
+}
+
+/// ======================== 3. 通用云端同步兜底 KV ========================
+
 model AppKvState {
   key       String   @id
   value     String   @db.Text
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("app_kv_states")
+}
+
+/// ======================== 4. 客户流转与招商移交 ========================
+
+model PipelineCase {
+  id            String    @id @default(cuid())
+  dept          String
+  title         String
+  assignee      String    @default("")
+  handoffStatus String    @default("draft") @map("handoff_status") // draft | pending_leader_review | rejected | handed_over_kefu
+  submittedBy   String?   @map("submitted_by")
+  rejectReason  String?   @map("reject_reason")
+  handedOverAt  DateTime? @map("handed_over_at")
+  handoffFrom   String?   @map("handoff_from")
+  currentTaskId String    @default("") @map("current_task_id")
+  stepsJson     Json      @default("{}") @map("steps_json")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  @@index([dept])
+  @@index([handoffStatus])
+  @@index([deletedAt])
+  @@map("pipeline_cases")
+}
+
+/// ======================== 5. 客服部筹建任务与门店建档 ========================
+
+model KefuStoreTask {
+  storeId   String   @id @map("store_id")
+  storeName String   @default("") @map("store_name")
+  tasksJson Json     @default("{}") @map("tasks_json")
+  note      String   @default("") @db.Text
+  updatedBy String   @default("") @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("kefu_store_tasks")
+}
+
+model KefuMilestoneRule {
+  id        String   @id @default("default")
+  rulesJson Json     @default("{}") @map("rules_json")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("kefu_milestone_rules")
+}
+
+model KefuStoreFiling {
+  storeId     String    @id @map("store_id")
+  storeName   String    @default("") @map("store_name")
+  status      String    @default("draft") // draft | submitted
+  dataJson    Json      @default("{}") @map("data_json")
+  submittedBy String?   @map("submitted_by")
+  submittedAt DateTime? @map("submitted_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("kefu_store_filings")
+}
+
+/// ======================== 6. 培训排期甘特图与巡检报告 ========================
+
+model GanttLane {
+  id                 String   @id @default(cuid())
+  board              String   @default("peixun") // peixun | quyu
+  name               String
+  capacity           Int      @default(4)
+  tone               String   @default("violet")
+  managerName        String?  @map("manager_name")
+  supervisorUsername String?  @map("supervisor_username")
+  sortOrder          Int      @default(0) @map("sort_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  schedules GanttSchedule[]
+
+  @@index([board])
+  @@map("gantt_lanes")
+}
+
+model GanttSchedule {
+  id              String   @id @default(cuid())
+  board           String   @default("peixun") // peixun | quyu
+  laneId          String   @map("lane_id")
+  storeId         String   @default("") @map("store_id")
+  storeName       String   @default("") @map("store_name")
+  title           String
+  description     String   @default("") @db.Text
+  startDate       String   @map("start_date")
+  endDate         String   @map("end_date")
+  tone            String   @default("violet")
+  taskKind        String   @default("opening") @map("task_kind") // opening | inspection | teaching
+  assigneesJson   Json     @default("[]") @map("assignees_json")
+  completed       Boolean  @default(false)
+  locked          Boolean  @default(false)
+  assessmentJson  Json?    @map("assessment_json")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  lane GanttLane @relation(fields: [laneId], references: [id], onDelete: Cascade)
+
+  @@index([board, laneId])
+  @@index([storeId])
+  @@map("gantt_schedules")
+}
+
+model PatrolReport {
+  id            String   @id @default(cuid())
+  category      String   @default("offline") // opening | offline | online
+  storeId       String   @map("store_id")
+  storeName     String   @map("store_name")
+  inspectorName String   @map("inspector_name")
+  inspectorUser String   @default("") @map("inspector_user")
+  score         Int      @default(100)
+  status        String   @default("submitted") // draft | submitted | rectified
+  summary       String   @default("") @db.Text
+  payloadJson   Json     @default("{}") @map("payload_json")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([category, storeId])
+  @@index([inspectorUser])
+  @@map("patrol_reports")
+}
+
+/// ======================== 7. 加盟商员工账号与培训课件库 ========================
+
+model StoreStaffAccount {
+  id         String   @id @default(cuid())
+  storeId    String   @default("") @map("store_id")
+  storeName  String   @map("store_name")
+  region     String   @default("")
+  name       String
+  phone      String   @unique
+  role       String   @default("店员")
+  status     String   @default("active") // active | pending | disabled
+  canViewSop Boolean  @default(true) @map("can_view_sop")
+  createdBy  String   @default("") @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([storeId])
+  @@index([status])
+  @@map("store_staff_accounts")
+}
+
+model TrainingAssignment {
+  id           String   @id @default(cuid())
+  storeId      String   @default("") @map("store_id")
+  storeName    String   @map("store_name")
+  title        String
+  courseId     String   @default("") @map("course_id")
+  assigneeName String   @default("") @map("assignee_name")
+  status       String   @default("pending") // pending | in_progress | completed
+  score        Int?
+  progressPct  Int      @default(0) @map("progress_pct")
+  dueDate      String   @default("") @map("due_date")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([storeId])
+  @@index([status])
+  @@map("training_assignments")
+}
+
+model CourseCategory {
+  id        String   @id @default(cuid())
+  name      String
+  tone      String   @default("blue")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  courses CoursewareItem[]
+
+  @@map("course_categories")
+}
+
+model CoursewareItem {
+  id          String   @id @default(cuid())
+  categoryId  String   @map("category_id")
+  title       String
+  type        String   @default("video") // video | pdf | doc
+  mediaUrl    String   @default("") @map("media_url")
+  posterUrl   String   @default("") @map("poster_url")
+  durationSec Int      @default(0) @map("duration_sec")
+  extraJson   Json?    @map("extra_json")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  category CourseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId])
+  @@map("courseware_items")
+}
+
+/// ======================== 8. 选址评审与站内通知 ========================
+
+model LocationReview {
+  id         String   @id @default(cuid())
+  mallName   String   @map("mall_name")
+  address    String   @default("")
+  province   String   @default("")
+  city       String   @default("")
+  lng        Float    @default(0)
+  lat        Float    @default(0)
+  submitter  String   @default("")
+  supervisor String   @default("")
+  remark     String   @default("") @db.Text
+  status     String   @default("pending") // pending | reviewed
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  comments LocationComment[]
+
+  @@index([status])
+  @@map("location_reviews")
+}
+
+model LocationComment {
+  id        String   @id @default(cuid())
+  reviewId  String   @map("review_id")
+  author    String
+  roleLabel String   @default("") @map("role_label")
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  review LocationReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+  @@map("location_comments")
+}
+
+model AppNotification {
+  id            String   @id @default(cuid())
+  recipientName String   @map("recipient_name")
+  kind          String   @default("lead_assign")
+  targetRole    String?  @map("target_role")
+  targetPath    String?  @map("target_path")
+  caseId        String   @default("") @map("case_id")
+  customerTitle String   @default("") @map("customer_title")
+  note          String   @default("") @db.Text
+  assignedBy    String   @default("") @map("assigned_by")
+  dept          String   @default("zhaoshang")
+  read          Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([recipientName, read])
+  @@index([dept])
+  @@map("app_notifications")
 }
