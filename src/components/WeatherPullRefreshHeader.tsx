@@ -209,9 +209,22 @@ export default function WeatherPullRefreshHeader({
               {statusText}
             </span>
             {isDone ? (
-              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-bold text-white">
-                ✓
-              </span>
+              <svg
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                aria-hidden="true"
+                className="shrink-0 text-[#5F33E1] dark:text-[#a78bfa]"
+              >
+                <path
+                  d="M3.5 8.5 6.6 11.4 12.6 4.8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             ) : null}
           </div>
           <span className="mt-0.5 font-mono text-[10.5px] tabular-nums text-[var(--ios-ink-3,var(--ink-3,#71717a))]">

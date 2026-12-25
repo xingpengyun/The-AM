@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import '@/styles/windowThemes.css'
 import Ico from '@/components/Ico'
-import AchievementPassCard from '@/components/AchievementPassCard'
+import AchievementPassCard, { PASS_STAGES, resolvePassStage } from '@/components/AchievementPassCard'
 import StudyCheckinHeatmap from '@/components/StudyCheckinHeatmap'
 import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
@@ -331,6 +331,13 @@ export default function MobileCoursePreview({
   const watermarkText = `云阿蛮 · ${session?.displayName ?? '门店学员'} · ${todayDateLabel()}`
 
   const [dockTab, setDockTab] = useState<DockTab>('home')
+  const [selectedNameplateId, setSelectedNameplateId] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('aman:selected-nameplate:v1')
+    } catch {
+      return null
+    }
+  })
   const [typeFilter, setTypeFilter] = useState<'all' | CoursewareType>('all')
   const [keyword, setKeyword] = useState('')
   const [openedCourseId, setOpenedCourseId] = useState<string | null>(null)
@@ -2458,28 +2465,119 @@ export default function MobileCoursePreview({
             onNotice={(msg) => toast(msg, 'success')}
           />
         ) : (
-          /* ==================== Tab 4：我的（深曜石会员卡 + 自定义拨动开关） ==================== */
+          /* ==================== Tab 4：我的（随成就阶段自动升级的曜石金属铭牌 + 设置） ==================== */
           <div className="space-y-4 pt-1">
-            <div
-              style={{
-                background:
-                  'radial-gradient(circle at 88% 12%, rgba(245,230,200,0.14) 0%, transparent 48%), linear-gradient(145deg, #17171a 0%, #0e0e11 100%)',
-                boxShadow: '0 18px 40px -18px rgba(0,0,0,0.58)'
-              }}
-              className="flex items-center gap-3.5 rounded-[26px] p-5 text-white"
-            >
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--primary,#4f46e5)]/15 text-[16px] font-semibold text-[var(--primary,#4f46e5)]">
-                {(session?.displayName ?? '学').slice(0, 1)}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold tracking-tight text-white">
-                  {learnerBadge ?? '授权学员'}
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-white/50">
-                  {session?.username ?? '已开通学习权限'}
-                </p>
-              </div>
-            </div>
+            {(() => {
+              const autoTier = resolvePassStage(learnerRanking.score)
+              const tier =
+                (selectedNameplateId
+                  ? PASS_STAGES.find((s) => s.id === selectedNameplateId)
+                  : undefined) ?? autoTier
+              const tierCode = tier.code.toUpperCase()
+              return (
+                <div className="space-y-2.5">
+                  <style>{`
+                    @keyframes amanNameplateShimmer {
+                      0% { background-position: 0% 50%; }
+                      100% { background-position: 220% 50%; }
+                    }
+                  `}</style>
+                  <button
+                    type="button"
+                    onClick={() => setDockTab('explore')}
+                    style={{
+                      background: `radial-gradient(circle 160px at 92% 0%, ${tier.palette[2]}1a 0%, transparent 65%), linear-gradient(155deg, #16161a 0%, #0d0d10 100%)`,
+                      boxShadow: '0 18px 36px -18px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.09)'
+                    }}
+                    className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-[24px] px-5 py-4.5 text-left text-white transition-transform duration-200 active:scale-[0.985]"
+                  >
+                    {/* 极简磨砂头像圆徽 */}
+                    <div
+                      style={{
+                        color: tier.accent,
+                        boxShadow: `inset 0 0 0 1px ${tier.accent}30`
+                      }}
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/[0.05] text-[15px] font-semibold"
+                    >
+                      {(session?.displayName ?? '学').slice(0, 1)}
+                    </div>
+
+                    {/* 主视觉：同源金属流光称号 + 极简姓名 */}
+                    <div className="min-w-0 flex-1">
+                      <p className="flex min-w-0 items-baseline gap-1.5 truncate text-[15px] font-semibold tracking-tight text-white">
+                        <span
+                          style={{
+                            backgroundImage: `linear-gradient(110deg, ${tier.palette[2]} 0%, ${tier.palette[3]} 30%, ${tier.palette[1]} 55%, ${tier.palette[3]} 80%, ${tier.palette[2]} 100%)`,
+                            backgroundSize: '220% 100%',
+                            WebkitBackgroundClip: 'text',
+                            backgroundClip: 'text',
+                            WebkitTextFillColor: 'transparent',
+                            filter: `drop-shadow(0 0 6px ${tier.palette[2]}44)`,
+                            animation: 'amanNameplateShimmer 4.8s linear infinite'
+                          }}
+                          className="font-mono text-[16px] font-black tracking-[0.04em]"
+                        >
+                          {tierCode}
+                        </span>
+                        <span className="text-white/90">学员</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-white/45">
+                        {session?.displayName ?? learnerBadge ?? '授权学员'} · {session?.username ?? '已开通学习权限'}
+                      </p>
+                    </div>
+
+                    {/* 右侧留白 + 编号与箭头 */}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        style={{ color: tier.accent }}
+                        className="font-mono text-[10px] font-medium tracking-[0.12em] opacity-75"
+                      >
+                        {tier.serial}
+                      </span>
+                      <Ico name="chevron-right" size={14} className="text-white/35" />
+                    </div>
+                  </button>
+
+                  {/* 铭牌样式切换栏（支持自由选择预览 / 佩戴全部 6 阶铭牌） */}
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
+                    {PASS_STAGES.map((s) => {
+                      const active = s.id === tier.id
+                      const high = s.code === 'gold' || s.code === 'apex' || s.code === 'icon'
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedNameplateId(s.id)
+                            try {
+                              window.localStorage.setItem('aman:selected-nameplate:v1', s.id)
+                            } catch {
+                              // ignore storage quota errors
+                            }
+                          }}
+                          style={
+                            active
+                              ? {
+                                  background: `linear-gradient(135deg, ${s.palette[1]} 0%, ${s.palette[2]} 70%, ${s.palette[3]} 100%)`,
+                                  color: high ? '#09090b' : '#ffffff',
+                                  boxShadow: `0 6px 14px -4px ${s.palette[2]}75`
+                                }
+                              : undefined
+                          }
+                          className={`shrink-0 rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.08em] uppercase transition active:scale-95 ${
+                            active
+                              ? ''
+                              : 'bg-[var(--ios-surface)] text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
+                          }`}
+                        >
+                          {s.code}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })()}
 
             {/* 外观主题（与 PC 端双向同步） */}
             <div className="ios-card flex items-center justify-between gap-3 rounded-[22px] px-4 py-3.5">

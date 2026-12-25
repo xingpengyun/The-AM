@@ -81,6 +81,15 @@ export const PASS_STAGES: readonly PassStageSpec[] = [
   }
 ]
 
+/** 根据学员当前积分计算已达成的最高成就阶段（与 3D 成就卡完全同源） */
+export function resolvePassStage(score: number): PassStageSpec {
+  let best = PASS_STAGES[0]
+  for (const s of PASS_STAGES) {
+    if (score >= s.minScore) best = s
+  }
+  return best
+}
+
 const CARD_W = 280
 const CARD_H = 400
 const NOTCH_Y = 306 // 票根虚线纵坐标（距卡片底部 94px）
@@ -890,8 +899,8 @@ export default function AchievementPassCard({
   }
 
   return (
-    <div className="w-full space-y-4 overflow-x-hidden">
-      <div className="mx-auto flex w-full justify-center overflow-hidden py-6 select-none">
+    <div className="w-full space-y-3">
+      <div className="mx-auto flex w-full justify-center overflow-visible pt-5 pb-9 select-none">
         <div
           style={{
             perspective: 920,
@@ -1179,7 +1188,6 @@ export default function AchievementPassCard({
                         >
                           {stage.roleTag}
                         </span>
-                        <span className="truncate text-[10.5px] text-white/65">{storeName}</span>
                       </div>
                     </div>
                     <HologramSeal
@@ -1213,15 +1221,15 @@ export default function AchievementPassCard({
 
                 {/* 底部票根区（固定 94px，顶部虚线精确对齐 y=306px 的左右半圆凹槽圆心） */}
                 <div className="-mx-5 flex h-[94px] flex-col justify-center border-t border-dashed border-white/22 px-5">
-                  <div className={`space-y-2.5 ${isUnlocked ? '' : 'opacity-60'}`}>
-                    <p className="truncate text-center text-[15px] font-bold tracking-[0.14em] text-white/95">
+                  <div className={`space-y-2 ${isUnlocked ? '' : 'opacity-60'}`}>
+                    <p className="text-center text-[14px] font-bold leading-snug tracking-[0.1em] text-white/95">
                       {storeName.trim() && storeName.trim() !== 'AMAN · ACADEMY'
                         ? storeName.trim()
                         : '云阿蛮生烫牛肉米线'}
                     </p>
                     <div className="flex items-center justify-between font-mono text-[9px] font-semibold tracking-[0.12em] text-white/80">
                       <span>{isUnlocked ? stage.serial : 'Nº ----'}</span>
-                      <span>{isUnlocked ? 'ADMIT ONE' : '未解锁'}</span>
+                      <span>{isUnlocked ? 'AMAN · ACADEMY' : '未解锁'}</span>
                     </div>
                   </div>
                 </div>
