@@ -1556,6 +1556,18 @@ export default function StoresView() {
                                 </svg>
                                 <span>查看</span>
                               </button>
+                              {canEditStore ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleDeleteStore(store)
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-[7px] border border-transparent px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] transition-colors hover:bg-[var(--min-coral-soft)]"
+                                >
+                                  <span>删除</span>
+                                </button>
+                              ) : null}
                             </div>
                           </td>
                         </tr>

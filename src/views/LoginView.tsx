@@ -14,8 +14,7 @@ import { syncCloudScope } from '@/api/cloud-sync'
 import { initTaskRecords } from '@/services'
 import {
   ensureSeeded,
-  login,
-  quickExternalDemoLogin
+  login
 } from '@/utils/auth'
 
 /* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
@@ -443,41 +442,16 @@ export default function LoginView() {
           </form>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11.5px] text-muted-foreground">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                className="text-left transition-colors hover:text-foreground"
-                onClick={() => {
-                  setModel((prev) => ({ ...prev, account: 'admin', password: '123' }))
-                  setErrors({ account: '', password: '' })
-                }}
-              >
-                演示：<span className="font-mono font-semibold text-foreground">admin / 123</span>
-              </button>
-              <button
-                type="button"
-                className="rounded-md bg-[var(--min-blue-soft,rgba(99,91,255,0.1))] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink,#4f46e5)] transition-colors hover:opacity-85"
-                onClick={() => {
-                  if (loading) return
-                  setErrorText('')
-                  setLoading(true)
-                  void (async () => {
-                    try {
-                      const session = quickExternalDemoLogin()
-                      await syncCloudScope('external').catch(() => undefined)
-                      toast(`已进入外部员工视图：${session.storeName ?? ''} · ${session.displayName}`, 'success')
-                      navigate('/course-manage', { replace: true })
-                    } catch (err) {
-                      setErrorText(err instanceof Error ? err.message : '快捷登录失败')
-                    } finally {
-                      setLoading(false)
-                    }
-                  })()
-                }}
-              >
-                非公司员工课程预览
-              </button>
-            </div>
+            <button
+              type="button"
+              className="text-left transition-colors hover:text-foreground"
+              onClick={() => {
+                setModel((prev) => ({ ...prev, account: 'admin', password: '123' }))
+                setErrors({ account: '', password: '' })
+              }}
+            >
+              演示：<span className="font-mono font-semibold text-foreground">admin / 123</span>
+            </button>
             <span>
               还没有账号？
               <button type="button" className="auth-link ml-1" onClick={goRegister}>
