@@ -52,14 +52,14 @@ export function ConfirmDialog({
           aria-modal="true"
           aria-label={title}
           onClick={onCancel}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[4px]"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/32 p-4 backdrop-blur-[8px]"
         >
           <motion.div
             key="confirm-card"
             {...MODAL_VARIANTS}
             transition={SPRING_PANEL}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[368px] overflow-hidden rounded-[18px] bg-[var(--neutral-2)] p-6 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22),0_0_0_1px_rgba(15,23,42,0.04)] dark:bg-[var(--neutral-3)] dark:shadow-[0_24px_56px_-12px_rgba(0,0,0,0.75)]"
+            className="w-full max-w-[392px] overflow-hidden rounded-[20px] bg-white/76 p-6 ring-1 ring-inset ring-white/70 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_24px_54px_-14px_rgba(15,23,42,0.24)] dark:bg-[#18181c]/78 dark:ring-white/10 dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)]"
           >
             <div className="flex items-center gap-2.5">
               <span
@@ -84,7 +84,7 @@ export function ConfirmDialog({
               <button
                 type="button"
                 onClick={onCancel}
-                className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--neutral-3)] px-4 text-[13px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-[var(--neutral-4)] active:scale-[0.985] dark:bg-[var(--neutral-4)] dark:hover:bg-[var(--neutral-5)]"
+                className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.05] px-4 text-[13px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.09] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
               >
                 {cancelText}
               </button>
