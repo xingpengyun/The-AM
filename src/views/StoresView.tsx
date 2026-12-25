@@ -1225,102 +1225,43 @@ export default function StoresView() {
               onChange={setRegionalManagerFilter}
             />
 
-            <button
-              type="button"
-              aria-pressed={pinnedOnly && ledgerMode === 'normal'}
-              onClick={() => {
-                setLedgerMode('normal')
-                setPinnedOnly((prev) => (ledgerMode === 'normal' ? !prev : true))
-              }}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
-                pinnedOnly && ledgerMode === 'normal'
-                  ? 'border-[var(--min-blue)] bg-[var(--min-blue)] text-white shadow-sm'
-                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-[var(--min-blue)] hover:text-[var(--min-blue)]'
-              }`}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M5.5 4.2C5.5 2.71 6.71 1.5 8.2 1.5H15.8C17.29 1.5 18.5 2.71 18.5 4.2V20.55C18.5 21.48 17.43 22.01 16.69 21.44L12 17.85L7.31 21.44C6.57 22.01 5.5 21.48 5.5 20.55V4.2Z"
-                  fill={pinnedOnly || pinnedCount > 0 ? 'currentColor' : 'transparent'}
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>已标注门店</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
-                  pinnedOnly && ledgerMode === 'normal'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                }`}
-              >
-                {pinnedCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              title="签约未启动、不确定是否开业或闭店后重新选址待开的门店"
-              aria-pressed={ledgerMode === 'abnormal'}
-              onClick={() => {
-                setPinnedOnly(false)
-                setStatusFilter('all')
-                setLedgerMode((prev) => (prev === 'abnormal' ? 'normal' : 'abnormal'))
-              }}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
+            <HandoverSelect
+              size="sm"
+              className="min-w-[132px]"
+              ariaLabel="按台账视图筛选"
+              value={
                 ledgerMode === 'abnormal'
-                  ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
-                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
-              }`}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              <span>异常门店</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
-                  ledgerMode === 'abnormal'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                }`}
-              >
-                {abnormalCount}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={ledgerMode === 'closed'}
-              onClick={() => {
-                setPinnedOnly(false)
-                setStatusFilter('all')
-                setLedgerMode((prev) => (prev === 'closed' ? 'normal' : 'closed'))
+                  ? 'abnormal'
+                  : ledgerMode === 'closed'
+                    ? 'closed'
+                    : pinnedOnly
+                      ? 'pinned'
+                      : 'normal'
+              }
+              options={[
+                { value: 'normal', label: '常规台账' },
+                { value: 'pinned', label: `已标注门店 (${pinnedCount})` },
+                { value: 'abnormal', label: `异常门店 (${abnormalCount})` },
+                { value: 'closed', label: `闭店门店 (${closedCount})` }
+              ]}
+              onChange={(val) => {
+                if (val === 'pinned') {
+                  setLedgerMode('normal')
+                  setPinnedOnly(true)
+                } else if (val === 'abnormal') {
+                  setPinnedOnly(false)
+                  setStatusFilter('all')
+                  setLedgerMode('abnormal')
+                } else if (val === 'closed') {
+                  setPinnedOnly(false)
+                  setStatusFilter('all')
+                  setLedgerMode('closed')
+                } else {
+                  setPinnedOnly(false)
+                  setLedgerMode('normal')
+                }
               }}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold transition-all active:scale-95 ${
-                ledgerMode === 'closed'
-                  ? 'border-rose-500 bg-rose-500 text-white shadow-sm'
-                  : 'border-[var(--min-frosted-border)] bg-[var(--min-pod)] text-[var(--min-ink)] hover:border-rose-500/60 hover:text-rose-600 dark:hover:text-rose-400'
-              }`}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <line x1="9" y1="9" x2="15" y2="15" />
-                <line x1="15" y1="9" x2="9" y2="15" />
-              </svg>
-              <span>闭店门店</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
-                  ledgerMode === 'closed'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {closedCount}
-              </span>
-            </button>
+            />
 
             {hasFilters ? (
               <button type="button" className="min-pill-btn" onClick={resetFilters}>
