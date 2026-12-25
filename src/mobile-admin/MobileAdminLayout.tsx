@@ -64,6 +64,13 @@ export default function MobileAdminLayout() {
         )}
       />
 
+      {/* 顶部安全区占位（iPhone 灵动岛 / 状态栏），确保下拉刷新动画从安全区下方展开、不被遮挡 */}
+      <div
+        className="w-full shrink-0"
+        style={{ height: 'env(safe-area-inset-top, 0px)' }}
+        aria-hidden="true"
+      />
+
       <WeatherPullRefreshHeader
         pullY={pullY}
         state={pullState}
@@ -74,7 +81,7 @@ export default function MobileAdminLayout() {
       <main
         className="relative z-10 mx-auto w-full max-w-xl px-4"
         style={{
-          paddingTop: 'max(20px, calc(12px + env(safe-area-inset-top, 0px)))',
+          paddingTop: '14px',
           paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))'
         }}
       >

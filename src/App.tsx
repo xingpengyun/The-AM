@@ -184,7 +184,13 @@ export default function AppLayout() {
             </div>
             <div className="w-16 shrink-0" aria-hidden="true" />
           </header>
-        ) : null}
+        ) : (
+          <div
+            className="w-full shrink-0"
+            style={{ height: 'env(safe-area-inset-top, 0px)' }}
+            aria-hidden="true"
+          />
+        )}
         <WeatherPullRefreshHeader
           pullY={mobilePullY}
           state={mobilePullState}
