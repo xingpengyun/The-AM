@@ -344,7 +344,6 @@ export default function StoresView() {
   const [policyModalOpen, setPolicyModalOpen] = useState(false)
   const [locationPickerOpen, setLocationPickerOpen] = useState(false)
   const canSeeSpecial = canViewSpecialInfo(session, specialPolicy)
-  const [showSpecialCols, setShowSpecialCols] = useState(false)
   const [openSections, setOpenSections] = useState<{
     general: boolean
     location: boolean
@@ -812,15 +811,6 @@ export default function StoresView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canSeeSpecial && !isMobileViewport ? (
-            <button
-              type="button"
-              onClick={() => setShowSpecialCols((v) => !v)}
-              className={`min-pill-btn ${showSpecialCols ? 'is-primary' : ''}`}
-            >
-              {showSpecialCols ? '收起特殊信息列' : '展开特殊信息列'}
-            </button>
-          ) : null}
           {isRootAdmin ? (
             <button
               type="button"
