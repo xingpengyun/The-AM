@@ -1507,8 +1507,9 @@ export default function StoresView() {
                                     e.stopPropagation()
                                     handleDeleteStore(store)
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-[7px] border border-transparent px-2 py-1 text-[11.5px] font-medium text-[var(--min-coral-ink)] transition-colors hover:bg-[var(--min-coral-soft)]"
+                                  className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--min-coral)]/45 hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)] active:scale-[0.985]"
                                 >
+                                  <Ico name="trash" size={12} />
                                   <span>删除</span>
                                 </button>
                               ) : null}
