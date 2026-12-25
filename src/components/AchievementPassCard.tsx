@@ -501,23 +501,24 @@ export default function AchievementPassCard({
   const [cornerHover, setCornerHover] = useState(false)
   const [hoveringCard, setHoveringCard] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 })
-  const [idleTilt, setIdleTilt] = useState({ rx: 0, ry: 0 })
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, ty: 0 })
+  const [idleTilt, setIdleTilt] = useState({ rx: 0, ry: 0, ty: 0 })
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragStartRef = useRef<{ x: number; y: number; p: number } | null>(null)
   const animRafRef = useRef<number | null>(null)
   const progressRef = useRef(IDLE_T)
   progressRef.current = progress
 
-  // 静置时自然缓慢左右呼吸摇动（仅在未悬停且未拖拽时运行，呈现高级实体卡轻摆质感）
+  // 静置时自然 3D 悬浮呼吸摇动（左右倾斜 + 上下俯仰 + 轻盈垂直悬浮）
   useEffect(() => {
     if (hoveringCard || dragging) return
     let raf = 0
     const tick = () => {
       const sec = performance.now() * 0.001
       setIdleTilt({
-        ry: Math.sin(sec * 0.95) * 7.5,
-        rx: Math.cos(sec * 0.65) * 2.4
+        ry: Math.sin(sec * 1.05) * 14,
+        rx: Math.cos(sec * 0.78) * 6.5,
+        ty: Math.sin(sec * 1.15) * 7
       })
       raf = requestAnimationFrame(tick)
     }
@@ -526,7 +527,7 @@ export default function AchievementPassCard({
   }, [hoveringCard, dragging])
 
   const activeTilt = dragging
-    ? { rx: 0, ry: 0 }
+    ? { rx: 0, ry: 0, ty: 0 }
     : hoveringCard
       ? tilt
       : idleTilt
@@ -661,10 +662,11 @@ export default function AchievementPassCard({
 
     if (!dragging) {
       setHoveringCard(true)
-      // 限制最大 3D 倾角（左右 ±11°、上下 ±7°），防止卡片过度翻转
+      // 限制最大 3D 倾角（左右 ±16°、上下 ±10°）
       setTilt({
-        rx: Math.max(-7, Math.min(7, -ny * 7)),
-        ry: Math.max(-11, Math.min(11, nx * 11))
+        rx: Math.max(-10, Math.min(10, -ny * 10)),
+        ry: Math.max(-16, Math.min(16, nx * 16)),
+        ty: -4
       })
       return
     }
@@ -696,14 +698,14 @@ export default function AchievementPassCard({
   function handlePointerLeave(): void {
     setCornerHover(false)
     setHoveringCard(false)
-    if (!dragging) setTilt({ rx: 0, ry: 0 })
+    if (!dragging) setTilt({ rx: 0, ry: 0, ty: 0 })
   }
 
   return (
     <div className="w-full space-y-4 overflow-x-hidden">
       <div
-        className="mx-auto flex w-full justify-center overflow-hidden py-5 select-none"
-        style={{ perspective: 1100 }}
+        className="mx-auto flex w-full justify-center overflow-hidden py-6 select-none"
+        style={{ perspective: 920 }}
       >
         <div
           ref={stageRef}
@@ -724,7 +726,7 @@ export default function AchievementPassCard({
           style={{
             width: CARD_W,
             height: CARD_H,
-            transform: `rotateX(${activeTilt.rx.toFixed(2)}deg) rotateY(${activeTilt.ry.toFixed(2)}deg)`,
+            transform: `translate3d(0, ${activeTilt.ty.toFixed(2)}px, 0) rotateX(${activeTilt.rx.toFixed(2)}deg) rotateY(${activeTilt.ry.toFixed(2)}deg)`,
             transition:
               dragging || !hoveringCard
                 ? 'none'
