@@ -2494,12 +2494,20 @@ export default function MobileCoursePreview({
           /* ==================== Tab 4：我的（随成就阶段自动升级的曜石金属铭牌 + 设置） ==================== */
           <div className="space-y-4 pt-1">
             {(() => {
-              const autoTier = resolvePassStage(learnerRanking.score)
-              const tier =
-                (selectedNameplateId
-                  ? PASS_STAGES.find((s) => s.id === selectedNameplateId)
-                  : undefined) ?? autoTier
-              const tierCode = tier.code.toUpperCase()
+              const isRootPreview = session?.role === 'admin' && !session?.isExternal
+              const unlockedStage =
+                [...PASS_STAGES]
+                  .reverse()
+                  .find((s) => learnerRanking.score >= s.minScore) ?? null
+              const tier = isRootPreview
+                ? ((selectedNameplateId
+                    ? PASS_STAGES.find((s) => s.id === selectedNameplateId)
+                    : undefined) ?? resolvePassStage(learnerRanking.score))
+                : unlockedStage
+              const isLockedNameplate = !tier
+              const tierCode = tier ? tier.code.toUpperCase() : '未解锁'
+              const accent = tier ? tier.accent : '#94a3b8'
+              const serial = tier ? tier.serial : '№ ----'
               return (
                 <div className="space-y-2.5">
                   <style>{`
@@ -2512,7 +2520,9 @@ export default function MobileCoursePreview({
                     type="button"
                     onClick={() => setDockTab('explore')}
                     style={{
-                      background: `radial-gradient(circle 160px at 92% 0%, ${tier.palette[2]}1a 0%, transparent 65%), linear-gradient(155deg, #16161a 0%, #0d0d10 100%)`,
+                      background: tier
+                        ? `radial-gradient(circle 160px at 92% 0%, ${tier.palette[2]}1a 0%, transparent 65%), linear-gradient(155deg, #16161a 0%, #0d0d10 100%)`
+                        : 'linear-gradient(155deg, #16161a 0%, #0d0d10 100%)',
                       boxShadow: '0 18px 36px -18px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,255,255,0.09)'
                     }}
                     className="relative flex w-full items-center gap-3.5 overflow-hidden rounded-[24px] px-5 py-4.5 text-left text-white transition-transform duration-200 active:scale-[0.985]"
@@ -2520,8 +2530,8 @@ export default function MobileCoursePreview({
                     {/* 极简磨砂头像圆徽 */}
                     <div
                       style={{
-                        color: tier.accent,
-                        boxShadow: `inset 0 0 0 1px ${tier.accent}30`
+                        color: accent,
+                        boxShadow: `inset 0 0 0 1px ${accent}30`
                       }}
                       className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/[0.05] text-[15px] font-semibold"
                     >
@@ -2531,20 +2541,26 @@ export default function MobileCoursePreview({
                     {/* 主视觉：同源金属流光称号 + 极简姓名 */}
                     <div className="min-w-0 flex-1">
                       <p className="flex min-w-0 items-baseline gap-1.5 truncate text-[15px] font-semibold tracking-tight text-white">
-                        <span
-                          style={{
-                            backgroundImage: `linear-gradient(110deg, ${tier.palette[2]} 0%, ${tier.palette[3]} 30%, ${tier.palette[1]} 55%, ${tier.palette[3]} 80%, ${tier.palette[2]} 100%)`,
-                            backgroundSize: '220% 100%',
-                            WebkitBackgroundClip: 'text',
-                            backgroundClip: 'text',
-                            WebkitTextFillColor: 'transparent',
-                            filter: `drop-shadow(0 0 6px ${tier.palette[2]}44)`,
-                            animation: 'amanNameplateShimmer 4.8s linear infinite'
-                          }}
-                          className="font-mono text-[16px] font-black tracking-[0.04em]"
-                        >
-                          {tierCode}
-                        </span>
+                        {isLockedNameplate ? (
+                          <span className="text-[14px] font-semibold text-white/45">
+                            {tierCode}
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              backgroundImage: `linear-gradient(110deg, ${tier.palette[2]} 0%, ${tier.palette[3]} 30%, ${tier.palette[1]} 55%, ${tier.palette[3]} 80%, ${tier.palette[2]} 100%)`,
+                              backgroundSize: '220% 100%',
+                              WebkitBackgroundClip: 'text',
+                              backgroundClip: 'text',
+                              WebkitTextFillColor: 'transparent',
+                              filter: `drop-shadow(0 0 6px ${tier.palette[2]}44)`,
+                              animation: 'amanNameplateShimmer 4.8s linear infinite'
+                            }}
+                            className="font-mono text-[16px] font-black tracking-[0.04em]"
+                          >
+                            {tierCode}
+                          </span>
+                        )}
                         <span className="text-white/90">学员</span>
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-white/45">
@@ -2555,52 +2571,54 @@ export default function MobileCoursePreview({
                     {/* 右侧留白 + 编号与箭头 */}
                     <div className="flex shrink-0 items-center gap-2">
                       <span
-                        style={{ color: tier.accent }}
+                        style={{ color: accent }}
                         className="font-mono text-[10px] font-medium tracking-[0.12em] opacity-75"
                       >
-                        {tier.serial}
+                        {serial}
                       </span>
                       <Ico name="chevron-right" size={14} className="text-white/35" />
                     </div>
                   </button>
 
-                  {/* 铭牌样式切换栏（支持自由选择预览 / 佩戴全部 6 阶铭牌） */}
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
-                    {PASS_STAGES.map((s) => {
-                      const active = s.id === tier.id
-                      const high = s.code === 'gold' || s.code === 'apex' || s.code === 'icon'
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedNameplateId(s.id)
-                            try {
-                              window.localStorage.setItem('aman:selected-nameplate:v1', s.id)
-                            } catch {
-                              // ignore storage quota errors
+                  {/* 铭牌样式切换栏：仅超级管理员可见 */}
+                  {isRootPreview ? (
+                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
+                      {PASS_STAGES.map((s) => {
+                        const active = tier ? s.id === tier.id : false
+                        const high = s.code === 'gold' || s.code === 'apex' || s.code === 'icon'
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedNameplateId(s.id)
+                              try {
+                                window.localStorage.setItem('aman:selected-nameplate:v1', s.id)
+                              } catch {
+                                // ignore storage quota errors
+                              }
+                            }}
+                            style={
+                              active
+                                ? {
+                                    background: `linear-gradient(135deg, ${s.palette[1]} 0%, ${s.palette[2]} 70%, ${s.palette[3]} 100%)`,
+                                    color: high ? '#09090b' : '#ffffff',
+                                    boxShadow: `0 6px 14px -4px ${s.palette[2]}75`
+                                  }
+                                : undefined
                             }
-                          }}
-                          style={
-                            active
-                              ? {
-                                  background: `linear-gradient(135deg, ${s.palette[1]} 0%, ${s.palette[2]} 70%, ${s.palette[3]} 100%)`,
-                                  color: high ? '#09090b' : '#ffffff',
-                                  boxShadow: `0 6px 14px -4px ${s.palette[2]}75`
-                                }
-                              : undefined
-                          }
-                          className={`shrink-0 rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.08em] uppercase transition active:scale-95 ${
-                            active
-                              ? ''
-                              : 'bg-[var(--ios-surface)] text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
-                          }`}
-                        >
-                          {s.code}
-                        </button>
-                      )
-                    })}
-                  </div>
+                            className={`shrink-0 rounded-full px-3 py-1 font-mono text-[10.5px] font-bold tracking-[0.08em] uppercase transition active:scale-95 ${
+                              active
+                                ? ''
+                                : 'bg-[var(--ios-surface)] text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
+                            }`}
+                          >
+                            {s.code}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               )
             })()}
