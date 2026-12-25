@@ -194,6 +194,7 @@ if (typeof window !== 'undefined') {
 }
 let backendHydrated = false
 let storageBound = false
+let inFlightStoreWrites = 0
 
 function ensureStorageSync(): void {
   if (storageBound || typeof window === 'undefined') return
@@ -218,6 +219,7 @@ function commit(next: StoreRecord[]): void {
 export async function hydrateStoresFromBackend(): Promise<void> {
   const res = await backendRequest<PageResult<StoreRecord>>('/api/stores?page=1&pageSize=200')
   if (res && res.ok && Array.isArray(res.data.items)) {
+    if (inFlightStoreWrites > 0) return
     commit(res.data.items)
   }
 }
@@ -280,9 +282,12 @@ export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
     id: `st-${Date.now().toString(36)}`
   }
   commit([created, ...memoryStores])
+  inFlightStoreWrites += 1
   void backendRequest<StoreRecord>('/api/stores', {
     method: 'POST',
     body: JSON.stringify(created)
+  }).finally(() => {
+    inFlightStoreWrites = Math.max(0, inFlightStoreWrites - 1)
   })
   return created
 }

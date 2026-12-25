@@ -232,7 +232,7 @@ function buildDemoStoreForm(): StoreFormState {
   const pickedRegionAdmin =
     regionAdmins.length > 0
       ? regionAdmins[Math.floor(Math.random() * regionAdmins.length)]?.displayName ?? ''
-      : ''
+      : getSession()?.displayName ?? '系统管理员'
   return {
     ...createEmptyForm(),
     name: `${city.replace(/市$/, '')}${pick.mall}`,
@@ -690,7 +690,10 @@ export default function StoresView() {
       toast('请选择所属省市', 'warning')
       return
     }
-    if (!form.regionalManager.trim() || form.regionalManager.trim() === '-') {
+    if (
+      regionAdminAccounts.length > 0 &&
+      (!form.regionalManager.trim() || form.regionalManager.trim() === '-')
+    ) {
       toast('请选择区域管理', 'warning')
       return
     }
@@ -741,7 +744,7 @@ export default function StoresView() {
       rent: form.rent.trim(),
       bizCircleType: form.bizCircleType.trim(),
       bizManager: form.bizManager.trim(),
-      regionalManager: form.regionalManager.trim(),
+      regionalManager: form.regionalManager.trim() || '待分配',
       remark: form.remark.trim() || '-',
       drawings:
         form.constructionFile.trim() ||
