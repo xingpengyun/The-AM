@@ -1615,8 +1615,14 @@ export default function StoresView() {
           >
             {/* 移动端顶部小拉手 */}
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-black/15 sm:hidden dark:bg-white/20" />
-            <div className="flex flex-col gap-3 border-b border-black/[0.06] pb-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08]">
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
+            <div
+              className={`flex flex-col gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/[0.08] ${
+                kefuProgress
+                  ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_auto] sm:items-center sm:gap-4'
+                  : 'sm:flex-row sm:items-center sm:justify-between'
+              }`}
+            >
+              <div className="flex min-w-0 items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h2
                     id="store-form-title"
@@ -1635,71 +1641,69 @@ export default function StoresView() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-
-                {kefuProgress ? (
-                  <div
-                    className="min-w-[190px] max-w-[270px] flex-1"
-                    title={`客服部任务管理 · 当前阶段：${kefuProgress.currentStage}${kefuProgress.currentTaskTitle ? `（待办：${kefuProgress.currentTaskTitle}）` : ''}，已完成 ${kefuProgress.doneCount}/${kefuProgress.totalCount} 项（${kefuProgress.pct}%）`}
-                  >
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span
-                        className="inline-flex items-center gap-1.5 truncate rounded-full px-2 py-0.5 font-semibold"
-                        style={{
-                          backgroundColor: kefuProgress.stagePillBg,
-                          color: kefuProgress.stagePillInk
-                        }}
-                      >
-                        <span className="truncate">{kefuProgress.currentStage}</span>
-                      </span>
-                      <span
-                        className="shrink-0 font-semibold tabular-nums"
-                        style={{ color: kefuProgress.stageColor }}
-                      >
-                        {kefuProgress.doneCount}/{kefuProgress.totalCount} · {kefuProgress.pct}%
-                      </span>
-                    </div>
-                    {(() => {
-                      const reachedColors = kefuProgress.steps
-                        .filter((s) => s.done || s.isCurrent)
-                        .map((s) => s.color)
-                      const gradientBg =
-                        reachedColors.length >= 2
-                          ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
-                          : kefuProgress.stageColor
-                      return (
-                        <div
-                          className="relative mt-2 h-[5px] w-full rounded-full bg-[var(--min-pod-soft)]"
-                          role="progressbar"
-                          aria-valuenow={kefuProgress.pct}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-label={`客服任务管理进度 ${kefuProgress.pct}%`}
-                        >
-                          <div
-                            className="relative h-full rounded-full transition-all duration-500 ease-out"
-                            style={{
-                              width: kefuProgress.pct > 0 ? `${kefuProgress.pct}%` : '8px',
-                              background: gradientBg,
-                              boxShadow: `0 0 8px ${kefuProgress.stageColor}40`
-                            }}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="absolute right-0 top-1/2 h-[9px] w-[9px] -translate-y-1/2 translate-x-1/2 rounded-full"
-                              style={{
-                                backgroundColor: kefuProgress.stageColor,
-                                boxShadow: `0 0 0 2px var(--min-card), 0 0 6px ${kefuProgress.stageColor}66`
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )
-                    })()}
+              {kefuProgress ? (
+                <div
+                  className="mx-auto w-full max-w-[240px]"
+                  title={`客服部任务管理 · 当前阶段：${kefuProgress.currentStage}${kefuProgress.currentTaskTitle ? `（待办：${kefuProgress.currentTaskTitle}）` : ''}，已完成 ${kefuProgress.doneCount}/${kefuProgress.totalCount} 项（${kefuProgress.pct}%）`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span
+                      className="inline-flex items-center gap-1.5 truncate rounded-full px-2 py-0.5 font-semibold"
+                      style={{
+                        backgroundColor: kefuProgress.stagePillBg,
+                        color: kefuProgress.stagePillInk
+                      }}
+                    >
+                      <span className="truncate">{kefuProgress.currentStage}</span>
+                    </span>
+                    <span
+                      className="shrink-0 font-semibold tabular-nums"
+                      style={{ color: kefuProgress.stageColor }}
+                    >
+                      {kefuProgress.doneCount}/{kefuProgress.totalCount} · {kefuProgress.pct}%
+                    </span>
                   </div>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const reachedColors = kefuProgress.steps
+                      .filter((s) => s.done || s.isCurrent)
+                      .map((s) => s.color)
+                    const gradientBg =
+                      reachedColors.length >= 2
+                        ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
+                        : kefuProgress.stageColor
+                    return (
+                      <div
+                        className="relative mt-2 h-[5px] w-full rounded-full bg-[var(--min-pod-soft)]"
+                        role="progressbar"
+                        aria-valuenow={kefuProgress.pct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`客服任务管理进度 ${kefuProgress.pct}%`}
+                      >
+                        <div
+                          className="relative h-full rounded-full transition-all duration-500 ease-out"
+                          style={{
+                            width: kefuProgress.pct > 0 ? `${kefuProgress.pct}%` : '8px',
+                            background: gradientBg,
+                            boxShadow: `0 0 8px ${kefuProgress.stageColor}40`
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-0 top-1/2 h-[9px] w-[9px] -translate-y-1/2 translate-x-1/2 rounded-full"
+                            style={{
+                              backgroundColor: kefuProgress.stageColor,
+                              boxShadow: `0 0 0 2px var(--min-card), 0 0 6px ${kefuProgress.stageColor}66`
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })()}
+                </div>
+              ) : null}
+
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 {!editingId && !isViewOnly ? (
                   <button
                     type="button"
