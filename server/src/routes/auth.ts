@@ -25,22 +25,26 @@ const createUserSchema = z.object({
   username: z.string().trim().min(2).max(40),
   password: z.string().min(3).max(64).default('123456'),
   displayName: z.string().trim().min(1).max(40),
-  role: z.enum(['admin', 'dept_admin', 'region_admin', 'member']).default('member'),
+  role: z.enum(['admin', 'dept_admin', 'region_admin', 'member', 'staff']).default('staff'),
   department: z.string().trim().optional().nullable(),
+  phone: z.string().trim().optional().nullable(),
+  gender: z.string().trim().optional().nullable(),
   status: z.enum(['active', 'pending', 'disabled']).default('active'),
   departments: z.array(z.string()).optional(),
   tasks: z.array(z.string()).optional(),
+  taskIds: z.array(z.string()).optional(),
   modules: z.array(z.string()).optional(),
   provinces: z.array(z.string()).optional()
 })
 
 const updateUserStatusSchema = z.object({
   status: z.enum(['active', 'pending', 'disabled']).optional(),
-  role: z.enum(['admin', 'dept_admin', 'region_admin', 'member']).optional(),
+  role: z.enum(['admin', 'dept_admin', 'region_admin', 'member', 'staff']).optional(),
   displayName: z.string().trim().min(1).max(40).optional(),
   department: z.string().trim().optional().nullable(),
   departments: z.array(z.string()).optional(),
   tasks: z.array(z.string()).optional(),
+  taskIds: z.array(z.string()).optional(),
   modules: z.array(z.string()).optional(),
   provinces: z.array(z.string()).optional()
 })
@@ -258,24 +262,49 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
     const normalized = parsed.data.username.toLowerCase()
     const exists = await prisma.sysUser.findUnique({ where: { username: normalized } })
-    if (exists) {
+    if (exists && !exists.deletedAt) {
       return sendFail(reply, 409, 'CONFLICT', '该账号已存在')
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, 10)
-    const created = await prisma.sysUser.create({
-      data: {
-        username: normalized,
-        displayName: parsed.data.displayName,
-        passwordHash,
-        role: parsed.data.role,
-        department: parsed.data.department ?? null,
-        status: parsed.data.status
-      },
-      include: { scopes: true }
-    })
+    const extraJson = {
+      ...(parsed.data.phone ? { phone: parsed.data.phone } : {}),
+      ...(parsed.data.gender ? { gender: parsed.data.gender } : {})
+    }
+    const created = exists
+      ? await prisma.sysUser.update({
+          where: { id: exists.id },
+          data: {
+            displayName: parsed.data.displayName,
+            passwordHash,
+            role: parsed.data.role,
+            department: parsed.data.department ?? null,
+            status: parsed.data.status,
+            extraJson,
+            deletedAt: null
+          },
+          include: { scopes: true }
+        })
+      : await prisma.sysUser.create({
+          data: {
+            username: normalized,
+            displayName: parsed.data.displayName,
+            passwordHash,
+            role: parsed.data.role,
+            department: parsed.data.department ?? null,
+            status: parsed.data.status,
+            extraJson
+          },
+          include: { scopes: true }
+        })
 
-    await replaceScopes(created.id, parsed.data)
+    const deptScopes = parsed.data.departments ?? (parsed.data.department ? [parsed.data.department] : undefined)
+    await replaceScopes(created.id, {
+      departments: deptScopes,
+      tasks: parsed.data.tasks ?? parsed.data.taskIds,
+      modules: parsed.data.modules,
+      provinces: parsed.data.provinces
+    })
     const refreshed = await prisma.sysUser.findUniqueOrThrow({
       where: { id: created.id },
       include: { scopes: true }
