@@ -194,34 +194,80 @@ export default function MobileWorkbenchView() {
 
   const isEmpty = deptItems.length === 0 && specialItems.length === 0
 
+  const displayName = session?.displayName ?? '伙伴'
+  const primaryEntry = specialItems.find((i) => i.key === 'stores') ?? specialItems[0] ?? deptItems[0] ?? null
+  const totalModules = deptItems.length + specialItems.length
+
+  const PASTEL_CARDS = [
+    {
+      cardBg: isDark ? 'bg-[#0087FF]/14' : 'bg-[#E7F3FF]',
+      iconBg: isDark ? 'bg-[#0087FF]/24 text-[#7cc4ff]' : 'bg-[#D3EAFF] text-[#0087FF]',
+      accentBar: 'bg-[#0087FF]'
+    },
+    {
+      cardBg: isDark ? 'bg-[#FF7D53]/14' : 'bg-[#FFE9E1]',
+      iconBg: isDark ? 'bg-[#FF7D53]/24 text-[#ffb499]' : 'bg-[#FFDCD0] text-[#FF7D53]',
+      accentBar: 'bg-[#FF7D53]'
+    },
+    {
+      cardBg: isDark ? 'bg-[#9260F4]/14' : 'bg-[#EFEAFF]',
+      iconBg: isDark ? 'bg-[#9260F4]/24 text-[#c4b5fd]' : 'bg-[#E2D6FF] text-[#5F33E1]',
+      accentBar: 'bg-[#5F33E1]'
+    },
+    {
+      cardBg: isDark ? 'bg-[#10B981]/14' : 'bg-[#E5F7F0]',
+      iconBg: isDark ? 'bg-[#10B981]/24 text-[#6ee7b7]' : 'bg-[#CCF0E1] text-[#10B981]',
+      accentBar: 'bg-[#10B981]'
+    }
+  ] as const
+
+  const GROUP_BADGES = [
+    isDark ? 'bg-[#F478B8]/18 text-[#F478B8]' : 'bg-[#FFE4F2] text-[#F478B8]',
+    isDark ? 'bg-[#9260F4]/18 text-[#c4b5fd]' : 'bg-[#EDE4FF] text-[#9260F4]',
+    isDark ? 'bg-[#FF9142]/18 text-[#ffb884]' : 'bg-[#FFE6D4] text-[#FF9142]',
+    isDark ? 'bg-[#0087FF]/18 text-[#7cc4ff]' : 'bg-[#E3F2FF] text-[#0087FF]'
+  ] as const
+
   return (
     <div
       className={cn(
         'relative min-h-[100dvh] w-full overflow-x-hidden',
-        isDark ? 'bg-[#09090b] text-white' : 'bg-[#f4f4f5] text-[#18181b]'
+        isDark ? 'bg-[#09090b] text-white' : 'bg-white text-[#24252C]'
       )}
     >
+      {/* 与阿蛮学院完全同源的四角柔和弥散背景 */}
       <div
-        className="mx-auto w-full max-w-xl space-y-5 px-4 pb-32"
+        aria-hidden="true"
+        style={{
+          background:
+            'radial-gradient(circle 220px at 8% 10%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 16%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)'
+        }}
+        className={cn(
+          'pointer-events-none fixed inset-0 z-0',
+          isDark ? 'opacity-15' : 'opacity-95'
+        )}
+      />
+
+      <div
+        className="relative z-10 mx-auto w-full max-w-xl space-y-5 px-4 pb-32"
         style={{ paddingTop: 'max(18px, calc(12px + env(safe-area-inset-top, 0px)))' }}
       >
-
-        {/* 顶栏：左侧原生空间切换器 + 右侧极简搜索按钮 */}
+        {/* 顶栏：左侧主紫空间切换器 + 右侧纯白圆形搜索按钮 */}
         <header className="flex items-center justify-between gap-3">
           {canAccessAcademy ? (
             <div
               role="tablist"
               aria-label="空间切换"
               className={cn(
-                'inline-flex items-center rounded-full p-1 text-[12px] font-medium',
-                isDark ? 'bg-[#1a1a1d]' : 'bg-[#ebecef]'
+                'inline-flex items-center rounded-full p-1 text-[12px] font-semibold',
+                isDark ? 'bg-[#1a1a1d]' : 'bg-[#EDE8FF]'
               )}
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected="true"
-                className="rounded-full bg-[var(--primary,#4f46e5)] px-3.5 py-1 text-white shadow-[0_2px_8px_rgba(79,70,229,0.28)]"
+                className="rounded-full bg-[#5F33E1] px-3.5 py-1 text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.52)]"
               >
                 工作台
               </button>
@@ -232,14 +278,14 @@ export default function MobileWorkbenchView() {
                 onClick={() => navigate('/course-manage')}
                 className={cn(
                   'rounded-full px-3.5 py-1 transition-colors active:scale-95',
-                  isDark ? 'text-white/60 hover:text-white' : 'text-zinc-600 hover:text-zinc-900'
+                  isDark ? 'text-white/65 hover:text-white' : 'text-[#5F33E1]'
                 )}
               >
                 阿蛮学院
               </button>
             </div>
           ) : (
-            <h1 className="text-[20px] font-bold tracking-tight">工作台</h1>
+            <h1 className="text-[20px] font-bold tracking-[-0.02em]">工作台</h1>
           )}
 
           <button
@@ -253,29 +299,29 @@ export default function MobileWorkbenchView() {
             }}
             aria-label="搜索模块"
             className={cn(
-              'grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors active:scale-90',
+              'grid h-10 w-10 shrink-0 place-items-center rounded-full transition-all active:scale-90',
               searchOpen || query
-                ? 'bg-[var(--primary,#4f46e5)] text-white'
+                ? 'bg-[#5F33E1] text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.58)]'
                 : isDark
-                  ? 'bg-[#1a1a1d] text-white/70'
-                  : 'bg-white text-zinc-600 shadow-[0_2px_10px_rgba(24,24,27,0.06)]'
+                  ? 'bg-[#1a1a1d] text-white/75'
+                  : 'bg-white text-[#24252C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.16)]'
             )}
           >
             <Ico name="search" size={16} />
           </button>
         </header>
 
-        {/* 可展开极简搜索栏 */}
+        {/* 可展开纯白圆角搜索栏 */}
         {searchOpen ? (
-          <div className="relative">
-            <span
-              className={cn(
-                'pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2',
-                isDark ? 'text-white/40' : 'text-zinc-400'
-              )}
-            >
-              <Ico name="search" size={15} />
-            </span>
+          <div
+            className={cn(
+              'flex items-center gap-2.5 rounded-[18px] px-4 py-2.5',
+              isDark
+                ? 'bg-[#1a1a1d] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
+                : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
+            )}
+          >
+            <Ico name="search" size={15} className="shrink-0 text-[#5F33E1]" />
             <input
               type="search"
               autoFocus
@@ -283,157 +329,244 @@ export default function MobileWorkbenchView() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索部门、门店或功能…"
               className={cn(
-                'h-10 w-full rounded-full pr-4 pl-9 text-[13.5px] outline-none transition-colors placeholder:text-[13px]',
+                'w-full bg-transparent text-[14px] outline-none placeholder:text-[13px]',
                 isDark
-                  ? 'bg-[#1a1a1d] text-white placeholder:text-white/40'
-                  : 'bg-white text-[#18181b] shadow-[0_4px_16px_-6px_rgba(24,24,27,0.06)] placeholder:text-zinc-400'
+                  ? 'text-white placeholder:text-white/40'
+                  : 'text-[#24252C] placeholder:text-[#6E6A7C]'
               )}
             />
           </div>
         ) : null}
 
+        {/* 头像问候行（与阿蛮学院首页完全对称） */}
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#5F33E1] to-[#9260F4] text-[15px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+              {displayName.slice(0, 1)}
+            </div>
+            <div className="min-w-0">
+              <p className={cn('text-[12px] font-medium', isDark ? 'text-white/55' : 'text-[#6E6A7C]')}>
+                你好！
+              </p>
+              <h2 className="truncate text-[19px] font-bold leading-tight tracking-[-0.02em]">
+                {displayName}
+              </h2>
+            </div>
+          </div>
+        </div>
+
+        {/* 主紫工作台总览大卡（与学院首页 #5F33E1 Hero Card 100% 统一风格） */}
+        <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F33E1] p-5 text-white shadow-[0_16px_34px_-12px_rgba(95,51,225,0.55)]">
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col items-start gap-4">
+            <div className="space-y-1">
+              <p className="text-[14.5px] font-medium leading-snug text-white/95">
+                已就绪 <span className="font-bold tabular-nums">{totalModules}</span> 项业务入口
+              </p>
+              <p className="text-[11.5px] text-white/75">
+                <span className="tabular-nums">{deptItems.length}</span> 个业务部门 ·{' '}
+                <span className="tabular-nums">{specialItems.length}</span> 项专项模块
+              </p>
+            </div>
+            {primaryEntry ? (
+              <button
+                type="button"
+                onClick={() => navigate(primaryEntry.to)}
+                className="rounded-[12px] bg-[#EEE9FF] px-4 py-2 text-[13px] font-bold text-[#5F33E1] shadow-sm transition-transform active:scale-95"
+              >
+                进入{primaryEntry.label}
+              </button>
+            ) : null}
+          </div>
+
+          <div className="relative z-10 grid h-[74px] w-[74px] shrink-0 place-items-center rounded-full border-[6px] border-white/25 bg-white/10">
+            <div className="text-center leading-none">
+              <span className="block text-[20px] font-bold tabular-nums text-white">
+                {totalModules}
+              </span>
+              <span className="mt-0.5 block text-[9.5px] font-medium text-white/80">模块</span>
+            </div>
+          </div>
+        </div>
+
         {isEmpty ? (
           <div
             className={cn(
-              'rounded-[22px] p-12 text-center text-[13px]',
-              isDark ? 'bg-[#1a1a1d] text-white/45' : 'bg-white text-zinc-400'
+              'rounded-[18px] p-12 text-center text-[13px]',
+              isDark
+                ? 'bg-[#1a1a1d] text-white/45'
+                : 'bg-white text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
             )}
           >
             未找到匹配模块
           </div>
         ) : (
           <div className="space-y-6">
-            {/* 核心业务部门：大图标自适应宫格（按个人授权动态适配 2/3 列，大气直观） */}
-            {deptItems.length > 0 ? (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 px-1">
+            {/* 专项模块：横向淡彩大圆角卡片（与学院「学习中」完全一致的 In Progress 风格） */}
+            {specialItems.length > 0 ? (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2 px-0.5">
+                  <h3 className="text-[18px] font-bold tracking-[-0.02em]">专项模块</h3>
                   <span
                     className={cn(
-                      'font-mono text-[10px] font-semibold tracking-[0.14em] uppercase',
-                      isDark ? 'text-white/45' : 'text-zinc-400'
+                      'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
+                      isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
                     )}
                   >
-                    业务部门
+                    {specialItems.length}
                   </span>
-                  {groupTabs.length > 0 ? (
-                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                      {groupTabs.map((tab) => {
-                        const active = activeGroup === tab.id
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveGroup(tab.id)}
-                            className={cn(
-                              'shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-                              active
-                                ? 'bg-[var(--primary,#4f46e5)] text-white'
-                                : isDark
-                                  ? 'text-white/50 hover:text-white/80'
-                                  : 'text-zinc-500 hover:text-zinc-800'
-                            )}
-                          >
-                            {tab.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ) : null}
                 </div>
 
-                <div
-                  className={cn(
-                    'grid gap-x-2 gap-y-5 rounded-[24px] px-3 py-5',
-                    deptItems.length <= 2 ? 'grid-cols-2' : 'grid-cols-3',
-                    isDark
-                      ? 'bg-[#1a1a1d] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-                      : 'bg-white shadow-[0_8px_24px_-12px_rgba(24,24,27,0.08)]'
-                  )}
-                >
-                  {deptItems.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => navigate(item.to)}
-                      className="group flex flex-col items-center gap-2.5 rounded-2xl py-1 transition-transform active:scale-95"
-                    >
-                      <span
+                <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar">
+                  {specialItems.map((item, idx) => {
+                    const pal = PASTEL_CARDS[idx % PASTEL_CARDS.length]
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => navigate(item.to)}
                         className={cn(
-                          'grid h-14 w-14 place-items-center rounded-[18px] transition-transform duration-150 group-active:scale-95',
-                          isDark ? item.darkTile : item.lightTile
+                          'flex min-h-[124px] w-[196px] shrink-0 flex-col justify-between rounded-[20px] p-4 text-left transition-transform duration-150 active:scale-[0.98]',
+                          pal.cardBg
                         )}
                       >
-                        <Ico name={item.icon} size={26} strokeWidth={1.85} />
-                      </span>
-                      <span
-                        className={cn(
-                          'max-w-full truncate px-1 text-[12.5px] font-semibold tracking-tight',
-                          isDark ? 'text-white/90' : 'text-zinc-800'
-                        )}
-                      >
-                        {deptItems.length <= 2 ? item.desc : item.label}
-                      </span>
-                    </button>
-                  ))}
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={cn(
+                              'truncate text-[11px] font-medium',
+                              isDark ? 'text-white/60' : 'text-[#6E6A7C]'
+                            )}
+                          >
+                            快捷入口
+                          </span>
+                          <span
+                            className={cn(
+                              'grid h-8 w-8 shrink-0 place-items-center rounded-[10px]',
+                              pal.iconBg
+                            )}
+                          >
+                            <Ico name={item.icon} size={16} strokeWidth={1.85} />
+                          </span>
+                        </div>
+
+                        <div className="mt-2">
+                          <p className="truncate text-[15px] font-semibold tracking-[-0.01em]">
+                            {item.label}
+                          </p>
+                          {item.desc ? (
+                            <p
+                              className={cn(
+                                'mt-0.5 line-clamp-1 text-[11.5px]',
+                                isDark ? 'text-white/55' : 'text-[#6E6A7C]'
+                              )}
+                            >
+                              {item.desc}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div
+                          className={cn(
+                            'mt-3 h-[5px] w-full overflow-hidden rounded-full',
+                            isDark ? 'bg-white/12' : 'bg-white'
+                          )}
+                        >
+                          <div className={cn('h-full w-2/3 rounded-full', pal.accentBar)} />
+                        </div>
+                      </button>
+                    )
+                  })}
                 </div>
               </section>
             ) : null}
 
-            {/* 常用专项：大图标原生分组列表 */}
-            {specialItems.length > 0 ? (
-              <section className="space-y-2.5">
-                <span
-                  className={cn(
-                    'block px-1 font-mono text-[10px] font-semibold tracking-[0.14em] uppercase',
-                    isDark ? 'text-white/45' : 'text-zinc-400'
-                  )}
-                >
-                  专项模块
-                </span>
-                <div
-                  className={cn(
-                    'divide-y overflow-hidden rounded-[24px]',
-                    isDark
-                      ? 'divide-white/[0.06] bg-[#1a1a1d] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-                      : 'divide-black/[0.06] bg-white shadow-[0_8px_24px_-12px_rgba(24,24,27,0.08)]'
-                  )}
-                >
-                  {specialItems.map((item) => (
+            {/* 业务部门：Task Groups 独立纯白大圆角卡片 + 淡紫分组筛选胶囊 */}
+            {deptItems.length > 0 ? (
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[18px] font-bold tracking-[-0.02em]">业务部门</h3>
+                    <span
+                      className={cn(
+                        'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
+                        isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+                      )}
+                    >
+                      {deptItems.length}
+                    </span>
+                  </div>
+                </div>
+
+                {groupTabs.length > 0 ? (
+                  <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar">
+                    {groupTabs.map((tab) => {
+                      const active = activeGroup === tab.id
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveGroup(tab.id)}
+                          className={cn(
+                            'shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95',
+                            active
+                              ? 'bg-[#5F33E1] text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.5)]'
+                              : isDark
+                                ? 'bg-[#5F33E1]/18 text-[#c4b5fd]'
+                                : 'bg-[#EDE8FF] text-[#5F33E1]'
+                          )}
+                        >
+                          {tab.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+
+                <div className="space-y-3">
+                  {deptItems.map((item, idx) => (
                     <button
                       key={item.key}
                       type="button"
                       onClick={() => navigate(item.to)}
                       className={cn(
-                        'flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors active:scale-[0.99]',
-                        isDark ? 'active:bg-white/[0.04]' : 'active:bg-black/[0.03]'
+                        'flex min-h-[68px] w-full items-center justify-between gap-3.5 rounded-[18px] px-4 py-3.5 text-left transition-transform duration-150 active:scale-[0.985]',
+                        isDark
+                          ? 'bg-[#1a1a1d] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
+                          : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
                       )}
                     >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <span
+                          className={cn(
+                            'grid h-10 w-10 shrink-0 place-items-center rounded-[12px]',
+                            GROUP_BADGES[idx % GROUP_BADGES.length]
+                          )}
+                        >
+                          <Ico name={item.icon} size={19} strokeWidth={1.85} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[14.5px] font-semibold tracking-[-0.01em]">
+                            {item.label}
+                          </div>
+                          {item.desc ? (
+                            <div
+                              className={cn(
+                                'mt-0.5 truncate text-[11.5px]',
+                                isDark ? 'text-white/50' : 'text-[#6E6A7C]'
+                              )}
+                            >
+                              {item.desc}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
                       <span
                         className={cn(
-                          'grid h-11 w-11 shrink-0 place-items-center rounded-[14px]',
-                          isDark ? item.darkTile : item.lightTile
+                          'grid h-8 w-8 shrink-0 place-items-center rounded-full',
+                          isDark ? 'bg-[#5F33E1]/20 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
                         )}
                       >
-                        <Ico name={item.icon} size={21} strokeWidth={1.85} />
+                        <Ico name="chevron-right" size={15} />
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14.5px] font-semibold">{item.label}</div>
-                        {item.desc ? (
-                          <div
-                            className={cn(
-                              'mt-0.5 truncate text-[12px]',
-                              isDark ? 'text-white/45' : 'text-zinc-500'
-                            )}
-                          >
-                            {item.desc}
-                          </div>
-                        ) : null}
-                      </div>
-                      <Ico
-                        name="chevron-right"
-                        size={16}
-                        className={cn('shrink-0', isDark ? 'text-white/30' : 'text-zinc-400')}
-                      />
                     </button>
                   ))}
                 </div>

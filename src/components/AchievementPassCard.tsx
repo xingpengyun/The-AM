@@ -117,6 +117,10 @@ function Code39BarcodeSvg({ value }: { value: string }) {
 
 const CARD_W = 280
 const CARD_H = 400
+const NOTCH_Y = 306 // 票根虚线纵坐标（距卡片底部 94px）
+const NOTCH_R = 9 // 左右半圆票券凹槽半径
+const TICKET_CLIP_PATH = `M 18 0 H ${CARD_W - 18} A 18 18 0 0 1 ${CARD_W} 18 V ${NOTCH_Y - NOTCH_R} A ${NOTCH_R} ${NOTCH_R} 0 0 0 ${CARD_W} ${NOTCH_Y + NOTCH_R} V ${CARD_H - 18} A 18 18 0 0 1 ${CARD_W - 18} ${CARD_H} H 18 A 18 18 0 0 1 0 ${CARD_H - 18} V ${NOTCH_Y + NOTCH_R} A ${NOTCH_R} ${NOTCH_R} 0 0 0 0 ${NOTCH_Y - NOTCH_R} V 18 A 18 18 0 0 1 18 0 Z`
+const TICKET_CLIP = `path('${TICKET_CLIP_PATH}')`
 const IDLE_T = 0 // 静置态：右上角圆润微翘折角
 const MAX_T = 1 // 最大撕开态：水平对折到卡片正中（约 50% 处，完整露出上半流光区）
 
@@ -499,38 +503,79 @@ export default function AchievementPassCard({
   })
   const [progress, setProgress] = useState(IDLE_T) // 0（静置右上角圆润微翘）~ 1（水平对折撕开到黄金位置）
   const [cornerHover, setCornerHover] = useState(false)
-  const [hoveringCard, setHoveringCard] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, ty: 0 })
-  const [idleTilt, setIdleTilt] = useState({ rx: 0, ry: 0, ty: 0 })
+  const [activeTilt, setActiveTilt] = useState({ rx: 0, ry: 0, ty: 0 })
   const stageRef = useRef<HTMLDivElement | null>(null)
   const dragStartRef = useRef<{ x: number; y: number; p: number } | null>(null)
   const animRafRef = useRef<number | null>(null)
   const progressRef = useRef(IDLE_T)
   progressRef.current = progress
 
-  // 静置时自然 3D 悬浮呼吸摇动（左右倾斜 + 上下俯仰 + 轻盈垂直悬浮）
+  // 统一 60fps 物理姿态状态：指针介入平滑跟随，离开时按当前角度对齐相位无缝接续自然浮动
+  const hoveringRef = useRef(false)
+  const draggingRef = useRef(false)
+  draggingRef.current = dragging
+  const currentTiltRef = useRef({ rx: 0, ry: 0, ty: 0 })
+  const pointerTiltRef = useRef({ rx: 0, ry: 0, ty: 0 })
+  const phaseOffsetRef = useRef({ rx: 0, ry: 0, ty: 0 })
+
+  const syncPhaseFromCurrent = () => {
+    const sec = performance.now() * 0.001
+    const cur = currentTiltRef.current
+    const clampUnit = (v: number) => Math.max(-1, Math.min(1, v))
+    phaseOffsetRef.current = {
+      ry: Math.asin(clampUnit(cur.ry / 14)) - sec * 1.05,
+      rx: Math.acos(clampUnit(cur.rx / 6.5)) - sec * 0.78,
+      ty: Math.asin(clampUnit(cur.ty / 7)) - sec * 1.15
+    }
+  }
+
   useEffect(() => {
-    if (hoveringCard || dragging) return
     let raf = 0
-    const tick = () => {
-      const sec = performance.now() * 0.001
-      setIdleTilt({
-        ry: Math.sin(sec * 1.05) * 14,
-        rx: Math.cos(sec * 0.78) * 6.5,
-        ty: Math.sin(sec * 1.15) * 7
-      })
+    let lastTime = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001))
+      lastTime = now
+      const sec = now * 0.001
+
+      let targetRx = 0
+      let targetRy = 0
+      let targetTy = 0
+      let smoothSpeed = 7.5
+
+      if (draggingRef.current) {
+        targetRx = 0
+        targetRy = 0
+        targetTy = 0
+        smoothSpeed = 14
+      } else if (hoveringRef.current) {
+        targetRx = pointerTiltRef.current.rx
+        targetRy = pointerTiltRef.current.ry
+        targetTy = pointerTiltRef.current.ty
+        smoothSpeed = 12
+      } else {
+        const ph = phaseOffsetRef.current
+        targetRy = Math.sin(sec * 1.05 + ph.ry) * 14
+        targetRx = Math.cos(sec * 0.78 + ph.rx) * 6.5
+        targetTy = Math.sin(sec * 1.15 + ph.ty) * 7
+        smoothSpeed = 6.5
+      }
+
+      const alpha = 1 - Math.exp(-dt * smoothSpeed)
+      const cur = currentTiltRef.current
+      const next = {
+        rx: cur.rx + (targetRx - cur.rx) * alpha,
+        ry: cur.ry + (targetRy - cur.ry) * alpha,
+        ty: cur.ty + (targetTy - cur.ty) * alpha
+      }
+      currentTiltRef.current = next
+      setActiveTilt(next)
+
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [hoveringCard, dragging])
-
-  const activeTilt = dragging
-    ? { rx: 0, ry: 0, ty: 0 }
-    : hoveringCard
-      ? tilt
-      : idleTilt
+  }, [])
 
   /** 60fps 平滑物理卷回 / 展开动画（解决不同顶点数 polygon 无法 CSS 补间的问题） */
   function animateProgressTo(target: number, durationMs = 460): void {
@@ -661,13 +706,13 @@ export default function AchievementPassCard({
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
 
     if (!dragging) {
-      setHoveringCard(true)
+      hoveringRef.current = true
       // 限制最大 3D 倾角（左右 ±16°、上下 ±10°）
-      setTilt({
+      pointerTiltRef.current = {
         rx: Math.max(-10, Math.min(10, -ny * 10)),
         ry: Math.max(-16, Math.min(16, nx * 16)),
         ty: -4
-      })
+      }
       return
     }
 
@@ -686,19 +731,29 @@ export default function AchievementPassCard({
     if (el?.hasPointerCapture(e.pointerId)) {
       el.releasePointerCapture(e.pointerId)
     }
+    const wasDragging = draggingRef.current
     setDragging(false)
     dragStartRef.current = null
-    if (progressRef.current > 0.42) {
-      animateProgressTo(MAX_T, 340)
-    } else {
-      animateProgressTo(IDLE_T, 420)
+    if (wasDragging) {
+      syncPhaseFromCurrent()
+      if (progressRef.current > 0.42) {
+        animateProgressTo(MAX_T, 340)
+      } else {
+        animateProgressTo(IDLE_T, 420)
+      }
+    } else if (e.pointerType !== 'mouse') {
+      // 触屏松手后从当前触碰角度直接续接自然转动
+      hoveringRef.current = false
+      syncPhaseFromCurrent()
     }
   }
 
   function handlePointerLeave(): void {
     setCornerHover(false)
-    setHoveringCard(false)
-    if (!dragging) setTilt({ rx: 0, ry: 0, ty: 0 })
+    if (hoveringRef.current) {
+      hoveringRef.current = false
+      syncPhaseFromCurrent()
+    }
   }
 
   return (
@@ -727,13 +782,9 @@ export default function AchievementPassCard({
             width: CARD_W,
             height: CARD_H,
             transform: `translate3d(0, ${activeTilt.ty.toFixed(2)}px, 0) rotateX(${activeTilt.rx.toFixed(2)}deg) rotateY(${activeTilt.ry.toFixed(2)}deg)`,
-            transition:
-              dragging || !hoveringCard
-                ? 'none'
-                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             touchAction: dragging || isHalfOpen ? 'none' : 'pan-y'
           }}
-          className={`relative overflow-visible rounded-[18px] shadow-[0_22px_48px_-16px_rgba(15,23,42,0.28)] dark:shadow-[0_26px_58px_-16px_rgba(0,0,0,0.92)] ${
+          className={`relative overflow-visible rounded-[18px] drop-shadow-[0_20px_32px_rgba(15,23,42,0.26)] dark:drop-shadow-[0_24px_42px_rgba(0,0,0,0.92)] ${
             dragging ? 'cursor-grabbing' : isHalfOpen ? 'cursor-grab' : 'cursor-default'
           }`}
         >
@@ -766,10 +817,10 @@ export default function AchievementPassCard({
           {isUnlocked ? (
             <div
               style={{
-                clipPath: 'inset(0 round 18px)',
-                WebkitClipPath: 'inset(0 round 18px)'
+                clipPath: TICKET_CLIP,
+                WebkitClipPath: TICKET_CLIP
               }}
-              className="absolute inset-0 overflow-hidden rounded-[18px]"
+              className="absolute inset-0 overflow-hidden"
             >
               <div
                 style={{
@@ -856,10 +907,10 @@ export default function AchievementPassCard({
           {/* ================= 中层：正面实体印刷通行证（已解锁：流光镂空黑卡；未解锁：哑光灰卡 + 未解锁标） ================= */}
           <div
             style={{
-              clipPath: 'inset(0 round 18px)',
-              WebkitClipPath: 'inset(0 round 18px)'
+              clipPath: TICKET_CLIP,
+              WebkitClipPath: TICKET_CLIP
             }}
-            className="absolute inset-0 overflow-hidden rounded-[18px]"
+            className="absolute inset-0 overflow-hidden"
           >
             <div
               style={
@@ -932,7 +983,7 @@ export default function AchievementPassCard({
 
             {/* 实体印刷层（The Print） */}
             <div
-              className={`pointer-events-none relative z-10 flex h-full flex-col justify-between p-5 text-white ${
+              className={`pointer-events-none relative z-10 flex h-full flex-col justify-between px-5 pt-5 pb-0 text-white ${
                 isUnlocked ? '' : 'opacity-72'
               }`}
             >
@@ -950,65 +1001,67 @@ export default function AchievementPassCard({
                 </div>
               </div>
 
-              <div className="mt-auto space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
-                    <p
-                      className={`truncate text-[19px] font-bold tracking-tight ${
-                        isUnlocked ? 'text-white' : 'font-mono tracking-[0.14em] text-white/45'
-                      }`}
-                    >
-                      {isUnlocked ? holderName : '— — —'}
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[8.5px] font-bold tracking-[0.08em] ${
-                          isUnlocked
-                            ? 'bg-white text-[#09090b]'
-                            : 'bg-white/20 text-white/90'
+              <div className="mt-auto">
+                <div className="space-y-4 pb-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <p
+                        className={`truncate text-[19px] font-bold tracking-tight ${
+                          isUnlocked ? 'text-white' : 'font-mono tracking-[0.14em] text-white/45'
                         }`}
                       >
-                        {stage.roleTag}
+                        {isUnlocked ? holderName : '— — —'}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[8.5px] font-bold tracking-[0.08em] ${
+                            isUnlocked
+                              ? 'bg-white text-[#09090b]'
+                              : 'bg-white/20 text-white/90'
+                          }`}
+                        >
+                          {stage.roleTag}
+                        </span>
+                        <span className="truncate text-[10.5px] text-white/65">{storeName}</span>
+                      </div>
+                    </div>
+                    <HologramSeal
+                      colors={isUnlocked ? stage.sealColors : ['#a1a1aa', '#d4d4d8', '#71717a']}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 border-t border-white/15 pt-2.5 text-[10px]">
+                    <div>
+                      <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
+                        TIER
                       </span>
-                      <span className="truncate text-[10.5px] text-white/65">{storeName}</span>
+                      <span className="mt-0.5 block font-semibold text-white">{stage.label}</span>
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
+                        SCORE
+                      </span>
+                      <span className="mt-0.5 block font-semibold tabular-nums text-white">
+                        {score}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
+                        TRACK
+                      </span>
+                      <span className="mt-0.5 block font-semibold text-white">Main</span>
                     </div>
                   </div>
-                  <HologramSeal
-                    colors={isUnlocked ? stage.sealColors : ['#a1a1aa', '#d4d4d8', '#71717a']}
-                  />
                 </div>
 
-                <div className="grid grid-cols-3 border-t border-white/15 pt-2.5 text-[10px]">
-                  <div>
-                    <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
-                      TIER
-                    </span>
-                    <span className="mt-0.5 block font-semibold text-white">{stage.label}</span>
-                  </div>
-                  <div>
-                    <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
-                      SCORE
-                    </span>
-                    <span className="mt-0.5 block font-semibold tabular-nums text-white">
-                      {score}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="block font-mono text-[8px] tracking-[0.12em] text-white/45">
-                      TRACK
-                    </span>
-                    <span className="mt-0.5 block font-semibold text-white">Main</span>
-                  </div>
-                </div>
-
-                <div className="-mx-5 border-t border-dashed border-white/22" />
-
-                {/* 真实可扫 Code 39 黑底白条形码（紧致高密度） */}
-                <div className={`space-y-2 pt-1 ${isUnlocked ? '' : 'opacity-60'}`}>
-                  <Code39BarcodeSvg value={`AMAN-${stage.serial.replace(/\D/g, '')}`} />
-                  <div className="flex items-center justify-between font-mono text-[9px] font-semibold tracking-[0.12em] text-white/80">
-                    <span>{isUnlocked ? stage.serial : 'Nº ----'}</span>
-                    <span>{isUnlocked ? 'ADMIT ONE' : '未解锁'}</span>
+                {/* 底部票根区（固定 94px，顶部虚线精确对齐 y=306px 的左右半圆凹槽圆心） */}
+                <div className="-mx-5 flex h-[94px] flex-col justify-center border-t border-dashed border-white/22 px-5">
+                  <div className={`space-y-2 ${isUnlocked ? '' : 'opacity-60'}`}>
+                    <Code39BarcodeSvg value={`AMAN-${stage.serial.replace(/\D/g, '')}`} />
+                    <div className="flex items-center justify-between font-mono text-[9px] font-semibold tracking-[0.12em] text-white/80">
+                      <span>{isUnlocked ? stage.serial : 'Nº ----'}</span>
+                      <span>{isUnlocked ? 'ADMIT ONE' : '未解锁'}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1019,21 +1072,35 @@ export default function AchievementPassCard({
               aria-hidden="true"
               style={{
                 opacity: Math.min(0.85, (Math.abs(activeTilt.rx) + Math.abs(activeTilt.ry)) / 14),
-                background: `radial-gradient(circle 190px at ${50 + activeTilt.ry * 4.2}% ${50 - activeTilt.rx * 4.5}%, rgba(255,255,255,0.22) 0%, rgba(245,230,200,0.08) 38%, transparent 72%)`,
-                transition: hoveringCard ? 'opacity 200ms ease' : 'none'
+                background: `radial-gradient(circle 190px at ${50 + activeTilt.ry * 4.2}% ${50 - activeTilt.rx * 4.5}%, rgba(255,255,255,0.22) 0%, rgba(245,230,200,0.08) 38%, transparent 72%)`
               }}
               className="pointer-events-none absolute inset-0 z-20 mix-blend-screen"
             />
 
-            {/* 顶层实体倒角微光轮廓（位于 bg-black 之上且随 frontClip 裁剪，确保深色模式下卡片边缘清晰可辨） */}
-            <div
+            {/* 顶层实体票券轮廓微光（沿圆角 + 左右半圆凹槽精准描边，深色模式下边缘立体清晰） */}
+            {isUnlocked ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-30 hidden dark:block dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.09)_0%,rgba(255,255,255,0.02)_14%,transparent_38%)]"
+              />
+            ) : null}
+            <svg
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-0 z-30 rounded-[18px] ring-1 ring-inset ${
+              viewBox={`0 0 ${CARD_W} ${CARD_H}`}
+              className={`pointer-events-none absolute inset-0 z-30 h-full w-full ${
                 isUnlocked
-                  ? 'ring-white/[0.14] dark:bg-[linear-gradient(180deg,rgba(255,255,255,0.09)_0%,rgba(255,255,255,0.02)_14%,transparent_38%)] dark:ring-white/[0.26]'
-                  : 'ring-white/[0.18] dark:ring-white/[0.18]'
+                  ? 'text-white/[0.16] dark:text-white/[0.28]'
+                  : 'text-white/[0.2] dark:text-white/[0.2]'
               }`}
-            />
+              fill="none"
+            >
+              <path
+                d={TICKET_CLIP_PATH}
+                stroke="currentColor"
+                strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
             </div>
           </div>
 

@@ -137,29 +137,58 @@ function readDefaultStudySeconds(): number {
   }
 }
 
-function ProgressRing({ pct, active }: { pct: number; active: boolean }) {
+function ProgressRing({
+  pct,
+  active,
+  size = 42,
+  strokeWidth = 3.4,
+  strokeColor,
+  trackColor,
+  textColor
+}: {
+  pct: number
+  active: boolean
+  size?: number
+  strokeWidth?: number
+  strokeColor?: string
+  trackColor?: string
+  textColor?: string
+}) {
   const safe = Math.max(0, Math.min(100, Math.round(pct)))
-  const r = 13
+  const center = size / 2
+  const r = (size - strokeWidth * 2) / 2
   const c = 2 * Math.PI * r
   const offset = c - (safe / 100) * c
+  const resolvedStroke =
+    strokeColor ??
+    (safe >= 100 || active || safe > 0 ? '#5F33E1' : 'rgba(110,106,124,0.28)')
+  const resolvedTrack = trackColor ?? 'rgba(95,51,225,0.12)'
   return (
-    <div className="relative grid h-9 w-9 shrink-0 place-items-center">
-      <svg viewBox="0 0 34 34" className="h-9 w-9 -rotate-90" aria-hidden="true">
+    <div
+      style={{ width: size, height: size }}
+      className="relative grid shrink-0 place-items-center"
+    >
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        style={{ width: size, height: size }}
+        className="-rotate-90"
+        aria-hidden="true"
+      >
         <circle
-          cx="17"
-          cy="17"
+          cx={center}
+          cy={center}
           r={r}
           fill="none"
-          stroke="rgba(255,255,255,0.14)"
-          strokeWidth="2.8"
+          stroke={resolvedTrack}
+          strokeWidth={strokeWidth}
         />
         <circle
-          cx="17"
-          cy="17"
+          cx={center}
+          cy={center}
           r={r}
           fill="none"
-          stroke={safe >= 100 || active || safe > 0 ? 'var(--theme-accent, var(--ios-lime))' : 'rgba(255,255,255,0.28)'}
-          strokeWidth="2.8"
+          stroke={resolvedStroke}
+          strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={offset}
@@ -167,9 +196,14 @@ function ProgressRing({ pct, active }: { pct: number; active: boolean }) {
         />
       </svg>
       <span
-        className={`absolute text-[8.5px] font-bold tabular-nums leading-none ${
-          safe >= 100 || active ? 'text-[var(--ios-accent-text)]' : 'text-[var(--ios-ink-2)]'
-        }`}
+        style={textColor ? { color: textColor } : undefined}
+        className={`absolute font-bold tabular-nums leading-none ${
+          size >= 64
+            ? 'text-[14px]'
+            : size >= 42
+              ? 'text-[10px]'
+              : 'text-[8.5px]'
+        } ${textColor ? '' : 'text-[#24252C] dark:text-white'}`}
       >
         {safe}%
       </span>
@@ -363,6 +397,7 @@ export default function MobileCoursePreview({
   const [searchOpen, setSearchOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [addCourseOpen, setAddCourseOpen] = useState(false)
+  const [addCourseCatId, setAddCourseCatId] = useState<string>('all')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
@@ -399,7 +434,7 @@ export default function MobileCoursePreview({
   })
   const [progressMap, setProgressMap] = useState<Record<string, number>>(readProgressMap)
   const [elapsedMap, setElapsedMap] = useState<Record<string, number>>(readElapsedMap)
-  const [courseSortMode, setCourseSortMode] = useState<'default' | 'subscribed' | 'progress'>(
+  const [courseSortMode, setCourseSortMode] = useState<'default' | 'in_progress' | 'progress'>(
     'default'
   )
   const [progressSortDir, setProgressSortDir] = useState<'asc' | 'desc'>('asc')
@@ -705,6 +740,15 @@ export default function MobileCoursePreview({
       <div
         aria-hidden="true"
         className={`brand-default-glint ${mode === 'phone' ? 'is-contained' : ''}`}
+      />
+      {/* 柔和弥散浅彩氛围背景（还原 Task Management UI 通透纸面柔光，深色下自动克制） */}
+      <div
+        aria-hidden="true"
+        style={{
+          background:
+            'radial-gradient(circle 220px at 8% 12%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 18%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)'
+        }}
+        className="pointer-events-none absolute inset-0 z-0 opacity-95 dark:opacity-15"
       />
       {/* iOS 状态栏 + 灵动岛 */}
       {mode === 'phone' ? (
@@ -1072,111 +1116,174 @@ export default function MobileCoursePreview({
             )}
           </div>
         ) : dockTab === 'home' && addCourseOpen ? (
-          /* ==================== 整页视图：添加课程到主页 ==================== */
-          <div className="space-y-3.5 pt-1">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+          /* ==================== 整页视图：添加课程（100% 还原 Figma Add Project 卡片式表单风格） ==================== */
+          (() => {
+            const GROUP_PALETTES = [
+              { bg: 'bg-[#FFE4F2] dark:bg-[#F478B8]/18', text: 'text-[#F478B8]', icon: 'briefcase' as const },
+              { bg: 'bg-[#EDE4FF] dark:bg-[#9260F4]/18', text: 'text-[#9260F4]', icon: 'graduation' as const },
+              { bg: 'bg-[#FFE6D4] dark:bg-[#FF9142]/18', text: 'text-[#FF9142]', icon: 'book' as const },
+              { bg: 'bg-[#E3F2FF] dark:bg-[#0087FF]/18', text: 'text-[#0087FF]', icon: 'layers' as const }
+            ]
+
+            const filteredAddCourses = courses.filter((c) => {
+              if (addCourseCatId !== 'all' && c.categoryId !== addCourseCatId) return false
+              const kw = keyword.trim().toLowerCase()
+              return (
+                !kw ||
+                c.title.toLowerCase().includes(kw) ||
+                c.summary.toLowerCase().includes(kw) ||
+                (catMap.get(c.categoryId)?.name ?? '').toLowerCase().includes(kw)
+              )
+            })
+
+            return (
+              <div className="space-y-4 pt-1">
+                {/* 顶部居中标题栏 */}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddCourseOpen(false)}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#24252C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.16)] transition-transform active:scale-90 dark:bg-[#1A1A1D] dark:text-white"
+                    aria-label="返回首页"
+                  >
+                    <Ico name="chevron-left" size={16} />
+                  </button>
+                  <h2 className="truncate text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
+                    添加课程
+                  </h2>
+                  <span className="shrink-0 rounded-full bg-[#EDE8FF] px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]">
+                    {homeCourses.length}/{courses.length}
+                  </span>
+                </div>
+
+                {/* 字段卡 1：课程分组筛选 */}
+                <div className="rounded-[18px] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]">
+                  <p className="text-[11px] font-medium text-[#6E6A7C] dark:text-white/55">
+                    课程分组
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => setAddCourseCatId('all')}
+                      className={`shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                        addCourseCatId === 'all'
+                          ? 'bg-[#5F33E1] text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.5)]'
+                          : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {categories.map((cat) => {
+                      const active = addCourseCatId === cat.id
+                      return (
+                        <button
+                          key={`cat-pill-${cat.id}`}
+                          type="button"
+                          onClick={() => setAddCourseCatId(cat.id)}
+                          className={`shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                            active
+                              ? 'bg-[#5F33E1] text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.5)]'
+                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                          }`}
+                        >
+                          {cat.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 字段卡 2：搜索与快捷操作 */}
+                <div className="flex items-center gap-2 rounded-[18px] bg-white px-3.5 py-2.5 shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]">
+                  <Ico name="search" size={15} className="shrink-0 text-[#5F33E1]" />
+                  <input
+                    type="text"
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder="搜索课程名称或关键词…"
+                    className="w-full bg-transparent text-[16px] leading-none text-[#24252C] outline-none placeholder:text-[12.5px] placeholder:text-[#6E6A7C] sm:text-[13px] dark:text-white dark:placeholder:text-white/45"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => persistAdded(null)}
+                    className="shrink-0 rounded-[10px] bg-[#EDE8FF] px-2.5 py-1.5 text-[11px] font-semibold text-[#5F33E1] active:scale-95 dark:bg-[#5F33E1]/20 dark:text-[#c4b5fd]"
+                  >
+                    全选
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => persistAdded([])}
+                    className="shrink-0 rounded-[10px] bg-[#F4F4F6] px-2.5 py-1.5 text-[11px] font-semibold text-[#6E6A7C] active:scale-95 dark:bg-white/8 dark:text-white/60"
+                  >
+                    清空
+                  </button>
+                </div>
+
+                {/* 课程列表（Task Groups 纯白独立圆角卡） */}
+                {filteredAddCourses.length === 0 ? (
+                  <div className="rounded-[18px] bg-white p-8 text-center text-[12.5px] text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:text-white/55">
+                    当前分组下暂无可添加的课程
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredAddCourses.map((c, idx) => {
+                      const isAdded = addedCourseIds === null || addedCourseIds.includes(c.id)
+                      const fileCount =
+                        c.attachments && c.attachments.length > 0
+                          ? c.attachments.length
+                          : c.fileSizeLabel === '待上传'
+                            ? 0
+                            : 1
+                      const pal = GROUP_PALETTES[idx % GROUP_PALETTES.length]
+                      const catName = catMap.get(c.categoryId)?.name ?? TYPE_META[c.type].label
+                      return (
+                        <div
+                          key={`add-card-${c.id}`}
+                          className="flex items-center justify-between gap-3 rounded-[18px] bg-white p-3.5 shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <span
+                              className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${pal.bg} ${pal.text}`}
+                            >
+                              <Ico name={pal.icon} size={18} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[14px] font-semibold text-[#24252C] dark:text-white">
+                                {c.title}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/55">
+                                {catName} · <span className="tabular-nums">{fileCount}</span> 份资料
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleAddedCourse(c.id)}
+                            className={`shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12px] font-bold transition-all active:scale-95 ${
+                              isAdded
+                                ? 'bg-[#5F33E1] text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.48)]'
+                                : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/20 dark:text-[#c4b5fd]'
+                            }`}
+                          >
+                            {isAdded ? '已添加' : '+ 添加'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {/* 底部主紫大圆角确认按钮（100% 还原 Add Project 按钮） */}
                 <button
                   type="button"
                   onClick={() => setAddCourseOpen(false)}
-                  className="ios-glass grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-transform active:scale-90"
-                  aria-label="返回首页"
+                  className="w-full rounded-[16px] bg-[#5F33E1] py-3.5 text-[14.5px] font-bold text-white shadow-[0_12px_24px_-8px_rgba(95,51,225,0.58)] transition-transform active:scale-[0.985]"
                 >
-                  <Ico name="chevron-left" size={16} />
+                  完成并返回首页（{homeCourses.length} 门）
                 </button>
-                <h2 className="truncate text-[18px] font-bold tracking-tight text-[var(--ios-ink)]">
-                  添加课程
-                </h2>
               </div>
-              <span className="shrink-0 text-[11px] font-semibold text-[var(--ios-ink-2)]">
-                已选 {homeCourses.length} / {courses.length}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="ios-glass flex h-9 flex-1 items-center gap-2 rounded-full px-3">
-                <Ico name="search" size={14} className="shrink-0 text-[var(--ios-ink-3)]" />
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="筛选可添加的课程…"
-                  className="w-full bg-transparent text-[16px] leading-none text-[var(--ios-ink)] outline-none placeholder:text-[12.5px] placeholder:text-[var(--ios-ink-3)] sm:text-[12px]"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => persistAdded(null)}
-                className="ios-card rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ios-ink)] active:scale-95"
-              >
-                全部添加
-              </button>
-              <button
-                type="button"
-                onClick={() => persistAdded([])}
-                className="ios-card rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)] active:scale-95"
-              >
-                清空
-              </button>
-            </div>
-
-            {courses.length === 0 ? (
-              <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
-                暂无可添加的课程分类
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {courses
-                  .filter((c) => {
-                    const kw = keyword.trim().toLowerCase()
-                    return !kw || c.title.toLowerCase().includes(kw) || c.summary.toLowerCase().includes(kw)
-                  })
-                  .map((c) => {
-                    const isAdded = addedCourseIds === null || addedCourseIds.includes(c.id)
-                    const fileCount =
-                      c.attachments && c.attachments.length > 0
-                        ? c.attachments.length
-                        : c.fileSizeLabel === '待上传'
-                          ? 0
-                          : 1
-                    return (
-                      <div
-                        key={`add-page-${c.id}`}
-                        className="ios-card flex items-center justify-between gap-3 rounded-[20px] p-3.5"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
-                            {c.title}
-                          </p>
-                          <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--ios-ink-3)]">
-                            {fileCount} 份资料 · {c.summary}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleAddedCourse(c.id)}
-                          className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-transform active:scale-95 ${
-                            isAdded
-                              ? 'bg-[var(--primary,#4f46e5)] text-white'
-                              : 'bg-white/12 text-[var(--ios-ink)] hover:bg-white/20'
-                          }`}
-                        >
-                          {isAdded ? '已添加 ✓' : '+ 添加'}
-                        </button>
-                      </div>
-                    )
-                  })}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setAddCourseOpen(false)}
-              className="bg-[var(--primary,#4f46e5)] text-white w-full rounded-full py-2.5 text-[12.5px] font-bold transition-transform active:scale-98"
-            >
-              完成并返回首页 ({homeCourses.length} 门课程)
-            </button>
-          </div>
+            )
+          })()
         ) : dockTab === 'home' && openedCatId ? (
           /* ==================== 上方播放器 + 底下资料列表（点击底下资料，上面切换对应视频/PDF） ==================== */
           (() => {
@@ -1276,29 +1383,55 @@ export default function MobileCoursePreview({
               rawItems[0] ??
               null
 
+            const folderCatName = folderCourse
+              ? (catMap.get(folderCourse.categoryId)?.name ?? TYPE_META[folderCourse.type].label)
+              : '全部分类'
+            const folderAvgPct =
+              rawItems.length > 0
+                ? Math.round(
+                    rawItems.reduce((sum, it) => sum + (progressMap[it.id] ?? 0), 0) /
+                      rawItems.length
+                  )
+                : 0
+            const folderIsAdded = folderCourse
+              ? addedCourseIds === null || addedCourseIds.includes(folderCourse.id)
+              : true
+
             return (
-              <div className="space-y-3.5 pt-1">
+              <div className="space-y-4 pt-1">
+                {/* 顶部悬浮感导航栏（100% 还原 Today's Tasks 顶栏） */}
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenedCatId(null)
+                      setActiveFolderItemId(null)
+                      setTypeFilter('all')
+                    }}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#24252C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.16)] transition-transform active:scale-90 dark:bg-[#1A1A1D] dark:text-white"
+                    aria-label="返回首页"
+                  >
+                    <Ico name="chevron-left" size={16} />
+                  </button>
+                  <h2 className="truncate text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
+                    {folderCourse ? folderCourse.title : '全部学习资料'}
+                  </h2>
+                  {folderCourse ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setOpenedCatId(null)
-                        setActiveFolderItemId(null)
-                        setTypeFilter('all')
-                      }}
-                      className="ios-card grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ios-ink)] transition-transform active:scale-90"
-                      aria-label="返回首页"
+                      onClick={() => toggleAddedCourse(folderCourse.id)}
+                      aria-label={folderIsAdded ? '移出我的课程' : '添加到我的课程'}
+                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-all active:scale-90 ${
+                        folderIsAdded
+                          ? 'bg-[#5F33E1] text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.6)]'
+                          : 'bg-white text-[#6E6A7C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.16)] dark:bg-[#1A1A1D] dark:text-white/70'
+                      }`}
                     >
-                      <Ico name="chevron-left" size={15} />
+                      <Ico name={folderIsAdded ? 'check' : 'bookmark'} size={15} />
                     </button>
-                    <h2 className="truncate text-[18px] font-bold tracking-tight text-[var(--ios-ink)]">
-                      {folderCourse ? folderCourse.title : '全部学习资料'}
-                    </h2>
-                  </div>
-                  <span className="shrink-0 text-[11px] font-semibold text-[var(--ios-ink-3)]">
-                    {visibleItems.length} 份资料
-                  </span>
+                  ) : (
+                    <span className="h-10 w-10 shrink-0" />
+                  )}
                 </div>
 
                 {/* 上方：点击底下菜品/文件后，优先播放该文件绑定的实操视频；打开全屏文档时自动停止视频 */}
@@ -1451,43 +1584,93 @@ export default function MobileCoursePreview({
                   </div>
                 ) : null}
 
-                {/* 底下：格式筛选 + 相关资料列表（点击切换上方视频；在「文档」下点击条目在底部展开机密文档浏览区，视频继续播放） */}
-                <div className="ios-segment grid grid-cols-3 rounded-full p-1 text-[11px] font-semibold">
+                {/* 课程概要与进度条 */}
+                <div className="flex items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3 shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-[#6E6A7C] dark:text-white/55">
+                      {folderCatName} · <span className="tabular-nums">{rawItems.length}</span> 节课件
+                    </p>
+                    {folderCourse?.summary ? (
+                      <p className="mt-0.5 line-clamp-1 text-[12.5px] font-medium text-[#24252C] dark:text-white/90">
+                        {folderCourse.summary}
+                      </p>
+                    ) : null}
+                  </div>
+                  <ProgressRing
+                    pct={folderAvgPct}
+                    active={folderAvgPct > 0}
+                    size={42}
+                    strokeWidth={3.6}
+                    strokeColor="#5F33E1"
+                    trackColor="rgba(95,51,225,0.14)"
+                  />
+                </div>
+
+                {/* 淡紫筛选胶囊条（100% 还原 Today's Tasks 的 All / To do / In Progress 胶囊） */}
+                <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar">
                   {(
                     [
                       { key: 'all', label: '全部' },
-                      { key: 'video', label: '视频' },
-                      { key: 'doc', label: '文档' }
+                      { key: 'video', label: '实操视频' },
+                      { key: 'doc', label: '课件文档' }
                     ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.key}
-                      type="button"
-                      onClick={() => {
-                        setTypeFilter(f.key)
-                        if (f.key !== 'doc') {
-                          setShowPureFileDoc(false)
-                        }
-                      }}
-                      className={`rounded-full py-1 transition-all ${
-                        typeFilter === f.key
-                          ? 'bg-white/14 text-[var(--ios-ink)]'
-                          : 'text-[var(--ios-ink-3)]'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                  ).map((f) => {
+                    const active = typeFilter === f.key
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter(f.key)
+                          if (f.key !== 'doc') {
+                            setShowPureFileDoc(false)
+                          }
+                        }}
+                        className={`shrink-0 rounded-[10px] px-4 py-1.5 text-[12.5px] font-semibold transition-all active:scale-95 ${
+                          active
+                            ? 'bg-[#5F33E1] text-white shadow-[0_6px_16px_-4px_rgba(95,51,225,0.52)]'
+                            : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    )
+                  })}
                 </div>
 
+                {/* 独立纯白任务卡列表（100% 还原 Today's Tasks 卡片结构与粉彩状态标签） */}
                 {visibleItems.length === 0 ? (
-                  <div className="ios-card rounded-[22px] p-8 text-center text-[12px] text-[var(--ios-ink-3)]">
+                  <div className="rounded-[18px] bg-white p-8 text-center text-[12.5px] text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:text-white/55">
                     该课件分类下暂未上传视频或资料
                   </div>
                 ) : (
-                  <div className="ios-card divide-y divide-[var(--ios-border)] overflow-hidden rounded-[22px]">
-                    {visibleItems.map((item) => {
+                  <div className="space-y-3">
+                    {visibleItems.map((item, idx) => {
                       const isCurrent = selectedItem?.id === item.id
+                      const pct = Math.round(progressMap[item.id] ?? 0)
+                      const BADGE_THEMES = [
+                        { bg: 'bg-[#FFE4F2] dark:bg-[#F478B8]/18', text: 'text-[#F478B8]' },
+                        { bg: 'bg-[#EDE4FF] dark:bg-[#9260F4]/18', text: 'text-[#9260F4]' },
+                        { bg: 'bg-[#FFE6D4] dark:bg-[#FF9142]/18', text: 'text-[#FF9142]' },
+                        { bg: 'bg-[#E3F2FF] dark:bg-[#0087FF]/18', text: 'text-[#0087FF]' }
+                      ]
+                      const iconTheme = BADGE_THEMES[idx % BADGE_THEMES.length]
+                      const statusPill =
+                        pct >= 100
+                          ? {
+                              label: '已完成',
+                              cls: 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]'
+                            }
+                          : isCurrent || pct > 0
+                            ? {
+                                label: pct > 0 ? `学习中 ${pct}%` : '播放中',
+                                cls: 'bg-[#FFE9E1] text-[#FF7D53] dark:bg-[#FF7D53]/20 dark:text-[#ffb499]'
+                              }
+                            : {
+                                label: '待学习',
+                                cls: 'bg-[#E3F2FF] text-[#0087FF] dark:bg-[#0087FF]/20 dark:text-[#7cc4ff]'
+                              }
+
                       return (
                         <button
                           key={item.id}
@@ -1524,36 +1707,48 @@ export default function MobileCoursePreview({
                               progressLabel: item.videoName ? `实操视频：${item.videoName}` : TYPE_META[item.type].label
                             })
                           }}
-                          className="flex w-full items-center justify-between gap-2.5 py-3 text-left transition-opacity active:opacity-75"
+                          className={`w-full rounded-[18px] bg-white p-4 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)] ${
+                            isCurrent ? 'ring-2 ring-[#5F33E1]/35' : ''
+                          }`}
                         >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-                                isCurrent
-                                  ? 'bg-[var(--primary,#4f46e5)] text-white'
-                                  : 'bg-[var(--ios-surface-2)] text-[var(--ios-accent-text)]'
-                              }`}
-                            >
-                              <Ico name={TYPE_META[item.type].icon} size={14} />
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="truncate text-[11px] font-medium text-[#6E6A7C] dark:text-white/50">
+                              {item.course.title} · {TYPE_META[item.type].label}
                             </span>
-                            <div className="min-w-0">
-                              <p
-                                className={`truncate text-[12.5px] font-medium ${
-                                  isCurrent ? 'text-[var(--ios-orange)]' : 'text-[var(--ios-ink)]'
-                                }`}
-                              >
-                                {item.name}
-                              </p>
-                              <p className="text-[10.5px] text-[var(--ios-ink-3)]">
-                                {TYPE_META[item.type].label} · {item.sizeLabel}
-                                {(elapsedMap[item.id] ?? 0) > 0
-                                  ? ` · 已学 ${formatStudyTime(elapsedMap[item.id] ?? 0)}`
-                                  : ''}
-                                {item.videoName ? ' · 含绑定视频' : ''}
-                              </p>
-                            </div>
+                            <span
+                              className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] ${iconTheme.bg} ${iconTheme.text}`}
+                            >
+                              <Ico name={TYPE_META[item.type].icon} size={13} />
+                            </span>
                           </div>
-                          <ProgressRing pct={progressMap[item.id] ?? 0} active={isCurrent} />
+
+                          <p className="mt-1 line-clamp-1 text-[15px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
+                            {item.name}
+                          </p>
+
+                          <div className="mt-2.5 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium tabular-nums text-[#AB94FF]">
+                              <svg
+                                width="13"
+                                height="13"
+                                viewBox="0 0 16 16"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm.6 3.25a.6.6 0 0 0-1.2 0v3.5c0 .22.12.42.31.53l2.4 1.35a.6.6 0 1 0 .58-1.05L8.6 7.9V4.75Z" />
+                              </svg>
+                              <span>
+                                {(elapsedMap[item.id] ?? 0) > 0
+                                  ? `已学 ${formatStudyTime(elapsedMap[item.id] ?? 0)}`
+                                  : item.durationOrPages || item.sizeLabel}
+                              </span>
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${statusPill.cls}`}
+                            >
+                              {statusPill.label}
+                            </span>
+                          </div>
                         </button>
                       )
                     })}
@@ -1637,23 +1832,15 @@ export default function MobileCoursePreview({
                 return total / ids.length
               }
 
-              const subscribedSet = new Set(addedCourseIds ?? [])
-              const historyCourseSet = new Set(studyHistory.map((h) => h.courseId))
-
               const visibleCourseCards =
                 courseSortMode === 'default'
                   ? filteredCourseCards
-                  : [...filteredCourseCards].sort((a, b) => {
-                      if (courseSortMode === 'subscribed') {
-                        const aSub =
-                          subscribedSet.has(a.id) || historyCourseSet.has(a.id) ? 1 : 0
-                        const bSub =
-                          subscribedSet.has(b.id) || historyCourseSet.has(b.id) ? 1 : 0
-                        return bSub - aSub
-                      }
-                      const diff = getCourseAvgProgress(a) - getCourseAvgProgress(b)
-                      return progressSortDir === 'asc' ? diff : -diff
-                    })
+                  : courseSortMode === 'in_progress'
+                    ? filteredCourseCards.filter((c) => getCourseAvgProgress(c) < 100)
+                    : [...filteredCourseCards].sort((a, b) => {
+                        const diff = getCourseAvgProgress(a) - getCourseAvgProgress(b)
+                        return progressSortDir === 'asc' ? diff : -diff
+                      })
 
               if (homeCourses.length === 0) {
                 return (
@@ -1682,20 +1869,13 @@ export default function MobileCoursePreview({
 
               const activeIdx = carouselSlides.length > 0 ? carouselIdx % carouselSlides.length : 0
               const slide = carouselSlides[activeIdx]
-              const slidePoster = slide?.posterUrl
-                ? resolveCourseMediaUrl({ id: `${slide.id}-poster`, mediaUrl: slide.posterUrl })
-                : undefined
 
-              const GALLERY_GRADIENTS = [
-                'linear-gradient(145deg, #27221d 0%, #141210 100%)',
-                'linear-gradient(145deg, #1b222c 0%, #0f1318 100%)',
-                'linear-gradient(145deg, #162421 0%, #0d1513 100%)',
-                'linear-gradient(145deg, #2a1d1f 0%, #151011 100%)',
-                'linear-gradient(145deg, #221e29 0%, #121016 100%)'
-              ] as const
-
-              const bentoCards = visibleCourseCards.slice(0, 3)
-              const essayCards = visibleCourseCards.slice(3)
+              const getFileCount = (course: CoursewareItem) =>
+                course.attachments && course.attachments.length > 0
+                  ? course.attachments.length
+                  : course.fileSizeLabel === '待上传'
+                    ? 0
+                    : 1
 
               const openCourseCard = (course: CoursewareItem, fileCount: number) => {
                 setTypeFilter('all')
@@ -1710,121 +1890,105 @@ export default function MobileCoursePreview({
                 })
               }
 
-              const renderBentoCard = (
-                course: CoursewareItem,
-                idx: number,
-                variant: 'tall' | 'wide' | 'strip'
-              ) => {
-                const fileCount =
-                  course.attachments && course.attachments.length > 0
-                    ? course.attachments.length
-                    : course.fileSizeLabel === '待上传'
-                      ? 0
-                      : 1
-                const posterSrc = course.posterUrl
-                  ? resolveCourseMediaUrl({
-                      id: `${course.id}-poster`,
-                      mediaUrl: course.posterUrl
-                    })
-                  : undefined
-                const bgFallback = GALLERY_GRADIENTS[idx % GALLERY_GRADIENTS.length]
-                const catName = catMap.get(course.categoryId)?.name ?? TYPE_META[course.type].label
+              const overallProgressPct =
+                homeCourses.length > 0
+                  ? Math.round(
+                      homeCourses.reduce((sum, c) => sum + getCourseAvgProgress(c), 0) /
+                        homeCourses.length
+                    )
+                  : 0
+              const recentEntry = studyHistory[0]
+              const continueCourse =
+                (recentEntry ? homeCourses.find((c) => c.id === recentEntry.courseId) : undefined) ??
+                visibleCourseCards.find((c) => getCourseAvgProgress(c) < 100) ??
+                slide ??
+                visibleCourseCards[0] ??
+                null
+              const inProgressCourses = visibleCourseCards.slice(0, 6)
 
-                return (
-                  <button
-                    key={course.id}
-                    type="button"
-                    onClick={() => openCourseCard(course, fileCount)}
-                    style={
-                      posterSrc
-                        ? {
-                            backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.18) 0%, rgba(9,9,11,0.12) 38%, rgba(9,9,11,0.88) 100%), url(${posterSrc})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center'
-                          }
-                        : { background: bgFallback }
-                    }
-                    className={`win-video-card group relative flex flex-col justify-between overflow-hidden rounded-[18px] text-left transition-transform duration-200 active:scale-[0.98] ${
-                      variant === 'tall'
-                        ? 'row-span-2 min-h-[238px] p-3'
-                        : variant === 'wide'
-                          ? 'min-h-[114px] p-3'
-                          : 'h-[112px] w-[206px] shrink-0 p-3'
-                    }`}
-                  >
-                    {/* 顶部左上角极简磨砂角标 */}
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="rounded-full bg-black/52 px-2 py-0.5 text-[9.5px] font-medium tabular-nums text-white/90 backdrop-blur-md">
-                        {fileCount} 份
-                      </span>
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-black/42 text-white/80 backdrop-blur-md">
-                        <Ico name={TYPE_META[course.type].icon} size={11} />
-                      </span>
-                    </div>
+              /* 100% 还原 Figma Home 的 In Progress 淡彩卡片配色（冰蓝 / 暖桃橙 / 淡紫 / 薄荷绿） */
+              const IN_PROGRESS_THEMES = [
+                {
+                  cardBg: 'bg-[#E7F3FF] dark:bg-[#0087FF]/14',
+                  iconBg: 'bg-[#FFE4F2] dark:bg-[#F478B8]/22',
+                  iconText: 'text-[#F478B8]',
+                  barTrack: 'bg-white dark:bg-white/12',
+                  barFill: 'bg-[#0087FF]'
+                },
+                {
+                  cardBg: 'bg-[#FFE9E1] dark:bg-[#FF7D53]/14',
+                  iconBg: 'bg-[#FFE0D1] dark:bg-[#FF7D53]/24',
+                  iconText: 'text-[#FF7D53]',
+                  barTrack: 'bg-white dark:bg-white/12',
+                  barFill: 'bg-[#FF7D53]'
+                },
+                {
+                  cardBg: 'bg-[#EFEAFF] dark:bg-[#9260F4]/14',
+                  iconBg: 'bg-[#E4D9FF] dark:bg-[#9260F4]/24',
+                  iconText: 'text-[#9260F4]',
+                  barTrack: 'bg-white dark:bg-white/12',
+                  barFill: 'bg-[#5F33E1]'
+                },
+                {
+                  cardBg: 'bg-[#E5F7F0] dark:bg-[#10B981]/14',
+                  iconBg: 'bg-[#D0F2E4] dark:bg-[#10B981]/24',
+                  iconText: 'text-[#10B981]',
+                  barTrack: 'bg-white dark:bg-white/12',
+                  barFill: 'bg-[#10B981]'
+                }
+              ] as const
 
-                    {/* 底部影院级无框文字层级 */}
-                    <div className="mt-auto space-y-0.5">
-                      <h3
-                        className={`line-clamp-2 font-semibold leading-snug tracking-tight text-white ${
-                          variant === 'tall' ? 'text-[14px]' : 'text-[12.5px]'
-                        }`}
-                      >
-                        {course.title}
-                      </h3>
-                      <p className="truncate text-[10px] text-white/60">
-                        {catName}
-                      </p>
-                    </div>
-                  </button>
-                )
-              }
+              /* 100% 还原 Figma Home 的 Task Groups 粉彩圆角图标 + 对应彩色进度环 */
+              const TASK_GROUP_THEMES = [
+                {
+                  iconBg: 'bg-[#FFE4F2] dark:bg-[#F478B8]/18',
+                  iconText: 'text-[#F478B8]',
+                  ringColor: '#F478B8',
+                  ringTrack: 'rgba(244, 120, 184, 0.18)',
+                  icon: 'briefcase' as const
+                },
+                {
+                  iconBg: 'bg-[#EDE4FF] dark:bg-[#9260F4]/18',
+                  iconText: 'text-[#9260F4]',
+                  ringColor: '#9260F4',
+                  ringTrack: 'rgba(146, 96, 244, 0.18)',
+                  icon: 'user' as const
+                },
+                {
+                  iconBg: 'bg-[#FFE6D4] dark:bg-[#FF9142]/18',
+                  iconText: 'text-[#FF9142]',
+                  ringColor: '#FF9142',
+                  ringTrack: 'rgba(255, 145, 66, 0.18)',
+                  icon: 'book' as const
+                },
+                {
+                  iconBg: 'bg-[#E3F2FF] dark:bg-[#0087FF]/18',
+                  iconText: 'text-[#0087FF]',
+                  ringColor: '#0087FF',
+                  ringTrack: 'rgba(0, 135, 255, 0.18)',
+                  icon: 'graduation' as const
+                }
+              ] as const
+
+              const displayName = session?.displayName ?? '学员'
 
               return (
-                <div className="space-y-5">
-                  {/* 横向胶囊筛选条（CINE·ARCHIVE 风格） */}
-                  <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 no-scrollbar">
-                    <button
-                      type="button"
-                      onClick={() => setCourseSortMode('default')}
-                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95 ${
-                        courseSortMode === 'default'
-                          ? 'bg-[var(--primary,#4f46e5)] text-white'
-                          : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)]'
-                      }`}
-                    >
-                      全部
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCourseSortMode('subscribed')}
-                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95 ${
-                        courseSortMode === 'subscribed'
-                          ? 'bg-[var(--primary,#4f46e5)] text-white'
-                          : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)]'
-                      }`}
-                    >
-                      已订阅
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (courseSortMode === 'progress') {
-                          setProgressSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-                        } else {
-                          setCourseSortMode('progress')
-                        }
-                      }}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-medium transition-all active:scale-95 ${
-                        courseSortMode === 'progress'
-                          ? 'bg-[var(--primary,#4f46e5)] text-white'
-                          : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)]'
-                      }`}
-                    >
-                      <span>学习进度</span>
-                      <span aria-hidden="true" className="text-[10px]">
-                        {progressSortDir === 'asc' ? '↑' : '↓'}
-                      </span>
-                    </button>
+                <div className="space-y-5 pt-0.5">
+                  {/* 顶部头像问候行（100% 还原 Figma Home 顶部 Hello! + 姓名） */}
+                  <div className="flex items-center justify-between gap-3 px-0.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#5F33E1] to-[#9260F4] text-[15px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+                        {displayName.slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-[#6E6A7C] dark:text-white/55">
+                          你好！
+                        </p>
+                        <h1 className="truncate text-[19px] font-bold leading-tight tracking-[-0.02em] text-[#24252C] dark:text-white">
+                          {displayName}
+                        </h1>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -1832,159 +1996,214 @@ export default function MobileCoursePreview({
                         setAddCourseOpen(false)
                         setCalendarOpen(false)
                       }}
-                      className="shrink-0 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ios-ink-2)] transition-all active:scale-95"
+                      aria-label="最近学习记录"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#24252C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.14)] transition-transform active:scale-90 dark:bg-[#1A1A1D] dark:text-white"
                     >
-                      最近观看
+                      <Ico name="history" size={17} />
                     </button>
                   </div>
 
-                  {/* 01 / 精选课程 Featured Spotlight */}
-                  {slide ? (
-                    <section className="space-y-2.5">
-                      <div className="flex items-center justify-between px-0.5">
-                        <span className="text-[10px] font-semibold tracking-[0.16em] text-[var(--ios-ink-3)] uppercase">
-                          01 / 精选推荐
-                        </span>
-                        {carouselSlides.length > 1 ? (
-                          <div className="flex items-center gap-1.5">
-                            {carouselSlides.map((s, idx) => (
-                              <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => setCarouselIdx(idx)}
-                                aria-label={`切换到第 ${idx + 1} 张`}
-                                className={`h-1 rounded-full transition-all duration-300 ${
-                                  idx === activeIdx ? 'w-4 bg-[var(--primary,#4f46e5)]' : 'w-1 bg-white/25'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-
-                      <div
+                  {/* 主紫今日学习进度大卡（100% 还原 Figma Home #5F33E1 Hero Card + 粗白进度圆环） */}
+                  <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F33E1] p-5 text-white shadow-[0_16px_34px_-12px_rgba(95,51,225,0.55)]">
+                    <div className="relative z-10 flex min-w-0 flex-1 flex-col items-start gap-4">
+                      <p className="text-[14.5px] font-medium leading-snug text-white/95">
+                        {overallProgressPct >= 80
+                          ? '今日学习进度即将达成！'
+                          : overallProgressPct > 0
+                            ? '学习计划稳步推进中！'
+                            : '开启今日的课程学习吧！'}
+                      </p>
+                      <button
+                        type="button"
                         onClick={() => {
-                          setTypeFilter('all')
-                          setOpenedCatId(slide.id)
-                          recordHistory({
-                            id: `${slide.id}:`,
-                            courseId: slide.id,
-                            title: slide.title,
-                            catTitle: slide.title,
-                            type: slide.type,
-                            progressLabel: '精选轮播进入'
-                          })
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            setTypeFilter('all')
-                            setOpenedCatId(slide.id)
+                          if (continueCourse) {
+                            openCourseCard(continueCourse, getFileCount(continueCourse))
+                          } else {
+                            setAddCourseOpen(true)
                           }
                         }}
-                        style={
-                          slidePoster
-                            ? {
-                                backgroundImage: `linear-gradient(180deg, rgba(9,9,11,0.22) 0%, rgba(9,9,11,0.14) 36%, rgba(9,9,11,0.92) 100%), url(${slidePoster})`,
-                                backgroundSize: 'cover',
-                                backgroundPosition: 'center'
-                              }
-                            : {
-                                background:
-                                  'radial-gradient(circle at 78% 18%, rgba(229,199,163,0.18) 0%, transparent 50%), linear-gradient(145deg, #211c17 0%, #0e0e11 100%)'
-                              }
-                        }
-                        className="win-hero-card group relative flex min-h-[212px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] p-4 shadow-[0_24px_48px_-22px_rgba(0,0,0,0.8)] transition-transform active:scale-[0.99]"
+                        className="rounded-[12px] bg-[#EEE9FF] px-4 py-2 text-[13px] font-bold text-[#5F33E1] shadow-sm transition-transform active:scale-95"
                       >
-                        {/* 左上角胶片感标签 */}
-                        <div className="relative z-10 flex items-center gap-1.5">
-                          <span className="rounded-md bg-black/52 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-white/90 backdrop-blur-md">
-                            {TYPE_META[slide.type].label}
-                          </span>
-                          <span className="rounded-md bg-black/52 px-2 py-0.5 text-[9.5px] font-semibold tracking-wider text-[var(--primary,#4f46e5)] backdrop-blur-md">
-                            阿蛮学院 · 精选
-                          </span>
-                        </div>
+                        {continueCourse ? '继续学习' : '添加课程'}
+                      </button>
+                    </div>
 
-                        {/* 中央半透明播放按钮 */}
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <span className="grid h-12 w-12 place-items-center rounded-full bg-white/18 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] backdrop-blur-md transition-transform duration-200 group-hover:scale-105">
-                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                              <path d="M4.2 2.8a.6.6 0 0 1 .9-.52l8.2 5.2a.6.6 0 0 1 0 1.04l-8.2 5.2a.6.6 0 0 1-.9-.52V2.8Z" />
-                            </svg>
-                          </span>
-                        </div>
+                    <div className="relative z-10 flex shrink-0 items-center">
+                      <ProgressRing
+                        pct={overallProgressPct}
+                        active
+                        size={76}
+                        strokeWidth={7}
+                        strokeColor="#FFFFFF"
+                        trackColor="rgba(255,255,255,0.24)"
+                        textColor="#FFFFFF"
+                      />
+                    </div>
+                  </div>
 
-                        {/* 底部标题与副标题 */}
-                        <div className="relative z-10 mt-auto space-y-1">
-                          <div className="flex items-center gap-1.5 text-[10.5px] text-white/75">
-                            <span className="grid h-4 w-4 place-items-center rounded-full bg-white/18 text-[8.5px] font-bold text-[var(--primary,#4f46e5)]">
-                              蛮
-                            </span>
-                            <span>{catMap.get(slide.categoryId)?.name ?? '官方必修课程'}</span>
-                          </div>
-                          <h3 className="ios-hero-title line-clamp-1 text-[20px] font-bold tracking-tight text-white">
-                            {slide.title}
-                          </h3>
-                          <p className="line-clamp-1 text-[11.5px] text-white/62">
-                            {slide.summary}
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-                  ) : null}
-
-                  {/* 02 / 探索学习 非对称 Bento 网格（左 1 高图 + 右 2 叠图） */}
-                  {bentoCards.length > 0 ? (
-                    <section className="space-y-2.5">
-                      <div className="flex items-center justify-between px-0.5">
-                        <span className="text-[10px] font-semibold tracking-[0.16em] text-[var(--ios-ink-3)] uppercase">
-                          02 / 探索学习
-                        </span>
-                        <span className="text-[10px] tabular-nums text-[var(--ios-ink-3)]">
-                          {visibleCourseCards.length} 门课程
+                  {/* In Progress 学习中横向淡彩卡片区（100% 还原 Figma Home In Progress） */}
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
+                          学习中
+                        </h2>
+                        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#EDE8FF] px-1.5 text-[11px] font-bold tabular-nums text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]">
+                          {inProgressCourses.length}
                         </span>
                       </div>
 
-                      <div
-                        className={`grid gap-2.5 ${
-                          bentoCards.length >= 3
-                            ? 'grid-cols-2 grid-rows-2'
-                            : 'grid-cols-2'
-                        }`}
+                      {/* 轻量排序筛选（已移除重复的「已订阅」） */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCourseSortMode('default')}
+                          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                            courseSortMode === 'default'
+                              ? 'bg-[#5F33E1] text-white'
+                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                          }`}
+                        >
+                          全部
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCourseSortMode('in_progress')}
+                          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                            courseSortMode === 'in_progress'
+                              ? 'bg-[#5F33E1] text-white'
+                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                          }`}
+                        >
+                          未学完
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (courseSortMode === 'progress') {
+                              setProgressSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                            } else {
+                              setCourseSortMode('progress')
+                            }
+                          }}
+                          className={`inline-flex items-center gap-0.5 rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                            courseSortMode === 'progress'
+                              ? 'bg-[#5F33E1] text-white'
+                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                          }`}
+                        >
+                          <span>进度</span>
+                          <span aria-hidden="true" className="text-[10px]">
+                            {progressSortDir === 'asc' ? '↑' : '↓'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar">
+                      {inProgressCourses.map((course, idx) => {
+                        const fileCount = getFileCount(course)
+                        const pct = Math.max(8, Math.round(getCourseAvgProgress(course)))
+                        const catName = catMap.get(course.categoryId)?.name ?? TYPE_META[course.type].label
+                        const theme = IN_PROGRESS_THEMES[idx % IN_PROGRESS_THEMES.length]
+                        return (
+                          <button
+                            key={`prog-${course.id}`}
+                            type="button"
+                            onClick={() => openCourseCard(course, fileCount)}
+                            className={`flex min-h-[126px] w-[204px] shrink-0 flex-col justify-between rounded-[20px] p-4 text-left transition-transform duration-150 active:scale-[0.98] ${theme.cardBg}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-[11.5px] font-medium text-[#6E6A7C] dark:text-white/60">
+                                {catName}
+                              </span>
+                              <span
+                                className={`grid h-7 w-7 shrink-0 place-items-center rounded-[9px] ${theme.iconBg} ${theme.iconText}`}
+                              >
+                                <Ico name={TYPE_META[course.type].icon} size={14} />
+                              </span>
+                            </div>
+
+                            <h3 className="mt-2 line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-[#24252C] dark:text-white">
+                              {course.title}
+                            </h3>
+
+                            <div className={`mt-3.5 h-[6px] w-full overflow-hidden rounded-full ${theme.barTrack}`}>
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full transition-all duration-300 ${theme.barFill}`}
+                              />
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+
+                  {/* Task Groups 课程分组纯白独立圆角列表（100% 还原 Figma Home Task Groups） */}
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
+                          我的课程
+                        </h2>
+                        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#EDE8FF] px-1.5 text-[11px] font-bold tabular-nums text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]">
+                          {visibleCourseCards.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddCourseCatId('all')
+                          setAddCourseOpen(true)
+                        }}
+                        className="text-[12px] font-semibold text-[#5F33E1] active:opacity-75 dark:text-[#b9a5ff]"
                       >
-                        {bentoCards.map((course, idx) =>
-                          renderBentoCard(
-                            course,
-                            idx,
-                            bentoCards.length >= 3 && idx === 0 ? 'tall' : 'wide'
-                          )
-                        )}
-                      </div>
-                    </section>
-                  ) : null}
+                        添加课程 ({courses.length})
+                      </button>
+                    </div>
 
-                  {/* 03 / 全部课程 横向影廊条 */}
-                  {essayCards.length > 0 ? (
-                    <section className="space-y-2.5">
-                      <div className="flex items-center justify-between px-0.5">
-                        <span className="text-[10px] font-semibold tracking-[0.16em] text-[var(--ios-ink-3)] uppercase">
-                          03 / 更多课程
-                        </span>
-                        <span className="text-[10px] text-[var(--ios-ink-3)]">
-                          左滑浏览
-                        </span>
-                      </div>
-
-                      <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 no-scrollbar">
-                        {essayCards.map((course, idx) =>
-                          renderBentoCard(course, idx + 3, 'strip')
-                        )}
-                      </div>
-                    </section>
-                  ) : null}
+                    <div className="space-y-3">
+                      {visibleCourseCards.map((course, idx) => {
+                        const fileCount = getFileCount(course)
+                        const pct = Math.round(getCourseAvgProgress(course))
+                        const catName = catMap.get(course.categoryId)?.name ?? TYPE_META[course.type].label
+                        const theme = TASK_GROUP_THEMES[idx % TASK_GROUP_THEMES.length]
+                        return (
+                          <button
+                            key={`group-${course.id}`}
+                            type="button"
+                            onClick={() => openCourseCard(course, fileCount)}
+                            className="flex min-h-[70px] w-full items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3.5 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]"
+                          >
+                            <div className="flex min-w-0 items-center gap-3.5">
+                              <span
+                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${theme.iconBg} ${theme.iconText}`}
+                              >
+                                <Ico name={theme.icon} size={18} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
+                                  {course.title}
+                                </p>
+                                <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/55">
+                                  <span className="tabular-nums">{fileCount}</span> 份课件 · {catName}
+                                </p>
+                              </div>
+                            </div>
+                            <ProgressRing
+                              pct={pct}
+                              active={pct > 0}
+                              size={44}
+                              strokeWidth={4}
+                              strokeColor={theme.ringColor}
+                              trackColor={theme.ringTrack}
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
                 </div>
               )
             })()}

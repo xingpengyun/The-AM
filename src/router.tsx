@@ -19,6 +19,12 @@ const InspectionView = lazy(() => import('@/views/InspectionView'))
 const TrainingView = lazy(() => import('@/views/TrainingView'))
 const TrainingManageView = lazy(() => import('@/views/TrainingManageView'))
 const MobileWorkbenchView = lazy(() => import('@/views/MobileWorkbenchView'))
+const MobileAdminGuard = lazy(() => import('@/mobile-admin/MobileAdminGuard'))
+const MobileAdminLayout = lazy(() => import('@/mobile-admin/MobileAdminLayout'))
+const MobileHomePage = lazy(() => import('@/mobile-admin/pages/MobileHomePage'))
+const MobileWorkbenchPage = lazy(() => import('@/mobile-admin/pages/MobileWorkbenchPage'))
+const MobileListPage = lazy(() => import('@/mobile-admin/pages/MobileListPage'))
+const MobileProfilePage = lazy(() => import('@/mobile-admin/pages/MobileProfilePage'))
 
 function RouteFallback() {
   return (
@@ -58,8 +64,12 @@ function RequireAuth() {
 /* 登录 / 注册页：已登录不再停留 */
 function PublicOnly({ children }: { children: ReactNode }) {
   const session = getSession()
+  const isMobileViewport = useIsMobileViewport()
   if (session) {
-    return <Navigate to={IS_STANDALONE_LEARNER || session.isExternal ? '/course-manage' : '/home'} replace />
+    if (IS_STANDALONE_LEARNER || session.isExternal) {
+      return <Navigate to="/course-manage" replace />
+    }
+    return <Navigate to={isMobileViewport ? '/m-admin' : '/home'} replace />
   }
   return <>{children}</>
 }
@@ -170,8 +180,12 @@ function WorkbenchGuard({ children }: { children: ReactNode }) {
 }
 
 function RestoreRoute() {
+  const isMobileViewport = useIsMobileViewport()
   if (IS_STANDALONE_LEARNER || isExternalSession(getSession())) {
     return <Navigate to="/course-manage" replace />
+  }
+  if (isMobileViewport) {
+    return <Navigate to="/m-admin" replace />
   }
   const saved = lastRoute()
   return <Navigate to={saved ?? '/home'} replace />
@@ -184,6 +198,21 @@ export default function AppRoutes() {
       <Route path="/login" element={<PublicOnly><LoginView /></PublicOnly>} />
       <Route path="/register" element={<PublicOnly><RegisterView /></PublicOnly>} />
       <Route element={<RequireAuth />}>
+        <Route
+          path="/m-admin"
+          element={
+            <MobileAdminGuard>
+              <MobileAdminLayout />
+            </MobileAdminGuard>
+          }
+        >
+          <Route index element={<Navigate to="/m-admin/home" replace />} />
+          <Route path="home" element={<MobileHomePage />} />
+          <Route path="workbench" element={<MobileWorkbenchPage />} />
+          <Route path="list" element={<MobileListPage />} />
+          <Route path="profile" element={<MobileProfilePage />} />
+          <Route path="*" element={<Navigate to="/m-admin/home" replace />} />
+        </Route>
         <Route element={<AppLayout />}>
           <Route path="/" element={<RestoreRoute />} />
           <Route path="/home" element={<HomeGuard />} />

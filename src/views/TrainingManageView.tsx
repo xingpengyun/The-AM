@@ -195,7 +195,7 @@ export default function TrainingManageView() {
           mode="responsive"
           learnerBadge={badge}
           onExitToAdmin={
-            !isExternal ? () => navigate(isMobileViewport ? '/workbench' : '/home') : undefined
+            !isExternal ? () => navigate(isMobileViewport ? '/m-admin/workbench' : '/home') : undefined
           }
           onLogout={() => {
             logout()
