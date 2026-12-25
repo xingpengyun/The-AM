@@ -1,4 +1,5 @@
 import { apiUrl } from '@/api/client'
+import { emitApiTrace } from '@/lib/api-trace'
 import type { ApiResponse } from '@/services/api'
 
 const BACKEND_JWT_KEY = 'bonbon:backend-jwt'
@@ -64,8 +65,20 @@ export async function backendRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<ApiResponse<T> | null> {
+  const method = (init.method ?? 'GET').toUpperCase()
+  const started = performance.now()
   const token = await ensureBackendToken(false)
-  if (!token) return null
+  if (!token) {
+    emitApiTrace({
+      method,
+      path,
+      ok: false,
+      status: 401,
+      durationMs: performance.now() - started,
+      detail: '未获取到后端鉴权令牌（后端可能未启动）'
+    })
+    return null
+  }
 
   const execute = async (jwt: string) => {
     const headers = new Headers(init.headers)
@@ -81,11 +94,38 @@ export async function backendRequest<T>(
     if (res.status === 401) {
       setStoredBackendToken(null)
       const fresh = await ensureBackendToken(true)
-      if (!fresh) return null
+      if (!fresh) {
+        emitApiTrace({
+          method,
+          path,
+          ok: false,
+          status: 401,
+          durationMs: performance.now() - started,
+          detail: '登录态失效，请重新登录'
+        })
+        return null
+      }
       res = await execute(fresh)
     }
-    return (await res.json()) as ApiResponse<T>
+    const json = (await res.json()) as ApiResponse<T>
+    emitApiTrace({
+      method,
+      path,
+      ok: res.ok && Boolean(json?.ok),
+      status: res.status,
+      durationMs: performance.now() - started,
+      detail: json?.message || (res.ok ? '请求成功' : `HTTP ${res.status}`)
+    })
+    return json
   } catch {
+    emitApiTrace({
+      method,
+      path,
+      ok: false,
+      status: 0,
+      durationMs: performance.now() - started,
+      detail: '无法连接后端服务'
+    })
     return null
   }
 }

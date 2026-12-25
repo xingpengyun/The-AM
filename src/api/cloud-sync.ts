@@ -25,7 +25,8 @@ const EXCLUDED_SYNC_KEYS = new Set([
   'bonbon-sidebar-collapsed',
   'bonbon:sidebar-collapsed',
   'bonbon:backend-jwt',
-  'bonbon:floating-bot-pos'
+  'bonbon:floating-bot-pos',
+  'bonbon:api-trace-enabled'
 ])
 
 /* 加盟商管理开通的外部账号仅可访问移动端课程学习，本地仅保留以下必要缓存键 */

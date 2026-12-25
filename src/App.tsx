@@ -9,6 +9,7 @@ import MobileTabBar from '@/components/MobileTabBar'
 import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import Ico from '@/components/Ico'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
+import ApiTraceMonitor from '@/components/ApiTraceMonitor'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
@@ -257,6 +258,7 @@ export default function AppLayout() {
       </div>
       {!isExternalUser ? <AssignmentPushPopup /> : null}
       {!isExternalUser ? <FloatingBotWidget /> : null}
+      {!isExternalUser ? <ApiTraceMonitor /> : null}
       <Toaster />
     </div>
   )
