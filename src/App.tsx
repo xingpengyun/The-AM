@@ -12,6 +12,7 @@ import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import ApiTraceMonitor from '@/components/ApiTraceMonitor'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
+import { syncCloudScope } from '@/api/cloud-sync'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
@@ -131,6 +132,27 @@ export default function AppLayout() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname])
+
+  /* 多窗口切回前台时自动拉取最新后端状态（3 秒节流），确保另一窗口改完客服进度后本窗口无需手动刷新 */
+  useEffect(() => {
+    if (isExternalUser) return
+    let lastPull = 0
+    const pullIfStale = () => {
+      const now = Date.now()
+      if (now - lastPull < 3000) return
+      lastPull = now
+      void syncCloudScope('full')
+    }
+    const onVis = () => {
+      if (document.visibilityState === 'visible') pullIfStale()
+    }
+    window.addEventListener('focus', pullIfStale)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('focus', pullIfStale)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [isExternalUser])
 
   const toggleSidebar = () => setSidebarCollapsed((prev) => !prev)
 

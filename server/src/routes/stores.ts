@@ -11,7 +11,7 @@ const storePayloadSchema = z
     code: z.string().trim().max(40).optional().nullable(),
     name: z.string().trim().min(1, '请填写门店名称').max(120),
     status: z.string().trim().default('筹备中'),
-    dept: z.string().trim().default('zhaoshang'),
+    dept: z.string().trim().optional(),
     currentStage: z.string().trim().default('s1'),
     province: z.string().trim().default(''),
     city: z.string().trim().default(''),
@@ -239,7 +239,7 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const d = parsed.data
-    const targetDept = d.dept || access.department || 'zhaoshang'
+    const targetDept = d.dept || access.department || access.departments[0] || 'zhaoshang'
     if (!hasDeptAccess(access, targetDept)) {
       return sendFail(reply, 403, 'UNAUTHORIZED', '无权在未授权部门新增门店')
     }
@@ -302,7 +302,7 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
         code: d.code !== undefined ? d.code || null : existing.code,
         name: d.name,
         status: d.status,
-        dept: access.isRootAdmin ? d.dept : existing.dept,
+        dept: access.isRootAdmin ? (d.dept || existing.dept) : existing.dept,
         currentStage: d.currentStage || existing.currentStage,
         province: d.province,
         city: d.city,

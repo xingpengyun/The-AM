@@ -1522,10 +1522,29 @@ body.workspace-active {
 .shell.is-minimal input.border-0:focus-visible,
 .shell.is-minimal textarea.bg-transparent,
 .shell.is-minimal textarea.bg-transparent:focus,
-.shell.is-minimal textarea.bg-transparent:focus-visible {
+.shell.is-minimal textarea.bg-transparent:focus-visible,
+.shell.is-minimal .dept-rec-search input,
+.shell.is-minimal .dept-rec-search input:focus,
+.shell.is-minimal .dept-rec-search input:focus-visible,
+.shell.is-minimal .min-search-pill input,
+.shell.is-minimal .min-search-pill input:focus,
+.shell.is-minimal .min-search-pill input:focus-visible,
+.shell.is-minimal .perm-task-mini-search input,
+.shell.is-minimal .perm-task-mini-search input:focus,
+.shell.is-minimal .perm-task-mini-search input:focus-visible,
+.shell.is-minimal .ui-select-search input,
+.shell.is-minimal .ui-select-search input:focus,
+.shell.is-minimal .ui-select-search input:focus-visible,
+.shell.is-minimal .px-store-search-wrap input,
+.shell.is-minimal .px-store-search-wrap input:focus,
+.shell.is-minimal .px-store-search-wrap input:focus-visible,
+.shell.is-minimal .gsearch-input-row input,
+.shell.is-minimal .gsearch-input-row input:focus,
+.shell.is-minimal .gsearch-input-row input:focus-visible {
   border: 0 !important;
   box-shadow: none !important;
   outline: none !important;
+  background: transparent !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .min-pop-in {

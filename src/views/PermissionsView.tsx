@@ -112,21 +112,21 @@ function taskSummaryInfo(row: AccountSummary): {
   }
   const total = totalDeptTasksCount(row)
   const ids = row.taskIds ?? []
-  const codes = ids
-    .map((id) => taskByIdMap.get(id)?.code)
-    .filter((code): code is string => Boolean(code))
+  const names = ids
+    .map((id) => taskByIdMap.get(id)?.name)
+    .filter((name): name is string => Boolean(name))
 
-  if (codes.length === 0) {
+  if (names.length === 0) {
     return {
-      label: `未分配（0/${total} · 全灰）`,
-      title: '尚未分配任务流程节点，该成员进入部门后所有任务均为灰色锁定界面',
+      label: `未分配 (0/${total})`,
+      title: '尚未分配任务权限',
       empty: true
     }
   }
-  const preview = codes.length <= 3 ? codes.join('、') : `${codes.slice(0, 3).join('、')} 等`
+  const preview = names.length <= 2 ? names.join('、') : `${names.slice(0, 2).join('、')} 等`
   return {
-    label: `${preview}（${codes.length}/${total}）`,
-    title: `已授权节点：${codes.join('、')}`,
+    label: `${preview} (${names.length}/${total})`,
+    title: `已授权任务：${names.join('、')}`,
     empty: false
   }
 }
@@ -782,19 +782,20 @@ export default function PermissionsView() {
         </div>
 
         {/* 按已开通权限统计的各部门人数分布（点击可快速按部门筛选） */}
-        <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11.5px] font-medium text-[var(--neutral-11)]">部门人数</span>
+        <div className="mb-4 flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[var(--neutral-2)] px-3 py-2 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] dark:bg-[var(--neutral-3)] dark:shadow-none">
+          <span className="mr-1.5 text-[11.5px] font-semibold text-[var(--neutral-11)]">部门人数</span>
           <button
             type="button"
             onClick={() => setDeptFilter('all')}
-            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors active:scale-[0.985] ${
+            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-all active:scale-[0.985] ${
               deptFilter === 'all'
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                : 'bg-[var(--neutral-3)] text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.45)]'
+                : 'bg-[var(--neutral-3)]/80 text-[var(--neutral-11)] hover:bg-[var(--neutral-4)] hover:text-[var(--neutral-12)] dark:bg-white/[0.06]'
             }`}
           >
             <span>全部部门</span>
           </button>
+          <span className="mx-0.5 h-3.5 w-px bg-black/[0.08] dark:bg-white/[0.1]" aria-hidden="true" />
           {deptMemberCounts.map((item) => {
             const active = deptFilter === item.key
             return (
@@ -803,22 +804,22 @@ export default function PermissionsView() {
                 type="button"
                 title={`${item.name}：已开通 ${item.count} 人`}
                 onClick={() => setDeptFilter((prev) => (prev === item.key ? 'all' : item.key))}
-                className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors active:scale-[0.985] ${
+                className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] font-medium transition-all active:scale-[0.985] ${
                   active
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.45)]'
                     : item.count > 0
-                      ? 'bg-[var(--neutral-3)] text-[var(--neutral-12)] hover:bg-[var(--neutral-4)]'
-                      : 'bg-[var(--neutral-3)]/65 text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
+                      ? 'bg-[var(--neutral-3)]/85 text-[var(--neutral-12)] hover:bg-[var(--neutral-4)] dark:bg-white/[0.07] dark:hover:bg-white/[0.12]'
+                      : 'bg-transparent text-[var(--neutral-11)] hover:bg-[var(--neutral-3)]/70 hover:text-[var(--neutral-12)] dark:hover:bg-white/[0.05]'
                 }`}
               >
                 <span>{item.short}</span>
                 <span
-                  className={`font-mono text-[11px] tabular-nums ${
+                  className={`inline-flex min-w-[18px] items-center justify-center rounded-[5px] px-1 font-mono text-[10.5px] font-semibold tabular-nums ${
                     active
-                      ? 'text-white/90'
+                      ? 'bg-white/20 text-white'
                       : item.count > 0
-                        ? 'font-semibold text-[var(--primary)]'
-                        : 'opacity-65'
+                        ? 'bg-[var(--primary)]/12 text-[var(--primary)] dark:bg-[var(--primary)]/20'
+                        : 'text-[var(--neutral-11)]/70'
                   }`}
                 >
                   {item.count}
@@ -1255,31 +1256,33 @@ export default function PermissionsView() {
           )
         : null}
 
-      {/* ---------------- 弹窗 2：按 L 任务流程节点配置个人权限 ---------------- */}
+      {/* ---------------- 弹窗 2：配置任务操作权限 ---------------- */}
       {taskUser
         ? createPortal(
             <div
-              className="scope-mask"
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/32 p-4 backdrop-blur-[8px]"
               onClick={(e) => {
                 if (e.target === e.currentTarget) closeTaskModal()
               }}
             >
               <div
-                className="scope-modal is-wide"
+                className="flex max-h-[88vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[22px] bg-white/82 p-6 ring-1 ring-inset ring-white/75 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_28px_64px_-16px_rgba(15,23,42,0.24)] dark:bg-[#16161a]/86 dark:ring-white/10 dark:shadow-[0_28px_64px_-12px_rgba(0,0,0,0.78)]"
                 role="dialog"
                 aria-modal="true"
-                aria-label="配置任务流程节点权限"
+                aria-label="配置任务操作权限"
               >
-                <div className="scope-modal-head">
-                  <div>
-                    <h2>配置任务流程节点权限</h2>
-                    <p>
-                      {taskUser.displayName}（{taskUser.phone ?? taskUser.username}）· 已勾选节点正常开放填报，未勾选节点进入时呈现灰色无权限锁定界面
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--neutral-12)]">
+                      配置任务操作权限
+                    </h2>
+                    <p className="mt-1 font-mono text-[12px] text-[var(--neutral-11)]">
+                      {taskUser.displayName} · {taskUser.phone ?? taskUser.username}
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="scope-close"
+                    className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-black/[0.04] text-[15px] text-[var(--neutral-11)] transition-colors hover:bg-black/[0.08] hover:text-[var(--neutral-12)] active:scale-[0.96] dark:bg-white/[0.06] dark:hover:bg-white/[0.12]"
                     aria-label="关闭"
                     onClick={closeTaskModal}
                   >
@@ -1288,68 +1291,104 @@ export default function PermissionsView() {
                 </div>
 
                 {taskUserEditableDepts.length > 1 ? (
-                  <div className="perm-dept-tabs" role="tablist" aria-label="切换授权部门">
+                  <div
+                    className="mt-4 flex flex-wrap items-center gap-1.5"
+                    role="tablist"
+                    aria-label="切换授权部门"
+                  >
                     {taskUserEditableDepts.map((dKey) => {
                       const deptObj = departmentByKey[dKey]
                       const deptAll = tasksOfDepartment(dKey)
                       const deptChecked = deptAll.filter((t) => taskDraft.includes(t.id)).length
+                      const active = taskModalDept === dKey
                       return (
                         <button
                           key={dKey}
                           type="button"
                           role="tab"
-                          aria-selected={taskModalDept === dKey}
-                          className={`perm-dept-tab${taskModalDept === dKey ? ' on' : ''}`}
+                          aria-selected={active}
                           onClick={() => setTaskModalDept(dKey)}
+                          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] px-3 text-[12px] font-medium transition-colors active:scale-[0.985] ${
+                            active
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                              : 'bg-black/[0.045] text-[var(--neutral-11)] hover:text-[var(--neutral-12)] dark:bg-white/[0.06]'
+                          }`}
                         >
                           <Ico name={deptObj.icon} size={13} />
                           <span>{deptObj.name}</span>
-                          <em>
+                          <span className="font-mono text-[11px] tabular-nums opacity-80">
                             {deptChecked}/{deptAll.length}
-                          </em>
+                          </span>
                         </button>
                       )
                     })}
                   </div>
                 ) : null}
 
-                <div className="scope-toolbar is-task-bar">
-                  <div className="perm-task-bar-btns">
-                    <button type="button" onClick={selectAllCurrentDeptTasks}>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={selectAllCurrentDeptTasks}
+                      className="inline-flex h-8 cursor-pointer items-center rounded-[9px] bg-black/[0.045] px-2.5 text-[12px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.08] active:scale-[0.985] dark:bg-white/[0.07] dark:hover:bg-white/[0.12]"
+                    >
                       全选本部门
                     </button>
-                    <button type="button" onClick={invertCurrentDeptTasks}>
+                    <button
+                      type="button"
+                      onClick={invertCurrentDeptTasks}
+                      className="inline-flex h-8 cursor-pointer items-center rounded-[9px] bg-black/[0.045] px-2.5 text-[12px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.08] active:scale-[0.985] dark:bg-white/[0.07] dark:hover:bg-white/[0.12]"
+                    >
                       反选
                     </button>
-                    <button type="button" onClick={clearCurrentDeptTasks}>
-                      清空（全部置灰）
+                    <button
+                      type="button"
+                      onClick={clearCurrentDeptTasks}
+                      className="inline-flex h-8 cursor-pointer items-center rounded-[9px] bg-black/[0.045] px-2.5 text-[12px] font-medium text-[var(--neutral-11)] transition-colors hover:bg-black/[0.08] hover:text-[var(--neutral-12)] active:scale-[0.985] dark:bg-white/[0.07] dark:hover:bg-white/[0.12]"
+                    >
+                      清空
                     </button>
                   </div>
 
-                  <div className="perm-task-mini-search">
-                    <Ico name="search" size={13} />
-                    <input
-                      type="text"
-                      value={taskSearch}
-                      onChange={(e) => setTaskSearch(e.target.value)}
-                      placeholder="搜索任务名称或编号…"
-                    />
-                    {taskSearch ? (
-                      <button type="button" onClick={() => setTaskSearch('')}>
-                        ×
-                      </button>
-                    ) : null}
+                  <div className="flex flex-1 items-center justify-end gap-3 sm:flex-initial">
+                    <div className="relative flex-1 sm:w-[210px] sm:flex-initial">
+                      <Ico
+                        name="search"
+                        size={13}
+                        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--neutral-11)]"
+                      />
+                      <input
+                        type="text"
+                        value={taskSearch}
+                        onChange={(e) => setTaskSearch(e.target.value)}
+                        placeholder="搜索任务名称…"
+                        className="h-8.5 w-full rounded-[10px] border border-black/[0.08] bg-white/75 pr-7 pl-8 text-[12.5px] text-[var(--neutral-12)] outline-none transition placeholder:text-[var(--neutral-11)]/55 focus:border-[var(--primary)] focus:bg-white focus:ring-2 focus:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus:bg-white/[0.08]"
+                      />
+                      {taskSearch ? (
+                        <button
+                          type="button"
+                          onClick={() => setTaskSearch('')}
+                          className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-[13px] text-[var(--neutral-11)] hover:text-[var(--neutral-12)]"
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-[12px] tabular-nums text-[var(--neutral-11)]">
+                      已选{' '}
+                      <b className="font-semibold text-[var(--neutral-12)]">
+                        {checkedInCurrentDeptCount}
+                      </b>{' '}
+                      / {currentModalDeptTasks.length}
+                    </span>
                   </div>
-
-                  <span>
-                    {taskModalDept ? `${departmentShort(taskModalDept)}已授权 ` : '已授权 '}
-                    <b>{checkedInCurrentDeptCount}</b> / {currentModalDeptTasks.length} 项节点
-                  </span>
                 </div>
 
-                <div className="perm-task-stages">
+                <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-0.5">
                   {modalStageGroups.length === 0 ? (
-                    <div className="perm-no-match">当前筛选无匹配的任务流程节点</div>
+                    <div className="rounded-[14px] bg-black/[0.03] py-10 text-center text-[13px] text-[var(--neutral-11)] dark:bg-white/[0.04]">
+                      当前筛选无匹配的任务
+                    </div>
                   ) : (
                     modalStageGroups.map(({ stage, groups, flatIds }) => {
                       const stageCheckedCount = flatIds.filter((id) =>
@@ -1358,62 +1397,78 @@ export default function PermissionsView() {
                       const stageAllOn =
                         flatIds.length > 0 && stageCheckedCount === flatIds.length
                       return (
-                        <section key={stage.key} className="perm-stage-sec">
-                          <div className="perm-stage-head">
-                            <div className="perm-stage-title">
-                              <span className="perm-stage-no">{stage.no}</span>
-                              <b>{stage.name}</b>
-                              <em>
-                                {stageCheckedCount} / {flatIds.length} 项已授权
-                              </em>
+                        <section
+                          key={stage.key}
+                          className="rounded-[14px] bg-black/[0.03] p-3.5 dark:bg-white/[0.04]"
+                        >
+                          <div className="mb-2.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[13.5px] font-semibold text-[var(--neutral-12)]">
+                                {stage.name}
+                              </span>
+                              <span className="text-[11.5px] tabular-nums text-[var(--neutral-11)]">
+                                {stageCheckedCount}/{flatIds.length}
+                              </span>
                             </div>
                             <button
                               type="button"
-                              className="perm-stage-toggle"
                               onClick={() => toggleStageAll(flatIds)}
+                              className="cursor-pointer rounded-[8px] bg-white/80 px-2.5 py-1 text-[11.5px] font-medium text-[var(--neutral-11)] transition-colors hover:text-[var(--neutral-12)] active:scale-[0.985] dark:bg-white/[0.07]"
                             >
                               {stageAllOn ? '取消本阶段' : '全选本阶段'}
                             </button>
                           </div>
 
-                          <div className="perm-task-list">
+                          <div className="space-y-1.5">
                             {groups.map(({ parent, children }) => {
                               const parentAdminOnly = isAdminOnlyTask(parent.id)
                               const parentChecked = !parentAdminOnly && taskDraft.includes(parent.id)
                               const hasChildren = children.length > 0
                               const allGroupChecked =
                                 (parentAdminOnly || parentChecked) &&
-                                children.every((c) => isAdminOnlyTask(c.id) || taskDraft.includes(c.id))
+                                children.every(
+                                  (c) => isAdminOnlyTask(c.id) || taskDraft.includes(c.id)
+                                )
                               return (
-                                <div key={parent.id} className="perm-task-group">
+                                <div key={parent.id} className="space-y-1.5">
                                   <div
-                                    className={`perm-task-row${parentChecked ? ' is-on' : ' is-off'}`}
+                                    className={`flex items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 transition-colors ${
+                                      parentChecked
+                                        ? 'bg-white shadow-xs dark:bg-white/[0.09]'
+                                        : 'bg-white/60 hover:bg-white/85 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]'
+                                    }`}
                                   >
-                                    <label
-                                      className="perm-task-label"
-                                      style={parentAdminOnly ? { cursor: 'not-allowed', opacity: 0.65 } : undefined}
+                                    <button
+                                      type="button"
+                                      disabled={parentAdminOnly}
+                                      onClick={() => toggleTaskId(parent.id)}
+                                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left disabled:cursor-not-allowed disabled:opacity-55"
                                     >
-                                      <input
-                                        type="checkbox"
-                                        checked={parentChecked}
-                                        disabled={parentAdminOnly}
-                                        onChange={() => toggleTaskId(parent.id)}
-                                      />
-                                      <span className="perm-task-code">{parent.code}</span>
-                                      <span className="perm-task-name">{parent.name}</span>
+                                      <span
+                                        className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition-colors ${
+                                          parentChecked
+                                            ? 'bg-[var(--primary)] text-white'
+                                            : 'border border-black/20 bg-white dark:border-white/25 dark:bg-transparent'
+                                        }`}
+                                      >
+                                        {parentChecked ? <Ico name="check" size={11} /> : null}
+                                      </span>
+                                      <span className="truncate text-[13px] font-medium text-[var(--neutral-12)]">
+                                        {parent.name}
+                                      </span>
                                       {parentAdminOnly ? (
-                                        <span className="perm-task-gray-tag">仅管理员</span>
-                                      ) : !parentChecked ? (
-                                        <span className="perm-task-gray-tag">置灰锁定</span>
+                                        <span className="shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] text-[var(--neutral-11)] dark:bg-white/[0.08]">
+                                          仅管理员
+                                        </span>
                                       ) : null}
-                                    </label>
+                                    </button>
                                     {hasChildren ? (
                                       <button
                                         type="button"
-                                        className="perm-group-link"
                                         onClick={() =>
                                           toggleTaskGroupWithChildren(parent, children)
                                         }
+                                        className="shrink-0 cursor-pointer text-[11.5px] font-medium text-[var(--primary)] hover:opacity-80"
                                       >
                                         {allGroupChecked ? '取消含子项' : '连同子项全选'}
                                       </button>
@@ -1421,26 +1476,33 @@ export default function PermissionsView() {
                                   </div>
 
                                   {hasChildren ? (
-                                    <div className="perm-child-grid">
+                                    <div className="grid grid-cols-1 gap-1.5 pl-6 sm:grid-cols-2">
                                       {children.map((child) => {
                                         const cChecked = taskDraft.includes(child.id)
                                         return (
-                                          <label
+                                          <button
                                             key={child.id}
-                                            className={`perm-child-item${
-                                              cChecked ? ' is-on' : ' is-off'
+                                            type="button"
+                                            onClick={() => toggleTaskId(child.id)}
+                                            className={`flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-2 text-left transition-colors ${
+                                              cChecked
+                                                ? 'bg-white shadow-xs dark:bg-white/[0.09]'
+                                                : 'bg-white/55 hover:bg-white/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]'
                                             }`}
                                           >
-                                            <input
-                                              type="checkbox"
-                                              checked={cChecked}
-                                              onChange={() => toggleTaskId(child.id)}
-                                            />
-                                            <span className="perm-task-code is-sm">
-                                              {child.code}
+                                            <span
+                                              className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[4px] transition-colors ${
+                                                cChecked
+                                                  ? 'bg-[var(--primary)] text-white'
+                                                  : 'border border-black/20 bg-white dark:border-white/25 dark:bg-transparent'
+                                              }`}
+                                            >
+                                              {cChecked ? <Ico name="check" size={10} /> : null}
                                             </span>
-                                            <span className="perm-child-name">{child.name}</span>
-                                          </label>
+                                            <span className="truncate text-[12px] text-[var(--neutral-12)]">
+                                              {child.name}
+                                            </span>
+                                          </button>
                                         )
                                       })}
                                     </div>
@@ -1455,13 +1517,21 @@ export default function PermissionsView() {
                   )}
                 </div>
 
-                <div className="scope-foot">
-                  <Button variant="outline" size="sm" onClick={closeTaskModal}>
+                <div className="mt-5 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={closeTaskModal}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.05] px-5 text-[13px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.09] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
+                  >
                     取消
-                  </Button>
-                  <Button size="sm" onClick={saveTaskPermissions}>
-                    保存任务节点权限
-                  </Button>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveTaskPermissions}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--primary)] px-6 text-[13px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-92 active:scale-[0.985]"
+                  >
+                    保存权限
+                  </button>
                 </div>
               </div>
             </div>,

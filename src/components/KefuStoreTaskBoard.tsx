@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import Ico from '@/components/Ico'
 import {
   KefuMilestoneIcon,
@@ -628,9 +629,11 @@ export function useKefuStageCounts(): Record<string, number> {
     const refresh = () => setTaskMap(readTaskMap())
     window.addEventListener(KEFU_TASKS_EVENT, refresh)
     window.addEventListener('storage', refresh)
+    window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, refresh)
     return () => {
       window.removeEventListener(KEFU_TASKS_EVENT, refresh)
       window.removeEventListener('storage', refresh)
+      window.removeEventListener(CLOUD_STATE_HYDRATED_EVENT, refresh)
     }
   }, [])
 
@@ -640,8 +643,7 @@ export function useKefuStageCounts(): Record<string, number> {
     for (const store of stores) {
       if (store.status !== '筹备中') continue
       const saved = taskMap[store.id]
-      const tasks =
-        saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
+      const tasks = saved && saved.length > 0 ? saved : buildDefaultTasks(store, rules)
       const stage = tasks.find((t) => !t.done)?.stageName ?? '已开业'
       counts[stage] = (counts[stage] ?? 0) + 1
     }
@@ -678,9 +680,11 @@ export function useKefuStoreProgress(store: StoreRecord | null): KefuStoreTaskPr
     const refresh = () => setTaskMap(readTaskMap())
     window.addEventListener(KEFU_TASKS_EVENT, refresh)
     window.addEventListener('storage', refresh)
+    window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, refresh)
     return () => {
       window.removeEventListener(KEFU_TASKS_EVENT, refresh)
       window.removeEventListener('storage', refresh)
+      window.removeEventListener(CLOUD_STATE_HYDRATED_EVENT, refresh)
     }
   }, [])
 
@@ -688,8 +692,7 @@ export function useKefuStoreProgress(store: StoreRecord | null): KefuStoreTaskPr
     if (!store || store.status !== '筹备中') return null
     const rules = readMilestoneRules()
     const saved = taskMap[store.id]
-    const tasks =
-      saved && saved.some((t) => !t.done) ? saved : buildDefaultTasks(store, rules)
+    const tasks = saved && saved.length > 0 ? saved : buildDefaultTasks(store, rules)
     const totalCount = tasks.length
     const doneCount = tasks.filter((t) => t.done).length
     const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0

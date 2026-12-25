@@ -331,6 +331,52 @@ function statusPillActiveClass(status: StoreStatus): string {
   return 'border-[var(--candy-sakura-ink)]/35 bg-[var(--candy-sakura)] text-[var(--candy-sakura-ink)]'
 }
 
+function StoreRowPrepProgress({ store }: { store: StoreRecord }) {
+  const progress = useKefuStoreProgress(store.status === '筹备中' ? store : null)
+  if (!progress) return null
+  const reachedColors = progress.steps
+    .filter((s) => s.done || s.isCurrent)
+    .map((s) => s.color)
+  const gradientBg =
+    reachedColors.length >= 2
+      ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
+      : progress.stageColor
+
+  return (
+    <div
+      className="ml-2 hidden h-[26px] shrink-0 items-center gap-2 rounded-[8px] bg-[var(--neutral-3)]/85 px-2.5 lg:inline-flex dark:bg-white/[0.07]"
+      title={`当前阶段：${progress.currentStage}${progress.currentTaskTitle ? `（待办：${progress.currentTaskTitle}）` : ''}，已完成 ${progress.doneCount}/${progress.totalCount} 项（${progress.pct}%）`}
+    >
+      <span
+        className="text-[11px] font-semibold tracking-[-0.01em] whitespace-nowrap"
+        style={{ color: progress.stagePillInk }}
+      >
+        {progress.currentStage}
+      </span>
+      <span
+        className="h-[5px] w-[52px] overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]"
+        role="progressbar"
+        aria-valuenow={progress.pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        {progress.pct > 0 ? (
+          <span
+            className="block h-full rounded-full transition-all duration-500 ease-out"
+            style={{
+              width: `${progress.pct}%`,
+              background: gradientBg
+            }}
+          />
+        ) : null}
+      </span>
+      <span className="font-mono text-[10.5px] font-semibold tabular-nums text-[var(--neutral-11)]">
+        {progress.pct}%
+      </span>
+    </div>
+  )
+}
+
 export default function StoresView() {
   const stores = useStoresStore()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -410,9 +456,6 @@ export default function StoresView() {
   const editingStore = useMemo(
     () => (editingId ? stores.find((s) => s.id === editingId) ?? null : null),
     [editingId, stores]
-  )
-  const kefuProgress = useKefuStoreProgress(
-    editingStore && form.status === '筹备中' ? editingStore : null
   )
 
   const filterCityOptions = useMemo(() => {
@@ -1371,26 +1414,27 @@ export default function StoresView() {
         ) : (
           <>
             {/* 桌面端可展开追踪式台账（默认紧凑摘要行，点击行下拉展开完整一般信息与特殊档案） */}
-            <div className="overflow-hidden rounded-[12px] border border-[var(--border-default)] bg-[var(--surface)]">
+            <div className="overflow-hidden rounded-[16px] bg-[var(--neutral-2)] shadow-[0_2px_14px_-4px_rgba(15,23,42,0.06)] dark:bg-[var(--neutral-3)] dark:shadow-[0_6px_20px_-6px_rgba(0,0,0,0.45)]">
               <table className="w-full border-collapse text-left text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-[var(--border-default)] bg-[var(--bg-surface-subtle)]/80 text-[11.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
+                  <tr className="border-b border-black/[0.05] bg-black/[0.02] text-[11.5px] font-semibold tracking-[0.01em] whitespace-nowrap text-[var(--neutral-11)] dark:border-white/[0.06] dark:bg-white/[0.02]">
                     <th className="px-4 py-3">门店名称</th>
-                    <th className="px-3 py-3">状态</th>
-                    <th className="px-3 py-3">开业时间</th>
-                    <th className="px-3 py-3">所在区域</th>
-                    <th className="px-3 py-3">合作 / 等级</th>
-                    <th className="px-3 py-3">归属仓库</th>
-                    <th className="px-3 py-3">区域管理</th>
+                    <th className="px-2.5 py-3 text-center">状态</th>
+                    <th className="px-2.5 py-3">开业时间</th>
+                    <th className="px-2.5 py-3">所在区域</th>
+                    <th className="px-2.5 py-3 text-center">合作 / 等级</th>
+                    <th className="px-2.5 py-3 text-center">菜单定价</th>
+                    <th className="px-2.5 py-3 text-center">归属仓库</th>
+                    <th className="px-2.5 py-3">区域管理</th>
                     <th className="px-4 py-3 text-right">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border-default)]">
+                <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
                   {pagedStores.map((store) => (
                     <tr
                       key={store.id}
                       onClick={() => openStoreModal(store)}
-                      className="group cursor-pointer transition-colors hover:bg-[var(--bg-surface-hover)]/55"
+                      className="group cursor-pointer transition-colors hover:bg-[var(--primary)]/[0.03] dark:hover:bg-white/[0.03]"
                     >
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2">
@@ -1403,51 +1447,65 @@ export default function StoresView() {
                                   onToggle={() => handleTogglePin(store)}
                                 />
                               </span>
-                              <span className="font-semibold text-[var(--text-primary)]">
+                              <span className="text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--neutral-12)] transition-colors group-hover:text-[var(--primary)]">
                                 {store.name}
                               </span>
                               {store.pinned ? (
-                                <span className="rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
+                                <span className="rounded-[6px] bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
                                   提前
                                 </span>
                               ) : null}
+                              <StoreRowPrepProgress store={store} />
                             </div>
                           </td>
-                          <td className="px-3 py-3.5 whitespace-nowrap">
+                          <td className="px-2.5 py-3.5 text-center whitespace-nowrap">
                             <Badge variant={statusBadgeVariant(store.status)}>
                               {store.status}
                             </Badge>
                           </td>
-                          <td className="px-3 py-3.5 whitespace-nowrap tabular-nums text-[var(--text-secondary)]">
+                          <td className="px-2.5 py-3.5 whitespace-nowrap font-mono text-[12px] tabular-nums text-[var(--neutral-11)]">
                             {store.openedAt || '—'}
                           </td>
-                          <td className="max-w-[210px] px-3 py-3.5">
-                            <div className="truncate font-medium text-[var(--text-primary)]">
+                          <td className="max-w-[200px] px-2.5 py-3.5">
+                            <div className="truncate font-medium text-[var(--neutral-12)]">
                               {[store.province, store.city].filter(Boolean).join(' · ') || '—'}
                             </div>
                             <div
-                              className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]"
+                              className="mt-0.5 truncate text-[11px] text-[var(--neutral-11)]"
                               title={store.address}
                             >
-                              {store.address || '未填写详细地址'}
+                              {store.address || '—'}
                             </div>
                           </td>
-                          <td className="px-3 py-3.5 whitespace-nowrap">
-                            {store.cooperationMode ? (
-                              <Badge variant={modeBadgeVariant(store.cooperationMode)}>
-                                {store.cooperationMode}
-                              </Badge>
+                          <td className="px-2.5 py-3.5 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center justify-center gap-1.5">
+                              {store.cooperationMode ? (
+                                <Badge variant={modeBadgeVariant(store.cooperationMode)}>
+                                  {store.cooperationMode}
+                                </Badge>
+                              ) : (
+                                <span className="text-[var(--neutral-11)]">—</span>
+                              )}
+                              {store.cityTier ? (
+                                <span className="text-[11.5px] font-medium text-[var(--neutral-11)]">
+                                  {store.cityTier}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="px-2.5 py-3.5 text-center whitespace-nowrap">
+                            {store.menuPricing && store.menuPricing !== '-' ? (
+                              <span className="inline-flex items-center rounded-[7px] bg-[var(--neutral-3)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--neutral-12)] dark:bg-white/[0.08]">
+                                {store.menuPricing}
+                              </span>
                             ) : (
-                              <div className="font-medium text-[var(--text-primary)]">—</div>
+                              <span className="text-[var(--neutral-11)]">—</span>
                             )}
-                            <div className="mt-1 text-[11px] text-[var(--text-muted)]">
-                              {store.cityTier || '—'}
-                            </div>
                           </td>
-                          <td className="px-3 py-3.5 whitespace-nowrap text-[var(--text-secondary)]">
-                            {store.warehouse || '—'}
+                          <td className="px-2.5 py-3.5 text-center whitespace-nowrap text-[var(--neutral-11)]">
+                            {store.warehouse && store.warehouse !== '-' ? store.warehouse : '—'}
                           </td>
-                          <td className="px-3 py-3.5 whitespace-nowrap text-[var(--text-primary)]">
+                          <td className="px-2.5 py-3.5 whitespace-nowrap font-medium text-[var(--neutral-12)]">
                             {store.regionalManager && store.regionalManager !== '-'
                               ? store.regionalManager
                               : '—'}
@@ -1460,7 +1518,7 @@ export default function StoresView() {
                                   e.stopPropagation()
                                   openStoreModal(store)
                                 }}
-                                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[var(--neutral-3)] px-3 text-[12px] font-medium text-[var(--neutral-12)] transition-all hover:bg-[var(--neutral-4)] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
                               >
                                 <svg
                                   viewBox="0 0 16 16"
@@ -1580,14 +1638,8 @@ export default function StoresView() {
           >
             {/* 移动端顶部小拉手 */}
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-black/15 sm:hidden dark:bg-white/20" />
-            <div
-              className={`flex flex-col gap-3 border-b border-black/[0.06] pb-3.5 dark:border-white/[0.08] ${
-                kefuProgress
-                  ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(180px,240px)_auto] sm:items-center sm:gap-4'
-                  : 'sm:flex-row sm:items-center sm:justify-between'
-              }`}
-            >
-              <div className="flex min-w-0 items-center justify-between gap-3">
+            <div className="flex flex-col gap-3 border-b border-black/[0.06] pb-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08]">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h2
                     id="store-form-title"
@@ -1605,68 +1657,6 @@ export default function StoresView() {
                   ×
                 </button>
               </div>
-
-              {kefuProgress ? (
-                <div
-                  className="mx-auto w-full max-w-[240px]"
-                  title={`客服部任务管理 · 当前阶段：${kefuProgress.currentStage}${kefuProgress.currentTaskTitle ? `（待办：${kefuProgress.currentTaskTitle}）` : ''}，已完成 ${kefuProgress.doneCount}/${kefuProgress.totalCount} 项（${kefuProgress.pct}%）`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span
-                      className="inline-flex items-center gap-1.5 truncate rounded-full px-2 py-0.5 font-semibold"
-                      style={{
-                        backgroundColor: kefuProgress.stagePillBg,
-                        color: kefuProgress.stagePillInk
-                      }}
-                    >
-                      <span className="truncate">{kefuProgress.currentStage}</span>
-                    </span>
-                    <span
-                      className="shrink-0 font-semibold tabular-nums"
-                      style={{ color: kefuProgress.stageColor }}
-                    >
-                      {kefuProgress.doneCount}/{kefuProgress.totalCount} · {kefuProgress.pct}%
-                    </span>
-                  </div>
-                  {(() => {
-                    const reachedColors = kefuProgress.steps
-                      .filter((s) => s.done || s.isCurrent)
-                      .map((s) => s.color)
-                    const gradientBg =
-                      reachedColors.length >= 2
-                        ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
-                        : kefuProgress.stageColor
-                    return (
-                      <div
-                        className="relative mt-2 h-[5px] w-full rounded-full bg-[var(--min-pod-soft)]"
-                        role="progressbar"
-                        aria-valuenow={kefuProgress.pct}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={`客服任务管理进度 ${kefuProgress.pct}%`}
-                      >
-                        <div
-                          className="relative h-full rounded-full transition-all duration-500 ease-out"
-                          style={{
-                            width: kefuProgress.pct > 0 ? `${kefuProgress.pct}%` : '8px',
-                            background: gradientBg,
-                            boxShadow: `0 0 8px ${kefuProgress.stageColor}40`
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="absolute right-0 top-1/2 h-[9px] w-[9px] -translate-y-1/2 translate-x-1/2 rounded-full"
-                            style={{
-                              backgroundColor: kefuProgress.stageColor,
-                              boxShadow: `0 0 0 2px var(--min-card), 0 0 6px ${kefuProgress.stageColor}66`
-                            }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })()}
-                </div>
-              ) : null}
 
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 {!editingId && !isViewOnly ? (
@@ -1842,7 +1832,7 @@ export default function StoresView() {
                       />
                     </div>
 
-                    <label className="space-y-1 sm:col-span-2 lg:col-span-3">
+                    <div className="space-y-1 sm:col-span-2 lg:col-span-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">
                           详细地址
@@ -1850,11 +1840,41 @@ export default function StoresView() {
                         {form.address && form.address !== '-' ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(form.address)
-                              toast('已复制门店详细地址', 'success')
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              const text = form.address.trim()
+                              const fallbackCopy = () => {
+                                const ta = document.createElement('textarea')
+                                ta.value = text
+                                ta.style.position = 'fixed'
+                                ta.style.opacity = '0'
+                                document.body.appendChild(ta)
+                                ta.select()
+                                const ok = document.execCommand('copy')
+                                document.body.removeChild(ta)
+                                return ok
+                              }
+                              if (navigator.clipboard?.writeText) {
+                                navigator.clipboard
+                                  .writeText(text)
+                                  .then(() => toast('已复制门店详细地址', 'success'))
+                                  .catch(() => {
+                                    const ok = fallbackCopy()
+                                    toast(
+                                      ok ? '已复制门店详细地址' : '复制失败，请手动复制',
+                                      ok ? 'success' : 'warning'
+                                    )
+                                  })
+                              } else {
+                                const ok = fallbackCopy()
+                                toast(
+                                  ok ? '已复制门店详细地址' : '复制失败，请手动复制',
+                                  ok ? 'success' : 'warning'
+                                )
+                              }
                             }}
-                            className="text-[11px] font-semibold text-[var(--primary)] hover:underline"
+                            className="cursor-pointer text-[11px] font-semibold text-[var(--primary)] hover:underline"
                           >
                             复制地址
                           </button>
@@ -1864,10 +1884,10 @@ export default function StoresView() {
                         type="text"
                         value={form.address}
                         onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
-                        placeholder="请输入区县、街道、商场楼层及门牌号（方便复制使用）"
+                        placeholder="请输入区县、街道、商场楼层及门牌号"
                         className="h-9 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--min-ink-2)] focus:outline-none"
                       />
-                    </label>
+                    </div>
 
                     <div className="space-y-1">
                       <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">

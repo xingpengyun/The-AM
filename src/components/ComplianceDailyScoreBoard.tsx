@@ -98,11 +98,6 @@ function formatAxisTick(iso: string): string {
   return `${Number(parts[1])}/${Number(parts[2])}`
 }
 
-function seededRand(seed: number): number {
-  const x = Math.sin(seed * 9301 + 49297) * 233280
-  return x - Math.floor(x)
-}
-
 interface FilterDropdownProps<T extends string> {
   label: string
   value: T
@@ -230,18 +225,10 @@ export default function ComplianceDailyScoreBoard() {
         names.push(s.name)
       }
     }
-    const fallback = ['昆明恒隆店', '大理古城店', '丽江束河店', '成都春熙路店', '贵阳万象城店', '南宁万象店']
-    for (const f of fallback) {
-      if (names.length >= 6) break
-      if (!seen.has(f)) {
-        seen.add(f)
-        names.push(f)
-      }
-    }
     return names.slice(0, 6)
   }, [patrolReports, allStores, trainingStores])
 
-  /* 合并真实巡检提交数据 + 历史演示评分数据 */
+  /* 仅汇总真实巡检提交数据，不生成任何演示假数据 */
   const allScoreEntries = useMemo<DailyStoreScore[]>(() => {
     const entries: DailyStoreScore[] = []
     const dateSet = new Set(dateSequence)
@@ -290,30 +277,8 @@ export default function ComplianceDailyScoreBoard() {
       })
     }
 
-    /* 3. 补齐每日多门店基线巡检评分，让看板每天都可直接对比各门店分数 */
-    const categories: PatrolCategory[] = ['opening', 'offline', 'online']
-    dateSequence.forEach((iso, dayIdx) => {
-      const existingOnDay = new Set(
-        entries.filter((e) => e.date === iso).map((e) => e.storeName)
-      )
-      featuredStoreNames.forEach((storeName, sIdx) => {
-        if (existingOnDay.has(storeName)) return
-        const r = seededRand((dayIdx + 1) * 31 + (sIdx + 1) * 17)
-        if (r < 0.22) return // 并非每天每店都有巡检，呈现自然波动
-        const cat = categories[(dayIdx + sIdx) % 3]
-        const rawScore = Math.round(74 + seededRand((dayIdx + 3) * 19 + sIdx * 43) * 25)
-        entries.push({
-          storeName,
-          category: cat,
-          score: Math.min(100, Math.max(68, rawScore)),
-          inspectorName: '区域督导',
-          date: iso
-        })
-      })
-    })
-
     return entries
-  }, [patrolReports, legacyInspections, dateSequence, featuredStoreNames])
+  }, [patrolReports, legacyInspections, dateSequence])
 
   /* 按权限 + 筛选条件过滤（部门主管/稽核部看全部，区域主管看区域，区域督导看自己） */
   const filteredEntries = useMemo(() => {

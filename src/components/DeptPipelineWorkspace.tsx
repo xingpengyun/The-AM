@@ -1341,96 +1341,96 @@ export function DeptPipelineRecords({
 
       <div className="dept-rec-list">
         {showLocationSection ? (
-          <div className="mb-3 space-y-2">
-            <div className="flex items-center justify-between px-1 text-[11.5px] font-semibold text-[var(--min-ink-2)]">
-              <span>点位审核推荐（{locationReviews.length}）</span>
-              <span className="text-[11px] font-normal text-[var(--min-ink-3)]">
-                点击「查看位置 & 留言」可打开高德地图定位
-              </span>
+          <div>
+            <div className="flex items-center justify-between border-b border-black/[0.05] px-5 py-3.5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold tracking-[-0.01em] text-[var(--neutral-12)]">
+                  点位审核推荐
+                </span>
+                <span className="inline-flex min-w-[20px] items-center justify-center rounded-[6px] bg-black/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--neutral-11)] dark:bg-white/[0.08]">
+                  {locationReviews.length}
+                </span>
+              </div>
             </div>
             {locationReviews.length === 0 ? (
               <div className="dept-rec-empty">
-                <p>暂无已提交的点位推荐</p>
-                <span>请在上方高德地图搜索定位商场并提交给区域主管</span>
+                <span className="text-[13px] font-medium text-[var(--neutral-11)]">
+                  暂无已提交的点位推荐
+                </span>
               </div>
             ) : (
-              locationReviews.map((loc) => (
-                <div key={loc.id} className="dept-rec-card is-tone-sky">
-                  <div className="dept-rec-card-top">
-                    <div className="dept-rec-card-title">
-                      <button
-                        type="button"
-                        className="truncate text-left font-bold text-[var(--min-ink)] transition hover:underline"
-                        onClick={() => setDetailLocationId(loc.id)}
-                      >
-                        {loc.mallName}
-                      </button>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          loc.status === 'reviewed'
-                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                            : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-                        }`}
-                      >
-                        {loc.status === 'reviewed'
-                          ? `主管已留言 (${loc.comments.length})`
-                          : '待主管查看'}
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    className="dept-rec-steps cursor-pointer"
-                    onClick={() => setDetailLocationId(loc.id)}
-                  >
-                    <div className="dept-rec-step flex-wrap">
-                      <span className="dept-rec-step-code">点位</span>
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {loc.city ? (
-                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-mint-ink)]">
-                            {[loc.province, loc.city].filter(Boolean).join(' · ')}
-                          </span>
-                        ) : null}
-                        <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[11px] text-[var(--min-ink-2)]">
-                          {loc.address}
+              locationReviews.map((loc) => {
+                const regionText = [loc.province, loc.city].filter(Boolean).join(' · ')
+                const locationLine = [regionText, loc.address].filter(Boolean).join(' · ')
+                return (
+                  <div key={loc.id} className="dept-rec-card is-tone-sky">
+                    <div className="dept-rec-card-top">
+                      <div className="dept-rec-card-title">
+                        <button
+                          type="button"
+                          className="truncate text-left text-[14px] font-semibold tracking-[-0.015em] text-[var(--neutral-12)] transition-colors hover:text-[var(--primary)]"
+                          onClick={() => setDetailLocationId(loc.id)}
+                        >
+                          {loc.mallName}
+                        </button>
+                        <span
+                          className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
+                            loc.status === 'reviewed'
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                              : 'bg-amber-500/12 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
+                          }`}
+                        >
+                          {loc.status === 'reviewed'
+                            ? `主管已留言 · ${loc.comments.length}`
+                            : '待主管查看'}
                         </span>
-                        <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-blue-ink)]">
-                          主管：{loc.supervisor}
-                        </span>
-                      </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="dept-rec-actions">
-                    <button
-                      type="button"
-                      className="dept-rec-btn is-next"
+                    <div
+                      className="dept-rec-steps cursor-pointer"
                       onClick={() => setDetailLocationId(loc.id)}
                     >
-                      查看位置 & 留言
-                    </button>
-                    {activeTask.dept === 'zhaoshang' || isLeader ? (
+                      <div className="space-y-1 text-[12px] leading-snug">
+                        <div className="text-[12.5px] font-medium text-[var(--neutral-12)]">
+                          区域主管 · {loc.supervisor}
+                        </div>
+                        {locationLine ? (
+                          <div className="truncate text-[12px] text-[var(--neutral-11)]">
+                            {locationLine}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="dept-rec-actions">
                       <button
                         type="button"
-                        className="dept-rec-del"
-                        title="删除点位记录"
-                        onClick={() => removeLocationReview(loc.id)}
+                        className="dept-rec-btn is-next"
+                        onClick={() => setDetailLocationId(loc.id)}
                       >
-                        ×
+                        查看位置 & 留言
                       </button>
-                    ) : null}
+                      {activeTask.dept === 'zhaoshang' || isLeader ? (
+                        <button
+                          type="button"
+                          className="dept-rec-del"
+                          title="删除点位记录"
+                          onClick={() => removeLocationReview(loc.id)}
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         ) : null}
 
         {activeTask.id === 'zhaoshang:s3:L10' ? null : visibleCases.length === 0 ? (
           <div className="dept-rec-empty">
-            <b>{normalizedQuery ? '未找到匹配客户' : '暂无已记录客户'}</b>
-            <span>
-              {normalizedQuery
-                ? `没有包含「${keyword.trim()}」的姓名、手机号、微信或记录内容`
-                : '在中间表单填写 A / B / C 并保存，可连续登记多位客户并逐阶段推进。'}
+            <span className="text-[13px] font-medium text-[var(--neutral-11)]">
+              {normalizedQuery ? '未找到匹配客户' : '暂无已记录客户'}
             </span>
           </div>
         ) : (
@@ -1487,37 +1487,35 @@ export function DeptPipelineRecords({
                 key={item.id}
                 data-case-id={item.id}
                 className={`dept-rec-card is-tone-${recTone}${isSelected ? ' is-selected' : ''}${
-                  isHighlighted ? ' ring-2 ring-[var(--min-blue)] ring-offset-2' : ''
+                  isHighlighted ? ' ring-2 ring-[var(--primary)]/60 ring-offset-2' : ''
                 }`}
               >
                 <div className="dept-rec-card-top">
                   <div className="dept-rec-card-title">
                     <button
                       type="button"
-                      className="truncate text-left font-bold text-[var(--min-ink)] transition hover:underline"
+                      className="truncate text-left text-[14px] font-semibold tracking-[-0.015em] text-[var(--neutral-12)] transition-colors hover:text-[var(--primary)]"
                       title="点击查看客户完整详情"
                       onClick={() => setDetailCaseId(item.id)}
                     >
                       {item.title}
                     </button>
-                    <span className="dept-rec-stage-tag">
-                      {curTask
-                        ? tasks.length === 1 || curTask.id === 'zhaoshang:s4:L9a'
-                          ? curTask.name
-                          : `${curTask.code} ${curTask.name}`
-                        : '待定'}
-                    </span>
+                    {item.currentTaskId !== 'zhaoshang:s4:L9a' ? (
+                      <span className="rounded-[6px] bg-black/[0.045] px-2 py-0.5 text-[11px] font-medium text-[var(--neutral-11)] dark:bg-white/[0.07]">
+                        {curTask ? curTask.name : '待定'}
+                      </span>
+                    ) : null}
                     {item.currentTaskId === 'zhaoshang:s4:L9a' ? (
                       <>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                          className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
                             item.handoffStatus === 'handed_over_kefu'
-                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
                               : item.handoffStatus === 'pending_leader_review'
-                                ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                                ? 'bg-amber-500/12 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300'
                                 : item.handoffStatus === 'rejected'
-                                  ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                  : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
+                                  ? 'bg-rose-500/12 text-rose-600 dark:bg-rose-400/15 dark:text-rose-300'
+                                  : 'bg-black/[0.05] text-[var(--neutral-11)] dark:bg-white/[0.08]'
                           }`}
                         >
                           {item.handoffStatus === 'handed_over_kefu'
@@ -1525,51 +1523,43 @@ export function DeptPipelineRecords({
                             : item.handoffStatus === 'pending_leader_review'
                               ? '待领导审核'
                               : item.handoffStatus === 'rejected'
-                                ? '已驳回（待修改）'
+                                ? '已驳回'
                                 : '待提交审核'}
                         </span>
                         {isHighlighted &&
                         isLeader &&
                         item.handoffStatus === 'pending_leader_review' ? (
-                          <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                            当前定位 · 请审核
+                          <span className="rounded-[6px] bg-[var(--primary)]/12 px-2 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
+                            请审核
                           </span>
                         ) : null}
                       </>
                     ) : item.currentTaskId === 'yingjian:s5:4' ? (
-                      <>
-                        {item.handoffFrom === 'zhaoshang' ? (
-                          <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                            招商移交
-                          </span>
-                        ) : null}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            item.handoffStatus === 'handed_over_kefu'
-                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                              : 'bg-[var(--min-pod-soft)] text-[var(--min-ink-3)]'
-                          }`}
-                        >
-                          {item.handoffStatus === 'handed_over_kefu'
-                            ? '已推送客服'
-                            : item.steps['yingjian:s5:4']
-                              ? '待推送客服'
-                              : '待上传图纸'}
-                        </span>
-                      </>
+                      <span
+                        className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
+                          item.handoffStatus === 'handed_over_kefu'
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                            : 'bg-black/[0.05] text-[var(--neutral-11)] dark:bg-white/[0.08]'
+                        }`}
+                      >
+                        {item.handoffStatus === 'handed_over_kefu'
+                          ? '已推送客服'
+                          : item.steps['yingjian:s5:4']
+                            ? '待推送客服'
+                            : '待上传图纸'}
+                      </span>
                     ) : item.handoffFrom === 'zhaoshang' ? (
-                      <>
-                        <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)]">
-                          招商移交
-                        </span>
-                        {stores.some((s) => s.sourceCaseId === item.id) ? (
-                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
-                            已入门店台账
-                          </span>
-                        ) : null}
-                      </>
+                      <span
+                        className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
+                          stores.some((s) => s.sourceCaseId === item.id)
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'
+                            : 'bg-[var(--primary)]/10 text-[var(--primary)] dark:bg-[var(--primary)]/18'
+                        }`}
+                      >
+                        {stores.some((s) => s.sourceCaseId === item.id) ? '已入门店台账' : '招商移交'}
+                      </span>
                     ) : item.handoffFrom === 'yingjian' ? (
-                      <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                      <span className="rounded-[6px] bg-[var(--primary)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--primary)] dark:bg-[var(--primary)]/18">
                         营建图纸
                       </span>
                     ) : null}
@@ -1587,46 +1577,24 @@ export function DeptPipelineRecords({
                         const isZhaoshangHandover = stTask.id === 'zhaoshang:s4:L9a'
                         if (isZhaoshangHandover && data.extra) {
                           const extra = data.extra
-                          const nameVal = (extra.customerName || data.a || '').trim()
                           const phoneVal = (extra.contact || '').trim()
                           const regionRaw = (extra.signRegion || '').trim()
                           const mallRaw = (extra.signMall || '').trim()
                           const cityVal = [regionRaw, mallRaw].filter(Boolean).join(' · ')
                           const levelVal = (extra.signLevel || '').trim()
-                          const isAgent = levelVal === '代理'
+                          const metaLine = [phoneVal, levelVal].filter(Boolean).join(' · ')
                           return (
-                            <div key={stTask.id} className="dept-rec-step flex-wrap">
-                              <span className="dept-rec-step-code">
-                                {displayStageOf(stTask.dept, stTask.stage).name}
-                              </span>
-                              <span className="flex flex-wrap items-center gap-1.5">
-                                {nameVal ? (
-                                  <span className="rounded-full bg-[var(--min-pod-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-ink)]">
-                                    {nameVal}
-                                  </span>
-                                ) : null}
-                                {phoneVal ? (
-                                  <span className="rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--min-blue-ink)]">
-                                    {phoneVal}
-                                  </span>
-                                ) : null}
-                                {cityVal ? (
-                                  <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--min-mint-ink)]">
-                                    {cityVal}
-                                  </span>
-                                ) : null}
-                                {levelVal ? (
-                                  <span
-                                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                      isAgent
-                                        ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-                                        : 'bg-[var(--min-pod)] text-[var(--min-ink-2)]'
-                                    }`}
-                                  >
-                                    {levelVal}
-                                  </span>
-                                ) : null}
-                              </span>
+                            <div key={stTask.id} className="space-y-1 text-[12px] leading-snug">
+                              {metaLine ? (
+                                <div className="font-mono text-[12.5px] font-medium tabular-nums text-[var(--neutral-12)]">
+                                  {metaLine}
+                                </div>
+                              ) : null}
+                              {cityVal ? (
+                                <div className="truncate text-[12px] text-[var(--neutral-11)]">
+                                  {cityVal}
+                                </div>
+                              ) : null}
                             </div>
                           )
                         }
@@ -1661,11 +1629,27 @@ export function DeptPipelineRecords({
                     : item.steps['zhaoshang:s4:L9a']
                       ? (() => {
                           const l9a = item.steps['zhaoshang:s4:L9a']
-                          const text = [l9a.a, l9a.b, l9a.c].filter(Boolean).join(' · ')
+                          const extra = l9a.extra
+                          const phoneVal = (extra?.contact || '').trim()
+                          const levelVal = (extra?.signLevel || '').trim()
+                          const cityVal = [extra?.signRegion, extra?.signMall]
+                            .map((s) => (s || '').trim())
+                            .filter(Boolean)
+                            .join(' · ')
+                          const line1 = [phoneVal, levelVal].filter(Boolean).join(' · ') || l9a.b
+                          const line2 = cityVal || l9a.c
                           return (
-                            <div className="dept-rec-step">
-                              <span className="dept-rec-step-code">移交</span>
-                              <span className="dept-rec-step-vals">{text}</span>
+                            <div className="space-y-1 text-[12px] leading-snug">
+                              {line1 ? (
+                                <div className="font-mono text-[12.5px] font-medium tabular-nums text-[var(--neutral-12)]">
+                                  {line1}
+                                </div>
+                              ) : null}
+                              {line2 ? (
+                                <div className="truncate text-[12px] text-[var(--neutral-11)]">
+                                  {line2}
+                                </div>
+                              ) : null}
                             </div>
                           )
                         })()
@@ -1759,11 +1743,6 @@ export function DeptPipelineRecords({
                           待领导审核
                         </button>
                       ) : null}
-                      {item.handoffStatus === 'handed_over_kefu' ? (
-                        <button type="button" className="dept-rec-btn" disabled>
-                          已移交客服
-                        </button>
-                      ) : null}
                     </>
                   ) : item.currentTaskId === 'yingjian:s5:4' ? (
                     <>
@@ -1774,11 +1753,9 @@ export function DeptPipelineRecords({
                       >
                         {item.steps['yingjian:s5:4'] ? '修改图纸' : '上传图纸'}
                       </button>
-                      {item.handoffStatus === 'handed_over_kefu' ? (
-                        <button type="button" className="dept-rec-btn" disabled>
-                          已推送客服
-                        </button>
-                      ) : item.steps['yingjian:s5:4'] && onPushDrawingToKefu ? (
+                      {item.handoffStatus !== 'handed_over_kefu' &&
+                      item.steps['yingjian:s5:4'] &&
+                      onPushDrawingToKefu ? (
                         <button
                           type="button"
                           className="dept-rec-btn is-next"
@@ -1791,11 +1768,7 @@ export function DeptPipelineRecords({
                   ) : isKefuPushPanel ? (
                     <>
                       {item.handoffFrom === 'zhaoshang' || Boolean(item.steps['zhaoshang:s4:L9a']) ? (
-                        stores.some((s) => s.sourceCaseId === item.id) ? (
-                          <button type="button" className="dept-rec-btn" disabled>
-                            ✓ 已入门店台账
-                          </button>
-                        ) : (
+                        !stores.some((s) => s.sourceCaseId === item.id) ? (
                           <button
                             type="button"
                             className="dept-rec-btn is-next"
@@ -1803,7 +1776,7 @@ export function DeptPipelineRecords({
                           >
                             + 一键新增门店
                           </button>
-                        )
+                        ) : null
                       ) : null}
                       {item.handoffFrom === 'yingjian' || Boolean(item.steps['yingjian:s5:4']) ? (
                         readDrawingIds.includes(item.id) ? (
@@ -1825,11 +1798,7 @@ export function DeptPipelineRecords({
                     <>
                       {item.dept === 'kefu' &&
                       (item.handoffFrom === 'zhaoshang' || Boolean(item.steps['zhaoshang:s4:L9a'])) ? (
-                        stores.some((s) => s.sourceCaseId === item.id) ? (
-                          <button type="button" className="dept-rec-btn" disabled>
-                            ✓ 已入门店台账
-                          </button>
-                        ) : (
+                        !stores.some((s) => s.sourceCaseId === item.id) ? (
                           <button
                             type="button"
                             className="dept-rec-btn is-next"
@@ -1837,7 +1806,7 @@ export function DeptPipelineRecords({
                           >
                             + 一键新增门店
                           </button>
-                        )
+                        ) : null
                       ) : null}
                       <button
                         type="button"

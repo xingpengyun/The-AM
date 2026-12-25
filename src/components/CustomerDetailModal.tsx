@@ -120,30 +120,35 @@ export default function CustomerDetailModal({
     : undefined
   const canSeeGlobalStores = !allowedDepartmentsOf()
 
+  const btnSecondary =
+    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-black/[0.05] px-4 text-[13px] font-medium text-[var(--neutral-12)] transition-all hover:bg-black/[0.09] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]'
+  const btnPrimary =
+    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[var(--primary)] px-4 text-[13px] font-medium text-[var(--primary-foreground)] shadow-[0_6px_18px_-6px_rgba(79,70,229,0.55)] transition-all hover:brightness-105 active:scale-[0.985]'
+  const btnDanger =
+    'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-rose-500 px-4 text-[13px] font-medium text-white shadow-[0_6px_18px_-6px_rgba(244,63,94,0.45)] transition-all hover:brightness-105 active:scale-[0.985]'
+
   return createPortal(
     <div
-      className="min-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/36 p-4 backdrop-blur-[10px]"
       role="dialog"
       aria-modal="true"
       aria-label={`客户详情：${customerCase.title}`}
       onClick={onClose}
     >
       <div
-        className="flex max-h-[84vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[16px] border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] shadow-[var(--elevation-pop)]"
+        className="flex max-h-[86vh] w-full max-w-[700px] flex-col overflow-hidden rounded-[22px] bg-[#f8f9fb]/92 ring-1 ring-inset ring-white/80 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_32px_72px_-16px_rgba(15,23,42,0.28)] dark:bg-[#141418]/92 dark:ring-white/10 dark:shadow-[0_32px_72px_-12px_rgba(0,0,0,0.82)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--line-soft)] px-5 py-4">
+        {/* 顶栏 */}
+        <div className="flex items-center justify-between gap-4 border-b border-black/[0.06] bg-white/70 px-6 py-4.5 dark:border-white/[0.07] dark:bg-white/[0.02]">
           <div className="min-w-0">
-            <h2 className="truncate text-[16px] font-bold text-[var(--min-ink)]">
+            <h2 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-[var(--neutral-12)]">
               {customerCase.title}
             </h2>
             {currentTask ? (
-              <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
-                当前：
-                {currentTask.id === 'zhaoshang:s4:L9a'
-                  ? currentTask.name
-                  : `${currentTask.code} ${currentTask.name}`}
-                {customerCase.submittedBy ? ` · 提交人：${customerCase.submittedBy}` : ''}
+              <p className="mt-1 truncate text-[12px] text-[var(--neutral-11)]">
+                {currentTask.name}
+                {customerCase.submittedBy ? ` · ${customerCase.submittedBy}` : ''}
               </p>
             ) : null}
           </div>
@@ -151,57 +156,148 @@ export default function CustomerDetailModal({
             type="button"
             onClick={onClose}
             aria-label="关闭客户详情"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--min-ink-3)] transition hover:bg-[var(--min-pod-soft)] hover:text-[var(--min-ink)]"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[15px] text-[var(--neutral-11)] transition-all hover:bg-black/[0.09] hover:text-[var(--neutral-12)] active:scale-[0.96] dark:bg-white/[0.07] dark:hover:bg-white/[0.13]"
           >
             ×
           </button>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        {/* 正文内容区 */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
           {customerCase.handoffStatus === 'rejected' && customerCase.rejectReason ? (
-            <div className="rounded-xl border border-[var(--min-coral-soft)] bg-[var(--min-coral-soft)] px-4 py-2.5 text-[12px] text-[var(--min-coral-ink)]">
-              <b>驳回原因：</b>
+            <div className="rounded-[14px] bg-rose-500/10 px-4 py-3 text-[12.5px] leading-relaxed text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+              <span className="font-semibold">驳回原因：</span>
               {customerCase.rejectReason}
             </div>
           ) : null}
 
           {filledSteps.length === 0 ? (
-            <p className="py-8 text-center text-[12.5px] text-[var(--min-ink-3)]">
+            <p className="py-10 text-center text-[13px] text-[var(--neutral-11)]">
               暂无已填写信息
             </p>
           ) : (
             filledSteps.map(({ task, data }) => {
               const labels = stepFieldLabels(task)
               const isL1 = task.dept === 'zhaoshang' && task.code === 'L1'
-              const rows: Array<{ label: string; value: string }> = []
+              const isHandoverForm =
+                Boolean(data.extra && Object.keys(data.extra).length > 0) &&
+                task.id !== 'yingjian:s5:4'
 
+              /* 签约移交表：顶部 4 项核心指标 + 按业务语义分组 + 上下结构防折行 */
+              if (isHandoverForm && data.extra) {
+                const extra = data.extra
+                const heroMetrics = [
+                  { label: '签约金额', val: extra.contractAmount ? formatHandoverValue('contractAmount', extra.contractAmount) : '—', accent: true },
+                  { label: '保证金', val: extra.deposit ? formatHandoverValue('deposit', extra.deposit) : '—', accent: false },
+                  { label: '实用面积', val: extra.storeArea ? formatHandoverValue('storeArea', extra.storeArea) : '—', accent: false },
+                  { label: '店铺租金', val: extra.rent ? formatHandoverValue('rent', extra.rent) : '—', accent: false }
+                ]
+                const WIDE_KEYS = new Set([
+                  'storeAddress',
+                  'deliveryInfo',
+                  'concerns',
+                  'remark',
+                  'coopTerm',
+                  'partnerInfo'
+                ])
+
+                return (
+                  <div key={task.id} className="space-y-4">
+                    <div className="flex items-center justify-between px-0.5 text-[12px]">
+                      <span className="font-semibold text-[var(--neutral-12)]">{task.name}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--neutral-11)]">
+                        {formatTime(data.updatedAt)}
+                      </span>
+                    </div>
+
+                    {/* 顶部 4 项核心商业指标 */}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {heroMetrics.map((m) => (
+                        <div
+                          key={m.label}
+                          className="rounded-[14px] bg-white/90 px-4 py-3 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] dark:bg-white/[0.045] dark:shadow-none"
+                        >
+                          <div className="text-[11px] font-medium text-[var(--neutral-11)]">
+                            {m.label}
+                          </div>
+                          <div
+                            className={`mt-1.5 truncate font-mono text-[16px] font-semibold tracking-[-0.02em] tabular-nums ${
+                              m.accent && m.val !== '—'
+                                ? 'text-[var(--primary)]'
+                                : 'text-[var(--neutral-12)]'
+                            }`}
+                          >
+                            {m.val}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* 按原始分组清晰展示 */}
+                    {L9A_HANDOVER_SECTIONS.map((sec) => {
+                      const visibleFields = sec.fields.filter(
+                        (f) =>
+                          !f.visibleWhen ||
+                          extra[f.visibleWhen.key] === f.visibleWhen.equals ||
+                          Boolean(extra[f.key])
+                      )
+                      if (visibleFields.length === 0) return null
+                      return (
+                        <section
+                          key={sec.title}
+                          className="rounded-[16px] bg-white/85 p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] dark:bg-white/[0.035] dark:shadow-none"
+                        >
+                          <h3 className="mb-3.5 border-b border-black/[0.05] pb-2.5 text-[12px] font-semibold tracking-[0.01em] text-[var(--neutral-12)] dark:border-white/[0.06]">
+                            {sec.title}
+                          </h3>
+                          <dl className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                            {visibleFields.map((field) => {
+                              const rawVal = extra[field.key]
+                              const formatted = rawVal
+                                ? formatHandoverValue(field.key, rawVal)
+                                : '—'
+                              const isWide =
+                                WIDE_KEYS.has(field.key) || formatted.length > 18
+                              return (
+                                <div
+                                  key={field.key}
+                                  className={isWide ? 'sm:col-span-2 lg:col-span-3' : ''}
+                                >
+                                  <dt className="text-[11px] font-medium text-[var(--neutral-11)]">
+                                    {L9A_HANDOVER_LABEL_MAP[field.key] ?? field.label}
+                                  </dt>
+                                  <dd
+                                    className={`mt-1 text-[13.5px] leading-relaxed break-words tabular-nums ${
+                                      formatted === '—'
+                                        ? 'text-[var(--neutral-11)]/50'
+                                        : 'font-medium text-[var(--neutral-12)]'
+                                    }`}
+                                  >
+                                    {formatted}
+                                  </dd>
+                                </div>
+                              )
+                            })}
+                          </dl>
+                        </section>
+                      )
+                    })}
+                  </div>
+                )
+              }
+
+              const rows: Array<{ label: string; value: string }> = []
               if (isL1) {
                 if (data.a) rows.push({ label: labels.a, value: data.a })
                 if (data.assignee) rows.push({ label: '分配人员', value: data.assignee })
                 if (data.note) rows.push({ label: labels.note, value: data.note })
               } else if (data.extra && Object.keys(data.extra).length > 0) {
-                if (task.id === 'yingjian:s5:4') {
-                  for (const f of YINGJIAN_DRAWING_FIELDS) {
-                    const val = data.extra[f.key]
-                    if (val) {
-                      rows.push({
-                        label: YINGJIAN_DRAWING_LABEL_MAP[f.key] ?? f.label,
-                        value: val
-                      })
-                    }
-                  }
-                } else {
-                  const visibleFields = L9A_HANDOVER_SECTIONS.flatMap((s) => s.fields).filter(
-                    (f) =>
-                      !f.visibleWhen ||
-                      data.extra?.[f.visibleWhen.key] === f.visibleWhen.equals ||
-                      Boolean(data.extra?.[f.key])
-                  )
-                  for (const field of visibleFields) {
-                    const val = data.extra[field.key]
+                for (const f of YINGJIAN_DRAWING_FIELDS) {
+                  const val = data.extra[f.key]
+                  if (val) {
                     rows.push({
-                      label: L9A_HANDOVER_LABEL_MAP[field.key] ?? field.label,
-                      value: val ? formatHandoverValue(field.key, val) : '—'
+                      label: YINGJIAN_DRAWING_LABEL_MAP[f.key] ?? f.label,
+                      value: val
                     })
                   }
                 }
@@ -215,27 +311,24 @@ export default function CustomerDetailModal({
               return (
                 <section
                   key={task.id}
-                  className="rounded-xl border border-[var(--line-soft)] bg-[var(--min-pod-soft)] px-4 py-3"
+                  className="rounded-[16px] bg-white/85 p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] dark:bg-white/[0.035] dark:shadow-none"
                 >
-                  <div className="flex items-center justify-between gap-2 pb-2">
-                    <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--min-ink)]">
-                      <span className="font-mono text-[11px] font-bold text-[var(--min-ink-2)]">
-                        {task.id === 'zhaoshang:s4:L9a' ? '移交' : task.code}
-                      </span>
-                      <span>{task.name}</span>
-                    </div>
-                    <span className="text-[11px] tabular-nums text-[var(--min-ink-3)]">
+                  <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-black/[0.05] pb-2.5 dark:border-white/[0.06]">
+                    <span className="text-[12.5px] font-semibold text-[var(--neutral-12)]">
+                      {task.name}
+                    </span>
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--neutral-11)]">
                       {formatTime(data.updatedAt)}
                     </span>
                   </div>
 
-                  <dl className="grid gap-x-4 gap-y-1.5 border-t border-[var(--line-soft)] pt-2.5 text-[12px] sm:grid-cols-2">
+                  <dl className="grid grid-cols-1 gap-x-5 gap-y-3.5 sm:grid-cols-2">
                     {rows.map((row) => (
-                      <div key={row.label} className="flex items-baseline gap-2">
-                        <dt className="w-[104px] shrink-0 text-[11.5px] text-[var(--min-ink-3)]">
+                      <div key={row.label} className={row.value.length > 22 ? 'sm:col-span-2' : ''}>
+                        <dt className="text-[11px] font-medium text-[var(--neutral-11)]">
                           {row.label}
                         </dt>
-                        <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[var(--min-ink)]">
+                        <dd className="mt-1 text-[13.5px] font-medium leading-relaxed break-words text-[var(--neutral-12)]">
                           {row.value}
                         </dd>
                       </div>
@@ -247,12 +340,12 @@ export default function CustomerDetailModal({
           )}
 
           {canLeaderAct && rejecting ? (
-            <div className="rounded-xl border border-[var(--line-strong)] bg-[var(--min-pod)] p-3">
-              <label className="mb-1.5 block text-[12px] font-semibold text-[var(--min-ink)]">
+            <div className="rounded-[16px] bg-white/90 p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] dark:bg-white/[0.04]">
+              <label className="mb-2 block text-[12px] font-semibold text-[var(--neutral-12)]">
                 驳回修改原因
               </label>
               <textarea
-                className="min-h-[68px] w-full resize-y rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod-soft)] px-3 py-2 text-[12.5px] text-[var(--min-ink)] outline-none focus:border-[var(--min-ink)]"
+                className="min-h-[76px] w-full resize-y rounded-[12px] border border-black/[0.1] bg-black/[0.02] px-3.5 py-2.5 text-[13px] text-[var(--neutral-12)] outline-none transition-colors focus:border-[var(--primary)] focus:bg-white dark:border-white/[0.12] dark:bg-white/[0.03] dark:focus:bg-white/[0.06]"
                 placeholder="请填写需补充或修改的内容（如：请补充合作期限与店铺租金）"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
@@ -261,21 +354,22 @@ export default function CustomerDetailModal({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line-soft)] px-5 py-3">
+        {/* 底部操作栏 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] bg-white/75 px-6 py-4 dark:border-white/[0.07] dark:bg-white/[0.02]">
           {canLeaderAct ? (
-            <>
+            <div className="ml-auto flex items-center gap-2.5">
               {rejecting ? (
                 <>
                   <button
                     type="button"
-                    className="min-pill-btn"
+                    className={btnSecondary}
                     onClick={() => setRejecting(false)}
                   >
                     取消
                   </button>
                   <button
                     type="button"
-                    className="min-pill-btn border-[var(--min-coral-ink)] text-[var(--min-coral-ink)]"
+                    className={btnDanger}
                     onClick={() => {
                       onRejectHandover?.(
                         customerCase,
@@ -284,7 +378,7 @@ export default function CustomerDetailModal({
                       onClose()
                     }}
                   >
-                    确认驳回给专员
+                    确认驳回
                   </button>
                 </>
               ) : (
@@ -292,7 +386,7 @@ export default function CustomerDetailModal({
                   {onRejectHandover ? (
                     <button
                       type="button"
-                      className="min-pill-btn"
+                      className={btnSecondary}
                       onClick={() => setRejecting(true)}
                     >
                       驳回修改
@@ -301,7 +395,7 @@ export default function CustomerDetailModal({
                   {onHandoverToKefu ? (
                     <button
                       type="button"
-                      className="min-pill-btn is-primary"
+                      className={btnPrimary}
                       onClick={() => {
                         onHandoverToKefu(customerCase)
                         onClose()
@@ -312,50 +406,71 @@ export default function CustomerDetailModal({
                   ) : null}
                 </>
               )}
-            </>
+            </div>
           ) : (
             <>
-              {canCreateStore ? (
-                existingStore ? (
-                  <>
-                    <span className="rounded-full bg-[var(--min-mint-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--min-mint-ink)]">
-                      ✓ 已入全门店管理：{existingStore.name}
-                    </span>
-                    {canSeeGlobalStores ? (
+              {canCreateStore && existingStore ? (
+                <div className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-emerald-500/12 px-3 py-1.5 text-[12px] font-medium text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  >
+                    <path
+                      d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="truncate max-w-[240px]">已入台账 · {existingStore.name}</span>
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {canCreateStore ? (
+                  existingStore ? (
+                    canSeeGlobalStores ? (
                       <button
                         type="button"
-                        className="min-pill-btn"
+                        className={btnSecondary}
                         onClick={() => {
                           onClose()
                           navigate('/stores')
                         }}
                       >
-                        查看全门店管理 →
+                        前往门店台账 →
                       </button>
-                    ) : null}
-                  </>
-                ) : (
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      className={btnPrimary}
+                      onClick={() => setImportOpen(true)}
+                    >
+                      + 一键新增门店
+                    </button>
+                  )
+                ) : null}
+                {onReturnCurrentStage && curAllowed ? (
                   <button
                     type="button"
-                    className="min-pill-btn is-primary"
-                    onClick={() => setImportOpen(true)}
+                    className={canCreateStore && !existingStore ? btnSecondary : btnPrimary}
+                    onClick={() => {
+                      onReturnCurrentStage(customerCase)
+                      onClose()
+                    }}
                   >
-                    + 一键新增门店
+                    返回当前阶段
                   </button>
-                )
-              ) : null}
-              {onReturnCurrentStage && curAllowed ? (
-                <button
-                  type="button"
-                  className={canCreateStore && !existingStore ? 'min-pill-btn' : 'min-pill-btn is-primary'}
-                  onClick={() => {
-                    onReturnCurrentStage(customerCase)
-                    onClose()
-                  }}
-                >
-                  返回当前阶段
-                </button>
-              ) : null}
+                ) : null}
+              </div>
             </>
           )}
         </div>

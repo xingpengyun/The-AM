@@ -2025,45 +2025,134 @@ button.min-task-cell.is-selected .min-task-code {
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  overflow-y: visible;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 0;
+  background: var(--neutral-2);
+  box-shadow: 0 2px 14px -4px rgba(15, 23, 42, 0.06);
+}
+[data-theme='dark'] .min-flow-body.has-store-side > .dept-node-info .dept-rec-list {
+  background: var(--neutral-3);
+  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.5);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-list .dept-rec-empty {
+  background: transparent;
+  border-radius: 0;
+  padding: 36px 20px;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
+  display: grid;
+  grid-template-columns: minmax(210px, 270px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 15px 20px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+  overflow: hidden;
+  transition: background-color 0.16s var(--ease);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-card:last-child {
+  border-bottom: 0;
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-card:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--primary) 3.5%, transparent);
+  box-shadow: none;
+}
+[data-theme='dark'] .min-flow-body.has-store-side > .dept-node-info .dept-rec-card:hover {
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: none;
+}
+@media (max-width: 900px) {
+  .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-card-title {
+  gap: 10px;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-steps {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
-  padding: 10px 14px;
+  gap: 6px 20px;
   min-width: 0;
-  overflow: hidden;
+  padding: 0;
+  border-radius: 0;
+  border-left: 0;
+  background: transparent;
 }
-.min-flow-body.has-store-side > .dept-node-info .dept-rec-card-top {
-  min-width: 0;
-  flex: 1 1 160px;
-}
-.min-flow-body.has-store-side > .dept-node-info .dept-rec-steps {
-  flex-direction: row;
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-steps > div {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  min-width: 0;
-  flex: 2 1 200px;
+  gap: 6px 16px;
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-step-code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--neutral-11);
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 0;
   border-top: 0;
-  max-width: 100%;
-  margin-left: auto;
+  width: auto;
+  margin-left: 0;
 }
 .min-flow-body.has-store-side > .dept-node-info .dept-rec-btn {
   white-space: nowrap;
+  height: 32px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--neutral-3);
+  color: var(--neutral-12);
+  font-size: 12.5px;
+  font-weight: 550;
+  padding: 0 13px;
+  transition: background-color 0.14s var(--ease), transform 0.12s var(--ease), filter 0.14s var(--ease);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-btn:hover:not(:disabled) {
+  background: var(--neutral-4);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-btn.is-next {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 4px 12px -4px rgba(79, 70, 229, 0.45);
+}
+.min-flow-body.has-store-side > .dept-node-info .dept-rec-btn.is-next:hover:not(:disabled) {
+  filter: brightness(1.06);
+  background: var(--primary);
 }
 
 /* 中栏时间线标题栏右侧：Motion 圆形滚动进度指示器 */
@@ -2549,8 +2638,8 @@ button.min-task-cell.is-selected .min-task-code {
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 .dept-rec-search:focus-within {
-  border-color: var(--min-ink);
-  box-shadow: 0 0 0 3px var(--min-neutral-soft);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--brand-soft);
   color: var(--min-ink);
 }
 .dept-rec-search input {
