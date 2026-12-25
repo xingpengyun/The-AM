@@ -1403,14 +1403,40 @@ export default function PermissionsView() {
                     <h2>新增人员账号</h2>
                     <p>直接开通部门账号，手机号即为登录账号</p>
                   </div>
-                  <button
-                    type="button"
-                    className="scope-close"
-                    aria-label="关闭"
-                    onClick={() => setCreateOpen(false)}
-                  >
-                    ×
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="min-pill-btn border-blue-500/30 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+                      onClick={() => {
+                        const names = ['周维', '林晨', '陈思远', '沈若曦', '许嘉豪', '赵知遥', '宋清欢', '陆明轩']
+                        const prefixes = ['138', '139', '158', '186', '177']
+                        const name = names[Math.floor(Math.random() * names.length)] ?? '周维'
+                        const prefix = prefixes[Math.floor(Math.random() * prefixes.length)] ?? '138'
+                        const tail = String(10000000 + Math.floor(Math.random() * 90000000))
+                        const deptPool = availableDepartments.length > 0 ? availableDepartments : departments
+                        const pickedDept = deptPool[Math.floor(Math.random() * deptPool.length)]?.key ?? departments[0].key
+                        setNewName(name)
+                        setNewPhone(`${prefix}${tail}`)
+                        setNewPassword(DEMO_MEMBER_PASSWORD)
+                        setNewDept(pickedDept)
+                        setNewGender(Math.random() > 0.5 ? 'male' : 'female')
+                        setNewRole('staff')
+                        setNewManagerUsername('')
+                        setNewManagedProvinces([])
+                        toast('已一键填写测试人员信息，可直接创建', 'success')
+                      }}
+                    >
+                      ✨ 一键填写
+                    </button>
+                    <button
+                      type="button"
+                      className="scope-close"
+                      aria-label="关闭"
+                      onClick={() => setCreateOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
 
                 <div className="perm-create-grid">

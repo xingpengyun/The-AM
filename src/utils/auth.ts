@@ -1418,59 +1418,15 @@ export async function ensureSeeded(): Promise<void> {
     dirty = true
   }
 
-  // 自动移除历史默认播种的虚假演示账号，保留原始管理员与所有真实创建账号
-  const withoutDemos = accounts.filter((a) => !SEEDED_DEMO_USERNAMES.has(a.username))
+  // 自动移除历史默认播种的虚假演示账号与内置测试账号，仅保留原始管理员与真实创建的账号
+  const builtinTestUsernames = new Set(BUILTIN_TEST_ACCOUNTS.map((s) => s.username.toLowerCase()))
+  const withoutDemos = accounts.filter(
+    (a) =>
+      !SEEDED_DEMO_USERNAMES.has(a.username) &&
+      !builtinTestUsernames.has(a.username.toLowerCase())
+  )
   if (withoutDemos.length !== accounts.length) {
     accounts = withoutDemos
-    dirty = true
-  }
-
-  // 幂等补种 20 个内置固定测试账号（共用一次 PBKDF2 派生，启动无卡顿，不覆盖已存在账号）
-  const existingUsernames = new Set(accounts.map((a) => a.username.toLowerCase()))
-  const missingSpecs = BUILTIN_TEST_ACCOUNTS.filter(
-    (spec) => !existingUsernames.has(spec.username.toLowerCase())
-  )
-  if (missingSpecs.length > 0) {
-    const sharedSaltBytes = new Uint8Array(SALT_BYTES)
-    crypto.getRandomValues(sharedSaltBytes)
-    const sharedSalt = toBase64(sharedSaltBytes)
-    const sharedHash = await deriveHash(DEMO_MEMBER_PASSWORD, sharedSalt, DEFAULT_ITERATIONS)
-
-    for (const spec of missingSpecs) {
-      let taskIds: string[] | undefined
-      if (spec.role === 'staff') {
-        const rawIds = standardTasks
-          .filter((t) => t.dept === spec.department && !isAdminOnlyTask(t.id))
-          .map((t) => t.id)
-        taskIds =
-          spec.department === 'zhaoshang'
-            ? rawIds.filter((id) => !id.startsWith('zhaoshang:s1:') && !id.startsWith('zhaoshang:s2:'))
-            : rawIds
-      }
-      accounts.push({
-        username: spec.username,
-        displayName: spec.displayName,
-        role: spec.role,
-        department: spec.department,
-        departments: [spec.department],
-        gender: spec.gender,
-        salt: sharedSalt,
-        hash: sharedHash,
-        iterations: DEFAULT_ITERATIONS,
-        permission: 'active',
-        taskIds,
-        modules: defaultModulesFor({
-          role: spec.role,
-          department: spec.department,
-          departments: [spec.department]
-        }),
-        quyuRole: spec.quyuRole,
-        managerUsername: spec.managerUsername,
-        managedProvinces: spec.managedProvinces,
-        createdAt: now,
-        updatedAt: now
-      })
-    }
     dirty = true
   }
 
