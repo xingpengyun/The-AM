@@ -2365,26 +2365,37 @@ export default function MobileCoursePreview({
         ) : dockTab === 'explore' ? (
           /* ==================== Tab 3：探索（可撕开 3D 荣誉通行证 + 学习数据与榜单） ==================== */
           <div className="space-y-5 pt-2">
-            <AchievementPassCard
-              holderName={session?.displayName ?? '授权学员'}
-              storeName={session?.storeName ?? '云阿蛮生烫牛肉米线'}
-              score={learnerRanking.score}
-            />
+            {(() => {
+              const isRootPreview = session?.role === 'admin' && !session?.isExternal
+              return (
+                <>
+                  <AchievementPassCard
+                    holderName={session?.displayName ?? '授权学员'}
+                    storeName={session?.storeName ?? '云阿蛮生烫牛肉米线'}
+                    score={learnerRanking.score}
+                    previewAllUnlocked={isRootPreview}
+                  />
 
-            <StudyCheckinHeatmap
-              totalStudySeconds={learnerRanking.totalStudySeconds}
-              checkedToday={checkedDays.includes(3)}
-              onToggleToday={() =>
-                setCheckedDays((prev) =>
-                  prev.includes(3) ? prev.filter((d) => d !== 3) : [...prev, 3]
-                )
-              }
-              passRate={
-                learnerRanking.coverageRate > 0
-                  ? Math.min(100, Math.max(82, learnerRanking.coverageRate))
-                  : 96
-              }
-            />
+                  <StudyCheckinHeatmap
+                    totalStudySeconds={learnerRanking.totalStudySeconds}
+                    checkedToday={checkedDays.includes(3)}
+                    onToggleToday={() =>
+                      setCheckedDays((prev) =>
+                        prev.includes(3) ? prev.filter((d) => d !== 3) : [...prev, 3]
+                      )
+                    }
+                    demoPreview={isRootPreview}
+                    passRate={
+                      isRootPreview
+                        ? learnerRanking.coverageRate > 0
+                          ? Math.min(100, Math.max(82, learnerRanking.coverageRate))
+                          : 96
+                        : learnerRanking.coverageRate
+                    }
+                  />
+                </>
+              )
+            })()}
 
             <section className="space-y-2.5">
               <div className="flex items-center justify-between px-0.5">

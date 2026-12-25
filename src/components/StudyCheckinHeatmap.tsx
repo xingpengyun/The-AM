@@ -9,6 +9,8 @@ export interface StudyCheckinHeatmapProps {
   onToggleToday: () => void
   /** 课程/考试通过率（0–100） */
   passRate: number
+  /** 仅超级管理员预览模式展示 12 周演示热力图；其他账号展示真实学习打卡数据 */
+  demoPreview?: boolean
 }
 
 interface DayCell {
@@ -24,11 +26,11 @@ const WEEKS = 12
 const TOTAL_DAYS = WEEKS * 7
 
 /** 生成确定性的 12 周（84 天）学习热力图数据，最后一天与真实「今日打卡」状态联动 */
-function buildHeatmapCells(checkedToday: boolean): DayCell[] {
+function buildHeatmapCells(checkedToday: boolean, demoPreview: boolean): DayCell[] {
   const now = new Date()
   const cells: DayCell[] = []
 
-  // 固定节奏种子：让近 12 周呈自然错落的学习热力，并包含近期连续学习记录
+  // 仅超管预览模式使用演示节奏；普通与外部账号完全按真实打卡状态展示
   const pattern = [
     0, 1, 0, 2, 1, 0, 0,
     1, 0, 2, 1, 0, 1, 0,
@@ -52,7 +54,7 @@ function buildHeatmapCells(checkedToday: boolean): DayCell[] {
     const day = d.getDate()
     const isToday = offset === 0
 
-    let level = (pattern[i] ?? 0) as 0 | 1 | 2 | 3
+    let level = (demoPreview ? (pattern[i] ?? 0) : 0) as 0 | 1 | 2 | 3
     if (isToday) {
       level = checkedToday ? 3 : 0
     }
@@ -68,7 +70,7 @@ function buildHeatmapCells(checkedToday: boolean): DayCell[] {
       dateKey: `${d.getFullYear()}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       label: `${month}月${day}日`,
       level,
-      minutes: minutesMap[level],
+      minutes: demoPreview ? minutesMap[level] : 0,
       isToday
     })
   }
@@ -87,11 +89,15 @@ export default function StudyCheckinHeatmap({
   totalStudySeconds,
   checkedToday,
   onToggleToday,
-  passRate
+  passRate,
+  demoPreview = false
 }: StudyCheckinHeatmapProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
 
-  const cells = useMemo(() => buildHeatmapCells(checkedToday), [checkedToday])
+  const cells = useMemo(
+    () => buildHeatmapCells(checkedToday, demoPreview),
+    [checkedToday, demoPreview]
+  )
 
   // 计算连续学习天数（若今日未打卡，从昨日起算，打卡后自动 +1）
   const streakDays = useMemo(() => {
