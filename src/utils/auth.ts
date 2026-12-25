@@ -559,7 +559,7 @@ export function canAccessTask(
   if (targetDept && scope && !scope.includes(targetDept)) return false
 
   if (s.role === 'dept_admin' || s.role === 'region_admin') {
-    return s.taskIds ? s.taskIds.includes(taskId) : true
+    return true
   }
 
   if (isAdminOnlyTask(taskId)) return false

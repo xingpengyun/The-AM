@@ -384,6 +384,10 @@ export default function PermissionsView() {
   }, [taskUser, operatorScope])
 
   function openTaskModal(row: AccountSummary): void {
+    if (row.role === 'admin' || row.role === 'dept_admin' || row.role === 'region_admin') {
+      toast('管理角色默认拥有所属部门全部任务节点权限，无需单独配置', 'info')
+      return
+    }
     const userDepts = row.departments?.length
       ? row.departments
       : row.department
@@ -574,7 +578,7 @@ export default function PermissionsView() {
           newDept === 'quyu' && (allowedRole === 'staff' || allowedRole === 'region_admin')
             ? newManagedProvinces
             : undefined,
-        taskIds: []
+        taskIds: allowedRole === 'staff' ? [] : undefined
       })
       toast(
         created.role === 'dept_admin'
