@@ -1386,27 +1386,31 @@ export default function PermissionsView() {
       {createOpen
         ? createPortal(
             <div
-              className="scope-mask"
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/32 p-4 backdrop-blur-[8px]"
               onClick={(e) => {
                 if (e.target === e.currentTarget) setCreateOpen(false)
               }}
             >
               <form
-                className="scope-modal"
+                className="w-full max-w-[540px] max-h-[90vh] overflow-y-auto rounded-[22px] bg-white/82 p-6 ring-1 ring-inset ring-white/75 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_28px_64px_-16px_rgba(15,23,42,0.24)] dark:bg-[#16161a]/86 dark:ring-white/10 dark:shadow-[0_28px_64px_-12px_rgba(0,0,0,0.78)]"
                 role="dialog"
                 aria-modal="true"
                 aria-label="新增成员账号"
                 onSubmit={(e) => void handleCreateMember(e)}
               >
-                <div className="scope-modal-head">
+                <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h2>新增人员账号</h2>
-                    <p>直接开通部门账号，手机号即为登录账号</p>
+                    <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--neutral-12)]">
+                      新增人员账号
+                    </h2>
+                    <p className="mt-1 text-[12px] text-[var(--neutral-11)]">
+                      开通部门账号，手机号即为登录账号
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
-                      className="min-pill-btn border-blue-500/30 bg-blue-500/10 text-blue-600 hover:bg-blue-500/15 dark:text-blue-300"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-[9px] bg-[var(--primary)]/10 px-3 text-[12px] font-semibold text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/16 active:scale-[0.985]"
                       onClick={() => {
                         const names = ['周维', '林晨', '陈思远', '沈若曦', '许嘉豪', '赵知遥', '宋清欢', '陆明轩']
                         const prefixes = ['138', '139', '158', '186', '177']
@@ -1426,11 +1430,11 @@ export default function PermissionsView() {
                         toast('已一键填写测试人员信息，可直接创建', 'success')
                       }}
                     >
-                      ✨ 一键填写
+                      <span>✨ 一键填写</span>
                     </button>
                     <button
                       type="button"
-                      className="scope-close"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] bg-black/[0.04] text-[15px] text-[var(--neutral-11)] transition-colors hover:bg-black/[0.08] hover:text-[var(--neutral-12)] active:scale-[0.96] dark:bg-white/[0.06] dark:hover:bg-white/[0.12]"
                       aria-label="关闭"
                       onClick={() => setCreateOpen(false)}
                     >
@@ -1439,39 +1443,50 @@ export default function PermissionsView() {
                   </div>
                 </div>
 
-                <div className="perm-create-grid">
-                  <label className="perm-field">
-                    <span>姓名 *</span>
+                <div className="mt-5 grid grid-cols-1 gap-x-3.5 gap-y-4 sm:grid-cols-2">
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      姓名 *
+                    </span>
                     <input
                       required
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
                       placeholder="例如：周维"
+                      className="h-10 w-full rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] text-[var(--neutral-12)] outline-none transition placeholder:text-[var(--neutral-11)]/55 focus:border-[var(--primary)] focus:bg-white focus:ring-2 focus:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus:bg-white/[0.08]"
                     />
                   </label>
 
-                  <label className="perm-field">
-                    <span>手机号（登录账号）*</span>
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      手机号（登录账号）*
+                    </span>
                     <input
                       required
                       value={newPhone}
                       onChange={(e) => setNewPhone(e.target.value)}
                       placeholder="11 位大陆手机号"
+                      className="h-10 w-full rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] tabular-nums text-[var(--neutral-12)] outline-none transition placeholder:text-[var(--neutral-11)]/55 focus:border-[var(--primary)] focus:bg-white focus:ring-2 focus:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus:bg-white/[0.08]"
                     />
                   </label>
 
-                  <label className="perm-field">
-                    <span>初始密码 *</span>
+                  <label className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      初始密码 *
+                    </span>
                     <input
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="至少 6 位"
+                      className="h-10 w-full rounded-[11px] border border-black/[0.08] bg-white/75 px-3.5 text-[13px] tabular-nums text-[var(--neutral-12)] outline-none transition placeholder:text-[var(--neutral-11)]/55 focus:border-[var(--primary)] focus:bg-white focus:ring-2 focus:ring-[var(--primary)]/15 dark:border-white/10 dark:bg-white/[0.05] dark:focus:bg-white/[0.08]"
                     />
                   </label>
 
-                  <div className="perm-field">
-                    <span>所属部门 *</span>
+                  <div className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      所属部门 *
+                    </span>
                     <HandoverSelect
                       value={newDept}
                       options={availableDepartments.map((d) => ({ value: d.key, label: d.name }))}
@@ -1485,21 +1500,41 @@ export default function PermissionsView() {
                     />
                   </div>
 
-                  <div className="perm-field">
-                    <span>性别</span>
-                    <HandoverSelect
-                      value={newGender}
-                      options={[
-                        { value: 'male', label: '男' },
-                        { value: 'female', label: '女' }
-                      ]}
-                      onChange={(val) => setNewGender(val as Gender)}
-                    />
+                  <div className="block space-y-1.5">
+                    <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                      性别
+                    </span>
+                    <div className="grid h-10 grid-cols-2 gap-1 rounded-[11px] bg-black/[0.045] p-1 dark:bg-white/[0.06]">
+                      {(
+                        [
+                          { value: 'male', label: '男' },
+                          { value: 'female', label: '女' }
+                        ] as const
+                      ).map((opt) => {
+                        const active = newGender === opt.value
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setNewGender(opt.value)}
+                            className={`cursor-pointer rounded-[8px] text-[12.5px] font-medium transition-all active:scale-[0.985] ${
+                              active
+                                ? 'bg-white text-[var(--neutral-12)] shadow-xs dark:bg-[#26262b]'
+                                : 'text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
 
                   {isRootAdmin || (session?.role === 'dept_admin' && newDept === 'quyu') ? (
-                    <div className="perm-field">
-                      <span>角色身份</span>
+                    <div className="block space-y-1.5">
+                      <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                        角色身份
+                      </span>
                       <HandoverSelect
                         value={newRole}
                         options={[
@@ -1532,8 +1567,10 @@ export default function PermissionsView() {
                   ) : null}
 
                   {newDept === 'quyu' && newRole === 'staff' && quyuManagers.length > 0 ? (
-                    <div className="perm-field">
-                      <span>直属区域管理</span>
+                    <div className="block space-y-1.5 sm:col-span-2">
+                      <span className="block text-[12px] font-medium text-[var(--neutral-11)]">
+                        直属区域管理
+                      </span>
                       <HandoverSelect
                         value={newManagerUsername}
                         options={quyuManagers.map((m) => ({
@@ -1547,42 +1584,57 @@ export default function PermissionsView() {
                 </div>
 
                 {newDept === 'quyu' && (newRole === 'staff' || newRole === 'region_admin') ? (
-                  <div className="mb-3">
+                  <div className="mt-4">
                     <ProvinceScopePicker
                       value={newManagedProvinces}
                       onChange={setNewManagedProvinces}
                       label={
                         newRole === 'region_admin'
-                          ? '分管区域 / 省份（建店按地区自动分配给该区域经理）'
-                          : '负责区域 / 省份（支持按华南、华东大区或具体省份选择）'
+                          ? '分管区域 / 省份'
+                          : '负责区域 / 省份'
                       }
                     />
                   </div>
                 ) : null}
 
                 {newRole === 'staff' ? (
-                  <label className="perm-inline-check">
-                    <input
-                      type="checkbox"
-                      checked={openTasksAfterCreate}
-                      onChange={(e) => setOpenTasksAfterCreate(e.target.checked)}
-                    />
-                    <span>创建完成后立即打开「任务操作权限」为其勾选可操作任务</span>
-                  </label>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={openTasksAfterCreate}
+                    onClick={() => setOpenTasksAfterCreate((v) => !v)}
+                    className="mt-4 flex w-full cursor-pointer items-center gap-2.5 rounded-[11px] bg-black/[0.035] px-3.5 py-2.5 text-left transition-colors hover:bg-black/[0.055] dark:bg-white/[0.05] dark:hover:bg-white/[0.08]"
+                  >
+                    <span
+                      className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition-colors ${
+                        openTasksAfterCreate
+                          ? 'bg-[var(--primary)] text-white'
+                          : 'border border-black/20 bg-white/80 dark:border-white/25 dark:bg-transparent'
+                      }`}
+                    >
+                      {openTasksAfterCreate ? <Ico name="check" size={11} /> : null}
+                    </span>
+                    <span className="text-[12.5px] text-[var(--neutral-12)]">
+                      创建完成后立即配置「任务操作权限」
+                    </span>
+                  </button>
                 ) : null}
 
-                <div className="scope-foot">
-                  <Button
+                <div className="mt-6 flex items-center justify-end gap-2.5">
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     onClick={() => setCreateOpen(false)}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.05] px-5 text-[13px] font-medium text-[var(--neutral-12)] transition-colors hover:bg-black/[0.09] active:scale-[0.985] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
                   >
                     取消
-                  </Button>
-                  <Button type="submit" size="sm" disabled={creating}>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="inline-flex h-9.5 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--primary)] px-6 text-[13px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-92 active:scale-[0.985] disabled:opacity-50"
+                  >
                     {creating ? '创建中…' : '确认创建'}
-                  </Button>
+                  </button>
                 </div>
               </form>
             </div>,
