@@ -146,6 +146,7 @@ export default function PermissionsView() {
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<PermFilter>('all')
+  const [deptFilter, setDeptFilter] = useState<DepartmentKey | 'all'>('all')
 
   /* 部门范围弹窗状态 */
   const [scopeUser, setScopeUser] = useState<AccountSummary | null>(null)
@@ -239,9 +240,44 @@ export default function PermissionsView() {
     return { total, admins, active, pending, disabled }
   }, [accounts])
 
+  /* 按已开通权限（permission === 'active'，不含原始超管）统计各部门人数 */
+  const deptMemberCounts = useMemo(() => {
+    const counts = new Map<DepartmentKey, number>()
+    for (const d of availableDepartments) counts.set(d.key, 0)
+    for (const acc of accounts) {
+      if (acc.role === 'admin' || acc.permission !== 'active') continue
+      const keys = acc.departments?.length
+        ? acc.departments
+        : acc.department
+          ? [acc.department]
+          : []
+      const unique = new Set(keys)
+      for (const key of unique) {
+        if (counts.has(key)) {
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
+      }
+    }
+    return availableDepartments.map((d) => ({
+      key: d.key,
+      short: d.short,
+      name: d.name,
+      count: counts.get(d.key) ?? 0
+    }))
+  }, [accounts, availableDepartments])
+
   const filteredAccounts = useMemo(() => {
     const query = keyword.trim().toLowerCase()
     return accounts.filter((row) => {
+      if (deptFilter !== 'all') {
+        if (row.role === 'admin') return false
+        const rowDepts = row.departments?.length
+          ? row.departments
+          : row.department
+            ? [row.department]
+            : []
+        if (!rowDepts.includes(deptFilter)) return false
+      }
       if (
         statusFilter === 'admins' &&
         row.role !== 'admin' &&
@@ -268,7 +304,7 @@ export default function PermissionsView() {
         (value) => value.toLowerCase().includes(query)
       )
     })
-  }, [accounts, keyword, statusFilter])
+  }, [accounts, keyword, statusFilter, deptFilter])
 
   function refresh(): void {
     setAccounts(listAccounts())
@@ -743,6 +779,53 @@ export default function PermissionsView() {
               </button>
             ) : null}
           </div>
+        </div>
+
+        {/* 按已开通权限统计的各部门人数分布（点击可快速按部门筛选） */}
+        <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11.5px] font-medium text-[var(--neutral-11)]">部门人数</span>
+          <button
+            type="button"
+            onClick={() => setDeptFilter('all')}
+            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors active:scale-[0.985] ${
+              deptFilter === 'all'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'bg-[var(--neutral-3)] text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
+            }`}
+          >
+            <span>全部部门</span>
+          </button>
+          {deptMemberCounts.map((item) => {
+            const active = deptFilter === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                title={`${item.name}：已开通 ${item.count} 人`}
+                onClick={() => setDeptFilter((prev) => (prev === item.key ? 'all' : item.key))}
+                className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors active:scale-[0.985] ${
+                  active
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : item.count > 0
+                      ? 'bg-[var(--neutral-3)] text-[var(--neutral-12)] hover:bg-[var(--neutral-4)]'
+                      : 'bg-[var(--neutral-3)]/65 text-[var(--neutral-11)] hover:text-[var(--neutral-12)]'
+                }`}
+              >
+                <span>{item.short}</span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    active
+                      ? 'text-white/90'
+                      : item.count > 0
+                        ? 'font-semibold text-[var(--primary)]'
+                        : 'opacity-65'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {/* 移动端卡片式人员权限列表 */}
