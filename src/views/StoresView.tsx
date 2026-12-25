@@ -1340,25 +1340,13 @@ export default function StoresView() {
                     </div>
                   ) : null}
 
-                  {store.address || (canSeeSpecial && store.franchiseeName) || canEditStore ? (
+                  {store.address || (canSeeSpecial && store.franchiseeName) ? (
                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-black/[0.05] pt-3 text-[12px] text-[var(--min-ink-3)] dark:border-white/[0.06]">
                       <span className="truncate">
                         {canSeeSpecial && store.franchiseeName
                           ? `${store.franchiseeName}${store.phone ? ` · ${store.phone}` : ''}`
-                          : store.address || '—'}
+                          : store.address}
                       </span>
-                      {canEditStore ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleDeleteStore(store)
-                          }}
-                          className="shrink-0 rounded-lg px-2 py-0.5 text-[11.5px] font-medium text-[var(--min-coral-ink)] active:bg-[var(--min-coral-soft)]"
-                        >
-                          删除
-                        </button>
-                      ) : null}
                     </div>
                   ) : null}
                 </article>
@@ -1500,19 +1488,6 @@ export default function StoresView() {
                                 </svg>
                                 <span>查看</span>
                               </button>
-                              {canEditStore ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleDeleteStore(store)
-                                  }}
-                                  className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-default)] bg-[var(--bg-surface-subtle)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--min-coral)]/45 hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)] active:scale-[0.985]"
-                                >
-                                  <Ico name="trash" size={12} />
-                                  <span>删除</span>
-                                </button>
-                              ) : null}
                             </div>
                           </td>
                         </tr>
