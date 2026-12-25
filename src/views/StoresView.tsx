@@ -1396,12 +1396,12 @@ export default function StoresView() {
                     </div>
                   ) : null}
 
-                  {store.address || (canSeeSpecial && store.franchiseeName) ? (
+                  {store.address || (canSeeSpecial && store.franchiseeName) || canEditStore ? (
                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-black/[0.05] pt-3 text-[12px] text-[var(--min-ink-3)] dark:border-white/[0.06]">
                       <span className="truncate">
                         {canSeeSpecial && store.franchiseeName
                           ? `${store.franchiseeName}${store.phone ? ` · ${store.phone}` : ''}`
-                          : store.address}
+                          : store.address || '—'}
                       </span>
                       {canEditStore ? (
                         <button
@@ -2606,7 +2606,24 @@ export default function StoresView() {
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-[var(--min-frosted-border)] pt-4">
+            <div className="mt-5 flex items-center justify-between gap-2 border-t border-[var(--min-frosted-border)] pt-4">
+              <div>
+                {editingId && canEditStore ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = stores.find((s) => s.id === editingId)
+                      if (!target) return
+                      setModalOpen(false)
+                      handleDeleteStore(target)
+                    }}
+                    className="rounded-[8px] px-3 py-1.5 text-[12px] font-medium text-[var(--min-coral-ink)] transition-colors hover:bg-[var(--min-coral-soft)]"
+                  >
+                    删除门店
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
               {isViewOnly ? (
                 <>
                   <button
@@ -2651,6 +2668,7 @@ export default function StoresView() {
                   </button>
                 </>
               )}
+              </div>
             </div>
           </form>
         </div>
