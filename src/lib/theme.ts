@@ -59,6 +59,19 @@ function apply(next: Theme): void {
   root.dataset.theme = next
   root.classList.toggle('dark', next === 'dark')
   root.style.colorScheme = next
+
+  const themeBg = next === 'dark' ? '#09090b' : '#ffffff'
+  root.style.backgroundColor = themeBg
+  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (metaTheme) {
+    metaTheme.content = themeBg
+  }
+  const metaStatus = document.querySelector<HTMLMetaElement>(
+    'meta[name="apple-mobile-web-app-status-bar-style"]'
+  )
+  if (metaStatus) {
+    metaStatus.content = next === 'dark' ? 'black-translucent' : 'default'
+  }
 }
 
 function emit(listenersToNotify: Set<() => void>): void {

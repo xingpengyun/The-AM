@@ -764,31 +764,35 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 主体内容容器：首页顶部玻璃胶囊悬浮在滚动区之上，内容可从顶部玻璃与底部 Dock 背后透出 */}
+      {/* 主体内容容器：首页顶部为独立分割的固定顶栏区域（延伸覆盖灵动岛安全区），内容从分割线下方干净滚过 */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
-          <div
-            className={`pointer-events-none inset-x-0 top-0 z-20 ${
+          <header
+            className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white/92 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#09090b]/92 ${
               mode === 'responsive'
-                ? 'fixed mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-[calc(0.65rem+env(safe-area-inset-top,0px))]'
-                : 'absolute px-4 pt-2'
+                ? 'fixed pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5'
+                : 'absolute pt-2 pb-2.5'
             }`}
           >
-            <div className="pointer-events-auto space-y-2.5">
-              {/* CINE·ARCHIVE 极简影廊顶栏 */}
+            <div
+              className={`space-y-2.5 ${
+                mode === 'responsive' ? 'mx-auto w-full max-w-[1160px] px-4 sm:px-6' : 'px-4'
+              }`}
+            >
+              {/* 独立固定顶栏：左侧空间切换器 + 右侧快捷操作 */}
               <div className="flex h-10 items-center justify-between gap-3">
                 {mode === 'responsive' && onExitToAdmin ? (
                   <div
                     role="tablist"
                     aria-label="空间切换"
-                    className="ios-segment inline-flex shrink-0 items-center rounded-full p-1 text-[12px] font-medium"
+                    className="inline-flex shrink-0 items-center rounded-full bg-[#EDE8FF] p-1 text-[12px] font-semibold dark:bg-[#1A1A1D]"
                   >
                     <button
                       type="button"
                       role="tab"
                       aria-selected="false"
                       onClick={onExitToAdmin}
-                      className="rounded-full px-3 py-1 text-[var(--ios-ink-2)] transition-colors hover:text-[var(--ios-ink)] active:scale-95"
+                      className="rounded-full px-3.5 py-1 text-[#5F33E1] transition-colors active:scale-95 dark:text-white/65 dark:hover:text-white"
                     >
                       工作台
                     </button>
@@ -802,7 +806,7 @@ export default function MobileCoursePreview({
                         setCalendarOpen(false)
                         setCourseSortMode('default')
                       }}
-                      className="rounded-full bg-[var(--primary,#4f46e5)] px-3 py-1 text-white shadow-[0_2px_8px_rgba(79,70,229,0.32)]"
+                      className="rounded-full bg-[#5F33E1] px-3.5 py-1 text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.52)]"
                     >
                       阿蛮学院
                     </button>
@@ -818,8 +822,8 @@ export default function MobileCoursePreview({
                     }}
                     className="flex min-w-0 items-baseline gap-1.5 text-left"
                   >
-                    <span className="truncate text-[16px] font-bold tracking-[0.12em] text-[var(--ios-ink)]">
-                      AMAN<span className="text-[var(--primary,#4f46e5)]">·</span>ACADEMY
+                    <span className="truncate text-[16px] font-bold tracking-[0.12em] text-[#24252C] dark:text-white">
+                      AMAN<span className="text-[#5F33E1]">·</span>ACADEMY
                     </span>
                   </button>
                 )}
@@ -838,8 +842,8 @@ export default function MobileCoursePreview({
                     aria-label="搜索课程"
                     className={`grid h-9 w-9 place-items-center rounded-full transition-colors active:scale-90 ${
                       searchOpen || keyword
-                        ? 'bg-[var(--primary,#4f46e5)] text-white'
-                        : 'text-[var(--ios-ink-2)] hover:bg-white/[0.06] hover:text-[var(--ios-ink)]'
+                        ? 'bg-[#5F33E1] text-white'
+                        : 'text-[#6E6A7C] hover:bg-[#EDE8FF] hover:text-[#5F33E1] dark:text-white/70 dark:hover:bg-white/[0.08] dark:hover:text-white'
                     }`}
                   >
                     <Ico name="search" size={17} />
@@ -854,8 +858,8 @@ export default function MobileCoursePreview({
                     aria-label="学习打卡日历"
                     className={`grid h-9 w-9 place-items-center rounded-full transition-colors active:scale-90 ${
                       calendarOpen
-                        ? 'bg-[var(--primary,#4f46e5)] text-white'
-                        : 'text-[var(--ios-ink-2)] hover:bg-white/[0.06] hover:text-[var(--ios-ink)]'
+                        ? 'bg-[#5F33E1] text-white'
+                        : 'text-[#6E6A7C] hover:bg-[#EDE8FF] hover:text-[#5F33E1] dark:text-white/70 dark:hover:bg-white/[0.08] dark:hover:text-white'
                     }`}
                   >
                     <Ico name="calendar" size={17} />
@@ -869,7 +873,7 @@ export default function MobileCoursePreview({
                     }}
                     aria-label="添加课程到主页"
                     title="添加课程"
-                    className="grid h-9 w-9 place-items-center rounded-full text-[var(--ios-ink-2)] transition-colors hover:bg-white/[0.06] hover:text-[var(--ios-ink)] active:scale-90"
+                    className="grid h-9 w-9 place-items-center rounded-full text-[#6E6A7C] transition-colors hover:bg-[#EDE8FF] hover:text-[#5F33E1] active:scale-90 dark:text-white/70 dark:hover:bg-white/[0.08] dark:hover:text-white"
                   >
                     <Ico name="plus" size={18} />
                   </button>
@@ -877,30 +881,30 @@ export default function MobileCoursePreview({
                     type="button"
                     onClick={() => setDockTab('settings')}
                     aria-label="个人中心"
-                    className="ml-0.5 grid h-7 w-7 place-items-center rounded-full bg-white/12 text-[11px] font-semibold text-[var(--primary,#4f46e5)] transition active:scale-90"
+                    className="ml-0.5 grid h-8 w-8 place-items-center rounded-full bg-[#EDE8FF] text-[11.5px] font-bold text-[#5F33E1] transition active:scale-90 dark:bg-[#5F33E1]/25 dark:text-[#c4b5fd]"
                   >
                     {(session?.displayName ?? '阿').slice(0, 1)}
                   </button>
                 </div>
               </div>
 
-              {/* 可展开的极简暗夜搜索条 */}
+              {/* 可展开的搜索条（收拢在固定顶栏区域内） */}
               {searchOpen ? (
-                <div className="flex h-10 items-center gap-2 rounded-full bg-[var(--ios-surface)] px-3.5 shadow-xs backdrop-blur-xl">
-                  <Ico name="search" size={15} className="shrink-0 text-white/45" />
+                <div className="flex h-10 items-center gap-2 rounded-[14px] bg-[#F5F3FF] px-3.5 dark:bg-[#1A1A1D]">
+                  <Ico name="search" size={15} className="shrink-0 text-[#5F33E1]" />
                   <input
                     type="text"
                     autoFocus
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
                     placeholder="搜索课程、分类或课件…"
-                    className="w-full min-w-0 bg-transparent text-[14px] leading-none text-white outline-none placeholder:text-[13px] placeholder:text-white/40"
+                    className="w-full min-w-0 bg-transparent text-[14px] leading-none text-[#24252C] outline-none placeholder:text-[13px] placeholder:text-[#6E6A7C] dark:text-white dark:placeholder:text-white/45"
                   />
                   {keyword ? (
                     <button
                       type="button"
                       onClick={() => setKeyword('')}
-                      className="shrink-0 px-1 text-[13px] text-white/55 hover:text-white"
+                      className="shrink-0 px-1 text-[13px] text-[#5F33E1] dark:text-[#c4b5fd]"
                     >
                       ×
                     </button>
@@ -908,7 +912,7 @@ export default function MobileCoursePreview({
                 </div>
               ) : null}
             </div>
-          </div>
+          </header>
         ) : null}
 
       {/* 主滚动区域（顶部内置动画天气下拉刷新，支持真机触控与预览框鼠标下拉） */}
@@ -920,8 +924,8 @@ export default function MobileCoursePreview({
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
                 !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
-                    ? 'pt-[calc(112px+env(safe-area-inset-top,0px))]'
-                    : 'pt-[calc(62px+env(safe-area-inset-top,0px))]'
+                    ? 'pt-[calc(122px+env(safe-area-inset-top,0px))]'
+                    : 'pt-[calc(72px+env(safe-area-inset-top,0px))]'
                   : 'pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
               }`
             : `px-4 pb-24 space-y-3.5 ${
