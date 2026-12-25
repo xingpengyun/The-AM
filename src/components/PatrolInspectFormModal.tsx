@@ -1,6 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+﻿import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { OpeningPreForm } from '@/components/OpeningPreForm'
+import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
+import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
 import {
   DEFAULT_OFFLINE_CHECKLIST,
   DEFAULT_ONLINE_CHECKLIST,
@@ -38,10 +40,10 @@ export interface PatrolInspectFormModalProps {
 
 const OPENING_DAYS: Array<{ key: OpeningDayKey; label: string }> = [
   { key: 'pre', label: '前置' },
-  { key: 'day1', label: '第1天' },
-  { key: 'day2', label: '第2天' },
-  { key: 'day3', label: '第3天' },
-  { key: 'wrap', label: '收尾' }
+  { key: 'day1', label: '下店前' },
+  { key: 'day2', label: '开业' },
+  { key: 'day3', label: '第二天' },
+  { key: 'wrap', label: '离店收尾' }
 ]
 
 export function PatrolInspectFormModal({
@@ -60,8 +62,6 @@ export function PatrolInspectFormModal({
     OpeningFormSnapshot,
     'day' | 'dayLabel'
   > | null>(null)
-  const [openingDayNote, setOpeningDayNote] = useState('')
-  const [openingDayPhotos, setOpeningDayPhotos] = useState<string[]>([])
 
   const [checklist, setChecklist] = useState<PatrolChecklistItem[]>(() =>
     (category === 'online' ? DEFAULT_ONLINE_CHECKLIST : DEFAULT_OFFLINE_CHECKLIST).map((i) => ({
@@ -72,9 +72,12 @@ export function PatrolInspectFormModal({
   const [issues, setIssues] = useState('')
   const [summary, setSummary] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
+  const [offlineSnap, setOfflineSnap] = useState<OfflinePatrolSnapshot | null>(null)
+  const handleOfflineSnap = useCallback((snap: OfflinePatrolSnapshot) => {
+    setOfflineSnap(snap)
+  }, [])
 
   const photoInputRef = useRef<HTMLInputElement | null>(null)
-  const openingPhotoRef = useRef<HTMLInputElement | null>(null)
 
   const handleOpeningSnap = useCallback(
     (snap: Omit<OpeningFormSnapshot, 'day' | 'dayLabel'>) => {
@@ -134,7 +137,7 @@ export function PatrolInspectFormModal({
         planText: '',
         photos: []
       }
-      const combinedPhotos = openingDay === 'pre' ? baseSnap.photos : openingDayPhotos
+      const combinedPhotos = baseSnap.photos
       const checkedCount =
         baseSnap.basicItems.filter((i) => i.checked).length +
         baseSnap.materialItems.filter((i) => i.checked).length +
@@ -144,10 +147,7 @@ export function PatrolInspectFormModal({
         baseSnap.materialItems.length +
         baseSnap.noticeItems.length
 
-      const openingSummary =
-        openingDay === 'pre'
-          ? `开业前置核对已提交（完成 ${checkedCount}/${totalCount || 14} 项）`
-          : openingDayNote.trim() || `开业日报 · ${dayLabel}已提交`
+      const openingSummary = `开业${dayLabel}核对已提交（完成 ${checkedCount}/${totalCount || 15} 项）`
 
       const report = submitPatrolReport({
         category: 'opening',
@@ -168,7 +168,7 @@ export function PatrolInspectFormModal({
           ...baseSnap,
           day: openingDay,
           dayLabel,
-          daySummary: openingDay === 'pre' ? undefined : openingDayNote.trim()
+          daySummary: baseSnap.planText || undefined
         },
         photos: combinedPhotos
       })
@@ -180,6 +180,37 @@ export function PatrolInspectFormModal({
     const passedCount = checklist.filter((c) => c.passed).length
     const score =
       checklist.length > 0 ? Math.round((passedCount / checklist.length) * 100) : 100
+
+    if (category === 'offline') {
+      const snap = offlineSnap
+      const report = submitPatrolReport({
+        category,
+        storeId: store.id,
+        storeName: store.name,
+        region: store.region,
+        inspectorName,
+        inspectorUsername,
+        patrolDate: store.scheduledDate,
+        checkInType,
+        checkInAt: checkInRecord?.checkedInAt,
+        checkInAddress: checkInRecord?.checkInAddress,
+        checkInPhotoDataUrl: checkInRecord?.checkInPhotoDataUrl,
+        bypassReason: checkInRecord?.applyReason,
+        bypassApprovedBy: checkInRecord?.reviewedBy,
+        score,
+        summary:
+          snap?.summaryText.trim() ||
+          `${PATROL_CATEGORY_BY_KEY[category].moduleLabel}完成（${passedCount}/${checklist.length} 项合格）`,
+        opportunities: snap?.opportunitiesText.trim() || undefined,
+        issues: snap?.issuesText.trim() || undefined,
+        checklist: checklist.map((c) => ({ ...c })),
+        photos: snap?.photos ?? []
+      })
+      onSubmitted(report)
+      onClose()
+      return
+    }
+
     const defaultSummary =
       summary.trim() ||
       (passedCount === checklist.length
@@ -316,83 +347,28 @@ export function PatrolInspectFormModal({
                     onSnapshotChange={handleOpeningSnap}
                   />
                 ) : (
-                  <div className="space-y-5">
-                    <section className="space-y-2">
-                      <h4 className="px-1 text-[12.5px] font-semibold text-[var(--ios-ink-2)]">
-                        {OPENING_DAYS.find((d) => d.key === openingDay)?.label}执行记录
-                      </h4>
-                      <div className="overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
-                        <textarea
-                          rows={6}
-                          value={openingDayNote}
-                          onChange={(e) => setOpeningDayNote(e.target.value)}
-                          placeholder="记录当日出餐效率、人员配合、备料损耗与异常情况…"
-                          className="w-full resize-none bg-transparent px-4 py-3.5 text-[13px] leading-[1.65] text-[var(--ios-ink)] placeholder:text-[var(--ios-ink-3)] focus:outline-none"
-                        />
-                      </div>
-                    </section>
-
-                    <section className="space-y-2">
-                      <div className="flex items-center justify-between px-1">
-                        <h4 className="text-[12.5px] font-semibold text-[var(--ios-ink-2)]">
-                          现场照片
-                        </h4>
-                        <span className="font-mono text-[11px] tabular-nums text-[var(--ios-ink-3)]">
-                          {openingDayPhotos.length} 张
-                        </span>
-                      </div>
-                      <div className="rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] p-3.5 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
-                        <div className="grid grid-cols-3 gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => openingPhotoRef.current?.click()}
-                            className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[var(--ios-border)] bg-[var(--ios-surface-2)] text-[11.5px] font-medium text-[var(--ios-ink-3)] active:scale-[0.97]"
-                          >
-                            <span className="text-[20px] leading-none">+</span>
-                            <span>添加照片</span>
-                          </button>
-                          {openingDayPhotos.map((src, idx) => (
-                            <div
-                              key={idx}
-                              className="relative aspect-square overflow-hidden rounded-2xl"
-                            >
-                              <img
-                                src={src}
-                                alt={`现场照片 ${idx + 1}`}
-                                className="h-full w-full object-cover"
-                              />
-                              <button
-                                type="button"
-                                aria-label="删除照片"
-                                onClick={() =>
-                                  setOpeningDayPhotos((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full bg-black/65 text-[11px] text-white"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                        <input
-                          ref={openingPhotoRef}
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          className="hidden"
-                          onChange={(e) => handleUploadPhotos(e, setOpeningDayPhotos)}
-                        />
-                      </div>
-                    </section>
-                  </div>
+                  <OpeningDayOneForm
+                    key={openingDay}
+                    variant={openingDay}
+                    storeName={store.name}
+                    inspectorName={inspectorName}
+                    defaultDate={store.scheduledDate}
+                    onSnapshotChange={handleOpeningSnap}
+                  />
                 )
+              ) : category === 'offline' ? (
+                <OfflinePatrolForm
+                  storeName={store.name}
+                  patrolDate={store.scheduledDate}
+                  onSnapshotChange={handleOfflineSnap}
+                />
               ) : (
                 <>
                   {/* 线下 / 线上检查清单：分类与状态同一行，正文满宽排版杜绝单字换行 */}
                   <section className="space-y-3">
                     <div className="flex items-center justify-between px-1">
                       <h4 className="text-[12px] font-medium tracking-[0.06em] text-[var(--ios-ink-3)]">
-                        {category === 'offline' ? 'QSC 现场核查' : '线上监控与运营核查'}
+                        线上监控与运营核查
                       </h4>
                       <span className="text-[12px] font-medium tabular-nums text-[#e5c7a3]">
                         {passedCount} / {checklist.length} 合格
@@ -455,12 +431,12 @@ export function PatrolInspectFormModal({
                   {/* 经营机会点 / 问题清单 / 评语 */}
                   <section className="space-y-2">
                     <h4 className="px-1 text-[12.5px] font-semibold text-[var(--ios-ink-2)]">
-                      {category === 'offline' ? '巡店小结与整改项' : '运营建议与异常记录'}
+                      运营建议与异常记录
                     </h4>
                     <div className="divide-y divide-[var(--ios-border)] overflow-hidden rounded-[18px] border border-[var(--ios-border)] bg-[var(--ios-surface)] shadow-[0_6px_18px_-8px_rgba(0,0,0,0.18)]">
                       <div className="px-4 py-3">
                         <span className="block text-[11px] font-medium text-[var(--ios-ink-3)]">
-                          {category === 'offline' ? '经营机会点' : '运营优化建议'}
+                          运营优化建议
                         </span>
                         <textarea
                           rows={2}
@@ -501,7 +477,7 @@ export function PatrolInspectFormModal({
                   <section className="space-y-2">
                     <div className="flex items-center justify-between px-1">
                       <h4 className="text-[12.5px] font-semibold text-[var(--ios-ink-2)]">
-                        {category === 'offline' ? '现场照片' : '监控 / 平台截图'}
+                        监控 / 平台截图
                       </h4>
                       <span className="font-mono text-[11px] tabular-nums text-[var(--ios-ink-3)]">
                         {photos.length} 张

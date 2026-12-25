@@ -770,7 +770,7 @@ export default function MobileCoursePreview({
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
           <header
-            className={`inset-x-0 top-0 z-20 border-b border-black/[0.05] bg-white/95 backdrop-blur-xl dark:border-white/[0.06] dark:bg-[#09090b]/95 ${
+            className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#09090b] ${
               mode === 'responsive'
                 ? 'fixed pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5'
                 : 'absolute pt-2 pb-2.5'
