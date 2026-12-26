@@ -1,10 +1,107 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import type {
   OpeningDayKey,
   PatrolCheckInType,
   PatrolReportRecord
 } from '@/data/patrol-reports'
+import {
+  BACKDROP_TRANSITION,
+  BACKDROP_VARIANTS,
+  MODAL_VARIANTS,
+  SPRING_PANEL
+} from '@/lib/motion'
+
+const MOSAIC_CHECK = new Set(['0,4', '1,3', '2,2', '3,1', '2,0'])
+const MOSAIC_RING_ORDER = [
+  '0,0', '0,1', '0,2', '0,3', '0,4',
+  '1,4', '2,4', '3,4', '4,4',
+  '4,3', '4,2', '4,1', '4,0',
+  '3,0', '2,0', '1,0'
+]
+const MOSAIC_CELLS: Array<{ r: number; c: number; key: string }> = (() => {
+  const list: Array<{ r: number; c: number; key: string }> = []
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      list.push({ r, c, key: `${r},${c}` })
+    }
+  }
+  return list
+})()
+
+function MosaicCheckIndicator({
+  done,
+  spinning = false,
+  size = 18
+}: {
+  done: boolean
+  spinning?: boolean
+  size?: number
+}) {
+  const gap = 1.2
+  const cell = (24 - gap * 4) / 5
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className="relative shrink-0 text-[var(--ink-3)]"
+      aria-hidden="true"
+    >
+      {MOSAIC_CELLS.map(({ r, c, key }) => {
+        const x = c * (cell + gap)
+        const y = r * (cell + gap)
+        const ringIdx = MOSAIC_RING_ORDER.indexOf(key)
+
+        if (spinning) {
+          const isEdge = ringIdx >= 0
+          return (
+            <rect
+              key={key}
+              x={x}
+              y={y}
+              width={cell}
+              height={cell}
+              rx={0.9}
+              fill={isEdge ? '#2563eb' : 'currentColor'}
+              fillOpacity={isEdge ? 0.16 : 0.08}
+            >
+              {isEdge ? (
+                <animate
+                  attributeName="fill-opacity"
+                  values="1;0.55;0.14;0.14;0.14;1"
+                  dur="0.64s"
+                  begin={`${(-ringIdx * (0.64 / MOSAIC_RING_ORDER.length)).toFixed(3)}s`}
+                  repeatCount="indefinite"
+                />
+              ) : null}
+            </rect>
+          )
+        }
+
+        const isCheck = done && MOSAIC_CHECK.has(key)
+        return (
+          <rect
+            key={key}
+            x={x}
+            y={y}
+            width={cell}
+            height={cell}
+            rx={0.9}
+            fill={isCheck ? '#16a34a' : 'currentColor'}
+            fillOpacity={isCheck ? 1 : done ? 0.14 : 0.18}
+            style={{
+              transition: 'fill 160ms ease, fill-opacity 160ms ease',
+              transitionDelay: isCheck ? `${(4 - c) * 28}ms` : '0ms'
+            }}
+          />
+        )
+      })}
+    </svg>
+  )
+}
 
 export const OPENING_TIMELINE_NODES: Array<{
   key: OpeningDayKey
@@ -32,33 +129,20 @@ export interface OpeningStoreGroup {
 }
 
 function shortTimeLabel(submittedAt: string): string {
-  // "2026-12-26 14:43:22" -> "12-26 14:43"
   const m = submittedAt.match(/\d{4}-(\d{2}-\d{2})\s+(\d{2}:\d{2})/)
   return m ? `${m[1]} ${m[2]}` : submittedAt
 }
 
-function checkInBadgeMeta(type: PatrolCheckInType): { label: string; className: string } {
+function checkInLabel(type: PatrolCheckInType): string {
   switch (type) {
     case 'gps':
-      return {
-        label: '定位打卡',
-        className: 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-      }
+      return '定位打卡'
     case 'test_quick':
-      return {
-        label: '测试打卡',
-        className: 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-      }
+      return '测试打卡'
     case 'approved_bypass':
-      return {
-        label: '上级特批免打卡',
-        className: 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-      }
+      return '特批免打卡'
     default:
-      return {
-        label: '线上免打卡',
-        className: 'bg-[var(--neutral-3)] text-[var(--ink-2)]'
-      }
+      return '线上免打卡'
   }
 }
 
@@ -71,260 +155,376 @@ export function OpeningStoreTimelineCard({
   canDelete: boolean
   onDeleteReport: (rep: PatrolReportRecord) => void
 }) {
-  const [selectedDay, setSelectedDay] = useState<OpeningDayKey | null>(null)
-  const activeReport = selectedDay ? group.stages[selectedDay] ?? null : null
-  const checkBadge = checkInBadgeMeta(group.latestCheckInType)
+  const [modalDay, setModalDay] = useState<OpeningDayKey | null>(null)
+  const [spinningDay, setSpinningDay] = useState<OpeningDayKey | null>(null)
+  const spinTimerRef = useRef<number | null>(null)
+  const activeReport = modalDay ? group.stages[modalDay] ?? null : null
   const allDone = group.submittedCount >= OPENING_TIMELINE_NODES.length
 
-  // 计算连线点亮进度（以最远已提交节点为准）
-  const furthestSubmittedIdx = OPENING_TIMELINE_NODES.reduce(
-    (maxIdx, node, idx) => (group.stages[node.key] ? idx : maxIdx),
-    -1
-  )
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) {
+        window.clearTimeout(spinTimerRef.current)
+      }
+    }
+  }, [])
 
-  return (
-    <article className="rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)]">
-      {/* 顶部门店摘要 */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
-              开店报告
-            </span>
-            <h3 className="truncate text-[14.5px] font-bold text-[var(--ink)]">
-              {group.storeName}
-            </h3>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${checkBadge.className}`}
-            >
-              {checkBadge.label}
-            </span>
-          </div>
+  const handleOpenNode = (day: OpeningDayKey) => {
+    if (spinTimerRef.current !== null) {
+      window.clearTimeout(spinTimerRef.current)
+    }
+    setSpinningDay(day)
+    spinTimerRef.current = window.setTimeout(() => {
+      spinTimerRef.current = null
+      setSpinningDay(null)
+      setModalDay(day)
+    }, 340)
+  }
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] tabular-nums text-[var(--ink-3)]">
-            <span>督导：{group.inspectorName}</span>
-            <span>区域：{group.region}</span>
-            <span>巡检日期：{group.patrolDate}</span>
-            <span>最新提交：{group.latestSubmittedAt}</span>
-          </div>
-        </div>
+  useEffect(() => {
+    if (!modalDay) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalDay(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modalDay])
 
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            className={`rounded-full px-2.5 py-1 font-mono text-[11.5px] font-bold tabular-nums ${
-              allDone
-                ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                : 'bg-[var(--primary)]/10 text-[var(--primary)]'
-            }`}
-          >
-            {group.submittedCount} / {OPENING_TIMELINE_NODES.length}
-          </span>
-        </div>
-      </div>
+  // 若当前查看的节点被删除，自动切到另一个已提交节点或关闭弹窗
+  useEffect(() => {
+    if (modalDay && !group.stages[modalDay]) {
+      const next = OPENING_TIMELINE_NODES.find((n) => group.stages[n.key])
+      setModalDay(next ? next.key : null)
+    }
+  }, [group.stages, modalDay])
 
-      {/* 五节点一条线进度条：已提交节点点亮，点击节点查看提交详情 */}
-      <div className="mt-4 pt-1">
-        <div className="relative grid grid-cols-5">
-          {/* 底层灰色轨道线（连接第 1 个节点中心到第 5 个节点中心） */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-[14px] left-[10%] right-[10%] h-[2px] rounded-full bg-[var(--neutral-4)] dark:bg-white/10"
-          />
-          {/* 已完成段高亮轨道线 */}
-          {furthestSubmittedIdx > 0 ? (
-            <div
-              aria-hidden
-              style={{ width: `${(furthestSubmittedIdx / 4) * 80}%` }}
-              className="pointer-events-none absolute top-[14px] left-[10%] h-[2px] rounded-full bg-[var(--primary)] transition-all duration-300"
-            />
-          ) : null}
-
-          {OPENING_TIMELINE_NODES.map((node) => {
-            const rep = group.stages[node.key]
-            const submitted = Boolean(rep)
-            const isSelected = selectedDay === node.key && submitted
-
-            return (
-              <button
-                key={node.key}
-                type="button"
-                disabled={!submitted}
-                onClick={() => {
-                  if (!submitted) return
-                  setSelectedDay((cur) => (cur === node.key ? null : node.key))
-                }}
-                className={`group relative z-10 flex flex-col items-center px-1 text-center transition ${
-                  submitted ? 'cursor-pointer' : 'cursor-default'
-                }`}
-              >
-                <span
-                  className={`grid h-7 w-7 place-items-center rounded-full text-[11px] font-bold tabular-nums transition-all ${
-                    submitted
-                      ? isSelected
-                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] ring-4 ring-[var(--primary)]/20'
-                        : 'bg-[var(--primary)] text-[var(--primary-foreground)] group-hover:scale-105 group-hover:ring-4 group-hover:ring-[var(--primary)]/15'
-                      : 'border border-[var(--neutral-7)] bg-[var(--neutral-2)] text-[var(--ink-3)]'
-                  }`}
-                >
-                  {submitted ? <Ico name="check" size={13} /> : node.index}
-                </span>
-
-                <span
-                  className={`mt-1.5 text-[12px] font-semibold transition-colors ${
-                    isSelected
-                      ? 'text-[var(--primary)]'
-                      : submitted
-                        ? 'text-[var(--ink)] group-hover:text-[var(--primary)]'
-                        : 'text-[var(--ink-3)]'
-                  }`}
-                >
-                  {node.label}
-                </span>
-
-                <span className="mt-0.5 h-3.5 font-mono text-[10.5px] tabular-nums text-[var(--ink-3)]">
-                  {rep ? shortTimeLabel(rep.submittedAt) : '未提交'}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 点击已提交节点后，在同底面展开该节点提交的完整资料 */}
+  const modalContent = (
+    <AnimatePresence>
       {activeReport ? (
-        <div className="mt-4 space-y-3 border-t border-[var(--line-soft)] pt-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
-              <span className="font-bold text-[var(--primary)]">
-                {OPENING_TIMELINE_NODES.find((n) => n.key === selectedDay)?.label ??
-                  activeReport.openingData?.dayLabel}
-              </span>
-              <span className="text-[var(--ink-3)]">·</span>
-              <span className="text-[var(--ink-2)]">{activeReport.summary}</span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {canDelete ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteReport(activeReport)
-                    setSelectedDay(null)
-                  }}
-                  aria-label="删除该节点提交记录"
-                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-[var(--ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500"
-                >
-                  <Ico name="trash" size={12} />
-                  <span>删除</span>
-                </button>
-              ) : null}
+        <motion.div
+          key="opening-detail-backdrop"
+          variants={BACKDROP_VARIANTS}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          transition={BACKDROP_TRANSITION}
+          onClick={() => setModalDay(null)}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+        >
+          <motion.div
+            key="opening-detail-panel"
+            variants={MODAL_VARIANTS}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            transition={SPRING_PANEL}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${group.storeName}开店报告详情`}
+            className="flex max-h-[84vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[22px] bg-[var(--surface)] shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28)] dark:bg-[#1a1a1d] dark:shadow-[0_24px_64px_-16px_rgba(0,0,0,0.75)]"
+          >
+            {/* 弹窗头部 */}
+            <header className="flex shrink-0 items-start justify-between gap-3 px-6 pt-5 pb-3.5">
+              <div className="min-w-0">
+                <h3 className="truncate text-[16px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                  {group.storeName}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
+                  <span>{activeReport.inspectorName}</span>
+                  <span>·</span>
+                  <span>{activeReport.region}</span>
+                  <span>·</span>
+                  <span>{activeReport.submittedAt}</span>
+                  <span>·</span>
+                  <span>{checkInLabel(activeReport.checkInType)}</span>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setSelectedDay(null)}
-                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-semibold text-[var(--ink-2)] transition hover:bg-[var(--neutral-3)] hover:text-[var(--ink)]"
+                onClick={() => setModalDay(null)}
+                aria-label="关闭"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--ink-3)] transition hover:bg-[var(--neutral-3)] hover:text-[var(--ink)] active:scale-95"
               >
-                <span>收起</span>
-                <Ico name="chevron-down" size={12} className="rotate-180" />
+                <Ico name="plus" size={16} className="rotate-45" />
               </button>
-            </div>
-          </div>
+            </header>
 
-          {activeReport.checkInType !== 'none_required' ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[var(--ink-3)]">
-              <span>提交时间：{activeReport.submittedAt}</span>
-              {activeReport.checkInAt ? <span>打卡时间：{activeReport.checkInAt}</span> : null}
-              {activeReport.checkInAddress ? (
-                <span>定位：{activeReport.checkInAddress}</span>
-              ) : null}
-              {activeReport.bypassReason ? (
-                <span>特批原因：{activeReport.bypassReason}</span>
-              ) : null}
-              {activeReport.bypassApprovedBy ? (
-                <span>批准人：{activeReport.bypassApprovedBy}</span>
-              ) : null}
-            </div>
-          ) : null}
+            {/* 弹窗内 5 节点快捷切换栏 */}
+            <nav className="flex shrink-0 items-center gap-5 overflow-x-auto border-b border-[var(--line-soft)] px-6 pt-1">
+              {OPENING_TIMELINE_NODES.map((node) => {
+                const submitted = Boolean(group.stages[node.key])
+                const active = modalDay === node.key
+                return (
+                  <button
+                    key={node.key}
+                    type="button"
+                    disabled={!submitted}
+                    onClick={() => {
+                      if (submitted) setModalDay(node.key)
+                    }}
+                    className={`relative shrink-0 py-2.5 text-[12.5px] font-semibold leading-none transition-colors ${
+                      active
+                        ? 'text-[var(--primary)]'
+                        : submitted
+                          ? 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                          : 'cursor-not-allowed text-[var(--ink-3)]/45'
+                    }`}
+                  >
+                    <span>{node.label}</span>
+                    {active ? (
+                      <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--primary)]" />
+                    ) : null}
+                  </button>
+                )
+              })}
+            </nav>
 
-          {activeReport.openingData ? (
-            <div className="space-y-3">
-              {activeReport.openingData.day === 'pre' ? (
-                <>
-                  {(
-                    [
-                      { title: '基础事项核对', items: activeReport.openingData.basicItems },
-                      { title: '物料核对', items: activeReport.openingData.materialItems },
-                      { title: '提前告知事项', items: activeReport.openingData.noticeItems }
-                    ] as const
-                  ).map((sec) =>
-                    sec.items.length > 0 ? (
-                      <div key={sec.title} className="space-y-1.5">
-                        <h4 className="text-[12px] font-bold text-[var(--ink)]">{sec.title}</h4>
-                        <div className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)]">
-                          {sec.items.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex items-start justify-between gap-3 py-2 text-[12px]"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium text-[var(--ink)]">{item.title}</div>
-                                {item.text && item.text !== item.title ? (
-                                  <div className="mt-0.5 whitespace-pre-line text-[11.5px] leading-relaxed text-[var(--ink-3)]">
-                                    {item.text}
+            {/* 弹窗滚动主体：同底面极细分割线 */}
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                <span className="font-semibold text-[var(--ink)]">{activeReport.summary}</span>
+                {activeReport.checkInAddress ? (
+                  <span className="text-[11.5px] text-[var(--ink-3)]">
+                    {activeReport.checkInAddress}
+                  </span>
+                ) : null}
+              </div>
+
+              {activeReport.bypassReason || activeReport.bypassApprovedBy ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--line-soft)] pt-3 text-[12px] text-[var(--ink-2)]">
+                  {activeReport.bypassReason ? (
+                    <span>特批原因：{activeReport.bypassReason}</span>
+                  ) : null}
+                  {activeReport.bypassApprovedBy ? (
+                    <span>批准人：{activeReport.bypassApprovedBy}</span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {activeReport.openingData ? (
+                <div className="space-y-4">
+                  {activeReport.openingData.day === 'pre' ? (
+                    <>
+                      {(
+                        [
+                          { title: '基础事项核对', items: activeReport.openingData.basicItems },
+                          { title: '物料核对', items: activeReport.openingData.materialItems },
+                          { title: '提前告知事项', items: activeReport.openingData.noticeItems }
+                        ] as const
+                      ).map((sec) =>
+                        sec.items.length > 0 ? (
+                          <div key={sec.title} className="space-y-1.5">
+                            <h4 className="text-[12px] font-bold text-[var(--ink-2)]">
+                              {sec.title}
+                            </h4>
+                            <div className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)]">
+                              {sec.items.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="flex items-start justify-between gap-3 py-2.5 text-[12.5px]"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-medium text-[var(--ink)]">
+                                      {item.title}
+                                    </div>
+                                    {item.text && item.text !== item.title ? (
+                                      <div className="mt-0.5 whitespace-pre-line text-[12px] leading-relaxed text-[var(--ink-3)]">
+                                        {item.text}
+                                      </div>
+                                    ) : null}
                                   </div>
-                                ) : null}
-                              </div>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                                  item.checked
-                                    ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                                    : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                }`}
-                              >
-                                {item.checked ? '已完成' : '未完成'}
-                              </span>
+                                  <span
+                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                                      item.checked
+                                        ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                        : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                    }`}
+                                  >
+                                    {item.checked ? '已完成' : '未完成'}
+                                  </span>
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null
-                  )}
+                          </div>
+                        ) : null
+                      )}
 
-                  {activeReport.openingData.planText ? (
-                    <div className="space-y-1 border-t border-[var(--line-soft)] pt-2.5">
-                      <h4 className="text-[12px] font-bold text-[var(--ink)]">明日下店安排</h4>
-                      <pre className="whitespace-pre-wrap font-sans text-[12px] leading-relaxed text-[var(--ink-2)]">
-                        {activeReport.openingData.planText}
+                      {activeReport.openingData.planText ? (
+                        <div className="space-y-1.5 border-t border-[var(--line-soft)] pt-3">
+                          <h4 className="text-[12px] font-bold text-[var(--ink-2)]">
+                            明日下店安排
+                          </h4>
+                          <pre className="whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-[var(--ink)]">
+                            {activeReport.openingData.planText}
+                          </pre>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : activeReport.openingData.daySummary ? (
+                    <div className="border-t border-[var(--line-soft)] pt-3">
+                      <pre className="whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-[var(--ink)]">
+                        {activeReport.openingData.daySummary}
                       </pre>
                     </div>
                   ) : null}
-                </>
-              ) : activeReport.openingData.daySummary ? (
-                <pre className="whitespace-pre-wrap font-sans text-[12px] leading-relaxed text-[var(--ink-2)]">
-                  {activeReport.openingData.daySummary}
-                </pre>
+                </div>
+              ) : null}
+
+              {activeReport.photos.length > 0 ? (
+                <div className="space-y-2 border-t border-[var(--line-soft)] pt-3">
+                  <h4 className="text-[12px] font-bold text-[var(--ink-2)]">
+                    现场照片 / 截图（{activeReport.photos.length}）
+                  </h4>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {activeReport.photos.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`巡检附件 ${idx + 1}`}
+                        className="aspect-square w-full rounded-xl object-cover"
+                      />
+                    ))}
+                  </div>
+                </div>
               ) : null}
             </div>
-          ) : null}
 
-          {activeReport.photos.length > 0 ? (
-            <div className="space-y-1.5 border-t border-[var(--line-soft)] pt-2.5">
-              <h4 className="text-[12px] font-bold text-[var(--ink)]">
-                现场照片 / 截图（{activeReport.photos.length}）
-              </h4>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                {activeReport.photos.map((src, idx) => (
-                  <img
-                    key={idx}
-                    src={src}
-                    alt={`巡检附件 ${idx + 1}`}
-                    className="aspect-square w-full rounded-xl object-cover"
-                  />
-                ))}
+            {/* 弹窗底栏 */}
+            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] px-6 py-3">
+              <div>
+                {canDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteReport(activeReport)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold text-[var(--ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500"
+                  >
+                    <Ico name="trash" size={13} />
+                    <span>删除该节点记录</span>
+                  </button>
+                ) : null}
               </div>
-            </div>
-          ) : null}
-        </div>
+              <button
+                type="button"
+                onClick={() => setModalDay(null)}
+                className="inline-flex h-8 items-center rounded-full bg-[var(--neutral-3)] px-4 text-[12px] font-semibold text-[var(--ink)] transition hover:opacity-90 active:scale-[0.985]"
+              >
+                关闭
+              </button>
+            </footer>
+          </motion.div>
+        </motion.div>
       ) : null}
-    </article>
+    </AnimatePresence>
+  )
+
+  return (
+    <>
+      <article className="rounded-2xl bg-[var(--neutral-2)] px-4 py-3.5 shadow-[var(--shadow-sm)]">
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+          {/* 左侧：干净紧凑的门店信息 */}
+          <div className="min-w-0 lg:max-w-[300px] lg:shrink-0">
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-[14px] font-bold text-[var(--ink)]">
+                {group.storeName}
+              </h3>
+              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-3)]">
+                {group.patrolDate}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--ink-3)]">
+              <span>{group.inspectorName}</span>
+              <span>·</span>
+              <span className="truncate">{group.region}</span>
+              <span>·</span>
+              <span>{checkInLabel(group.latestCheckInType)}</span>
+            </div>
+          </div>
+
+          {/* 右侧：纤细紧凑的一条线 5 节点进度，点击已亮节点弹窗查看 */}
+          <div className="flex min-w-0 flex-1 items-center gap-3 lg:justify-end">
+            <div className="flex w-full max-w-[520px] items-center">
+              {OPENING_TIMELINE_NODES.map((node, idx) => {
+                const rep = group.stages[node.key]
+                const submitted = Boolean(rep)
+                const nextNode = OPENING_TIMELINE_NODES[idx + 1]
+                const nextSubmitted = nextNode ? Boolean(group.stages[nextNode.key]) : false
+
+                return (
+                  <div
+                    key={node.key}
+                    className={`flex items-center ${idx < OPENING_TIMELINE_NODES.length - 1 ? 'flex-1' : 'shrink-0'}`}
+                  >
+                    <button
+                      type="button"
+                      disabled={!submitted}
+                      title={
+                        rep
+                          ? `${node.label} · ${shortTimeLabel(rep.submittedAt)}（点击查看）`
+                          : `${node.label} · 未提交`
+                      }
+                      onClick={() => {
+                        if (submitted) handleOpenNode(node.key)
+                      }}
+                      className={`group flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 transition ${
+                        submitted
+                          ? 'cursor-pointer hover:bg-[var(--neutral-3)]/70 active:scale-[0.97]'
+                          : 'cursor-default'
+                      }`}
+                    >
+                      <span
+                        className={`grid h-6 w-6 place-items-center rounded-[7px] transition-colors ${
+                          spinningDay === node.key
+                            ? 'bg-blue-500/10'
+                            : submitted
+                              ? 'bg-emerald-500/[0.09] group-hover:bg-emerald-500/[0.15]'
+                              : ''
+                        }`}
+                      >
+                        <MosaicCheckIndicator
+                          done={submitted}
+                          spinning={spinningDay === node.key}
+                          size={16}
+                        />
+                      </span>
+                      <span
+                        className={`whitespace-nowrap text-[12px] font-semibold transition-colors ${
+                          submitted ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]/70'
+                        }`}
+                      >
+                        {node.label}
+                      </span>
+                    </button>
+
+                    {idx < OPENING_TIMELINE_NODES.length - 1 ? (
+                      <div
+                        aria-hidden
+                        className={`mx-1 h-[1.5px] min-w-[12px] flex-1 rounded-full transition-colors ${
+                          submitted && nextSubmitted
+                            ? 'bg-[#16a34a]'
+                            : submitted
+                              ? 'bg-[#16a34a]/35'
+                              : 'bg-[var(--neutral-4)] dark:bg-white/10'
+                        }`}
+                      />
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+
+            <span
+              className={`shrink-0 font-mono text-[11.5px] font-bold tabular-nums ${
+                allDone ? 'text-[var(--min-mint-ink)]' : 'text-[var(--primary)]'
+              }`}
+            >
+              {group.submittedCount}/{OPENING_TIMELINE_NODES.length}
+            </span>
+          </div>
+        </div>
+      </article>
+
+      {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null}
+    </>
   )
 }

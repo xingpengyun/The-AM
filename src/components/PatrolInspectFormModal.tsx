@@ -212,11 +212,12 @@ export function PatrolInspectFormModal({
       return
     }
 
+    const isSelfCheck = templateMode === 'self_check'
     const defaultSummary =
       summary.trim() ||
       (passedCount === checklist.length
-        ? `${PATROL_CATEGORY_BY_KEY[category].moduleLabel}全项合格`
-        : `${PATROL_CATEGORY_BY_KEY[category].moduleLabel}完成，${checklist.length - passedCount} 项待整改`)
+        ? `${isSelfCheck ? '门店自检' : PATROL_CATEGORY_BY_KEY[category].moduleLabel}全项合格`
+        : `${isSelfCheck ? '门店自检' : PATROL_CATEGORY_BY_KEY[category].moduleLabel}完成，${checklist.length - passedCount} 项待整改`)
 
     const report = submitPatrolReport({
       category,
@@ -237,6 +238,7 @@ export function PatrolInspectFormModal({
       opportunities: opportunities.trim() || undefined,
       issues: issues.trim() || undefined,
       checklist: checklist.map((c) => ({ ...c })),
+      isSelfCheck: isSelfCheck || undefined,
       photos
     })
     onSubmitted(report)
@@ -267,32 +269,32 @@ export function PatrolInspectFormModal({
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 36, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-[93%] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] bg-[var(--ios-bg,#F2F2F7)] text-left text-[var(--ios-ink)] shadow-[0_-18px_48px_rgba(0,0,0,0.28)]"
+            className="flex h-[93%] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] bg-[var(--ios-bg,var(--neutral-1))] text-left text-[var(--ios-ink,var(--min-ink))] shadow-[0_-18px_48px_rgba(0,0,0,0.22)]"
           >
-            {/* 顶部拉手 + 吸顶导航头 */}
-            <header className="shrink-0 bg-[var(--ios-bg,#0e0e11)] px-5 pt-3 pb-4">
-              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/18" />
+            {/* 顶部拉手 + 吸顶导航头（与页面深浅主题完全同源） */}
+            <header className="shrink-0 border-b border-[var(--ios-border,var(--line-soft))] bg-[var(--ios-surface,var(--surface))] px-5 pt-3 pb-4">
+              <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5">
-                    <h3 className="text-[20px] font-semibold tracking-tight text-[var(--ios-ink)]">
+                    <h3 className="text-[19px] font-bold tracking-tight text-[var(--ios-ink,var(--min-ink))]">
                       {meta.moduleLabel}
                     </h3>
                     {category !== 'opening' ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${
                           liveScore >= 90
-                            ? 'bg-emerald-500/14 text-emerald-300'
+                            ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-300'
                             : liveScore >= 80
-                              ? 'bg-[#2c231a] text-[#e5c7a3]'
-                              : 'bg-rose-500/16 text-rose-300'
+                              ? 'bg-amber-500/14 text-amber-600 dark:text-amber-300'
+                              : 'bg-rose-500/14 text-rose-600 dark:text-rose-300'
                         }`}
                       >
                         {liveScore} 分
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-1 truncate text-[12.5px] text-[var(--ios-ink-3)]">
+                  <p className="mt-1 truncate text-[12.5px] text-[var(--ios-ink-3,var(--min-ink-3))]">
                     {store.name} · {store.scheduledDate}
                   </p>
                 </div>
@@ -300,15 +302,15 @@ export function PatrolInspectFormModal({
                   type="button"
                   onClick={onClose}
                   aria-label="关闭"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] text-[16px] font-normal text-[var(--ios-ink-2)] transition active:scale-90"
+                  className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[16px] font-normal text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
                 >
                   ×
                 </button>
               </div>
 
-              {/* 开店巡检 5 阶段一体式 iOS 分段控制器 */}
+              {/* 开店巡检 5 阶段分段控制器 */}
               {category === 'opening' ? (
-                <div className="mt-3 grid grid-cols-5 rounded-[13px] border border-[var(--ios-border)] bg-[var(--ios-surface-2)] p-1">
+                <div className="mt-3 grid grid-cols-5 rounded-[12px] bg-[var(--ios-surface-2,var(--neutral-3))] p-1">
                   {OPENING_DAYS.map((d) => {
                     const active = openingDay === d.key
                     return (
@@ -318,15 +320,15 @@ export function PatrolInspectFormModal({
                         onClick={() => setOpeningDay(d.key)}
                         className={`relative rounded-[9px] py-1.5 text-[12px] font-semibold transition-colors ${
                           active
-                            ? 'text-[var(--ios-lime-ink,#090b14)]'
-                            : 'text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
+                            ? 'text-[var(--ios-lime-ink,#ffffff)]'
+                            : 'text-[var(--ios-ink-2,var(--min-ink-2))] hover:text-[var(--ios-ink,var(--min-ink))]'
                         }`}
                       >
                         {active ? (
                           <motion.span
                             layoutId="patrol-opening-day-pill"
                             transition={SPRING_PILL}
-                            className="absolute inset-0 rounded-[9px] bg-[var(--ios-lime)] shadow-xs"
+                            className="absolute inset-0 rounded-[9px] bg-[var(--ios-lime,var(--primary))] shadow-xs"
                           />
                         ) : null}
                         <span className="relative z-10">{d.label}</span>

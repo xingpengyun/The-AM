@@ -31,7 +31,8 @@ export function OfflineConfigEditor({
   specialDishes,
   onChangeOpportunities,
   onChangeQsc,
-  onChangeDishes
+  onChangeDishes,
+  onCommitSave
 }: {
   opportunities: OfflineOpportunityDef[]
   qscItems: QscCheckItemDef[]
@@ -39,6 +40,7 @@ export function OfflineConfigEditor({
   onChangeOpportunities: (next: OfflineOpportunityDef[]) => void
   onChangeQsc: (next: QscCheckItemDef[]) => void
   onChangeDishes: (next: SpecialFocusDishDef[]) => void
+  onCommitSave?: () => void
 }) {
   const [subTab, setSubTab] = useState<OfflineSubTab>('opportunities')
   const [activeOppGroup, setActiveOppGroup] = useState<OfflineOpportunityGroupKey>('cost')
@@ -259,11 +261,25 @@ export function OfflineConfigEditor({
                         />
                         <button
                           type="button"
-                          onClick={() => setEditingId(null)}
-                          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[8px] bg-[var(--primary)] px-3 text-[12px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985]"
+                          onClick={() => {
+                            setEditingId(null)
+                            onCommitSave?.()
+                          }}
+                          className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985]"
                         >
-                          <Ico name="check" size={12} />
+                          <Ico name="check" size={11} />
                           <span>完成</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={visibleOpps.length <= 1}
+                          onClick={() =>
+                            onChangeOpportunities(opportunities.filter((row) => row.id !== item.id))
+                          }
+                          aria-label="删除"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
+                        >
+                          <Ico name="trash" size={13} />
                         </button>
                       </div>
                       <div className="pl-8">
@@ -288,23 +304,19 @@ export function OfflineConfigEditor({
                       <span className="mt-0.5 w-6 shrink-0 font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
                         {String(idx + 1).padStart(2, '0')}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(item.id)}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <div className="text-[13px] font-semibold text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]">
+                      <div className="min-w-0 flex-1 text-left">
+                        <div className="text-[13px] font-semibold text-[var(--min-ink)]">
                           {item.title}
                         </div>
                         <div className="mt-1 text-[12px] leading-relaxed text-[var(--min-ink-3)]">
                           {item.desc}
                         </div>
-                      </button>
+                      </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => setEditingId(item.id)}
-                          className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10 active:scale-[0.97]"
+                          className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10 active:scale-[0.97]"
                         >
                           <Ico name="blueprint-pen" size={12} />
                           <span>编辑</span>
@@ -363,12 +375,12 @@ export function OfflineConfigEditor({
         </div>
       ) : subTab === 'qsc' ? (
         <div className="space-y-3">
-          <div className="hidden items-center gap-2 border-b border-[var(--line-soft)] px-1 pb-2 text-[11px] font-semibold text-[var(--min-ink-3)] sm:grid sm:grid-cols-[26px_minmax(0,1fr)_96px_118px_124px]">
+          <div className="hidden items-center gap-2 border-b border-[var(--line-soft)] px-1 pb-2 text-[11px] font-semibold text-[var(--min-ink-3)] sm:grid sm:grid-cols-[26px_minmax(0,1fr)_96px_118px_auto]">
             <span>#</span>
             <span>检查项名称</span>
             <span>严重程度</span>
             <span>整改期限</span>
-            <span className="text-right">操作</span>
+            <span className="w-[140px] text-right">操作</span>
           </div>
           <div className="divide-y divide-[var(--line-soft)]">
             {visibleQsc.map((item, idx) => {
@@ -376,7 +388,7 @@ export function OfflineConfigEditor({
               return (
                 <div
                   key={item.id}
-                  className="group grid items-center gap-2 py-2.5 sm:grid-cols-[26px_minmax(0,1fr)_96px_118px_124px]"
+                  className="group grid items-center gap-2 py-2.5 sm:grid-cols-[26px_minmax(0,1fr)_96px_118px_auto]"
                 >
                   <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
                     {String(idx + 1).padStart(2, '0')}
@@ -398,13 +410,9 @@ export function OfflineConfigEditor({
                       className="h-8 min-w-0 rounded-[8px] border border-[var(--primary)]/50 bg-transparent px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
                     />
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(item.id)}
-                      className="min-w-0 truncate text-left text-[12.5px] font-medium text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]"
-                    >
+                    <span className="min-w-0 truncate text-left text-[12.5px] font-medium text-[var(--min-ink)]">
                       {item.title}
-                    </button>
+                    </span>
                   )}
                   <HandoverSelect
                     size="sm"
@@ -436,20 +444,19 @@ export function OfflineConfigEditor({
                       className="h-8 rounded-[8px] border border-[var(--neutral-7)] bg-transparent px-2 text-[12px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none"
                     />
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(item.id)}
-                      className="truncate text-left text-[12px] text-[var(--min-ink-2)]"
-                    >
+                    <span className="truncate text-left text-[12px] text-[var(--min-ink-2)]">
                       {item.deadline}
-                    </button>
+                    </span>
                   )}
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
                     {isEditing ? (
                       <button
                         type="button"
-                        onClick={() => setEditingId(null)}
-                        className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-[var(--primary)] px-2 text-[11px] font-semibold text-[var(--primary-foreground)]"
+                        onClick={() => {
+                          setEditingId(null)
+                          onCommitSave?.()
+                        }}
+                        className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11px] font-semibold text-[var(--primary-foreground)]"
                       >
                         <Ico name="check" size={11} />
                         <span>完成</span>
@@ -458,7 +465,7 @@ export function OfflineConfigEditor({
                       <button
                         type="button"
                         onClick={() => setEditingId(item.id)}
-                        className="inline-flex h-7 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                        className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
                       >
                         <Ico name="blueprint-pen" size={11} />
                         <span>编辑</span>
@@ -474,7 +481,7 @@ export function OfflineConfigEditor({
                         )
                       }
                       title={item.needPhoto ? '需拍照留证（点击取消）' : '点击设为需拍照留证'}
-                      className={`h-7 rounded-[7px] px-1.5 text-[11px] font-semibold transition active:scale-[0.97] ${
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-[7px] px-1.5 text-[11px] font-semibold transition active:scale-[0.97] ${
                         item.needPhoto
                           ? 'bg-[var(--primary)]/12 text-[var(--primary)]'
                           : 'text-[var(--min-ink-3)] hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] dark:hover:bg-[#242428]'
@@ -563,20 +570,19 @@ export function OfflineConfigEditor({
                       className="h-8 min-w-0 flex-1 rounded-[8px] border border-[var(--primary)]/50 bg-transparent px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
                     />
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(dish.id)}
-                      className="min-w-0 flex-1 text-left text-[13px] font-medium text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]"
-                    >
+                    <span className="min-w-0 flex-1 text-left text-[13px] font-medium text-[var(--min-ink)]">
                       {dish.name}
-                    </button>
+                    </span>
                   )}
                   <div className="flex shrink-0 items-center gap-0.5">
                     {isEditing ? (
                       <button
                         type="button"
-                        onClick={() => setEditingId(null)}
-                        className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-[var(--primary)] px-2.5 text-[11.5px] font-semibold text-[var(--primary-foreground)]"
+                        onClick={() => {
+                          setEditingId(null)
+                          onCommitSave?.()
+                        }}
+                        className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)]"
                       >
                         <Ico name="check" size={11} />
                         <span>完成</span>
@@ -585,7 +591,7 @@ export function OfflineConfigEditor({
                       <button
                         type="button"
                         onClick={() => setEditingId(dish.id)}
-                        className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                        className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
                       >
                         <Ico name="blueprint-pen" size={12} />
                         <span>编辑</span>

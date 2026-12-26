@@ -7,6 +7,7 @@ import {
 } from '@/components/patrol/OpeningStoreTimelineCard'
 import {
   deletePatrolReport,
+  isSelfCheckReport,
   PATROL_CATEGORY_BY_KEY,
   reviewCheckInBypass,
   usePatrolAccessScope,
@@ -118,6 +119,7 @@ export function CompliancePatrolBoard({
   const scopedReports = useMemo(
     () =>
       allReports.filter((r) => {
+        if (isSelfCheckReport(r)) return false
         if (!scope.matchesReport(r)) return false
         if (activeCategory && r.category !== activeCategory) return false
         return true

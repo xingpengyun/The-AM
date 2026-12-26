@@ -228,7 +228,8 @@ const DEPT_STAGE_DISPLAY: Partial<Record<DepartmentKey, Partial<Record<StageKey,
     s7: { routeKey: 'tab2', legacyRouteKey: 's7', no: '', name: '营运推广前知' }
   },
   compliance: {
-    s8: { routeKey: 'tab1', legacyRouteKey: 's8', no: '', name: '巡店后台' }
+    s8: { routeKey: 'tab1', legacyRouteKey: 's8', no: '', name: '巡店后台' },
+    s9: { routeKey: 'tab2', legacyRouteKey: 's9', no: '', name: '自检后台' }
   }
 }
 

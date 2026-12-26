@@ -38,22 +38,22 @@ export function FloatingPillTabBar({
     <nav
       aria-label={ariaLabel}
       className={cn(
-        'brand-floating-dock pointer-events-auto inline-flex items-center rounded-full backdrop-blur-[22px] backdrop-saturate-[180%]',
+        'brand-floating-dock pointer-events-auto inline-flex items-center rounded-full backdrop-blur-[20px] backdrop-saturate-[180%]',
         isDarkTone
-          ? 'bg-[#101014]/45 text-white shadow-[0_14px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_1px_rgba(255,255,255,0.12)]'
+          ? 'bg-[#101014]/22 text-white shadow-[0_14px_34px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_0_0_1px_rgba(255,255,255,0.14)]'
           : [
-              'bg-white/45 text-[var(--text-primary,#14181F)]',
-              'shadow-[0_12px_30px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_0_0_1px_rgba(255,255,255,0.45)]',
-              'dark:bg-[#14161D]/45 dark:text-[var(--text-primary,#F1F3F7)]',
-              'dark:shadow-[0_14px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_1px_rgba(255,255,255,0.12)]'
+              'bg-white/22 text-[var(--text-primary,#14181F)]',
+              'shadow-[0_12px_30px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.75),inset_0_0_0_1px_rgba(255,255,255,0.42)]',
+              'dark:bg-[#14161D]/22 dark:text-[var(--text-primary,#F1F3F7)]',
+              'dark:shadow-[0_14px_34px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_0_0_1px_rgba(255,255,255,0.14)]'
             ],
         isLarge
           ? iconOnly
-            ? 'h-[60px] w-full max-w-[360px] gap-1 px-2.5'
-            : 'w-full max-w-[380px] gap-1 p-1.5'
+            ? 'h-[68px] w-full max-w-[400px] gap-1.5 px-3.5'
+            : 'w-full max-w-[400px] gap-1 p-1.5'
           : iconOnly
-            ? 'h-[54px] w-[calc(100%-24px)] max-w-[320px] gap-0.5 px-2'
-            : 'w-[calc(100%-20px)] max-w-[340px] gap-0.5 p-1',
+            ? 'h-[62px] w-[calc(100%-20px)] max-w-[360px] gap-1 px-3'
+            : 'w-[calc(100%-20px)] max-w-[360px] gap-0.5 p-1',
         className
       )}
     >
@@ -106,18 +106,18 @@ export function FloatingPillTabBar({
             >
               <Ico
                 name={icon}
-                size={iconOnly ? (isLarge ? 23 : 22) : isLarge ? 21 : 19}
+                size={iconOnly ? (isLarge ? 26 : 24) : isLarge ? 21 : 19}
                 strokeWidth={isActive ? 2.1 : 1.7}
                 weight={isActive ? 'fill' : 'regular'}
               />
               {iconOnly ? (
-                <span className="h-1 w-1" aria-hidden="true">
+                <span className="h-1.5 w-1.5" aria-hidden="true">
                   {isActive ? (
                     <motion.span
                       layoutId="floating-dock-active-dot"
                       transition={SPRING_PILL}
                       className={cn(
-                        'block h-1 w-1 rounded-full',
+                        'block h-1.5 w-1.5 rounded-full',
                         isDarkTone ? 'bg-[#637bff]' : 'bg-[var(--primary,#4f46e5)]'
                       )}
                     />

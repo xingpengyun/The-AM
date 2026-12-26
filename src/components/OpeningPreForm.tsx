@@ -321,21 +321,21 @@ export function OpeningPreForm({
     { badge: string; bar: string; pill: string; num: string }
   > = {
     basic: {
-      badge: 'bg-[#FFE4F2] text-[#F478B8] dark:bg-[#F478B8]/18 dark:text-[#F478B8]',
-      bar: 'bg-[#F478B8]',
-      pill: 'bg-[#FFE4F2] text-[#F478B8] dark:bg-[#F478B8]/20 dark:text-[#f9a8d4]',
+      badge: 'bg-[var(--primary)]/12 text-[var(--primary)]',
+      bar: 'bg-[var(--primary)]',
+      pill: 'bg-[var(--primary)]/12 text-[var(--primary)]',
       num: '01'
     },
     material: {
-      badge: 'bg-[#EDE4FF] text-[#9260F4] dark:bg-[#9260F4]/18 dark:text-[#c4b5fd]',
-      bar: 'bg-[#5F33E1]',
-      pill: 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]',
+      badge: 'bg-sky-500/12 text-sky-600 dark:text-sky-300',
+      bar: 'bg-sky-500',
+      pill: 'bg-sky-500/12 text-sky-600 dark:text-sky-300',
       num: '02'
     },
     notice: {
-      badge: 'bg-[#FFE6D4] text-[#FF9142] dark:bg-[#FF9142]/18 dark:text-[#ffb884]',
-      bar: 'bg-[#FF9142]',
-      pill: 'bg-[#FFE9E1] text-[#FF7D53] dark:bg-[#FF7D53]/20 dark:text-[#ffb499]',
+      badge: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300',
+      bar: 'bg-emerald-500',
+      pill: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300',
       num: '03'
     }
   }

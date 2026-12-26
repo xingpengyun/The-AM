@@ -784,54 +784,22 @@ export default function MobileCoursePreview({
                 mode === 'responsive' ? 'mx-auto w-full max-w-[1160px] px-4 sm:px-6' : 'px-4'
               }`}
             >
-              {/* 独立固定顶栏：左侧空间切换器 + 右侧快捷操作 */}
+              {/* 独立固定顶栏：统一品牌标识 + 右侧快捷操作（切回工作台入口移至「设置」页） */}
               <div className="flex h-10 items-center justify-between gap-3">
-                {mode === 'responsive' && onExitToAdmin ? (
-                  <div
-                    role="tablist"
-                    aria-label="空间切换"
-                    className="inline-flex shrink-0 items-center rounded-full bg-[#EDE8FF] p-1 text-[12px] font-semibold dark:bg-[#1A1A1D]"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected="false"
-                      onClick={onExitToAdmin}
-                      className="rounded-full px-3.5 py-1 text-[#5F33E1] transition-colors active:scale-95 dark:text-white/65 dark:hover:text-white"
-                    >
-                      工作台
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected="true"
-                      onClick={() => {
-                        setSearchOpen(false)
-                        setKeyword('')
-                        setCalendarOpen(false)
-                        setCourseSortMode('default')
-                      }}
-                      className="rounded-full bg-[#5F33E1] px-3.5 py-1 text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.52)]"
-                    >
-                      阿蛮学院
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchOpen(false)
-                      setKeyword('')
-                      setCalendarOpen(false)
-                      setCourseSortMode('default')
-                    }}
-                    className="flex min-w-0 items-baseline gap-1.5 text-left"
-                  >
-                    <span className="truncate text-[16px] font-bold tracking-[0.12em] text-[#24252C] dark:text-white">
-                      AMAN<span className="text-[#5F33E1]">·</span>ACADEMY
-                    </span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false)
+                    setKeyword('')
+                    setCalendarOpen(false)
+                    setCourseSortMode('default')
+                  }}
+                  className="flex min-w-0 items-baseline gap-1.5 text-left"
+                >
+                  <span className="truncate text-[16px] font-bold tracking-[0.12em] text-[#24252C] dark:text-white">
+                    AMAN<span className="text-[var(--primary,#4f46e5)]">·</span>ACADEMY
+                  </span>
+                </button>
 
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -2697,9 +2665,11 @@ export default function MobileCoursePreview({
               <button
                 type="button"
                 onClick={onExitToAdmin}
-                className="ios-card flex w-full items-center justify-between rounded-[22px] px-4 py-3.5 text-left text-[13px] transition active:scale-[0.985]"
+                className="ios-card flex min-h-[52px] w-full items-center justify-between rounded-[22px] px-4 py-3.5 text-left text-[13px] transition active:scale-[0.985]"
               >
-                <span className="font-medium text-[var(--ios-ink)]">返回管理后台</span>
+                <span className="font-semibold text-[var(--primary,#4f46e5)]">
+                  {mode === 'responsive' ? '切换到工作台' : '返回管理后台'}
+                </span>
                 <Ico name="chevron-right" size={16} className="shrink-0 text-[var(--ios-ink-3)]" />
               </button>
             ) : null}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   clearAllBusinessDataAndSync,
   forcePushAllToCloud,
@@ -10,6 +10,7 @@ import Ico from '@/components/Ico'
 import { QuyuInspectionPolicyCard } from '@/components/settings/QuyuInspectionPolicyCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { savePatrolConfig, usePatrolConfig } from '@/data/patrol-config'
 import { SPRING_PILL } from '@/lib/motion'
 import {
   setWorkspaceThemePreference,
@@ -37,6 +38,7 @@ import './SettingsView.css'
 
 export default function SettingsView() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const themePref = useWorkspaceThemePreference()
   const session = getSession()
   const isMobileViewport = useIsMobileViewport()
@@ -45,6 +47,45 @@ export default function SettingsView() {
   const isAdmin = isAnyAdmin(session)
   const isRootAdmin = isSuperAdmin(session)
   const cloudStatus = useCloudSyncStatus()
+  const patrolConfig = usePatrolConfig()
+
+  const canManagePatrolRules =
+    isRootAdmin ||
+    session?.department === 'quyu' ||
+    Boolean(session?.departments?.includes('quyu')) ||
+    session?.department === 'peixun' ||
+    Boolean(session?.departments?.includes('peixun'))
+  const canEditPatrolPolicy =
+    isRootAdmin ||
+    (canManagePatrolRules &&
+      (session?.role === 'dept_admin' || session?.role === 'region_admin'))
+
+  type DesktopSettingsTab = 'account' | 'patrol' | 'system'
+  const rawTab = searchParams.get('tab')
+  const activeTab: DesktopSettingsTab =
+    rawTab === 'patrol' && canManagePatrolRules
+      ? 'patrol'
+      : rawTab === 'system'
+        ? 'system'
+        : 'account'
+
+  const setActiveTab = (tab: DesktopSettingsTab) => {
+    setSearchParams(tab === 'account' ? {} : { tab }, { replace: true })
+  }
+
+  const updatePatrolRule = (
+    patch: Partial<typeof patrolConfig.rules>
+  ) => {
+    const { updatedAt: _u, ...rest } = patrolConfig
+    savePatrolConfig({
+      ...rest,
+      rules: {
+        ...rest.rules,
+        ...patch
+      }
+    })
+    toast('巡检规则已保存生效', 'success')
+  }
 
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearingAll, setClearingAll] = useState(false)
@@ -465,310 +506,406 @@ export default function SettingsView() {
     )
   }
 
+  /* ==================== 桌面端：左侧分组导航 + 右侧纯净分组列表 ==================== */
+  const desktopTabs: Array<{
+    key: DesktopSettingsTab
+    label: string
+    icon: 'users' | 'clipboard' | 'sliders'
+  }> = [
+    { key: 'account', label: '账号与偏好', icon: 'users' },
+    ...(canManagePatrolRules
+      ? [{ key: 'patrol' as const, label: '巡店与开店规则', icon: 'clipboard' as const }]
+      : []),
+    { key: 'system', label: '权限与数据', icon: 'sliders' }
+  ]
+
   return (
-    <div className="settings-page">
-      <header className="settings-header">
-        <div>
-          <h1>系统设置</h1>
-          <p>管理界面显示模式、人员权限范围与本地工作台偏好</p>
-        </div>
+    <div className="w-full space-y-5 px-1 pb-8">
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
+          系统设置
+        </h1>
       </header>
 
-      <div className="settings-grid">
-        <section className="settings-card settings-profile-card">
-          <div className="settings-profile-left">
-            <span className="settings-avatar">{displayName.slice(0, 1)}</span>
-            <div className="settings-profile-meta">
-              <div className="settings-profile-name">
-                <b>{displayName}</b>
-                <Badge
-                  variant={
-                    isRootAdmin
-                      ? 'lavender'
-                      : session?.role === 'dept_admin'
-                        ? 'sky'
-                        : 'mint'
-                  }
-                >
-                  {roleLabel(session?.role)}
-                </Badge>
-              </div>
-              <p>可查看范围：{scopeSummary}</p>
-            </div>
-          </div>
-          <Button variant="outline" size="sm" onClick={handleLogout}>
-            <Ico name="logout" size={14} />
-            退出登录
-          </Button>
-        </section>
+      <div className="grid gap-6 md:grid-cols-[210px_minmax(0,1fr)] md:items-start">
+        {/* 左侧清爽分组导航 */}
+        <nav className="flex gap-1 overflow-x-auto md:sticky md:top-4 md:flex-col">
+          {desktopTabs.map((t) => {
+            const active = activeTab === t.key
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveTab(t.key)}
+                className={`flex shrink-0 items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[13px] font-semibold transition-colors active:scale-[0.985] ${
+                  active
+                    ? 'bg-[var(--surface)] text-[var(--primary)] shadow-[0_4px_14px_-6px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none'
+                    : 'text-[var(--min-ink-2)] hover:bg-[var(--neutral-3)]/60 hover:text-[var(--min-ink)]'
+                }`}
+              >
+                <Ico name={t.icon} size={15} />
+                <span>{t.label}</span>
+              </button>
+            )
+          })}
+        </nav>
 
-        {canSwitchAcademy ? (
-          <section className="settings-card">
-            <div className="settings-row-card">
-              <div className="settings-row-left">
-                <span className="settings-icon-tile">
-                  <Ico name="graduation" size={18} />
-                </span>
-                <div className="settings-copy">
-                  <div className="settings-title-line">
-                    <h2>阿蛮学院</h2>
+        {/* 右侧单列纯净分组内容 */}
+        <div className="min-w-0 space-y-4">
+          {activeTab === 'account' ? (
+            <>
+              {/* 账号信息 */}
+              <section className="rounded-[20px] bg-[var(--surface)] px-5 py-4 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[var(--primary)]/12 text-[17px] font-bold text-[var(--primary)]">
+                      {displayName.slice(0, 1)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <b className="text-[15.5px] font-bold text-[var(--min-ink)]">
+                          {displayName}
+                        </b>
+                        <Badge
+                          variant={
+                            isRootAdmin
+                              ? 'lavender'
+                              : session?.role === 'dept_admin'
+                                ? 'sky'
+                                : 'mint'
+                          }
+                        >
+                          {roleLabel(session?.role)}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
+                        可查看范围：{scopeSummary}
+                      </p>
+                    </div>
                   </div>
-                  <p>已开通移动端学习与督导巡店权限</p>
-                </div>
-              </div>
-              <Button size="sm" onClick={() => navigate('/course-manage')}>
-                进入学院
-              </Button>
-            </div>
-          </section>
-        ) : null}
-
-        <section className="settings-card">
-          <div className="settings-row-card">
-            <div className="settings-row-left">
-              <span className="settings-icon-tile">
-                <Ico name="lock" size={18} />
-              </span>
-              <div className="settings-copy">
-                <div className="settings-title-line">
-                  <h2>账号登录密码</h2>
-                </div>
-                <p>
-                  修改当前账号的登录密码；通过总部手机号开通的账号初始默认密码为手机号后 4 位。
-                </p>
-              </div>
-            </div>
-
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setPwdError('')
-                setPwdOpen((v) => !v)
-              }}
-            >
-              {pwdOpen ? '收起' : '修改密码'}
-            </Button>
-          </div>
-
-          {pwdOpen ? (
-            <div className="mt-4 grid gap-3 border-t border-[var(--line-soft)] pt-4 sm:grid-cols-3">
-              <label className="block space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--ink-2)]">当前密码</span>
-                <input
-                  type="password"
-                  value={pwdCurrent}
-                  onChange={(e) => setPwdCurrent(e.target.value)}
-                  placeholder="输入当前密码"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
-                />
-              </label>
-              <label className="block space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--ink-2)]">新密码（4～20 位）</span>
-                <input
-                  type="password"
-                  value={pwdNext}
-                  onChange={(e) => setPwdNext(e.target.value)}
-                  placeholder="输入新密码"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
-                />
-              </label>
-              <label className="block space-y-1 text-[12px]">
-                <span className="font-medium text-[var(--ink-2)]">确认新密码</span>
-                <input
-                  type="password"
-                  value={pwdConfirm}
-                  onChange={(e) => setPwdConfirm(e.target.value)}
-                  placeholder="再次输入新密码"
-                  className="w-full rounded-lg border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-[12.5px] text-[var(--ink)]"
-                />
-              </label>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
-                <span className="text-[12px] text-[var(--min-coral-ink)]">{pwdError}</span>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setPwdOpen(false)}>
-                    取消
+                  <Button variant="outline" size="sm" onClick={handleLogout}>
+                    <Ico name="logout" size={14} />
+                    退出登录
                   </Button>
-                  <Button
-                    size="sm"
-                    disabled={pwdSaving}
-                    onClick={() => void handleChangePassword()}
+                </div>
+              </section>
+
+              {/* 外观与安全 */}
+              <section className="divide-y divide-[var(--line-soft)] rounded-[20px] bg-[var(--surface)] px-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
+                {/* 外观模式 */}
+                <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    外观模式
+                  </div>
+                  <div
+                    className="inline-flex rounded-[10px] bg-[var(--neutral-3)]/80 p-1 dark:bg-[#121214]"
+                    role="tablist"
+                    aria-label="外观模式选择"
                   >
-                    {pwdSaving ? '保存中…' : '确认修改'}
-                  </Button>
+                    {(
+                      [
+                        { key: 'light', label: '浅色' },
+                        { key: 'dark', label: '深色' },
+                        { key: 'system', label: '跟随系统' }
+                      ] as ReadonlyArray<{ key: ThemePreference; label: string }>
+                    ).map((opt) => {
+                      const active = themePref === opt.key
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setWorkspaceThemePreference(opt.key)}
+                          className={`relative rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                            active
+                              ? 'text-[var(--primary-foreground)]'
+                              : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                          }`}
+                        >
+                          {active ? (
+                            <motion.span
+                              layoutId="settings-theme-pref-pill"
+                              transition={SPRING_PILL}
+                              className="absolute inset-0 rounded-[8px] bg-[var(--primary)]"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
-            </div>
-          ) : null}
-        </section>
 
-        <section className="settings-card">
-          <div className="settings-row-card">
-            <div className="settings-row-left">
-              <span className="settings-icon-tile">
-                <Ico name={themePref === 'dark' ? 'moon' : 'sun'} size={18} />
-              </span>
-              <div className="settings-copy">
-                <div className="settings-title-line">
-                  <h2>外观模式</h2>
-                  <Badge variant="default">
-                    {themePref === 'system' ? '跟随系统' : themePref === 'dark' ? '深色' : '浅色'}
-                  </Badge>
+                {/* 账号登录密码 */}
+                <div className="py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                      登录密码
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPwdError('')
+                        setPwdOpen((v) => !v)
+                      }}
+                    >
+                      {pwdOpen ? '收起' : '修改密码'}
+                    </Button>
+                  </div>
+
+                  {pwdOpen ? (
+                    <div className="mt-4 grid gap-3 border-t border-[var(--line-soft)] pt-4 sm:grid-cols-3">
+                      <label className="block space-y-1 text-[12px]">
+                        <span className="font-medium text-[var(--ink-2)]">当前密码</span>
+                        <input
+                          type="password"
+                          value={pwdCurrent}
+                          onChange={(e) => setPwdCurrent(e.target.value)}
+                          placeholder="输入当前密码"
+                          className="w-full rounded-lg border border-[var(--neutral-7)] bg-transparent px-3 py-2 text-[12.5px] text-[var(--ink)] focus:border-[var(--primary)] focus:outline-none"
+                        />
+                      </label>
+                      <label className="block space-y-1 text-[12px]">
+                        <span className="font-medium text-[var(--ink-2)]">新密码（4～20 位）</span>
+                        <input
+                          type="password"
+                          value={pwdNext}
+                          onChange={(e) => setPwdNext(e.target.value)}
+                          placeholder="输入新密码"
+                          className="w-full rounded-lg border border-[var(--neutral-7)] bg-transparent px-3 py-2 text-[12.5px] text-[var(--ink)] focus:border-[var(--primary)] focus:outline-none"
+                        />
+                      </label>
+                      <label className="block space-y-1 text-[12px]">
+                        <span className="font-medium text-[var(--ink-2)]">确认新密码</span>
+                        <input
+                          type="password"
+                          value={pwdConfirm}
+                          onChange={(e) => setPwdConfirm(e.target.value)}
+                          placeholder="再次输入新密码"
+                          className="w-full rounded-lg border border-[var(--neutral-7)] bg-transparent px-3 py-2 text-[12.5px] text-[var(--ink)] focus:border-[var(--primary)] focus:outline-none"
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+                        <span className="text-[12px] text-[var(--min-coral-ink)]">{pwdError}</span>
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="outline" onClick={() => setPwdOpen(false)}>
+                            取消
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={pwdSaving}
+                            onClick={() => void handleChangePassword()}
+                          >
+                            {pwdSaving ? '保存中…' : '确认修改'}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-                <p>支持浅色、深色或跟随操作系统外观自动切换</p>
-              </div>
-            </div>
 
-            <div
-              className="inline-flex rounded-[10px] bg-[var(--neutral-3)] p-1"
-              role="tablist"
-              aria-label="外观模式选择"
-            >
-              {(
-                [
-                  { key: 'light', label: '浅色' },
-                  { key: 'dark', label: '深色' },
-                  { key: 'system', label: '跟随系统' }
-                ] as ReadonlyArray<{ key: ThemePreference; label: string }>
-              ).map((opt) => {
-                const active = themePref === opt.key
-                return (
+                {canSwitchAcademy ? (
+                  <div className="flex items-center justify-between gap-3 py-4">
+                    <div className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                      阿蛮学院
+                    </div>
+                    <Button size="sm" onClick={() => navigate('/course-manage')}>
+                      进入学院
+                    </Button>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          ) : activeTab === 'patrol' ? (
+            <>
+              {/* 巡检达标与自检周期规则 */}
+              <section className="divide-y divide-[var(--line-soft)] rounded-[20px] bg-[var(--surface)] px-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
+                <div className="flex items-center justify-between gap-3 py-4">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    巡检达标分数线
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={50}
+                      max={100}
+                      disabled={!canEditPatrolPolicy}
+                      value={patrolConfig.rules.passingScore}
+                      onChange={(e) => {
+                        const n = Math.max(50, Math.min(100, Number(e.target.value) || 80))
+                        updatePatrolRule({ passingScore: n })
+                      }}
+                      className="h-8.5 w-20 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-2.5 text-center text-[13px] font-semibold tabular-nums text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
+                    />
+                    <span className="text-[12px] text-[var(--min-ink-3)]">分</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 py-4">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    门店自检周期
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      disabled={!canEditPatrolPolicy}
+                      value={patrolConfig.rules.selfCheckCycleDays}
+                      onChange={(e) => {
+                        const n = Math.max(1, Math.min(30, Number(e.target.value) || 7))
+                        updatePatrolRule({ selfCheckCycleDays: n })
+                      }}
+                      className="h-8.5 w-20 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-2.5 text-center text-[13px] font-semibold tabular-nums text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none disabled:opacity-50"
+                    />
+                    <span className="text-[12px] text-[var(--min-ink-3)]">天 / 次</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 py-4">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    现场签到强制拍摄水印照
+                  </span>
                   <button
-                    key={opt.key}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setWorkspaceThemePreference(opt.key)}
-                    className={`relative rounded-[8px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                      active
-                        ? 'text-[var(--primary-foreground)]'
-                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    role="switch"
+                    disabled={!canEditPatrolPolicy}
+                    aria-checked={patrolConfig.rules.requireWatermarkPhoto}
+                    onClick={() =>
+                      updatePatrolRule({
+                        requireWatermarkPhoto: !patrolConfig.rules.requireWatermarkPhoto
+                      })
+                    }
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                      patrolConfig.rules.requireWatermarkPhoto
+                        ? 'bg-[var(--primary)]'
+                        : 'bg-[var(--neutral-5)]'
                     }`}
                   >
-                    {active ? (
-                      <motion.span
-                        layoutId="settings-theme-pref-pill"
-                        transition={SPRING_PILL}
-                        className="absolute inset-0 rounded-[8px] bg-[var(--primary)]"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <span className="relative z-10">{opt.label}</span>
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        patrolConfig.rules.requireWatermarkPhoto ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
                   </button>
-                )
-              })}
-            </div>
-          </div>
-        </section>
+                </div>
 
-        <section className="settings-card">
-          <div className="settings-row-card">
-            <div className="settings-row-left">
-              <span className="settings-icon-tile">
-                <Ico name="shield" size={18} />
-              </span>
-              <div className="settings-copy">
-                <div className="settings-title-line">
-                  <h2>人员权限管理</h2>
+                <div className="flex items-center justify-between gap-3 py-4">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    允许督导发起免定位打卡审批
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    disabled={!canEditPatrolPolicy}
+                    aria-checked={patrolConfig.rules.allowBypassApply}
+                    onClick={() =>
+                      updatePatrolRule({
+                        allowBypassApply: !patrolConfig.rules.allowBypassApply
+                      })
+                    }
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                      patrolConfig.rules.allowBypassApply
+                        ? 'bg-[var(--primary)]'
+                        : 'bg-[var(--neutral-5)]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        patrolConfig.rules.allowBypassApply ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </section>
+
+              {/* 督导开店带教天数与月度巡店策略 */}
+              <QuyuInspectionPolicyCard canEdit={canEditPatrolPolicy} />
+            </>
+          ) : (
+            /* 权限与数据 */
+            <section className="divide-y divide-[var(--line-soft)] rounded-[20px] bg-[var(--surface)] px-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    人员权限管理
+                  </span>
                   {accountStats.pending > 0 ? (
                     <Badge variant="lemon">{accountStats.pending} 位待审核</Badge>
                   ) : (
                     <Badge variant="mint">共 {accountStats.total} 个账号</Badge>
                   )}
                 </div>
-                <p>
-                  审核自助注册人员，开通或停用账号访问权限，并精细配置每人可查看的部门工作台范围。
-                </p>
+                <Button
+                  size="sm"
+                  variant={isAdmin ? 'default' : 'outline'}
+                  onClick={openPermissions}
+                >
+                  {isAdmin ? '进入管理' : '仅管理员'}
+                </Button>
               </div>
-            </div>
 
-            <Button
-              size="sm"
-              variant={isAdmin ? 'default' : 'outline'}
-              onClick={openPermissions}
-            >
-              {isAdmin ? '进入管理 →' : '仅管理员可进入'}
-            </Button>
-          </div>
-        </section>
-
-        {isRootAdmin ||
-        session?.department === 'quyu' ||
-        session?.departments?.includes('quyu') ||
-        session?.department === 'peixun' ||
-        session?.departments?.includes('peixun') ? (
-          <QuyuInspectionPolicyCard
-            canEdit={
-              isRootAdmin ||
-              ((session?.department === 'quyu' ||
-                session?.department === 'peixun' ||
-                Boolean(session?.departments?.includes('quyu')) ||
-                Boolean(session?.departments?.includes('peixun'))) &&
-                (session?.role === 'dept_admin' || session?.role === 'region_admin'))
-            }
-          />
-        ) : null}
-
-        <section className="settings-card">
-          <div className="settings-row-card">
-            <div className="settings-row-left">
-              <span className="settings-icon-tile is-muted">
-                <Ico name="sliders" size={18} />
-              </span>
-              <div className="settings-copy">
-                <div className="settings-title-line">
-                  <h2>云端数据同步与清空</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
+                    云端数据同步
+                  </span>
                   <Badge variant={cloudStatus.mode === 'cloud' ? 'mint' : 'default'}>
                     {cloudStatusText}
                   </Badge>
                 </div>
-                <p>
-                  全站业务增删改查自动同步至云端接口；清空数据将同时清除本地与云端业务数据，保留账号与权限。
-                </p>
-              </div>
-            </div>
-
-            <div className="settings-reset-actions">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={syncingCloud || clearingAll}
-                onClick={() => void handleForceSyncCloud()}
-              >
-                {syncingCloud ? '同步中...' : '立即同步'}
-              </Button>
-              {confirmClear ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={clearingAll}
-                    onClick={() => setConfirmClear(false)}
-                  >
-                    取消
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={clearingAll}
-                    onClick={() => void handleClearAllData()}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    {clearingAll ? '清空中...' : '确认清空'}
-                  </Button>
-                </>
-              ) : (
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={clearingAll}
-                  onClick={() => void handleClearAllData()}
+                  disabled={syncingCloud || clearingAll}
+                  onClick={() => void handleForceSyncCloud()}
                 >
-                  清空全部业务数据
+                  {syncingCloud ? '同步中...' : '立即同步'}
                 </Button>
-              )}
-            </div>
-          </div>
-        </section>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <span className="text-[13.5px] font-semibold text-rose-500">
+                  清空全部业务数据
+                </span>
+                <div className="flex items-center gap-2">
+                  {confirmClear ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={clearingAll}
+                        onClick={() => setConfirmClear(false)}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={clearingAll}
+                        onClick={() => void handleClearAllData()}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      >
+                        {clearingAll ? '清空中...' : '确认清空'}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={clearingAll}
+                      onClick={() => void handleClearAllData()}
+                    >
+                      清空数据
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       </div>
     </div>
   )

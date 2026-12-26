@@ -103,7 +103,17 @@ export interface PatrolReportRecord {
   issues?: string
   checklist?: PatrolChecklistItem[]
   openingData?: OpeningFormSnapshot
+  /** 是否为阿蛮学院门店管理层提交的「门店自检」报告 */
+  isSelfCheck?: boolean
   photos: string[]
+}
+
+export function isSelfCheckReport(rep: PatrolReportRecord): boolean {
+  return Boolean(
+    rep.isSelfCheck ||
+      rep.region === '门店自检' ||
+      rep.inspectorName.includes('自检')
+  )
 }
 
 export type PatrolCheckInStatus =
@@ -133,6 +143,23 @@ export interface PatrolCheckInRecord {
   reviewNote?: string
 }
 
+/** 单次到店签到 / 签离记录（每到店一次生成一条，支持一天多店及开业多天多次签到签离） */
+export interface PatrolVisitLog {
+  id: string
+  category: 'opening' | 'offline'
+  storeId: string
+  storeName: string
+  region: string
+  inspectorName: string
+  inspectorUsername?: string
+  mode: 'gps' | 'test_quick' | 'approved_bypass'
+  checkInAt: string
+  checkInAddress?: string
+  checkInPhotoDataUrl?: string
+  checkOutAt?: string
+  checkOutAddress?: string
+}
+
 export const DEFAULT_OFFLINE_CHECKLIST: PatrolChecklistItem[] = [
   { id: 'off-q1', group: 'Q 品质', title: '核心产品配方、克重与出品温度达标', passed: true },
   { id: 'off-q2', group: 'Q 品质', title: '食材效期标签完整，无过期临期原料', passed: true },
@@ -152,12 +179,15 @@ export const DEFAULT_ONLINE_CHECKLIST: PatrolChecklistItem[] = [
 
 const REPORTS_KEY = 'bonbon:patrol-reports:v1'
 const CHECKINS_KEY = 'bonbon:patrol-checkins:v1'
+const VISITS_KEY = 'bonbon:patrol-visits:v1'
 
 const reportListeners = new Set<() => void>()
 const checkInListeners = new Set<() => void>()
+const visitListeners = new Set<() => void>()
 
 let reportsCache: PatrolReportRecord[] | null = null
 let checkInsCache: Record<string, PatrolCheckInRecord> | null = null
+let visitsCache: PatrolVisitLog[] | null = null
 
 export function patrolNowTimestamp(withSeconds = false): string {
   const d = new Date()
@@ -324,6 +354,80 @@ export function usePatrolCheckIns(): Record<string, PatrolCheckInRecord> {
   return useSyncExternalStore(subscribeCheckIns, getCheckInsSnapshot, getCheckInsSnapshot)
 }
 
+function readVisits(): PatrolVisitLog[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(VISITS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as PatrolVisitLog[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeVisits(next: PatrolVisitLog[]): void {
+  visitsCache = next
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(VISITS_KEY, JSON.stringify(next))
+    } catch {
+      // ignore quota
+    }
+  }
+  visitListeners.forEach((fn) => fn())
+}
+
+function getVisitsSnapshot(): PatrolVisitLog[] {
+  if (visitsCache === null) {
+    visitsCache = readVisits()
+  }
+  return visitsCache
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    visitsCache = readVisits()
+    visitListeners.forEach((fn) => fn())
+  })
+}
+
+function subscribeVisits(listener: () => void): () => void {
+  visitListeners.add(listener)
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === VISITS_KEY) {
+      visitsCache = readVisits()
+      listener()
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage)
+  }
+  return () => {
+    visitListeners.delete(listener)
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage)
+    }
+  }
+}
+
+export function getPatrolVisits(): PatrolVisitLog[] {
+  return getVisitsSnapshot()
+}
+
+export function usePatrolVisits(): PatrolVisitLog[] {
+  return useSyncExternalStore(subscribeVisits, getVisitsSnapshot, getVisitsSnapshot)
+}
+
+function appendVisitCheckIn(visit: Omit<PatrolVisitLog, 'id'>): PatrolVisitLog {
+  const entry: PatrolVisitLog = {
+    ...visit,
+    id: `visit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  }
+  writeVisits([entry, ...getVisitsSnapshot()])
+  return entry
+}
+
 export function recordQuickTestCheckIn(input: {
   category: 'opening' | 'offline'
   storeId: string
@@ -334,6 +438,7 @@ export function recordQuickTestCheckIn(input: {
 }): PatrolCheckInRecord {
   const inspectorKey = input.inspectorUsername || input.inspectorName
   const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const now = patrolNowTimestamp(true)
   const record: PatrolCheckInRecord = {
     key,
     category: input.category,
@@ -344,10 +449,21 @@ export function recordQuickTestCheckIn(input: {
     inspectorUsername: input.inspectorUsername,
     status: 'checked_in',
     checkInMode: 'test_quick',
-    checkedInAt: patrolNowTimestamp(true),
+    checkedInAt: now,
     checkInAddress: '测试快速打卡'
   }
   writeCheckIns({ ...getCheckInsSnapshot(), [key]: record })
+  appendVisitCheckIn({
+    category: input.category,
+    storeId: input.storeId,
+    storeName: input.storeName,
+    region: input.region,
+    inspectorName: input.inspectorName,
+    inspectorUsername: input.inspectorUsername,
+    mode: 'test_quick',
+    checkInAt: now,
+    checkInAddress: '测试快速打卡'
+  })
   return record
 }
 
@@ -363,6 +479,7 @@ export function recordGpsCheckIn(input: {
 }): PatrolCheckInRecord {
   const inspectorKey = input.inspectorUsername || input.inspectorName
   const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const now = patrolNowTimestamp(true)
   const record: PatrolCheckInRecord = {
     key,
     category: input.category,
@@ -373,12 +490,89 @@ export function recordGpsCheckIn(input: {
     inspectorUsername: input.inspectorUsername,
     status: 'checked_in',
     checkInMode: 'gps',
-    checkedInAt: patrolNowTimestamp(true),
+    checkedInAt: now,
     checkInAddress: input.address,
     checkInPhotoDataUrl: input.photoDataUrl
   }
   writeCheckIns({ ...getCheckInsSnapshot(), [key]: record })
+  appendVisitCheckIn({
+    category: input.category,
+    storeId: input.storeId,
+    storeName: input.storeName,
+    region: input.region,
+    inspectorName: input.inspectorName,
+    inspectorUsername: input.inspectorUsername,
+    mode: 'gps',
+    checkInAt: now,
+    checkInAddress: input.address,
+    checkInPhotoDataUrl: input.photoDataUrl
+  })
   return record
+}
+
+/** 离店签离：关闭本次到店签到记录并重置当前在店态，便于次日/下次到店重新签到 */
+export function recordPatrolCheckOut(input: {
+  category: 'opening' | 'offline'
+  storeId: string
+  storeName: string
+  region: string
+  inspectorName: string
+  inspectorUsername?: string
+  address?: string
+}): PatrolVisitLog {
+  const inspectorKey = (input.inspectorUsername || input.inspectorName).trim().toLowerCase()
+  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const now = patrolNowTimestamp(true)
+
+  const currentVisits = getVisitsSnapshot()
+  const openIdx = currentVisits.findIndex(
+    (v) =>
+      !v.checkOutAt &&
+      v.category === input.category &&
+      v.storeId === input.storeId &&
+      (v.inspectorUsername || v.inspectorName).trim().toLowerCase() === inspectorKey
+  )
+
+  let closedVisit: PatrolVisitLog
+  if (openIdx >= 0) {
+    closedVisit = {
+      ...currentVisits[openIdx],
+      checkOutAt: now,
+      checkOutAddress: input.address || currentVisits[openIdx].checkInAddress
+    }
+    const nextVisits = [...currentVisits]
+    nextVisits[openIdx] = closedVisit
+    writeVisits(nextVisits)
+  } else {
+    const existingCheckIn = getCheckInsSnapshot()[key]
+    closedVisit = {
+      id: `visit-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: input.category,
+      storeId: input.storeId,
+      storeName: input.storeName,
+      region: input.region,
+      inspectorName: input.inspectorName,
+      inspectorUsername: input.inspectorUsername,
+      mode:
+        existingCheckIn?.status === 'approved'
+          ? 'approved_bypass'
+          : existingCheckIn?.checkInMode === 'gps'
+            ? 'gps'
+            : 'test_quick',
+      checkInAt: existingCheckIn?.checkedInAt || existingCheckIn?.reviewedAt || now,
+      checkInAddress: existingCheckIn?.checkInAddress,
+      checkOutAt: now,
+      checkOutAddress: input.address || existingCheckIn?.checkInAddress
+    }
+    writeVisits([closedVisit, ...currentVisits])
+  }
+
+  // 清除当前在店态，下次再到店需要重新签到一次
+  const map = { ...getCheckInsSnapshot() }
+  delete map[key]
+  writeCheckIns(map)
+
+  return closedVisit
 }
 
 export function applyCheckInBypass(input: {
@@ -425,6 +619,19 @@ export function reviewCheckInBypass(
     reviewNote: note?.trim() || undefined
   }
   writeCheckIns({ ...map, [key]: updated })
+  if (decision === 'approved') {
+    appendVisitCheckIn({
+      category: existing.category,
+      storeId: existing.storeId,
+      storeName: existing.storeName,
+      region: existing.region,
+      inspectorName: existing.inspectorName,
+      inspectorUsername: existing.inspectorUsername,
+      mode: 'approved_bypass',
+      checkInAt: updated.reviewedAt || patrolNowTimestamp(true),
+      checkInAddress: existing.applyReason ? `免定位特批（${existing.applyReason}）` : '免定位特批'
+    })
+  }
   return updated
 }
 

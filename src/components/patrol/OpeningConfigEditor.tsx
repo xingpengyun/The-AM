@@ -56,10 +56,12 @@ export const OPENING_SECTION_DEFS: SectionDef[] = [
 
 export function OpeningConfigEditor({
   openingSections,
-  onChangeSection
+  onChangeSection,
+  onCommitSave
 }: {
   openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>>
   onChangeSection: (key: OpeningSectionKey, items: OpeningCheckTemplateItem[]) => void
+  onCommitSave?: () => void
 }) {
   const [stage, setStage] = useState<OpeningStageTab>('pre')
   const stageSections = OPENING_SECTION_DEFS.filter((s) => s.stage === stage)
@@ -205,11 +207,41 @@ export function OpeningConfigEditor({
                     />
                     <button
                       type="button"
-                      onClick={() => setEditingId(null)}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[8px] bg-[var(--primary)] px-3 text-[12px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985]"
+                      onClick={() => {
+                        setEditingId(null)
+                        onCommitSave?.()
+                      }}
+                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985]"
                     >
-                      <Ico name="check" size={12} />
+                      <Ico name="check" size={11} />
                       <span>完成</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMove(idx, -1)}
+                      aria-label="上移"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
+                    >
+                      <Ico name="chevron-down" size={13} className="rotate-180" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === items.length - 1}
+                      onClick={() => handleMove(idx, 1)}
+                      aria-label="下移"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
+                    >
+                      <Ico name="chevron-down" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={items.length <= 1}
+                      onClick={() => commit(items.filter((_, i) => i !== idx))}
+                      aria-label="删除"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
+                    >
+                      <Ico name="trash" size={13} />
                     </button>
                   </div>
                   <div className="pl-8">
@@ -233,23 +265,19 @@ export function OpeningConfigEditor({
                   <span className="mt-0.5 w-6 shrink-0 font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setEditingId(item.id)}
-                    className="min-w-0 flex-1 text-left"
-                  >
-                    <div className="text-[13px] font-semibold text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]">
+                  <div className="min-w-0 flex-1 text-left">
+                    <div className="text-[13px] font-semibold text-[var(--min-ink)]">
                       {item.title}
                     </div>
                     <div className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-[var(--min-ink-3)]">
                       {item.defaultText}
                     </div>
-                  </button>
+                  </div>
                   <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
                       onClick={() => setEditingId(item.id)}
-                      className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10 active:scale-[0.97]"
+                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10 active:scale-[0.97]"
                     >
                       <Ico name="blueprint-pen" size={12} />
                       <span>编辑</span>

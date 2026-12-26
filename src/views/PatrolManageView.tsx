@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import MobileInspectionPanel from '@/components/MobileInspectionPanel'
@@ -16,10 +17,6 @@ import {
   type PatrolConfigState,
   type PatrolTemplateItem
 } from '@/data/patrol-config'
-import {
-  setQuyuOpeningDays,
-  useQuyuInspectionPolicy
-} from '@/data/quyu-inspection-policy'
 import { SPRING_PILL } from '@/lib/motion'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
@@ -27,8 +24,6 @@ import { useIsMobileViewport } from '@/lib/viewport'
 import { getSession } from '@/utils/auth'
 
 type ConfigSection = 'opening' | 'offline' | 'online' | 'self_rules'
-
-const RADIUS_PRESETS = [300, 500, 1000, 1500, 2000] as const
 
 function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'> {
   const openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>> = {}
@@ -50,31 +45,30 @@ function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'
 }
 
 export default function PatrolManageView() {
+  const navigate = useNavigate()
   const session = getSession()
   const isMobileViewport = useIsMobileViewport()
   const isDark = useWorkspaceTheme() === 'dark'
   const savedConfig = usePatrolConfig()
-  const quyuPolicy = useQuyuInspectionPolicy()
 
   const [section, setSection] = useState<ConfigSection>('opening')
   const [draft, setDraft] = useState<Omit<PatrolConfigState, 'updatedAt'>>(() =>
     cloneDraft(savedConfig)
   )
-  const [openingDaysDraft, setOpeningDaysDraft] = useState<number>(quyuPolicy.openingDays)
   const [editingSimpleId, setEditingSimpleId] = useState<string | null>(null)
   const [newGroup, setNewGroup] = useState('')
   const [newTitle, setNewTitle] = useState('')
 
-  const dirty = useMemo(() => {
-    const configChanged =
-      JSON.stringify(draft) !== JSON.stringify(cloneDraft(savedConfig))
-    return configChanged || openingDaysDraft !== quyuPolicy.openingDays
-  }, [draft, savedConfig, openingDaysDraft, quyuPolicy.openingDays])
+  const dirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(cloneDraft(savedConfig)),
+    [draft, savedConfig]
+  )
 
   if (isMobileViewport) {
     const mobilePatrolVars = (
       isDark
         ? {
+            '--ios-bg': '#09090B',
             '--ios-surface': '#1A1A1D',
             '--ios-surface-2': '#242428',
             '--ios-ink': '#FFFFFF',
@@ -88,6 +82,7 @@ export default function PatrolManageView() {
             '--ios-accent-text': '#A5B4FC'
           }
         : {
+            '--ios-bg': '#F4F4F5',
             '--ios-surface': '#FFFFFF',
             '--ios-surface-2': '#EBECEF',
             '--ios-ink': '#18181B',
@@ -176,11 +171,11 @@ export default function PatrolManageView() {
 
     return (
       <div className="space-y-3">
-        <div className="hidden items-center gap-2 border-b border-[var(--line-soft)] px-1 pb-2 text-[11px] font-semibold text-[var(--min-ink-3)] sm:grid sm:grid-cols-[26px_132px_minmax(0,1fr)_148px]">
+        <div className="hidden items-center gap-2 border-b border-[var(--line-soft)] px-1 pb-2 text-[11px] font-semibold text-[var(--min-ink-3)] sm:grid sm:grid-cols-[26px_132px_minmax(0,1fr)_auto]">
           <span>#</span>
           <span>检查分组</span>
           <span>核查标准内容</span>
-          <span className="text-right">操作</span>
+          <span className="w-[152px] text-right">操作</span>
         </div>
         <div className="divide-y divide-[var(--line-soft)]">
           {list.map((item, idx) => {
@@ -188,7 +183,7 @@ export default function PatrolManageView() {
             return (
               <div
                 key={item.id}
-                className="group grid items-center gap-2 py-2.5 sm:grid-cols-[26px_132px_minmax(0,1fr)_148px]"
+                className="group grid items-center gap-2 py-2.5 sm:grid-cols-[26px_132px_minmax(0,1fr)_auto]"
               >
                 <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
                   {String(idx + 1).padStart(2, '0')}
@@ -228,28 +223,23 @@ export default function PatrolManageView() {
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setEditingSimpleId(item.id)}
-                      className="truncate text-left text-[12.5px] font-semibold text-[var(--min-ink-2)]"
-                    >
+                    <span className="truncate text-left text-[12.5px] font-semibold text-[var(--min-ink-2)]">
                       {item.group}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingSimpleId(item.id)}
-                      className="min-w-0 text-left text-[12.5px] text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]"
-                    >
+                    </span>
+                    <span className="min-w-0 text-left text-[12.5px] text-[var(--min-ink)]">
                       {item.title}
-                    </button>
+                    </span>
                   </>
                 )}
-                <div className="flex items-center justify-end gap-0.5">
+                <div className="flex shrink-0 items-center justify-end gap-0.5 whitespace-nowrap">
                   {isEditing ? (
                     <button
                       type="button"
-                      onClick={() => setEditingSimpleId(null)}
-                      className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-[var(--primary)] px-2.5 text-[11.5px] font-semibold text-[var(--primary-foreground)]"
+                      onClick={() => {
+                        setEditingSimpleId(null)
+                        handleSave()
+                      }}
+                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)]"
                     >
                       <Ico name="check" size={11} />
                       <span>完成</span>
@@ -258,7 +248,7 @@ export default function PatrolManageView() {
                     <button
                       type="button"
                       onClick={() => setEditingSimpleId(item.id)}
-                      className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
                     >
                       <Ico name="blueprint-pen" size={12} />
                       <span>编辑</span>
@@ -335,16 +325,12 @@ export default function PatrolManageView() {
 
   const handleSave = () => {
     savePatrolConfig(draft)
-    if (openingDaysDraft !== quyuPolicy.openingDays) {
-      setQuyuOpeningDays(openingDaysDraft)
-    }
     toast('已保存并下发至开店带教与巡店任务', 'success')
   }
 
   const handleReset = () => {
     const next = resetPatrolConfig()
     setDraft(cloneDraft(next))
-    setOpeningDaysDraft(quyuPolicy.openingDays)
     toast('已恢复默认巡店资料配置', 'success')
   }
 
@@ -391,14 +377,14 @@ export default function PatrolManageView() {
       {/* 主体：左配置区 + 右概览区 */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
         <section className="space-y-4 rounded-[22px] bg-[var(--surface)] p-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
-          {/* 一级 Tab：极简下划线导航，与主卡片同底面 */}
+          {/* 一级 Tab：纯文字极简下划线导航 */}
           <div className="flex flex-wrap items-center gap-6 border-b border-[var(--line-soft)]">
             {(
               [
-                { key: 'opening', label: '开店巡检', icon: 'store' as const },
-                { key: 'offline', label: '线下巡检', icon: 'clipboard' as const },
-                { key: 'online', label: '线上巡检', icon: 'globe' as const },
-                { key: 'self_rules', label: '门店自检与规则', icon: 'settings' as const }
+                { key: 'opening', label: '开店巡检' },
+                { key: 'offline', label: '线下巡检' },
+                { key: 'online', label: '线上巡检' },
+                { key: 'self_rules', label: '门店自检' }
               ] as const
             ).map((tab) => {
               const active = section === tab.key
@@ -411,13 +397,12 @@ export default function PatrolManageView() {
                     setNewGroup('')
                     setNewTitle('')
                   }}
-                  className={`relative flex items-center gap-1.5 pb-3 pt-0.5 text-[13.5px] font-semibold transition-colors ${
+                  className={`relative pb-3 pt-0.5 text-[14px] font-semibold transition-colors ${
                     active
                       ? 'text-[var(--primary)]'
                       : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink)]'
                   }`}
                 >
-                  <Ico name={tab.icon} size={14} />
                   <span>{tab.label}</span>
                   {active ? (
                     <motion.span
@@ -443,6 +428,7 @@ export default function PatrolManageView() {
                   }
                 }))
               }
+              onCommitSave={handleSave}
             />
           ) : section === 'offline' ? (
             <OfflineConfigEditor
@@ -458,6 +444,7 @@ export default function PatrolManageView() {
               onChangeDishes={(next) =>
                 setDraft((prev) => ({ ...prev, offlineSpecialDishes: next }))
               }
+              onCommitSave={handleSave}
             />
           ) : section === 'online' ? (
             renderSimpleChecklistEditor(
@@ -466,187 +453,15 @@ export default function PatrolManageView() {
               '新增线上巡检核查项内容，按回车或点击添加'
             )
           ) : (
-            <div className="space-y-5">
-              {/* 门店管理层自检清单 */}
-              <div className="space-y-2.5">
-                <h3 className="text-[13.5px] font-bold text-[var(--min-ink)]">
-                  阿蛮学院 · 门店管理层自检清单
-                </h3>
-                {renderSimpleChecklistEditor(
-                  'selfCheckChecklist',
-                  '出品品质',
-                  '新增门店自检核查项内容，按回车或点击添加'
-                )}
-              </div>
-
-              {/* 打卡与周期规则：同底面极细分割线 */}
-              <div className="space-y-2 border-t border-[var(--line-soft)] pt-4">
-                <h3 className="text-[13.5px] font-bold text-[var(--min-ink)]">
-                  打卡与周期规则
-                </h3>
-                <div className="divide-y divide-[var(--line-soft)]">
-                  <div className="flex flex-col justify-between gap-2.5 py-3 sm:flex-row sm:items-center">
-                    <span className="text-[13px] font-medium text-[var(--min-ink)]">
-                      默认现场定位打卡半径
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {RADIUS_PRESETS.map((meters) => {
-                        const active = draft.rules.defaultCheckInRadiusMeters === meters
-                        return (
-                          <button
-                            key={meters}
-                            type="button"
-                            onClick={() =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                rules: { ...prev.rules, defaultCheckInRadiusMeters: meters }
-                              }))
-                            }
-                            className={`h-8 rounded-full border px-3 text-[12px] font-semibold tabular-nums transition active:scale-[0.985] ${
-                              active
-                                ? 'border-transparent bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                : 'border-[var(--neutral-7)] bg-transparent text-[var(--min-ink-2)] hover:border-[var(--neutral-8)] hover:text-[var(--min-ink)]'
-                            }`}
-                          >
-                            {meters >= 1000 ? `${meters / 1000} km` : `${meters} m`}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 py-3 sm:grid-cols-3">
-                    <label className="flex items-center justify-between gap-2 sm:block">
-                      <span className="block text-[12.5px] font-medium text-[var(--min-ink-2)]">
-                        巡检达标分数线
-                      </span>
-                      <div className="flex items-center gap-2 sm:mt-1.5">
-                        <input
-                          type="number"
-                          min={50}
-                          max={100}
-                          value={draft.rules.passingScore}
-                          onChange={(e) => {
-                            const n = Math.max(50, Math.min(100, Number(e.target.value) || 80))
-                            setDraft((prev) => ({
-                              ...prev,
-                              rules: { ...prev.rules, passingScore: n }
-                            }))
-                          }}
-                          className="h-8.5 w-24 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 text-[13px] font-semibold tabular-nums text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
-                        />
-                        <span className="text-[12px] text-[var(--min-ink-3)]">分</span>
-                      </div>
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 sm:block">
-                      <span className="block text-[12.5px] font-medium text-[var(--min-ink-2)]">
-                        门店自检周期
-                      </span>
-                      <div className="flex items-center gap-2 sm:mt-1.5">
-                        <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={draft.rules.selfCheckCycleDays}
-                          onChange={(e) => {
-                            const n = Math.max(1, Math.min(30, Number(e.target.value) || 7))
-                            setDraft((prev) => ({
-                              ...prev,
-                              rules: { ...prev.rules, selfCheckCycleDays: n }
-                            }))
-                          }}
-                          className="h-8.5 w-24 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 text-[13px] font-semibold tabular-nums text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
-                        />
-                        <span className="text-[12px] text-[var(--min-ink-3)]">天 / 次</span>
-                      </div>
-                    </label>
-
-                    <label className="flex items-center justify-between gap-2 sm:block">
-                      <span className="block text-[12.5px] font-medium text-[var(--min-ink-2)]">
-                        开店下店带教天数
-                      </span>
-                      <div className="flex items-center gap-2 sm:mt-1.5">
-                        <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          value={openingDaysDraft}
-                          onChange={(e) =>
-                            setOpeningDaysDraft(
-                              Math.max(1, Math.min(30, Number(e.target.value) || 5))
-                            )
-                          }
-                          className="h-8.5 w-24 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 text-[13px] font-semibold tabular-nums text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
-                        />
-                        <span className="text-[12px] text-[var(--min-ink-3)]">天</span>
-                      </div>
-                    </label>
-                  </div>
-
-                  <div className="flex min-h-[50px] items-center justify-between gap-4 py-2">
-                    <span className="text-[13px] font-medium text-[var(--min-ink)]">
-                      现场打卡强制拍摄水印照
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={draft.rules.requireWatermarkPhoto}
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          rules: {
-                            ...prev.rules,
-                            requireWatermarkPhoto: !prev.rules.requireWatermarkPhoto
-                          }
-                        }))
-                      }
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        draft.rules.requireWatermarkPhoto
-                          ? 'bg-[var(--primary)]'
-                          : 'bg-[var(--neutral-5)]'
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                          draft.rules.requireWatermarkPhoto ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="flex min-h-[50px] items-center justify-between gap-4 py-2">
-                    <span className="text-[13px] font-medium text-[var(--min-ink)]">
-                      允许督导发起免定位打卡审批
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={draft.rules.allowBypassApply}
-                      onClick={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          rules: {
-                            ...prev.rules,
-                            allowBypassApply: !prev.rules.allowBypassApply
-                          }
-                        }))
-                      }
-                      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-                        draft.rules.allowBypassApply
-                          ? 'bg-[var(--primary)]'
-                          : 'bg-[var(--neutral-5)]'
-                      }`}
-                    >
-                      <span
-                        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                          draft.rules.allowBypassApply ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-              </div>
+            <div className="space-y-2.5">
+              <h3 className="text-[13.5px] font-bold text-[var(--min-ink)]">
+                阿蛮学院 · 门店管理层自检清单
+              </h3>
+              {renderSimpleChecklistEditor(
+                'selfCheckChecklist',
+                '出品品质',
+                '新增门店自检核查项内容，按回车或点击添加'
+              )}
             </div>
           )}
         </section>
@@ -695,38 +510,17 @@ export default function PatrolManageView() {
                 </button>
               ))}
             </div>
-          </div>
 
-          <div className="rounded-[22px] bg-[var(--surface)] p-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
-            <h2 className="text-[14px] font-bold text-[var(--min-ink)]">生效规则摘要</h2>
-            <dl className="mt-3 space-y-2.5 text-[12.5px]">
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--min-ink-3)]">默认打卡半径</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[var(--min-ink)]">
-                  {draft.rules.defaultCheckInRadiusMeters >= 1000
-                    ? `${draft.rules.defaultCheckInRadiusMeters / 1000} km`
-                    : `${draft.rules.defaultCheckInRadiusMeters} m`}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--min-ink-3)]">巡检达标线</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[var(--min-ink)]">
-                  {draft.rules.passingScore} 分
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--min-ink-3)]">门店自检周期</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[var(--min-ink)]">
-                  每 {draft.rules.selfCheckCycleDays} 天
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--min-ink-3)]">开店带教天数</dt>
-                <dd className="font-mono font-semibold tabular-nums text-[var(--min-ink)]">
-                  {openingDaysDraft} 天
-                </dd>
-              </div>
-            </dl>
+            <div className="mt-3 border-t border-[var(--line-soft)] pt-3">
+              <button
+                type="button"
+                onClick={() => navigate('/settings?tab=patrol')}
+                className="flex w-full items-center justify-between text-[12px] font-semibold text-[var(--min-ink-2)] transition hover:text-[var(--primary)]"
+              >
+                <span>巡检周期与规则设置</span>
+                <Ico name="chevron-right" size={14} />
+              </button>
+            </div>
           </div>
         </aside>
       </div>

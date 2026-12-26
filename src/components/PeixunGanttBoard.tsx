@@ -18,9 +18,16 @@ import GanttBarMobileSheet, { type GanttBarSheetData } from '@/components/GanttB
 import MarqueeBarTitle from '@/components/MarqueeBarTitle'
 import AnimatedLockIcon from '@/components/AnimatedLockIcon'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
-import { usePatrolCheckIns, usePatrolReports } from '@/data/patrol-reports'
+import {
+  usePatrolCheckIns,
+  usePatrolReports,
+  usePatrolVisits
+} from '@/data/patrol-reports'
 import { pushLeadAssignNotification } from '@/data/notifications'
-import { findMatchedCheckInForSchedule } from '@/data/quyu-inspection-policy'
+import {
+  findMatchedCheckInForSchedule,
+  findMatchedVisitsForSchedule
+} from '@/data/quyu-inspection-policy'
 import { appendStoreTrainingRecord, type StoreRecord, type StoreTrainingRecord } from '@/data/stores'
 import type { StoreStaffAccount } from '@/types/domain'
 import { getSession } from '@/utils/auth'
@@ -178,6 +185,10 @@ export function PeixunGanttBoard({
   const [externalDrop, setExternalDrop] = useState<ExternalDropPreview | null>(null)
   const [externalDragActive, setExternalDragActive] = useState(false)
   const [modal, setModal] = useState<ModalDraft | null>(null)
+  const [visitsOpen, setVisitsOpen] = useState(false)
+  useEffect(() => {
+    setVisitsOpen(false)
+  }, [modal?.id])
   const [assessmentItem, setAssessmentItem] = useState<PeixunGanttItem | null>(null)
   const [tsModalOpen, setTsModalOpen] = useState(false)
   const [focusedLaneId, setFocusedLaneId] = useState<string | null>(null)
@@ -287,6 +298,7 @@ export function PeixunGanttBoard({
   const { staffAccounts, inspections } = useInspectionTrainingStore()
   const patrolCheckIns = usePatrolCheckIns()
   const patrolReports = usePatrolReports()
+  const patrolVisits = usePatrolVisits()
   const dayWidth = zoomMode === 'month' ? DAY_WIDTH_MONTH : DAY_WIDTH_WEEK
   const laneColWidth = isCompactViewport ? LANE_COL_WIDTH_MOBILE : LANE_COL_WIDTH_DESKTOP
 
@@ -1980,12 +1992,15 @@ export function PeixunGanttBoard({
                             item.storeName
                           )
                           const traineeInline = itemTrainees.map((t) => t.name).join('、')
-                          const matchedCheckIn = findMatchedCheckInForSchedule(
-                            item,
-                            inspections,
-                            patrolCheckIns,
-                            patrolReports
-                          )
+                          const matchedCheckIn = isQuyuSupervisorBoard
+                            ? findMatchedCheckInForSchedule(
+                                item,
+                                inspections,
+                                patrolCheckIns,
+                                patrolReports,
+                                patrolVisits
+                              )
+                            : null
                           const isDone = Boolean(item.completed || matchedCheckIn)
                           const isLockedOpening = isLockedOpeningItem(item)
                           const isItemLocked = Boolean(item.locked)
@@ -2411,18 +2426,20 @@ export function PeixunGanttBoard({
                 stores.find((s) => s.id === modal.storeId)?.name ??
                 items.find((it) => it.id === modal.id)?.storeName ??
                 ''
-              const modalCheckIn = modal.id
-                ? findMatchedCheckInForSchedule(
-                    {
-                      storeId: modal.storeId,
-                      storeName: modalStoreName,
-                      startDate: modal.startDate
-                    },
-                    inspections,
-                    patrolCheckIns,
-                    patrolReports
-                  )
-                : null
+              const modalVisits =
+                isQuyuSupervisorBoard && modal.id
+                  ? findMatchedVisitsForSchedule(
+                      {
+                        storeId: modal.storeId,
+                        storeName: modalStoreName,
+                        startDate: modal.startDate
+                      },
+                      inspections,
+                      patrolCheckIns,
+                      patrolReports,
+                      patrolVisits
+                    )
+                  : []
 
               return (
                 <motion.div
@@ -2471,14 +2488,28 @@ export function PeixunGanttBoard({
                             <span>{modal.locked ? '已锁定' : '锁定'}</span>
                           </button>
                         ) : null}
-                        {modal.id ? (
-                          <span
-                            className={`pxg-tray-status-pill${
-                              modalCheckIn ? ' is-checked' : ''
-                            }`}
-                          >
-                            {modalCheckIn ? '✓ 已打卡' : '待打卡'}
-                          </span>
+                        {isQuyuSupervisorBoard && modal.id ? (
+                          modalVisits.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setVisitsOpen((v) => !v)}
+                              className={`pxg-tray-status-pill is-checked inline-flex cursor-pointer items-center gap-1 transition active:scale-95`}
+                              title="点击查看或收起到店签到记录"
+                            >
+                              <span>✓ 已到店 {modalVisits.length} 次</span>
+                              <Ico
+                                name="chevron-down"
+                                size={11}
+                                className={
+                                  visitsOpen
+                                    ? 'rotate-180 transition-transform'
+                                    : 'transition-transform'
+                                }
+                              />
+                            </button>
+                          ) : (
+                            <span className="pxg-tray-status-pill">待签到</span>
+                          )
                         ) : null}
                         <button
                           type="button"
@@ -2492,17 +2523,25 @@ export function PeixunGanttBoard({
                     </div>
 
                     <div className="pxg-modal-body">
-                      {modal.id && modalCheckIn ? (
-                        <div className="pxg-tray-checkin-strip">
-                          <span>
-                            签到 <b className="font-mono">{modalCheckIn.checkInAt}</b>
-                          </span>
-                          <span>
-                            签离 <b className="font-mono">{modalCheckIn.checkOutAt}</b>
-                          </span>
-                          <span className="pxg-tray-checkin-person">
-                            {modalCheckIn.record.inspectorName}
-                          </span>
+                      {isQuyuSupervisorBoard &&
+                      modal.id &&
+                      visitsOpen &&
+                      modalVisits.length > 0 ? (
+                        <div className="divide-y divide-[var(--line-soft)] rounded-xl bg-emerald-500/[0.07] px-3 py-1">
+                          {modalVisits.map((v) => (
+                            <div
+                              key={v.id}
+                              className="flex items-center justify-between gap-2 py-2 text-[11.5px] tabular-nums text-emerald-700 dark:text-emerald-300"
+                            >
+                              <span className="truncate font-mono">
+                                签到 {v.checkInAt.slice(5, 16)} · 签离{' '}
+                                {v.checkOutAt ? v.checkOutAt.slice(5, 16) : '在店中'}
+                              </span>
+                              <span className="shrink-0 font-medium opacity-80">
+                                {v.inspectorName}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       ) : null}
 

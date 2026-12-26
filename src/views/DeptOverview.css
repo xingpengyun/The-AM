@@ -1123,14 +1123,16 @@
   flex-direction: column;
   justify-content: center;
 }
-/* 流程节点卡：紧凑居中，字号与间距清晰克制 */
+/* 流程节点卡：主题稳居正中，数据轻贴右下角，互不挤压 */
 .min-single-pod {
   position: relative;
   height: auto;
   min-height: 76px;
   flex: 0 0 auto;
-  padding: 13px 14px;
+  padding: 16px 18px;
   border-radius: 11px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -1176,52 +1178,93 @@
 
 .min-single-pod.is-selected {
   border-color: transparent;
-  background: linear-gradient(180deg, var(--min-lavender-soft) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--min-lavender) 24%, var(--min-pod)) 0%,
+    color-mix(in srgb, var(--min-lavender) 11%, var(--min-pod)) 55%,
+    color-mix(in srgb, var(--min-lavender) 4%, var(--min-pod)) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
   box-shadow: var(--min-shadow-pod-hover);
 }
 .min-single-pod.is-tone-sky.is-selected {
-  background: linear-gradient(180deg, var(--min-blue-soft) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--min-blue) 24%, var(--min-pod)) 0%,
+    color-mix(in srgb, var(--min-blue) 11%, var(--min-pod)) 55%,
+    color-mix(in srgb, var(--min-blue) 4%, var(--min-pod)) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-emerald.is-selected {
-  background: linear-gradient(180deg, var(--min-mint-soft) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--min-mint) 24%, var(--min-pod)) 0%,
+    color-mix(in srgb, var(--min-mint) 11%, var(--min-pod)) 55%,
+    color-mix(in srgb, var(--min-mint) 4%, var(--min-pod)) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-amber.is-selected {
-  background: linear-gradient(180deg, var(--min-amber-soft) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--min-amber) 26%, var(--min-pod)) 0%,
+    color-mix(in srgb, var(--min-amber) 12%, var(--min-pod)) 55%,
+    color-mix(in srgb, var(--min-amber) 4%, var(--min-pod)) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-coral.is-selected {
-  background: linear-gradient(180deg, var(--min-coral-soft) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--min-coral) 24%, var(--min-pod)) 0%,
+    color-mix(in srgb, var(--min-coral) 11%, var(--min-pod)) 55%,
+    color-mix(in srgb, var(--min-coral) 4%, var(--min-pod)) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-teal.is-selected {
-  background: linear-gradient(180deg, rgba(13, 148, 136, 0.11) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    rgba(13, 148, 136, 0.22) 0%,
+    rgba(13, 148, 136, 0.10) 55%,
+    rgba(13, 148, 136, 0.03) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-indigo.is-selected {
-  background: linear-gradient(180deg, rgba(79, 70, 229, 0.11) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    rgba(79, 70, 229, 0.22) 0%,
+    rgba(79, 70, 229, 0.10) 55%,
+    rgba(79, 70, 229, 0.03) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 .min-single-pod.is-tone-pink.is-selected {
-  background: linear-gradient(180deg, rgba(219, 39, 119, 0.10) 0%, var(--min-pod) 64%);
+  background: linear-gradient(
+    135deg,
+    rgba(219, 39, 119, 0.21) 0%,
+    rgba(219, 39, 119, 0.09) 55%,
+    rgba(219, 39, 119, 0.03) 100%
+  );
   background-origin: border-box;
   background-clip: border-box;
 }
 [data-theme="dark"] .min-single-pod.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone-violet) 18%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, var(--tone-violet) 28%, #202024) 0%,
+    color-mix(in srgb, var(--tone-violet) 12%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1232,9 +1275,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-sky.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone-sky) 18%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, var(--tone-sky) 28%, #202024) 0%,
+    color-mix(in srgb, var(--tone-sky) 12%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1245,9 +1289,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-emerald.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone-jade) 18%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, var(--tone-jade) 28%, #202024) 0%,
+    color-mix(in srgb, var(--tone-jade) 12%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1258,9 +1303,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-amber.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone-amber) 18%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, var(--tone-amber) 28%, #202024) 0%,
+    color-mix(in srgb, var(--tone-amber) 12%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1271,9 +1317,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-coral.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--tone-rose) 18%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, var(--tone-rose) 28%, #202024) 0%,
+    color-mix(in srgb, var(--tone-rose) 12%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1284,9 +1331,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-teal.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, #14B8A6 20%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, #14B8A6 30%, #202024) 0%,
+    color-mix(in srgb, #14B8A6 13%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1297,9 +1345,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-indigo.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, #6366F1 20%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, #6366F1 30%, #202024) 0%,
+    color-mix(in srgb, #6366F1 13%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1310,9 +1359,10 @@
 [data-theme="dark"] .min-single-pod.is-tone-pink.is-selected {
   border-color: transparent;
   background: linear-gradient(
-    180deg,
-    color-mix(in srgb, #EC4899 20%, #202024) 0%,
-    #1A1A1D 62%
+    135deg,
+    color-mix(in srgb, #EC4899 30%, #202024) 0%,
+    color-mix(in srgb, #EC4899 13%, #1C1C20) 60%,
+    #1A1A1D 100%
   );
   background-origin: border-box;
   background-clip: border-box;
@@ -1341,13 +1391,16 @@
   color: #ffffff;
 }
 .min-single-head {
-  position: static;
-  width: 100%;
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  width: auto;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 5px;
+  justify-content: flex-end;
+  gap: 5px;
+  margin: 0;
+  pointer-events: none;
 }
 .min-single-pod .min-node-medallion {
   position: absolute;
@@ -1363,10 +1416,11 @@
   letter-spacing: 0.02em;
 }
 .min-single-title {
+  width: 100%;
   margin-top: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
   letter-spacing: 0.01em;
   color: var(--min-ink);
   text-align: center;
@@ -2254,6 +2308,21 @@ button.min-task-cell.is-selected .min-task-code {
 }
 
 /* ============== 三栏客户流转：SOP 提示条 / 前序继承 / 流转轨迹 / 右栏记录 ============== */
+.min-single-pod .min-card-count-pill {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--min-ink-3);
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.min-single-pod.is-selected .min-card-count-pill {
+  color: var(--min-blue-ink);
+  font-weight: 600;
+}
 .min-card-count-pill {
   padding: 2px 8px;
   border-radius: 999px;
@@ -2265,7 +2334,22 @@ button.min-task-cell.is-selected .min-task-code {
   line-height: 1.35;
   white-space: nowrap;
 }
-[data-theme="dark"] .min-card-count-pill {
+[data-theme="dark"] .min-single-pod .min-card-count-pill {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--min-ink-3);
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.min-single-pod.is-selected .min-card-count-pill {
+  color: var(--min-blue-ink);
+  font-weight: 600;
+}
+.min-card-count-pill {
   background: rgba(255, 255, 255, 0.12);
   color: #E0E7FF;
   box-shadow: none;

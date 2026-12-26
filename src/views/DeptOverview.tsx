@@ -12,6 +12,11 @@ import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipeline
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
 import {
+  ComplianceSelfCheckBoard,
+  useScopedSelfCheckCounts,
+  type SelfCheckFilterKey
+} from '@/components/patrol/ComplianceSelfCheckBoard'
+import {
   PATROL_CATEGORIES,
   useScopedPatrolReportCounts,
   type PatrolCategory
@@ -607,7 +612,11 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [compliancePatrolCategory, setCompliancePatrolCategory] = useState<PatrolCategory | null>(
     null
   )
+  const complianceSelfCheckCounts = useScopedSelfCheckCounts()
+  const [complianceSelfCheckFilter, setComplianceSelfCheckFilter] =
+    useState<SelfCheckFilterKey>('all')
   const isComplianceS8Board = dept?.key === 'compliance' && focusedStageKey === 's8'
+  const isComplianceS9Board = dept?.key === 'compliance' && focusedStageKey === 's9'
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
     if (!dept || !selectedTask) return
@@ -1429,6 +1438,33 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         ) : null
                       }
                     />
+                  ) : isComplianceS9Board ? (
+                    <ComplianceSelfCheckBoard
+                      filter={complianceSelfCheckFilter}
+                      headerRight={
+                        formHasOverflow ? (
+                          <figure className="min-scroll-ring" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-bg"
+                              />
+                              <motion.circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-indicator"
+                                style={{ pathLength: formScrollYProgress }}
+                              />
+                            </svg>
+                          </figure>
+                        ) : null
+                      }
+                    />
                   ) : selectedTask && dept && selectedTask.id !== 'yunnan-online:s5:D7-N3' ? (
                     <DeptPipelineForm
                       tasks={pipelineTasks}
@@ -1546,6 +1582,24 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       </span>
                     </button>
                   </div>
+                ) : isComplianceS9Board ? (
+                  <div className="mb-1 flex w-full shrink-0 justify-start">
+                    <button
+                      type="button"
+                      onClick={() => setComplianceSelfCheckFilter('all')}
+                      aria-pressed={complianceSelfCheckFilter === 'all'}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 text-[12px] transition-colors ${
+                        complianceSelfCheckFilter === 'all'
+                          ? 'font-semibold text-[var(--primary)]'
+                          : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>全部自检</span>
+                      <span className="font-mono text-[11.5px] tabular-nums opacity-75">
+                        {complianceSelfCheckCounts.total}
+                      </span>
+                    </button>
+                  </div>
                 ) : null}
                 <div
                   ref={flowCanvasRef}
@@ -1572,6 +1626,54 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                 </div>
                               ) : null}
                               <div className="min-single-title">{cat.stageName}</div>
+                            </div>
+                          </div>
+                          {showNextConnector ? (
+                            <div className="min-flow-connector is-down" aria-hidden="true" />
+                          ) : null}
+                        </div>
+                      )
+                    })
+                  ) : isComplianceS9Board ? (
+                    (
+                      [
+                        {
+                          key: 'all' as const,
+                          label: '全部自检',
+                          count: complianceSelfCheckCounts.total,
+                          tone: 'sky'
+                        },
+                        {
+                          key: 'passed' as const,
+                          label: '全项合格',
+                          count: complianceSelfCheckCounts.passed,
+                          tone: 'emerald'
+                        },
+                        {
+                          key: 'issues' as const,
+                          label: '待整改异常',
+                          count: complianceSelfCheckCounts.issues,
+                          tone: 'coral'
+                        }
+                      ] as const
+                    ).map((card, idx) => {
+                      const isSelected = complianceSelfCheckFilter === card.key
+                      const showNextConnector = idx < 2
+                      return (
+                        <div key={card.key} className="min-stage-group">
+                          <div className="min-single-pod-wrap">
+                            <div
+                              className={`min-pod min-stage-pod min-single-pod is-tone-${card.tone}${isSelected ? ' is-selected' : ''}`}
+                              onClick={() => setComplianceSelfCheckFilter(card.key)}
+                            >
+                              {card.count > 0 ? (
+                                <div className="min-single-head">
+                                  <div className="min-node-icons">
+                                    <span className="min-card-count-pill">{card.count} 份自检</span>
+                                  </div>
+                                </div>
+                              ) : null}
+                              <div className="min-single-title">{card.label}</div>
                             </div>
                           </div>
                           {showNextConnector ? (

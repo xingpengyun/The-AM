@@ -5,7 +5,11 @@ import {
   CHINA_REGIONS,
   normalizeProvinceName
 } from '@/data/china-regions'
-import type { PatrolCheckInRecord, PatrolReportRecord } from '@/data/patrol-reports'
+import type {
+  PatrolCheckInRecord,
+  PatrolReportRecord,
+  PatrolVisitLog
+} from '@/data/patrol-reports'
 import type { StoreRecord } from '@/data/stores'
 import type { InspectionRecord } from '@/types/domain'
 import { listAccounts, type Session } from '@/utils/auth'
@@ -337,11 +341,67 @@ export function isStoreInMyRegion(
  * 2. 新版巡店提交报告（patrolReports）
  * 3. 旧版巡店记录（inspections）
  */
+export interface MatchedScheduleVisit {
+  id: string
+  inspectorName: string
+  checkInAt: string
+  checkOutAt?: string
+}
+
+/** 匹配该门店排期的全部到店签到/签离明细（支持开业多天多次、同日多访），按签到时间倒序 */
+export function findMatchedVisitsForSchedule(
+  item: { storeId?: string; storeName: string; startDate: string },
+  inspections: InspectionRecord[],
+  patrolCheckIns?: Record<string, PatrolCheckInRecord>,
+  patrolReports?: PatrolReportRecord[],
+  patrolVisits?: PatrolVisitLog[]
+): MatchedScheduleVisit[] {
+  const normStoreName = item.storeName.trim()
+  const isSameStore = (storeId?: string, storeName?: string): boolean =>
+    Boolean(
+      (item.storeId && storeId && storeId === item.storeId) ||
+        (storeName && normStoreName && storeName.trim() === normStoreName)
+    )
+
+  const list: MatchedScheduleVisit[] = []
+
+  if (patrolVisits && patrolVisits.length > 0) {
+    for (const v of patrolVisits) {
+      if (!isSameStore(v.storeId, v.storeName)) continue
+      list.push({
+        id: v.id,
+        inspectorName: v.inspectorName || '区域督导',
+        checkInAt: v.checkInAt,
+        checkOutAt: v.checkOutAt
+      })
+    }
+  }
+
+  if (list.length > 0) {
+    return list.sort((a, b) => (parseDateTimeMs(b.checkInAt) ?? 0) - (parseDateTimeMs(a.checkInAt) ?? 0))
+  }
+
+  // 兼容旧数据：若尚无 PatrolVisitLog，回退到单条匹配逻辑
+  const legacy = findMatchedCheckInForSchedule(item, inspections, patrolCheckIns, patrolReports)
+  if (legacy) {
+    return [
+      {
+        id: `legacy-${item.storeName}-${legacy.checkInAt}`,
+        inspectorName: legacy.record.inspectorName,
+        checkInAt: legacy.checkInAt,
+        checkOutAt: legacy.checkOutAt === '巡检中' ? undefined : legacy.checkOutAt
+      }
+    ]
+  }
+  return []
+}
+
 export function findMatchedCheckInForSchedule(
   item: { storeId?: string; storeName: string; startDate: string },
   inspections: InspectionRecord[],
   patrolCheckIns?: Record<string, PatrolCheckInRecord>,
-  patrolReports?: PatrolReportRecord[]
+  patrolReports?: PatrolReportRecord[],
+  patrolVisits?: PatrolVisitLog[]
 ): {
   record: { inspectorName: string }
   checkInAt: string
@@ -353,6 +413,20 @@ export function findMatchedCheckInForSchedule(
       (item.storeId && storeId && storeId === item.storeId) ||
         (storeName && normStoreName && storeName.trim() === normStoreName)
     )
+
+  /* 0. 优先使用新版多次到店签到/签离记录 */
+  if (patrolVisits && patrolVisits.length > 0) {
+    const matched = patrolVisits.filter((v) => isSameStore(v.storeId, v.storeName))
+    if (matched.length > 0) {
+      matched.sort((a, b) => (parseDateTimeMs(b.checkInAt) ?? 0) - (parseDateTimeMs(a.checkInAt) ?? 0))
+      const latest = matched[0]
+      return {
+        record: { inspectorName: latest.inspectorName || '区域督导' },
+        checkInAt: latest.checkInAt,
+        checkOutAt: latest.checkOutAt || '在店中'
+      }
+    }
+  }
 
   /* 1. 优先匹配新版现场巡店打卡记录（含已打卡 & 免定位审批通过） */
   let bestPatrol: {

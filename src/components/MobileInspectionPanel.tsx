@@ -23,10 +23,12 @@ import {
   PATROL_CATEGORY_BY_KEY,
   patrolCheckInKey,
   recordGpsCheckIn,
+  recordPatrolCheckOut,
   recordQuickTestCheckIn,
   reviewCheckInBypass,
   usePatrolCheckIns,
   usePatrolReports,
+  usePatrolVisits,
   type PatrolCategory,
   type PatrolCheckInRecord
 } from '@/data/patrol-reports'
@@ -92,6 +94,7 @@ export default function MobileInspectionPanel({
 
   const checkIns = usePatrolCheckIns()
   const patrolReports = usePatrolReports()
+  const patrolVisits = usePatrolVisits()
 
   const [activeModule, setActiveModule] = useState<PatrolCategory>('opening')
   const [viewMode, setViewMode] = useState<'work' | 'reports'>('work')
@@ -437,7 +440,23 @@ export default function MobileInspectionPanel({
       inspectorName,
       inspectorUsername
     })
-    onNotice?.(`「${store.name}」打卡成功，已解锁进入巡检`)
+    onNotice?.(`「${store.name}」已签到到店`)
+  }
+
+  const handleCheckOut = (
+    category: 'opening' | 'offline',
+    store: PatrolStoreCardItem
+  ) => {
+    recordPatrolCheckOut({
+      category,
+      storeId: store.id,
+      storeName: store.name,
+      region: store.region,
+      inspectorName,
+      inspectorUsername,
+      address: store.address
+    })
+    onNotice?.(`「${store.name}」已签离`)
   }
 
   const openBypassModal = (category: 'opening' | 'offline', store: PatrolStoreCardItem) => {
@@ -671,6 +690,16 @@ export default function MobileInspectionPanel({
                 const unlocked = !needsCheckIn || isPatrolUnlocked(checkIn)
                 const isPendingApproval = checkIn?.status === 'pending_approval'
                 const isRejected = checkIn?.status === 'rejected'
+                const storeVisits = needsCheckIn
+                  ? patrolVisits.filter(
+                      (v) =>
+                        v.category === activeModule &&
+                        v.storeId === store.id &&
+                        (v.inspectorUsername || v.inspectorName).trim().toLowerCase() ===
+                          inspectorKey.trim().toLowerCase()
+                    )
+                  : []
+                const latestVisit = storeVisits[0]
 
                 return (
                   <div key={`${activeModule}-${store.id}`} className="ios-card rounded-[22px] p-3.5 space-y-3">
@@ -694,7 +723,7 @@ export default function MobileInspectionPanel({
                         {needsCheckIn ? (
                           checkIn?.status === 'checked_in' ? (
                             <span className="rounded-full bg-[var(--ios-lime-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ios-orange)]">
-                              已打卡
+                              在店中
                             </span>
                           ) : checkIn?.status === 'approved' ? (
                             <span className="rounded-full bg-[var(--ios-lime-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--ios-orange)]">
@@ -710,7 +739,7 @@ export default function MobileInspectionPanel({
                             </span>
                           ) : (
                             <span className="rounded-full bg-[var(--ios-surface-2)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--ios-ink-3)]">
-                              待打卡
+                              待签到
                             </span>
                           )
                         ) : (
@@ -733,7 +762,16 @@ export default function MobileInspectionPanel({
                       ) : null}
                       {checkIn?.checkedInAt ? (
                         <span className="text-[var(--ios-ink-2)]">
-                          打卡 {checkIn.checkedInAt.slice(11, 16)}
+                          本次签到 {checkIn.checkedInAt.slice(11, 16)}
+                        </span>
+                      ) : latestVisit?.checkOutAt ? (
+                        <span>
+                          上次签离 {latestVisit.checkOutAt.slice(5, 16)}
+                        </span>
+                      ) : null}
+                      {storeVisits.length > 0 ? (
+                        <span className="font-medium text-[var(--ios-ink-2)]">
+                          到店 {storeVisits.length} 次
                         </span>
                       ) : null}
                     </div>
@@ -757,7 +795,7 @@ export default function MobileInspectionPanel({
                       </div>
                     ) : null}
 
-                    {/* 操作栏 */}
+                    {/* 操作栏：未签到显示签到；在店中支持填写报告与签离 */}
                     {needsCheckIn ? (
                       <div className="flex items-center gap-2 pt-0.5">
                         {!unlocked ? (
@@ -772,14 +810,14 @@ export default function MobileInspectionPanel({
                               }
                               className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[12px] bg-[var(--ios-lime)] px-3.5 text-[12.5px] font-bold text-[var(--ios-lime-ink,#ffffff)] transition-transform active:scale-[0.985]"
                             >
-                              打卡
+                              签到
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 openGpsModal(activeModule as 'opening' | 'offline', store)
                               }
-                              aria-label="定位水印打卡"
+                              aria-label="定位水印签到"
                               className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[12px] bg-[var(--ios-surface-2)] px-2.5 text-[12px] font-semibold text-[var(--ios-ink)] transition-transform active:scale-[0.985]"
                             >
                               <Ico name="pin" size={13} />
@@ -794,7 +832,17 @@ export default function MobileInspectionPanel({
                               申请
                             </button>
                           </>
-                        ) : null}
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCheckOut(activeModule as 'opening' | 'offline', store)
+                            }
+                            className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[12px] bg-[var(--ios-surface-2)] px-3.5 text-[12.5px] font-semibold text-[var(--ios-ink)] transition-transform active:scale-[0.985]"
+                          >
+                            签离
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -810,7 +858,7 @@ export default function MobileInspectionPanel({
                           <span>
                             {unlocked
                               ? `进入${PATROL_CATEGORY_BY_KEY[activeModule].moduleLabel}`
-                              : '打卡后进入'}
+                              : '签到后进入'}
                           </span>
                         </button>
                       </div>

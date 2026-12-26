@@ -741,15 +741,15 @@ export function OpeningDayOneForm({
       </section>
 
       {renderSection('ops', '01', isDay2 || isDay3 || isWrap ? '门店经营总结' : '门店经营准备', opsItems, setOpsItems, {
-        badge: 'bg-[#FFE4F2] text-[#F478B8] dark:bg-[#F478B8]/18 dark:text-[#F478B8]',
-        bar: 'bg-[#F478B8]',
-        pill: 'bg-[#FFE4F2] text-[#F478B8] dark:bg-[#F478B8]/20 dark:text-[#f9a8d4]'
+        badge: 'bg-[var(--primary)]/12 text-[var(--primary)]',
+        bar: 'bg-[var(--primary)]',
+        pill: 'bg-[var(--primary)]/12 text-[var(--primary)]'
       })}
 
       {renderSection('mgmt', '02', '门店管理总结', mgmtItems, setMgmtItems, {
-        badge: 'bg-[#EDE4FF] text-[#9260F4] dark:bg-[#9260F4]/18 dark:text-[#c4b5fd]',
-        bar: 'bg-[#5F33E1]',
-        pill: 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]'
+        badge: 'bg-sky-500/12 text-sky-600 dark:text-sky-300',
+        bar: 'bg-sky-500',
+        pill: 'bg-sky-500/12 text-sky-600 dark:text-sky-300'
       })}
 
       {/* 离店收尾专属：03 开业营销信息对齐 */}

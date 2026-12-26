@@ -61,7 +61,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
   const rootTarget = isExternal
     ? '/course-manage'
     : scope && scope.length > 0
@@ -255,58 +254,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
 
         <span className="top-nav-divider" aria-hidden="true" />
 
-        {isDeptOverview ? (
-          <TopBarCalendarPopover />
-        ) : (
-          <>
-            <nav className="top-crumbs" aria-label="路由路径导航">
-              {crumbs.map((item, idx) => {
-                const isLast = idx === crumbs.length - 1
-                return (
-                  <span
-                    key={`${item.label}-${idx}`}
-                    className="top-crumb-seg"
-                  >
-                    {idx > 0 ? (
-                      <svg
-                        className="top-crumb-chevron"
-                        viewBox="0 0 16 16"
-                        width={14}
-                        height={14}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m6 4 4 4-4 4" />
-                      </svg>
-                    ) : null}
-                    {!isLast && item.to ? (
-                      <button
-                        type="button"
-                        className="top-crumb-btn"
-                        onClick={() => navigate(item.to!)}
-                      >
-                        {item.label}
-                      </button>
-                    ) : (
-                      <span
-                        className={isLast ? 'top-crumb-current' : 'top-crumb-btn is-static'}
-                        aria-current={isLast ? 'page' : undefined}
-                      >
-                        {item.label}
-                      </span>
-                    )}
-                  </span>
-                )
-              })}
-            </nav>
-            <span className="top-nav-divider top-date-divider" aria-hidden="true" />
-            <TopBarCalendarPopover />
-          </>
-        )}
+        <TopBarCalendarPopover />
       </div>
 
       <div className="top-search-wrap">

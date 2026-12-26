@@ -93,13 +93,21 @@ export async function fetchCloudState(
     const data = (await res.json()) as Partial<CloudStateResult>
     const count = typeof data.count === 'number' ? data.count : 0
     if (scope === 'full') {
+      const entryKeys =
+        data.entries && typeof data.entries === 'object' ? Object.keys(data.entries) : []
       emitApiTrace({
         method: 'GET',
         path: '/api/state',
         ok: Boolean(data.ok),
         status: res.status,
         durationMs: performance.now() - started,
-        detail: `已从后端加载 ${count} 项业务数据`
+        detail: `已从后端加载 ${count} 项业务数据`,
+        responseBody: {
+          ok: Boolean(data.ok),
+          configured: Boolean(data.configured),
+          count,
+          keys: entryKeys
+        }
       })
     }
     return {
@@ -145,7 +153,7 @@ export async function pushCloudState(entries: Record<string, string | null>): Pr
       })
       return false
     }
-    const data = (await res.json().catch(() => null)) as { ok?: boolean } | null
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
     const ok = Boolean(data?.ok)
     emitApiTrace({
       method: 'PUT',
@@ -154,7 +162,8 @@ export async function pushCloudState(entries: Record<string, string | null>): Pr
       status: res.status,
       durationMs: performance.now() - started,
       stateKeys: keys,
-      detail: ok ? `已写入后端（${keys.length} 项变更）` : '后端返回失败'
+      detail: ok ? `已写入后端（${keys.length} 项变更）` : '后端返回失败',
+      responseBody: data ?? { ok }
     })
     return ok
   } catch {

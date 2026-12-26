@@ -12,6 +12,10 @@ export type CartoonIconKind =
   | 'inspection'
   | 'training'
   | 'academy'
+  | 'patrol-opening'
+  | 'patrol-offline'
+  | 'patrol-online'
+  | 'patrol-rules'
 
 interface CartoonModuleIconProps {
   kind: CartoonIconKind
@@ -161,6 +165,82 @@ export default function CartoonModuleIcon({
           <path d="M7 10c4-1.5 9-1 13 2 4-3 9-3.5 13-2v19c-4-1.5-9-1-13 2-4-3-9-3.5-13-2V10z" fill="#DDD6FE" stroke={STROKE} strokeWidth="2" strokeLinejoin="round" />
           <path d="M20 12v19" stroke={STROKE} strokeWidth="2" />
           <path d="M25 10v8l2.5-2 2.5 2v-8" fill="#F43F5E" stroke={STROKE} strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+      )
+
+    /* 巡店后台-开店巡检：Apple SF Symbols 扁平双色 storefront.fill */
+    case 'patrol-opening':
+      return (
+        <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true">
+          <path
+            d="M4.5 11.2h15v7.3a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5v-7.3Z"
+            fill="currentColor"
+            fillOpacity="0.22"
+          />
+          <path
+            d="M5.2 4h13.6a1.6 1.6 0 0 1 1.5 1.05l1.15 3.2A2.6 2.6 0 0 1 19 11.7H5a2.6 2.6 0 0 1-2.45-3.45l1.15-3.2A1.6 1.6 0 0 1 5.2 4Z"
+            fill="currentColor"
+          />
+          <rect x="9.6" y="14.2" width="4.8" height="6.8" rx="1.6" fill="currentColor" />
+        </svg>
+      )
+
+    /* 巡店后台-线下巡检：Apple SF Symbols 扁平双色 list.clipboard.fill */
+    case 'patrol-offline':
+      return (
+        <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true">
+          <rect x="4.5" y="4.8" width="15" height="16.7" rx="3.2" fill="currentColor" fillOpacity="0.22" />
+          <rect x="8.5" y="2.8" width="7" height="3.6" rx="1.6" fill="currentColor" />
+          <path
+            d="m8.2 12.1 1.35 1.35 2.75-2.9M14.2 12.2h2.2M8.2 16.5h8.2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )
+
+    /* 巡店后台-线上巡检：Apple SF Symbols 扁平双色 tv.and.mediabox / display */
+    case 'patrol-online':
+      return (
+        <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true">
+          <rect x="2.8" y="4.2" width="18.4" height="13.2" rx="3.2" fill="currentColor" fillOpacity="0.22" />
+          <path
+            d="M8.5 20h7"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <circle cx="12" cy="10.8" r="1.6" fill="currentColor" />
+          <path
+            d="M8.8 8.2a4.2 4.2 0 0 0 0 5.2M15.2 8.2a4.2 4.2 0 0 1 0 5.2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      )
+
+    /* 巡店后台-门店自检：Apple SF Symbols 扁平双色 checkmark.shield.fill */
+    case 'patrol-rules':
+      return (
+        <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true">
+          <path
+            d="M12 2.8 19.6 5.6v5.7c0 4.8-3.2 8.3-7.6 9.9-4.4-1.6-7.6-5.1-7.6-9.9V5.6L12 2.8Z"
+            fill="currentColor"
+            fillOpacity="0.22"
+          />
+          <path
+            d="m9.1 12.1 2 2 4-4.2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       )
 

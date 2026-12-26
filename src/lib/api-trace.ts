@@ -10,11 +10,13 @@ export interface ApiTraceEntry {
   sourceLabel: string
   targetLabel: string
   detail?: string
+  responsePreview?: string
   at: string
 }
 
 const ENABLED_STORAGE_KEY = 'bonbon:api-trace-enabled'
 const MAX_VISIBLE = 3
+const MAX_HISTORY = 50
 
 let enabled = (() => {
   if (typeof window === 'undefined') return true
@@ -27,6 +29,7 @@ let enabled = (() => {
 })()
 
 let entries: ApiTraceEntry[] = []
+let history: ApiTraceEntry[] = []
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -65,7 +68,11 @@ export function clearApiTraces(): void {
   emit()
 }
 
-export function useApiTraceState(): { enabled: boolean; entries: ApiTraceEntry[] } {
+export function useApiTraceState(): {
+  enabled: boolean
+  entries: ApiTraceEntry[]
+  history: ApiTraceEntry[]
+} {
   const snap = useSyncExternalStore(
     subscribe,
     () => snapshotRef,
@@ -74,11 +81,20 @@ export function useApiTraceState(): { enabled: boolean; entries: ApiTraceEntry[]
   return snap
 }
 
-let snapshotRef: { enabled: boolean; entries: ApiTraceEntry[] } = { enabled, entries }
+let snapshotRef: {
+  enabled: boolean
+  entries: ApiTraceEntry[]
+  history: ApiTraceEntry[]
+} = { enabled, entries, history }
 
 function updateSnapshot(): void {
-  snapshotRef = { enabled, entries }
+  snapshotRef = { enabled, entries, history }
   emit()
+}
+
+export function clearApiTraceHistory(): void {
+  history = []
+  updateSnapshot()
 }
 
 function describeStateKey(key: string): string {
@@ -96,8 +112,12 @@ function describeStateKey(key: string): string {
   if (key === 'bonbon.location-reviews.v1') return '选址评审'
   if (key === 'bonbon.notifications.v1') return '站内通知'
   if (key === 'bonbon.accounts.v1') return '人员账号权限'
+  if (key === 'bonbon:patrol-config:v1') return '巡店后台模板配置'
+  if (key === 'bonbon:patrol-visits:v1') return '督导到店签到签离'
+  if (key === 'bonbon:patrol-checkins:v1') return '现场打卡与特批'
   if (key.startsWith('bonbon:patrol-')) return '巡检报告'
   if (key.startsWith('bonbon:stores')) return '门店任务档案'
+  if (key.includes('last-route')) return '最近访问页面'
   return key.replace(/^bonbon[:.]/, '')
 }
 
@@ -181,9 +201,37 @@ export function resolveApiRouteLabels(
     }
   }
 
+  if (clean === '/api/health') {
+    return {
+      sourceLabel: '系统诊断 · 健康检查',
+      targetLabel: 'GET /api/health → 后端服务与数据库'
+    }
+  }
+  if (clean === '/api/admin/overview') {
+    return {
+      sourceLabel: '后台总览 · 数据库统计',
+      targetLabel: 'GET /api/admin/overview ← 全库聚合'
+    }
+  }
+
   return {
     sourceLabel: `后端接口 · ${m}`,
     targetLabel: `${m} ${clean}`
+  }
+}
+
+function formatResponsePreview(body: unknown): string | undefined {
+  if (body === undefined) return undefined
+  if (typeof body === 'string') {
+    const trimmed = body.trim()
+    if (!trimmed) return undefined
+    return trimmed.length > 1600 ? `${trimmed.slice(0, 1600)}\n…（已截断）` : trimmed
+  }
+  try {
+    const text = JSON.stringify(body, null, 2)
+    return text.length > 1600 ? `${text.slice(0, 1600)}\n…（已截断）` : text
+  } catch {
+    return String(body)
   }
 }
 
@@ -195,8 +243,9 @@ export function emitApiTrace(input: {
   durationMs: number
   detail?: string
   stateKeys?: string[]
+  responseBody?: unknown
 }): void {
-  if (!enabled || typeof window === 'undefined') return
+  if (typeof window === 'undefined') return
   const { sourceLabel, targetLabel } = resolveApiRouteLabels(
     input.method,
     input.path,
@@ -212,9 +261,13 @@ export function emitApiTrace(input: {
     sourceLabel,
     targetLabel,
     detail: input.detail,
+    responsePreview: formatResponsePreview(input.responseBody),
     at: new Date().toLocaleTimeString('zh-CN', { hour12: false })
   }
-  entries = [item, ...entries].slice(0, MAX_VISIBLE)
+  history = [item, ...history].slice(0, MAX_HISTORY)
+  if (enabled) {
+    entries = [item, ...entries].slice(0, MAX_VISIBLE)
+  }
   updateSnapshot()
 }
 

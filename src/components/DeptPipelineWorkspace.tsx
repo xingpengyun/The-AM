@@ -12,7 +12,6 @@ import {
 import Ico from '@/components/Ico'
 import LeadAssignModal from '@/components/LeadAssignModal'
 import TaskLockedNotice from '@/components/TaskLockedNotice'
-import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/lib/toast'
 import type { CustomerCase, CustomerStepData } from '@/data/customer-pipeline'
 import {
@@ -30,7 +29,7 @@ import { pushLeadAssignNotification } from '@/data/notifications'
 import { displayStageOf, formatStageLabel } from '@/data/org'
 import { staffRoster } from '@/data/staff'
 import { useStoresStore } from '@/data/stores'
-import { canAccessTask, getSession, isAdminOnlyTask, isAnyAdmin, listAccounts } from '@/utils/auth'
+import { canAccessTask, getSession, isAnyAdmin, listAccounts } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
 
 const inputCls =
@@ -450,57 +449,6 @@ export function DeptPipelineForm({
 
   return (
     <div className="flex flex-1 flex-col">
-      {/* 顶部星点连线进度条：仅多节点阶段显示，无权限节点呈灰色圆点 */}
-      {tasks.length > 1 ? (
-        <div className="dept-star-track" aria-label="阶段流转进度">
-          {tasks.map((t, idx) => {
-            const allowed = canAccessTask(t.id, t.dept)
-            const isViewing = t.id === activeTask.id
-            const hasFilled = allowed && Boolean(activeCase?.steps[t.id])
-            const isCaseHere = allowed && activeCase?.currentTaskId === t.id
-            const isLit = isViewing || isCaseHere
-            const prevPassed = idx > 0 && idx <= activeTaskIndex && allowed
-            return (
-              <div
-                key={t.id}
-                className={`dept-star-seg${idx === 0 ? ' is-first' : ''}`}
-              >
-                {idx > 0 ? (
-                  <span
-                    className={`dept-star-line${prevPassed ? ' is-lit' : ''}`}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <Tooltip
-                  content={
-                    allowed
-                      ? `${t.code} ${t.name}`
-                      : isAdminOnlyTask(t.id)
-                        ? `${t.code} ${t.name}（仅管理员可操作）`
-                        : `${t.code} ${t.name}（无权限 · 已置灰）`
-                  }
-                  side="top"
-                  delay={80}
-                >
-                  <button
-                    type="button"
-                    disabled={!allowed}
-                    aria-label={`${t.code} ${t.name}`}
-                    className={`dept-star-dot${!allowed ? ' is-locked' : ''}${
-                      isLit ? ' is-lit' : hasFilled ? ' is-done' : ''
-                    }${isViewing ? ' is-viewing' : ''}`}
-                    onClick={() => {
-                      if (!allowed) return
-                      onSelectTask(t.id)
-                    }}
-                  />
-                </Tooltip>
-              </div>
-            )
-          })}
-        </div>
-      ) : null}
-
       {!activeTaskAllowed ? (
         <div
           key={`locked-${activeTask.id}`}
