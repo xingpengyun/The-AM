@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:bulk": "tsx prisma/seed-bulk.ts",
     "prisma:studio": "prisma studio --port 5555",
     "db:export": "node scripts/db-snapshot.mjs export",
     "db:import": "node scripts/db-snapshot.mjs import"
