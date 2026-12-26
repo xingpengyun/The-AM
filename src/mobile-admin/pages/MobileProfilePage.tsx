@@ -10,7 +10,7 @@ import {
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { canAccessModule, getSession, isAnyAdmin, logout } from '@/utils/auth'
+import { getSession, isAnyAdmin, logout } from '@/utils/auth'
 import MobileBottomSheet from '../components/MobileBottomSheet'
 
 const THEME_LABELS: Record<ThemePreference, string> = {
@@ -34,7 +34,6 @@ export default function MobileProfilePage() {
   const isDark = useWorkspaceTheme() === 'dark'
   const themePref = useWorkspaceThemePreference()
   const session = getSession()
-  const canAccessAcademy = canAccessModule('course_manage', session)
   const showPermissions = isAnyAdmin(session)
 
   const [themeSheetOpen, setThemeSheetOpen] = useState(false)
@@ -43,25 +42,39 @@ export default function MobileProfilePage() {
   const roleLabel = session ? (ROLE_LABELS[session.role] ?? '内部成员') : '未登录'
 
   const cardSurface = isDark
-    ? 'bg-[#1A1A1D] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-    : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
+    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_38px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
+    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_38px_-20px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
 
   return (
     <div className="space-y-5">
-      <header className="px-0.5">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em]">我的</h1>
+      <header className="pt-1 text-center">
+        <h1
+          className={cn(
+            'text-[14px] font-semibold tracking-[0.16em] uppercase',
+            isDark ? 'text-white/90' : 'text-[#1E293B]'
+          )}
+        >
+          我的
+        </h1>
       </header>
 
-      {/* 主紫渐变头像名片卡 */}
-      <section className={cn('flex items-center gap-3.5 rounded-[20px] p-4', cardSurface)}>
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#5F33E1] to-[#9260F4] text-[17px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+      {/* 黑白同构电光蓝光环头像名片卡 */}
+      <section className={cn('flex items-center gap-3.5 rounded-[24px] p-4', cardSurface)}>
+        <div
+          className={cn(
+            'grid h-12 w-12 shrink-0 place-items-center rounded-full text-[17px] font-bold ring-2',
+            isDark
+              ? 'bg-[#10172A] text-[#60A5FA] ring-[#2E7CF6]/80 shadow-[0_0_18px_rgba(46,124,246,0.45)]'
+              : 'bg-white text-[#2563EB] ring-[#2563EB]/65 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.28)]'
+          )}
+        >
           {(session?.displayName ?? '管').slice(0, 1)}
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16.5px] font-bold tracking-[-0.01em]">
             {session?.displayName ?? '内部成员'}
           </div>
-          <div className={cn('mt-0.5 truncate text-[12px]', isDark ? 'text-white/55' : 'text-[#6E6A7C]')}>
+          <div className={cn('mt-0.5 truncate text-[12px]', isDark ? 'text-[#7C88A1]' : 'text-[#64748B]')}>
             {roleLabel} · {deptLabel}
           </div>
         </div>
@@ -79,30 +92,6 @@ export default function MobileProfilePage() {
             cardSurface
           )}
         >
-          {canAccessAcademy ? (
-            <button
-              type="button"
-              onClick={() => navigate('/course-manage')}
-              className={cn(
-                'flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors',
-                isDark ? 'active:bg-white/[0.04]' : 'active:bg-black/[0.025]'
-              )}
-            >
-              <span className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    'grid h-9 w-9 place-items-center rounded-[11px]',
-                    isDark ? 'bg-[#9260F4]/20 text-[#c4b5fd]' : 'bg-[#EDE4FF] text-[#5F33E1]'
-                  )}
-                >
-                  <Ico name="graduation" size={17} />
-                </span>
-                <span className="text-[14.5px] font-semibold">切换到阿蛮学院</span>
-              </span>
-              <Ico name="chevron-right" size={15} className={isDark ? 'text-white/40' : 'text-[#6E6A7C]'} />
-            </button>
-          ) : null}
-
           <button
             type="button"
             onClick={() => setThemeSheetOpen(true)}

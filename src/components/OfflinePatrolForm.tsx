@@ -2,105 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   QSC_CATEGORIES,
-  QSC_CHECK_ITEMS,
   type QscCategoryKey
 } from '@/data/offline-qsc-items'
+import {
+  OFFLINE_OPPORTUNITY_GROUPS,
+  usePatrolConfig
+} from '@/data/patrol-config'
 import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 
 export type OfflinePatrolTab = 'opportunities' | 'special' | 'qsc' | 'issues'
-
-interface OpportunityOption {
-  id: string
-  group: string
-  title: string
-  desc: string
-}
-
-const OPPORTUNITY_GROUPS: Array<{
-  key: string
-  num: string
-  title: string
-  badge: string
-  bar: string
-  items: OpportunityOption[]
-}> = [
-  {
-    key: 'cost',
-    num: '01',
-    title: '成本机会点',
-    badge: 'bg-[#E3F2FF] text-[#0087FF] dark:bg-[#0087FF]/18 dark:text-[#7cc4ff]',
-    bar: 'bg-[#0087FF]',
-    items: [
-      { id: 'opp-c1', group: '成本机会点', title: '人效', desc: '高峰时段人手堆在前厅、后厨单岗超负荷，人均出餐效率偏低；低峰期人员闲置' },
-      { id: 'opp-c2', group: '成本机会点', title: '租金坪效', desc: '单位面积营业额偏低，前厅可用面积未充分利用，坪效不达标' },
-      { id: 'opp-c3', group: '成本机会点', title: '能耗', desc: '空调/照明/排风全天候开启，燃气与电费偏高，无能耗台账' },
-      { id: 'opp-c4', group: '成本机会点', title: '食材成本率', desc: '食材成本率偏高，出成率低，边角料与损耗未统计' },
-      { id: 'opp-c5', group: '成本机会点', title: '物料损耗', desc: '一次性耗材、包材、小料浪费明显，领用无记录' },
-      { id: 'opp-c6', group: '成本机会点', title: '采购价格', desc: '部分食材采购价高于市场价，未做比价' }
-    ]
-  },
-  {
-    key: 'decline',
-    num: '02',
-    title: '环比下滑机会点',
-    badge: 'bg-[#FFE6D4] text-[#FF9142] dark:bg-[#FF9142]/18 dark:text-[#ffb884]',
-    bar: 'bg-[#FF9142]',
-    items: [
-      { id: 'opp-d1', group: '环比下滑机会点', title: '营业额环比', desc: '营业额较上一周期下滑，未定位下滑来源（客流/客单/时段）' },
-      { id: 'opp-d2', group: '环比下滑机会点', title: '客流环比', desc: '进店客流下滑，周边商圈或竞品分流未跟踪' },
-      { id: 'opp-d3', group: '环比下滑机会点', title: '客单价环比', desc: '客单价下滑，套餐搭配与加购推荐未执行' },
-      { id: 'opp-d4', group: '环比下滑机会点', title: '复购/会员环比', desc: '老客复购下滑，无会员沉淀与回访动作' },
-      { id: 'opp-d5', group: '环比下滑机会点', title: '外卖单量环比', desc: '外卖单量下滑，评分或出餐时长影响曝光' },
-      { id: 'opp-d6', group: '环比下滑机会点', title: '时段环比', desc: '某时段（早餐/下午茶/夜宵）营业额明显下滑或空白' }
-    ]
-  },
-  {
-    key: 'dish',
-    num: '03',
-    title: '菜品售卖机会点',
-    badge: 'bg-[#E5F7F0] text-[#10B981] dark:bg-[#10B981]/18 dark:text-[#6ee7b7]',
-    bar: 'bg-[#10B981]',
-    items: [
-      { id: 'opp-s1', group: '菜品售卖机会点', title: '爆品集中度', desc: '销量过度集中在少数菜品，其余菜品动销低、备料浪费' },
-      { id: 'opp-s2', group: '菜品售卖机会点', title: '滞销菜品', desc: '存在长期滞销菜品，占菜单位置且拉低出餐效率' },
-      { id: 'opp-s3', group: '菜品售卖机会点', title: '毛利结构', desc: '高毛利菜品推荐不足，整体毛利被低毛利菜品拉低' },
-      { id: 'opp-s4', group: '菜品售卖机会点', title: '套餐转化', desc: '套餐核销与转化偏低，顾客不清楚套餐内容' },
-      { id: 'opp-s5', group: '菜品售卖机会点', title: '新品上市', desc: '新品未上市或上市后无推广，顾客不知道' },
-      { id: 'opp-s6', group: '菜品售卖机会点', title: '沽清与缺货', desc: '高峰期出现沽清，影响顾客体验与营业额' }
-    ]
-  },
-  {
-    key: 'marketing',
-    num: '04',
-    title: '营销机会点',
-    badge: 'bg-[#EDE4FF] text-[#9260F4] dark:bg-[#9260F4]/18 dark:text-[#c4b5fd]',
-    bar: 'bg-[#5F33E1]',
-    items: [
-      { id: 'opp-m1', group: '营销机会点', title: '线上平台运营', desc: '美团/抖音店铺信息不完整，图片老旧，活动未更新' },
-      { id: 'opp-m2', group: '营销机会点', title: '团购与套餐', desc: '团购套餐结构不合理，核销低或亏损' },
-      { id: 'opp-m3', group: '营销机会点', title: '评价与口碑', desc: '差评未及时回复，评分偏低影响进店转化' },
-      { id: 'opp-m4', group: '营销机会点', title: '达人探店', desc: '本地达人未对接，缺乏本地曝光' },
-      { id: 'opp-m5', group: '营销机会点', title: '私域社群', desc: '未建顾客社群，活动无法直达老客' },
-      { id: 'opp-m6', group: '营销机会点', title: '门店活动', desc: '无常态化门店活动，缺乏到店理由' }
-    ]
-  }
-]
-
-const ALL_OPPORTUNITIES: OpportunityOption[] = OPPORTUNITY_GROUPS.flatMap((g) => g.items)
-
-const SPECIAL_FOCUS_DISHES: Array<{ id: string; name: string }> = [
-  { id: 'sf-1', name: '薄荷炸排骨' },
-  { id: 'sf-2', name: '版纳薄荷洋芋' },
-  { id: 'sf-3', name: '鸡枞菌香肠' },
-  { id: 'sf-4', name: '米线（口味未指明）' },
-  { id: 'sf-5', name: '肉酱' },
-  { id: 'sf-6', name: '柠檬蘸水' },
-  { id: 'sf-7', name: '小酥肉' },
-  { id: 'sf-8', name: '黄辣蘸' },
-  { id: 'sf-9', name: '牛骨汤' },
-  { id: 'sf-10', name: '生烫牛肉' }
-]
 
 interface SpecialFocusEntry {
   photos: string[]
@@ -141,15 +52,30 @@ export function OfflinePatrolForm({
   patrolDate,
   onSnapshotChange
 }: OfflinePatrolFormProps) {
+  const patrolConfig = usePatrolConfig()
+  const allOpportunities = patrolConfig.offlineOpportunities
+  const opportunityGroups = useMemo(
+    () =>
+      OFFLINE_OPPORTUNITY_GROUPS.map((g) => ({
+        ...g,
+        items: allOpportunities.filter((item) => item.groupKey === g.key)
+      })),
+    [allOpportunities]
+  )
+  const qscCheckItems = patrolConfig.offlineQscItems
+  const specialFocusDishes = patrolConfig.offlineSpecialDishes
+
   const [activeTab, setActiveTab] = useState<OfflinePatrolTab>('opportunities')
   const [selectedOppIds, setSelectedOppIds] = useState<Set<string>>(() => new Set())
   const [expandedOppGroups, setExpandedOppGroups] = useState<Set<string>>(
     () => new Set(['cost'])
   )
   const [specialEntries, setSpecialEntries] = useState<Record<string, SpecialFocusEntry>>(() =>
-    Object.fromEntries(SPECIAL_FOCUS_DISHES.map((d) => [d.id, { photos: [], reason: '' }]))
+    Object.fromEntries(specialFocusDishes.map((d) => [d.id, { photos: [], reason: '' }]))
   )
-  const [expandedSpecialId, setExpandedSpecialId] = useState<string | null>('sf-1')
+  const [expandedSpecialId, setExpandedSpecialId] = useState<string | null>(
+    () => specialFocusDishes[0]?.id ?? null
+  )
   const [qscCategory, setQscCategory] = useState<QscCategoryKey>('redline')
   const [qscSearch, setQscSearch] = useState('')
   const [selectedQscIds, setSelectedQscIds] = useState<Set<string>>(() => new Set())
@@ -174,24 +100,24 @@ export function OfflinePatrolForm({
 
   const completedSpecialCount = useMemo(
     () =>
-      SPECIAL_FOCUS_DISHES.filter((d) => {
+      specialFocusDishes.filter((d) => {
         const entry = specialEntries[d.id]
         return Boolean(entry && (entry.photos.length > 0 || entry.reason.trim().length > 0))
       }).length,
-    [specialEntries]
+    [specialEntries, specialFocusDishes]
   )
 
   const selectedOpps = useMemo(
-    () => ALL_OPPORTUNITIES.filter((o) => selectedOppIds.has(o.id)),
-    [selectedOppIds]
+    () => allOpportunities.filter((o) => selectedOppIds.has(o.id)),
+    [allOpportunities, selectedOppIds]
   )
   const selectedQscItems = useMemo(
-    () => QSC_CHECK_ITEMS.filter((q) => selectedQscIds.has(q.id)),
-    [selectedQscIds]
+    () => qscCheckItems.filter((q) => selectedQscIds.has(q.id)),
+    [selectedQscIds, qscCheckItems]
   )
   const filteredQscItems = useMemo(() => {
     const kw = qscSearch.trim().toLowerCase()
-    return QSC_CHECK_ITEMS.filter((item) => {
+    return qscCheckItems.filter((item) => {
       if (kw) {
         return (
           item.title.toLowerCase().includes(kw) ||
@@ -200,7 +126,7 @@ export function OfflinePatrolForm({
       }
       return item.category === qscCategory
     })
-  }, [qscCategory, qscSearch])
+  }, [qscCategory, qscSearch, qscCheckItems])
 
   const issueList = useMemo(() => {
     const qscEntries = [...selectedQscItems]
@@ -282,7 +208,7 @@ export function OfflinePatrolForm({
 
   useEffect(() => {
     const oppLines = selectedOpps.map((o) => `[${o.group}] ${o.title}：${o.desc}`).join('\n')
-    const specialLines = SPECIAL_FOCUS_DISHES.map((d) => {
+    const specialLines = specialFocusDishes.map((d) => {
       const entry = specialEntries[d.id]
       if (!entry || (entry.photos.length === 0 && !entry.reason.trim())) return ''
       const parts: string[] = []
@@ -293,7 +219,7 @@ export function OfflinePatrolForm({
       .filter(Boolean)
       .join('\n')
 
-    const specialPhotos = SPECIAL_FOCUS_DISHES.flatMap((d) => specialEntries[d.id]?.photos ?? [])
+    const specialPhotos = specialFocusDishes.flatMap((d) => specialEntries[d.id]?.photos ?? [])
     const combinedOpp = [
       oppLines ? `【经营机会点】\n${oppLines}` : '',
       specialLines ? `【专项重点 · 新人训菜品】\n${specialLines}` : ''
@@ -419,7 +345,7 @@ export function OfflinePatrolForm({
             </div>
           ) : null}
 
-          {OPPORTUNITY_GROUPS.map((group) => {
+          {opportunityGroups.map((group) => {
             const isOpen = expandedOppGroups.has(group.key)
             const pickedInGroup = group.items.filter((i) => selectedOppIds.has(i.id)).length
             const allPicked = pickedInGroup === group.items.length
@@ -561,7 +487,7 @@ export function OfflinePatrolForm({
                 <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/50">
                   {storeName} · 已完成{' '}
                   <span className="font-mono font-semibold tabular-nums text-[#5F33E1] dark:text-[#c4b5fd]">
-                    {completedSpecialCount}/{SPECIAL_FOCUS_DISHES.length}
+                    {completedSpecialCount}/{specialFocusDishes.length}
                   </span>{' '}
                   项
                 </p>
@@ -589,7 +515,7 @@ export function OfflinePatrolForm({
 
           {/* 10 项重点菜品可折叠卡片列表 */}
           <div className="space-y-2.5">
-            {SPECIAL_FOCUS_DISHES.map((dish, idx) => {
+            {specialFocusDishes.map((dish, idx) => {
               const entry = specialEntries[dish.id] ?? { photos: [], reason: '' }
               const isOpen = expandedSpecialId === dish.id
               const hasPhoto = entry.photos.length > 0
@@ -765,7 +691,7 @@ export function OfflinePatrolForm({
 
             <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 no-scrollbar">
               {QSC_CATEGORIES.map((cat) => {
-                const count = QSC_CHECK_ITEMS.filter((i) => i.category === cat.key).length
+                const count = qscCheckItems.filter((i) => i.category === cat.key).length
                 const active = !qscSearch.trim() && qscCategory === cat.key
                 return (
                   <button

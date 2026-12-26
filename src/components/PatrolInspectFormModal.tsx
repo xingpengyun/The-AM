@@ -3,9 +3,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { OpeningPreForm } from '@/components/OpeningPreForm'
 import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
 import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
+import { buildChecklistFromConfig } from '@/data/patrol-config'
 import {
-  DEFAULT_OFFLINE_CHECKLIST,
-  DEFAULT_ONLINE_CHECKLIST,
   PATROL_CATEGORY_BY_KEY,
   submitPatrolReport,
   type OpeningDayKey,
@@ -29,6 +28,7 @@ export interface PatrolTargetStore {
 export interface PatrolInspectFormModalProps {
   open: boolean
   category: PatrolCategory
+  templateMode?: 'default' | 'self_check'
   store: PatrolTargetStore | null
   inspectorName: string
   inspectorUsername?: string
@@ -49,6 +49,7 @@ const OPENING_DAYS: Array<{ key: OpeningDayKey; label: string }> = [
 export function PatrolInspectFormModal({
   open,
   category,
+  templateMode = 'default',
   store,
   inspectorName,
   inspectorUsername,
@@ -64,9 +65,9 @@ export function PatrolInspectFormModal({
   > | null>(null)
 
   const [checklist, setChecklist] = useState<PatrolChecklistItem[]>(() =>
-    (category === 'online' ? DEFAULT_ONLINE_CHECKLIST : DEFAULT_OFFLINE_CHECKLIST).map((i) => ({
-      ...i
-    }))
+    buildChecklistFromConfig(
+      templateMode === 'self_check' ? 'self_check' : category === 'online' ? 'online' : 'offline'
+    )
   )
   const [opportunities, setOpportunities] = useState('')
   const [issues, setIssues] = useState('')

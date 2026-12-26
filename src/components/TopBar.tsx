@@ -84,7 +84,10 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       return [{ label: '加盟商管理' }]
     }
     if (pathname.startsWith('/course-manage')) {
-      return [{ label: isExternal ? '课程预览' : '培训管理' }]
+      return [{ label: isExternal ? '课程预览' : '阿蛮学院后台' }]
+    }
+    if (pathname.startsWith('/patrol')) {
+      return [{ label: '巡店后台' }]
     }
     if (pathname === '/settings/permissions') {
       return [

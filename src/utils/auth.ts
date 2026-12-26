@@ -417,16 +417,18 @@ function sanitizeModules(modules: AppModuleKey[] | undefined): AppModuleKey[] {
   const valid: AppModuleKey[] = []
   if (modules.includes('training')) valid.push('training')
   if (modules.includes('course_manage')) valid.push('course_manage')
+  if (modules.includes('patrol')) valid.push('patrol')
   return valid
 }
 
 function defaultModulesFor(account: Pick<StoredAccount, 'role' | 'department' | 'departments'>): AppModuleKey[] {
-  if (account.role === 'admin') return ['training', 'course_manage']
+  if (account.role === 'admin') return ['training', 'course_manage', 'patrol']
   const depts = account.departments ?? (account.department ? [account.department] : [])
   const set = new Set<AppModuleKey>()
-  if (depts.includes('quyu') || depts.includes('compliance')) {
+  if (depts.includes('quyu') || depts.includes('compliance') || account.role === 'region_admin') {
     set.add('training')
     set.add('course_manage')
+    set.add('patrol')
   }
   if (depts.includes('peixun')) {
     set.add('training')
@@ -436,7 +438,7 @@ function defaultModulesFor(account: Pick<StoredAccount, 'role' | 'department' | 
 }
 
 function resolveAccountModules(account: StoredAccount): AppModuleKey[] {
-  if (account.role === 'admin') return ['training', 'course_manage']
+  if (account.role === 'admin') return ['training', 'course_manage', 'patrol']
   if (account.modules !== undefined) return sanitizeModules(account.modules)
   return defaultModulesFor(account)
 }
@@ -568,14 +570,26 @@ export function canAccessTask(
 }
 
 /**
- * 判断当前会话是否有权访问独立业务模块（督导巡店 / 加盟商培训）
+ * 判断当前会话是否有权访问独立业务模块（加盟商管理 / 培训管理 / 巡店后台）
  */
 export function canAccessModule(mod: AppModuleKey, session?: Session | null): boolean {
   const s = session === undefined ? getSession() : session
   if (!s) return false
   if (s.role === 'admin') return true
   const mods = s.modules ?? defaultModulesFor(s)
-  return mods.includes(mod)
+  if (mods.includes(mod)) return true
+  if (mod === 'patrol' && !s.isExternal) {
+    const depts = s.departments ?? (s.department ? [s.department] : [])
+    if (
+      s.role === 'region_admin' ||
+      s.quyuRole === 'supervisor' ||
+      depts.includes('quyu') ||
+      depts.includes('compliance')
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import MobileGlassDateTimePicker from '@/components/MobileGlassDateTimePicker'
+import { getOpeningSectionItems } from '@/data/patrol-config'
 import type { OpeningFormSnapshot } from '@/data/patrol-reports'
 
 export interface OpeningPreCheckItem {
@@ -12,7 +13,7 @@ export interface OpeningPreCheckItem {
   warning?: boolean
 }
 
-const DEFAULT_BASIC_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_BASIC_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
   {
     id: 'b1',
     title: '1. 公司配发物料、设备到货',
@@ -50,7 +51,7 @@ const DEFAULT_BASIC_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_MATERIAL_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_MATERIAL_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
   {
     id: 'm1',
     title: '1. 自采物料 26 项',
@@ -128,7 +129,7 @@ const DEFAULT_MATERIAL_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = 
   }
 ]
 
-const DEFAULT_NOTICE_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_NOTICE_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>[] = [
   {
     id: 'n1',
     title: '1. 费用说明',
@@ -247,19 +248,37 @@ export function OpeningPreForm({
     })
   }
   const [basicItems, setBasicItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6']))
+    makeItems(
+      getOpeningSectionItems('pre_basic', DEFAULT_BASIC_ITEMS),
+      new Set(['b1', 'b3', 'b4', 'b5', 'b6'])
+    )
   )
   const [materialItems, setMaterialItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(DEFAULT_MATERIAL_ITEMS, new Set(['m1', 'm2', 'm3', 'm4', 'm5']))
+    makeItems(
+      getOpeningSectionItems('pre_material', DEFAULT_MATERIAL_ITEMS),
+      new Set(['m1', 'm2', 'm3', 'm4', 'm5'])
+    )
   )
   const [noticeItems, setNoticeItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(DEFAULT_NOTICE_ITEMS, new Set(['n1', 'n2', 'n3']))
+    makeItems(
+      getOpeningSectionItems('pre_notice', DEFAULT_NOTICE_ITEMS),
+      new Set(['n1', 'n2', 'n3'])
+    )
   )
   const [planText, setPlanText] = useState<string>(() =>
     buildDefaultPlan(
-      makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6'])),
-      makeItems(DEFAULT_MATERIAL_ITEMS, new Set(['m1', 'm2', 'm3', 'm4', 'm5'])),
-      makeItems(DEFAULT_NOTICE_ITEMS, new Set(['n1', 'n2', 'n3']))
+      makeItems(
+        getOpeningSectionItems('pre_basic', DEFAULT_BASIC_ITEMS),
+        new Set(['b1', 'b3', 'b4', 'b5', 'b6'])
+      ),
+      makeItems(
+        getOpeningSectionItems('pre_material', DEFAULT_MATERIAL_ITEMS),
+        new Set(['m1', 'm2', 'm3', 'm4', 'm5'])
+      ),
+      makeItems(
+        getOpeningSectionItems('pre_notice', DEFAULT_NOTICE_ITEMS),
+        new Set(['n1', 'n2', 'n3'])
+      )
     )
   )
   const [photos, setPhotos] = useState<string[]>([])

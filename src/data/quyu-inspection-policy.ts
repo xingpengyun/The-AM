@@ -5,6 +5,7 @@ import {
   CHINA_REGIONS,
   normalizeProvinceName
 } from '@/data/china-regions'
+import type { PatrolCheckInRecord, PatrolReportRecord } from '@/data/patrol-reports'
 import type { StoreRecord } from '@/data/stores'
 import type { InspectionRecord } from '@/types/domain'
 import { listAccounts, type Session } from '@/utils/auth'
@@ -331,24 +332,89 @@ export function isStoreInMyRegion(
 
 /**
  * 根据时间轴排期项匹配对应的打卡记录（用于自动变灰与点击展示签到/签离时间）。
- * 匹配规则：同一门店（storeId 或 storeName 一致），且打卡日期 >= 排期开始日期（若有多条取最近一条）。
+ * 同时兼容：
+ * 1. 新版移动端现场巡店打卡记录（patrolCheckIns：checked_in / bypass_approved）
+ * 2. 新版巡店提交报告（patrolReports）
+ * 3. 旧版巡店记录（inspections）
  */
 export function findMatchedCheckInForSchedule(
   item: { storeId?: string; storeName: string; startDate: string },
-  inspections: InspectionRecord[]
+  inspections: InspectionRecord[],
+  patrolCheckIns?: Record<string, PatrolCheckInRecord>,
+  patrolReports?: PatrolReportRecord[]
 ): {
-  record: InspectionRecord
+  record: { inspectorName: string }
   checkInAt: string
   checkOutAt: string
 } | null {
+  const normStoreName = item.storeName.trim()
+  const isSameStore = (storeId?: string, storeName?: string): boolean =>
+    Boolean(
+      (item.storeId && storeId && storeId === item.storeId) ||
+        (storeName && normStoreName && storeName.trim() === normStoreName)
+    )
+
+  /* 1. 优先匹配新版现场巡店打卡记录（含已打卡 & 免定位审批通过） */
+  let bestPatrol: {
+    inspectorName: string
+    checkInAt: string
+    checkOutAt: string
+    ms: number
+  } | null = null
+
+  if (patrolCheckIns) {
+    for (const rec of Object.values(patrolCheckIns)) {
+      if (rec.status !== 'checked_in' && rec.status !== 'approved') continue
+      if (!isSameStore(rec.storeId, rec.storeName)) continue
+      const checkInAt = rec.checkedInAt || rec.reviewedAt || rec.appliedAt || ''
+      const ms = parseDateTimeMs(checkInAt) ?? 0
+      if (!bestPatrol || ms >= bestPatrol.ms) {
+        const matchedRep = patrolReports?.find(
+          (r) =>
+            isSameStore(r.storeId, r.storeName) &&
+            (!rec.inspectorName || r.inspectorName === rec.inspectorName)
+        )
+        bestPatrol = {
+          inspectorName: rec.inspectorName || '区域督导',
+          checkInAt: checkInAt || '已打卡',
+          checkOutAt: matchedRep?.submittedAt || '巡检中',
+          ms
+        }
+      }
+    }
+  }
+
+  /* 2. 其次匹配新版已提交巡检报告 */
+  if (!bestPatrol && patrolReports) {
+    for (const rep of patrolReports) {
+      if (!isSameStore(rep.storeId, rep.storeName)) continue
+      const rawTime = rep.checkInAt || rep.submittedAt || rep.patrolDate || ''
+      const ms = parseDateTimeMs(rawTime) ?? 0
+      if (!bestPatrol || ms >= bestPatrol.ms) {
+        bestPatrol = {
+          inspectorName: rep.inspectorName || '区域督导',
+          checkInAt: rep.checkInAt || rep.submittedAt || rep.patrolDate,
+          checkOutAt: rep.submittedAt || rep.patrolDate,
+          ms
+        }
+      }
+    }
+  }
+
+  if (bestPatrol) {
+    return {
+      record: { inspectorName: bestPatrol.inspectorName },
+      checkInAt: bestPatrol.checkInAt,
+      checkOutAt: bestPatrol.checkOutAt
+    }
+  }
+
+  /* 3. 兼容旧版 inspections 记录 */
   const startDay = item.startDate.slice(0, 10)
   let best: { rec: InspectionRecord; ms: number } | null = null
 
   for (const rec of inspections) {
-    const sameStore =
-      (item.storeId && rec.storeId && rec.storeId === item.storeId) ||
-      (rec.storeName && rec.storeName.trim() === item.storeName.trim())
-    if (!sameStore) continue
+    if (!isSameStore(rec.storeId, rec.storeName)) continue
 
     const rawTime = rec.checkOutAt || rec.inspectedAt || rec.checkInAt || ''
     const recDay = rawTime.slice(0, 10).replace(/\//g, '-')

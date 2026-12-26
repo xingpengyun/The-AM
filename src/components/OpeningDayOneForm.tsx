@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import MobileGlassDateTimePicker from '@/components/MobileGlassDateTimePicker'
+import { getOpeningSectionItems } from '@/data/patrol-config'
 import type { OpeningFormSnapshot } from '@/data/patrol-reports'
 
 interface CheckItem {
@@ -12,7 +13,7 @@ interface CheckItem {
   text: string
 }
 
-const DEFAULT_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd1-o1',
     title: '1. 门店环境与证照',
@@ -60,7 +61,7 @@ const DEFAULT_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd1-m1',
     title: '1. 线上工具与营业准备',
@@ -103,7 +104,7 @@ const DEFAULT_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_DAY2_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_DAY2_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd2-o1',
     title: '1. 当日营业额',
@@ -137,7 +138,7 @@ const DEFAULT_DAY2_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_DAY2_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_DAY2_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd2-m1',
     title: '1. 收铺与次日备货',
@@ -156,7 +157,7 @@ const DEFAULT_DAY2_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_DAY3_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_DAY3_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd3-o1',
     title: '1. 当日营业额',
@@ -181,7 +182,7 @@ const DEFAULT_DAY3_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_DAY3_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_DAY3_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'd3-m1',
     title: '1. 表单与 4D 定位',
@@ -205,7 +206,7 @@ const DEFAULT_DAY3_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_WRAP_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_WRAP_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'w-o1',
     title: '1. 当日营业额',
@@ -228,7 +229,7 @@ const DEFAULT_WRAP_OPS_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   }
 ]
 
-const DEFAULT_WRAP_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
+export const DEFAULT_WRAP_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
   {
     id: 'w-m1',
     title: '1. 流程培训',
@@ -379,19 +380,19 @@ export function OpeningDayOneForm({
   const isDay3 = variant === 'day3'
   const isWrap = variant === 'wrap'
   const opsDefs = isWrap
-    ? DEFAULT_WRAP_OPS_ITEMS
+    ? getOpeningSectionItems('wrap_ops', DEFAULT_WRAP_OPS_ITEMS)
     : isDay3
-      ? DEFAULT_DAY3_OPS_ITEMS
+      ? getOpeningSectionItems('day3_ops', DEFAULT_DAY3_OPS_ITEMS)
       : isDay2
-        ? DEFAULT_DAY2_OPS_ITEMS
-        : DEFAULT_OPS_ITEMS
+        ? getOpeningSectionItems('day2_ops', DEFAULT_DAY2_OPS_ITEMS)
+        : getOpeningSectionItems('day1_ops', DEFAULT_OPS_ITEMS)
   const mgmtDefs = isWrap
-    ? DEFAULT_WRAP_MGMT_ITEMS
+    ? getOpeningSectionItems('wrap_mgmt', DEFAULT_WRAP_MGMT_ITEMS)
     : isDay3
-      ? DEFAULT_DAY3_MGMT_ITEMS
+      ? getOpeningSectionItems('day3_mgmt', DEFAULT_DAY3_MGMT_ITEMS)
       : isDay2
-        ? DEFAULT_DAY2_MGMT_ITEMS
-        : DEFAULT_MGMT_ITEMS
+        ? getOpeningSectionItems('day2_mgmt', DEFAULT_DAY2_MGMT_ITEMS)
+        : getOpeningSectionItems('day1_mgmt', DEFAULT_MGMT_ITEMS)
   const defaultOpsChecked = isWrap
     ? new Set(['w-o1', 'w-o2', 'w-o3', 'w-o4'])
     : isDay3

@@ -26,33 +26,14 @@ import {
   type ThemePreference
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
-import { findStoreStaffByPhone } from '@/data/inspection-training'
 import { changeMyPassword, getSession, type Session } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
 function resolveMobileInspectionRole(session: Session | null): MobileInspectionRole | null {
   if (!session) return null
-  if (session.isExternal) {
-    if (session.externalRole === '店长' || session.externalRole === '加盟商') {
-      return 'store_admin'
-    }
-    if (session.externalRole === '公司员工') {
-      const staff = findStoreStaffByPhone(session.username)
-      const deptText = `${staff?.department ?? ''} ${session.storeName ?? ''}`
-      if (/区域|督导|总部/.test(deptText)) {
-        return 'supervisor'
-      }
-    }
-    return null
-  }
-  if (
-    session.role === 'admin' ||
-    session.role === 'region_admin' ||
-    session.quyuRole === 'supervisor' ||
-    session.department === 'quyu' ||
-    Boolean(session.departments?.includes('quyu'))
-  ) {
-    return 'supervisor'
+  /* 阿蛮学院仅面向门店店长 / 加盟商管理层提供「门店自检」；公司内部督导巡店统一归入工作台 */
+  if (session.isExternal && (session.externalRole === '店长' || session.externalRole === '加盟商')) {
+    return 'store_admin'
   }
   return null
 }
@@ -2846,7 +2827,7 @@ export default function MobileCoursePreview({
             { key: 'exam', icon: 'book', label: '考试' },
             { key: 'explore', icon: 'trophy', label: '探索' },
             ...(inspectionRole
-              ? [{ key: 'inspection', icon: 'clipboard' as const, label: '巡店' }]
+              ? [{ key: 'inspection', icon: 'clipboard' as const, label: '自检' }]
               : []),
             { key: 'settings', icon: 'user', label: '我的' }
           ]}

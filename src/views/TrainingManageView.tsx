@@ -543,7 +543,7 @@ export default function TrainingManageView() {
       <header className="flex flex-col items-start gap-3 px-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--min-ink)]">
-            培训管理
+            阿蛮学院后台
           </h1>
           {dirty ? (
             <span className="rounded-full bg-[var(--min-amber-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-amber-ink)]">

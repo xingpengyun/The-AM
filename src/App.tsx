@@ -5,7 +5,7 @@ import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS, springSmooth } from '@/lib/m
 import SideNav from '@/components/SideNav'
 import TopBar from '@/components/TopBar'
 import StageAxis from '@/components/StageAxis'
-import MobileTabBar from '@/components/MobileTabBar'
+import MobileAdminTabBar from '@/mobile-admin/components/MobileAdminTabBar'
 import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import Ico from '@/components/Ico'
 import AssignmentPushPopup from '@/components/AssignmentPushPopup'
@@ -38,7 +38,8 @@ function titleFor(pathname: string): string {
   if (pathname === '/overview') return '云阿蛮 · 总览'
   if (pathname === '/stores') return '云阿蛮 · 全门店管理'
   if (pathname.startsWith('/training')) return '云阿蛮 · 加盟商管理'
-  if (pathname.startsWith('/course-manage')) return '云阿蛮 · 培训管理'
+  if (pathname.startsWith('/course-manage')) return '云阿蛮 · 阿蛮学院后台'
+  if (pathname.startsWith('/patrol')) return '云阿蛮 · 巡店后台'
   if (pathname === '/register') return '云阿蛮 · 注册'
   if (pathname === '/settings') return '云阿蛮 · 设置'
   if (pathname === '/settings/permissions') return '云阿蛮 · 人员权限'
@@ -65,7 +66,8 @@ export default function AppLayout() {
   const isSettings = location.pathname.startsWith('/settings')
   const isStandaloneModule =
     location.pathname.startsWith('/training') ||
-    location.pathname.startsWith('/course-manage')
+    location.pathname.startsWith('/course-manage') ||
+    location.pathname.startsWith('/patrol')
   const session = getSession()
   const isExternalUser = isExternalSession(session)
   const isMobileViewport = useIsMobileViewport()
@@ -176,7 +178,9 @@ export default function AppLayout() {
       location.pathname === '/stores' ||
       location.pathname === '/settings'
     const isWorkbench = location.pathname === '/workbench'
-    const shortTitle = titleFor(location.pathname).replace(/^云阿蛮 · /, '')
+    const shortTitle = location.pathname.startsWith('/patrol')
+      ? '现场巡店'
+      : titleFor(location.pathname).replace(/^云阿蛮 · /, '')
 
     return (
       <div
@@ -232,7 +236,7 @@ export default function AppLayout() {
             <Outlet />
           </motion.div>
         </main>
-        <MobileTabBar />
+        <MobileAdminTabBar />
         <AssignmentPushPopup />
         <Toaster />
       </div>

@@ -11,6 +11,7 @@ import {
   computeLearningCoverage
 } from '@/components/QuyuTeachingTaskPanel'
 import { SPRING_PILL } from '@/lib/motion'
+import { normalizeProvinceName } from '@/data/china-regions'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
   isStoreInMyRegion,
@@ -19,7 +20,7 @@ import {
 } from '@/data/quyu-inspection-policy'
 import type { StoreRecord } from '@/data/stores'
 import type { StoreStaffAccount } from '@/types/domain'
-import { getSession, type QuyuRole } from '@/utils/auth'
+import { getSession, listQuyuAccounts, type QuyuRole } from '@/utils/auth'
 import {
   PEIXUN_GANTT_LABELS,
   addDaysISO,
@@ -269,9 +270,56 @@ export function PeixunStoreSidebar({
     if (!restrictLanesByStoreManager) return trainingStores
     const mgr = (store.regionalManager ?? '').trim()
     if (!mgr || mgr === '-') return trainingStores
-    return trainingStores.filter(
-      (lane) => lane.name.trim() === mgr || (lane.managerName ?? '').trim() === mgr
+
+    const quyuAccounts = listQuyuAccounts()
+    const accountByUsername = new Map(
+      quyuAccounts.map((a) => [a.username.toLowerCase(), a])
     )
+    const accountByName = new Map(quyuAccounts.map((a) => [a.displayName.trim(), a]))
+    const storeProv = normalizeProvinceName(store.province)
+    const mgrAccount = accountByName.get(mgr)
+    const mgrProvSet = new Set(
+      (mgrAccount?.managedProvinces ?? []).map(normalizeProvinceName).filter(Boolean)
+    )
+
+    return trainingStores.filter((lane) => {
+      if (lane.name.trim() === mgr || (lane.managerName ?? '').trim() === mgr) {
+        return true
+      }
+      const laneAcc =
+        (lane.supervisorUsername
+          ? accountByUsername.get(lane.supervisorUsername.toLowerCase())
+          : undefined) ?? accountByName.get(lane.name.trim())
+      if (!laneAcc) return false
+
+      // 显式归属该区域管理的下属督导（大小写不敏感）
+      if (
+        mgrAccount &&
+        laneAcc.managerUsername &&
+        laneAcc.managerUsername.toLowerCase() === mgrAccount.username.toLowerCase()
+      ) {
+        return true
+      }
+
+      // 若督导已明确归属其他区域管理，则不跨区混入
+      const explicitMgrName =
+        (lane.managerName ?? '').trim() ||
+        (laneAcc.managerUsername
+          ? accountByUsername.get(laneAcc.managerUsername.toLowerCase())?.displayName.trim() ?? ''
+          : '')
+      if (explicitMgrName && explicitMgrName !== mgr) {
+        return false
+      }
+
+      // 督导负责省份覆盖该门店所在省份，或与该区域管理的分管省份重合（同大区）
+      const supProvs = (laneAcc.managedProvinces ?? [])
+        .map(normalizeProvinceName)
+        .filter(Boolean)
+      if (supProvs.length === 0) return false
+      if (storeProv && supProvs.includes(storeProv)) return true
+      if (mgrProvSet.size > 0 && supProvs.some((p) => mgrProvSet.has(p))) return true
+      return false
+    })
   }
 
   const openEditor = (store: StoreRecord, existing?: PeixunGanttItem) => {
@@ -1112,6 +1160,18 @@ export function PeixunStoreSidebar({
               content: openingStoreListSection
             },
             {
+              key: 'special',
+              label: '专项任务',
+              count: 0,
+              tone: 'coral',
+              content: (
+                <div className="quyu-special-empty">
+                  <Ico name="shield" size={20} className="quyu-special-empty-ico" />
+                  <p className="quyu-special-empty-title">暂无专项巡检门店</p>
+                </div>
+              )
+            },
+            {
               key: 'inspection',
               label: '巡店任务',
               count: pendingInspectionCount,
@@ -1147,18 +1207,6 @@ export function PeixunStoreSidebar({
                   compactMode={compactMode}
                   onFocusDate={onFocusDate}
                 />
-              )
-            },
-            {
-              key: 'special',
-              label: '专项任务',
-              count: 0,
-              tone: 'coral',
-              content: (
-                <div className="quyu-special-empty">
-                  <Ico name="shield" size={20} className="quyu-special-empty-ico" />
-                  <p className="quyu-special-empty-title">暂无专项巡检门店</p>
-                </div>
               )
             }
           ]}

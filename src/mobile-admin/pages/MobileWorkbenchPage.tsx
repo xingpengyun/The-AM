@@ -2,12 +2,16 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
-import { departmentByKey, stagesOfDepartment } from '@/data/org'
+import { departmentByKey } from '@/data/org'
+import { usePatrolReports } from '@/data/patrol-reports'
 import { useWorkspaceTheme } from '@/lib/theme'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useStores } from '@/services/taskRecordStore'
 import type { DepartmentKey } from '@/types/domain'
 import { allowedDepartmentsOf, canAccessModule, getSession } from '@/utils/auth'
+import MobileBottomSheet from '../components/MobileBottomSheet'
+import { setMobileQuickShortcut, useMobileQuickShortcut } from '../shortcut'
 
 type GroupFilter = 'all' | 'build' | 'delivery' | 'ops'
 
@@ -15,7 +19,7 @@ interface DeptCardItem {
   key: DepartmentKey
   short: string
   name: string
-  stageSpan: string
+  groupLabel: string
   storeCount: number
   icon: IconName
 }
@@ -50,179 +54,351 @@ const ALL_DEPTS: DepartmentKey[] = [
   'compliance'
 ]
 
+/** 克制高级的金属/玻璃折光卡面色阶（黑白双主题通用，彻底杜绝卡通糖果色） */
+const DEPT_CARD_GRADIENTS = [
+  'linear-gradient(125deg, #DCE8FF 0%, #5B94FF 28%, #2563EB 68%, #1034A6 100%)',
+  'linear-gradient(125deg, #E2E8F0 0%, #64748B 30%, #334155 70%, #0F172A 100%)',
+  'linear-gradient(125deg, #E0E7FF 0%, #818CF8 30%, #4F46E5 70%, #27227A 100%)',
+  'linear-gradient(125deg, #CCFBF1 0%, #2DD4BF 28%, #0F766E 70%, #11423F 100%)'
+] as const
+
 /**
- * Tab 2：100% 统一 Task Management 风格工作台
- * - 淡紫筛选胶囊条（全部 / 拓店 / 交付 / 经营）
- * - 独立纯白大圆角部门卡片（粉/紫/橙/蓝圆角图标块 + 阶段胶囊 + 推进中门店数）
+ * Tab 2 工作台（黑白 100% 同构 · 统一双层实体折光卡片体系）：
+ * 1. 顶部居中标题 + 右侧自定义底栏 `+` 快捷直达入口
+ * 2. 横向置顶实体风毛玻璃卡片轮播（虚线 `+` 自定义位 + 暗酒红「现场巡店」+ 钴蓝冷绿「阿蛮学院」）
+ * 3. 所有已授权业务部门统一采用同款双层实体折光渐变大卡 + 毛玻璃底条（上下风格 100% 统一）
  */
 export default function MobileWorkbenchPage() {
   const navigate = useNavigate()
   const isDark = useWorkspaceTheme() === 'dark'
   const session = getSession()
   const allStores = useStores()
+  const patrolReports = usePatrolReports()
   const scope = allowedDepartmentsOf(session)
   const isFullAccess = !scope || scope.length === 0
   const canAccessAcademy = canAccessModule('course_manage', session)
+  const canAccessPatrol = canAccessModule('patrol', session)
+  const { activeKey: shortcutKey, activeOption, options: shortcutOptions } = useMobileQuickShortcut()
 
   const [activeGroup, setActiveGroup] = useState<GroupFilter>('all')
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false)
 
-  const categoryChips: Array<{ id: GroupFilter; label: string }> = [
-    { id: 'all', label: '全部' },
-    { id: 'build', label: '拓店筹建' },
-    { id: 'delivery', label: '开店交付' },
-    { id: 'ops', label: '运营督导' }
-  ]
+  const { visibleGroupChips, deptCards } = useMemo(() => {
+    const canDept = (k: DepartmentKey) => isFullAccess || Boolean(scope?.includes(k))
+    const allAllowedDepts = ALL_DEPTS.filter(canDept)
 
-  const deptCards = useMemo(() => {
+    const nonEmptyGroups: Array<{ id: Exclude<GroupFilter, 'all'>; label: string }> = [
+      { id: 'build' as const, label: '拓店筹建' },
+      { id: 'delivery' as const, label: '开店交付' },
+      { id: 'ops' as const, label: '运营督导' }
+    ].filter((g) => GROUP_MAP[g.id].some(canDept))
+
+    const chips: Array<{ id: GroupFilter; label: string }> =
+      nonEmptyGroups.length > 1 && allAllowedDepts.length > 4
+        ? [{ id: 'all', label: '全部' }, ...nonEmptyGroups]
+        : []
+
     const countByDept = new Map<DepartmentKey, number>()
     for (const s of allStores) {
       countByDept.set(s.dept, (countByDept.get(s.dept) ?? 0) + 1)
     }
 
-    const keys = activeGroup === 'all' ? ALL_DEPTS : GROUP_MAP[activeGroup]
-    return keys
-      .filter((k) => isFullAccess || Boolean(scope?.includes(k)))
+    const effectiveGroup: GroupFilter =
+      chips.length > 0 && chips.some((c) => c.id === activeGroup) ? activeGroup : 'all'
+    const keys = effectiveGroup === 'all' ? ALL_DEPTS : GROUP_MAP[effectiveGroup]
+    const cards = keys
+      .filter(canDept)
       .map<DeptCardItem>((key) => {
         const d = departmentByKey[key]
-        const st = stagesOfDepartment(key)
-        const stageSpan =
-          st.length > 1
-            ? `${st[0].no}–${st[st.length - 1].no}`
-            : st.length === 1
-              ? st[0].no
-              : '全链路'
+        const groupLabel = GROUP_MAP.build.includes(key)
+          ? '拓店筹建'
+          : GROUP_MAP.delivery.includes(key)
+            ? '开店交付'
+            : '运营督导'
         return {
           key,
           short: d.short,
           name: d.name,
-          stageSpan,
+          groupLabel,
           storeCount: countByDept.get(key) ?? 0,
           icon: DEPT_ICONS[key]
         }
       })
+
+    return { visibleGroupChips: chips, deptCards: cards }
   }, [allStores, activeGroup, isFullAccess, scope])
 
-  const BADGE_THEMES = [
-    isDark ? 'bg-[#F478B8]/18 text-[#F478B8]' : 'bg-[#FFE4F2] text-[#F478B8]',
-    isDark ? 'bg-[#9260F4]/18 text-[#c4b5fd]' : 'bg-[#EDE4FF] text-[#9260F4]',
-    isDark ? 'bg-[#FF9142]/18 text-[#ffb884]' : 'bg-[#FFE6D4] text-[#FF9142]',
-    isDark ? 'bg-[#0087FF]/18 text-[#7cc4ff]' : 'bg-[#E3F2FF] text-[#0087FF]'
-  ] as const
+  const displayName = session?.displayName ?? '伙伴'
+
+  const glassPanel = isDark
+    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_44px_-20px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
+    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_20px_44px_-22px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
 
   return (
     <div className="space-y-5">
-      {/* 顶部标题与阿蛮学院切换 */}
-      <header className="flex items-center justify-between gap-3 px-0.5">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em]">工作台</h1>
-          <span
-            className={cn(
-              'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-              isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
-            )}
-          >
-            {deptCards.length}
-          </span>
-        </div>
-
-        {canAccessAcademy ? (
-          <button
-            type="button"
-            onClick={() => navigate('/course-manage')}
-            className={cn(
-              'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-transform active:scale-95',
-              isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
-            )}
-          >
-            <Ico name="graduation" size={14} />
-            <span>阿蛮学院</span>
-          </button>
-        ) : null}
+      {/* 顶部标题 + 自定义底栏快捷入口触发钮 */}
+      <header className="flex items-center justify-between pt-1">
+        <div className="w-10" aria-hidden="true" />
+        <h1
+          className={cn(
+            'text-[14px] font-semibold tracking-[0.16em] uppercase',
+            isDark ? 'text-white/90' : 'text-[#1E293B]'
+          )}
+        >
+          工作台
+        </h1>
+        <button
+          type="button"
+          aria-label="自定义底栏快捷直达"
+          title={activeOption ? `底栏快捷直达：${activeOption.label}` : '自定义底栏快捷直达'}
+          onClick={() => setShortcutSheetOpen(true)}
+          className={cn(
+            'grid h-9 w-9 place-items-center rounded-full transition-transform active:scale-90',
+            isDark
+              ? 'border border-white/[0.08] bg-white/[0.06] text-[#93C5FD] backdrop-blur-xl'
+              : 'border border-white/95 bg-white/78 text-[#2563EB] shadow-[0_6px_16px_-8px_rgba(15,23,42,0.16)] backdrop-blur-xl'
+          )}
+        >
+          <Ico name="sliders" size={16} />
+        </button>
       </header>
 
-      {/* 淡紫分组筛选胶囊条（100% 还原 Today's Tasks 胶囊条） */}
-      <section className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {categoryChips.map((chip) => {
-          const active = activeGroup === chip.id
-          return (
+      {/* 置顶实体风毛玻璃卡片轮播（左侧虚线 `+` 可直接自定义底栏快捷直达） */}
+      {canAccessPatrol || canAccessAcademy ? (
+        <section className="-mx-4 flex items-stretch gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            aria-label="自定义底栏快捷直达"
+            onClick={() => setShortcutSheetOpen(true)}
+            className={cn(
+              'grid w-[52px] shrink-0 place-items-center rounded-[20px] border border-dashed transition active:scale-95',
+              isDark
+                ? 'border-white/20 bg-white/[0.025] text-white/70'
+                : 'border-slate-400/40 bg-white/55 text-[#475569] backdrop-blur-xl'
+            )}
+          >
+            <Ico name="plus" size={20} />
+          </button>
+
+          {canAccessPatrol ? (
             <button
-              key={chip.id}
               type="button"
-              onClick={() => setActiveGroup(chip.id)}
-              className={cn(
-                'shrink-0 rounded-[10px] px-4 py-1.5 text-[12.5px] font-semibold transition-all active:scale-95',
-                active
-                  ? 'bg-[#5F33E1] text-white shadow-[0_6px_16px_-4px_rgba(95,51,225,0.52)]'
-                  : isDark
-                    ? 'bg-[#5F33E1]/18 text-[#c4b5fd]'
-                    : 'bg-[#EDE8FF] text-[#5F33E1]'
-              )}
+              onClick={() => navigate('/patrol')}
+              style={{
+                background: isDark
+                  ? 'linear-gradient(145deg, #9F3E56 0%, #6D263C 55%, #3E1524 100%)'
+                  : 'linear-gradient(145deg, #B54A65 0%, #843048 58%, #581C30 100%)'
+              }}
+              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] border border-white/15 p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_16px_30px_-14px_rgba(132,48,72,0.52)] transition-transform active:scale-[0.97]"
             >
-              {chip.label}
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/90">
+                  置顶
+                </span>
+                <Ico name="clipboard" size={16} className="text-white/90" />
+              </div>
+              <div>
+                <div className="text-[11px] text-white/70">累计巡检</div>
+                <div className="mt-0.5 text-[21px] font-bold tabular-nums">
+                  {patrolReports.length} 次
+                </div>
+                <div className="mt-2 text-[12.5px] font-semibold text-white">现场巡店</div>
+              </div>
             </button>
+          ) : null}
+
+          {canAccessAcademy ? (
+            <button
+              type="button"
+              onClick={() => navigate('/course-manage')}
+              style={{
+                background: isDark
+                  ? 'linear-gradient(145deg, rgba(46, 124, 246, 0.82) 0%, rgba(16, 185, 129, 0.58) 100%)'
+                  : 'linear-gradient(145deg, rgba(37, 99, 235, 0.88) 0%, rgba(14, 165, 233, 0.72) 55%, rgba(16, 185, 129, 0.72) 100%)'
+              }}
+              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] border border-white/25 p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_16px_30px_-14px_rgba(37,99,235,0.45)] backdrop-blur-xl transition-transform active:scale-[0.97]"
+            >
+              <div className="flex items-center justify-between">
+                <span className="rounded-full bg-white/18 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/95">
+                  置顶
+                </span>
+                <Ico name="graduation" size={16} className="text-white/95" />
+              </div>
+              <div>
+                <div className="text-[11px] text-white/80">课程与考核</div>
+                <div className="mt-0.5 text-[18px] font-bold">阿蛮学院</div>
+                <div className="mt-2 text-[11.5px] text-white/85">点击进入学习</div>
+              </div>
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* 分组筛选胶囊（仅跨多分组且部门 > 4 时显示） */}
+      {visibleGroupChips.length > 0 ? (
+        <section className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {visibleGroupChips.map((chip) => {
+            const active = activeGroup === chip.id
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setActiveGroup(chip.id)}
+                className={cn(
+                  'shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition active:scale-95',
+                  active
+                    ? 'bg-[#2563EB] text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.52)]'
+                    : isDark
+                      ? 'border border-white/[0.08] bg-white/[0.05] text-[#94A3B8] backdrop-blur-xl'
+                      : 'border border-white/90 bg-white/70 text-[#475569] backdrop-blur-xl'
+                )}
+              >
+                {chip.label}
+              </button>
+            )
+          })}
+        </section>
+      ) : null}
+
+      {/* 全部已授权业务部门：100% 统一双层实体折光渐变大卡 + 毛玻璃底条 */}
+      <section className="space-y-4">
+        {deptCards.map((card, idx) => {
+          const isPinnedShortcut = shortcutKey === `dept:${card.key}`
+          return (
+            <div
+              key={card.key}
+              className={cn('overflow-hidden rounded-[24px]', glassPanel)}
+            >
+              <button
+                type="button"
+                onClick={() => navigate(`/dept/${card.key}`)}
+                style={{
+                  background: DEPT_CARD_GRADIENTS[idx % DEPT_CARD_GRADIENTS.length]
+                }}
+                className="flex h-[112px] w-full flex-col justify-between p-4 text-left text-white transition-transform active:scale-[0.99]"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-[10.5px] font-semibold backdrop-blur-sm">
+                    {card.groupLabel}
+                  </span>
+                  <Ico name={card.icon} size={18} />
+                </div>
+                <div className="flex items-end justify-between">
+                  <div className="min-w-0">
+                    <div className="truncate text-[18px] font-bold tracking-tight">
+                      {card.short}工作台
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-white/80">
+                      {card.name} · {displayName}
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-[12.5px] font-semibold tabular-nums text-white/95">
+                    {card.storeCount} 店
+                  </span>
+                </div>
+              </button>
+
+              <div
+                className={cn(
+                  'flex items-center justify-between px-4 py-2.5 text-[12px]',
+                  isDark ? 'text-[#94A3B8]' : 'text-[#475569]'
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileQuickShortcut(`dept:${card.key}`)
+                    toast(`底栏快捷直达已设为「${card.short}工作台」`, 'success')
+                  }}
+                  className={cn(
+                    'rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95',
+                    isPinnedShortcut
+                      ? isDark
+                        ? 'bg-[#2563EB]/25 text-[#93C5FD]'
+                        : 'bg-[#2563EB]/12 text-[#2563EB]'
+                      : isDark
+                        ? 'bg-white/[0.06] text-white/70 hover:text-white'
+                        : 'bg-slate-900/[0.05] text-slate-600 hover:text-slate-900'
+                  )}
+                >
+                  {isPinnedShortcut ? '✓ 已设为底栏直达' : '设为底栏直达'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigate(`/dept/${card.key}`)}
+                  className="inline-flex items-center gap-1 font-semibold transition active:scale-95"
+                >
+                  <span>进入</span>
+                  <Ico name="chevron-right" size={14} />
+                </button>
+              </div>
+            </div>
           )
         })}
       </section>
 
-      {/* 业务部门：独立纯白大圆角任务分组卡片 */}
-      <section className="space-y-3">
-        {deptCards.map((card, idx) => (
-          <button
-            key={card.key}
-            type="button"
-            onClick={() => navigate(`/dept/${card.key}`)}
-            className={cn(
-              'flex min-h-[72px] w-full items-center justify-between gap-3.5 rounded-[18px] px-4 py-3.5 text-left transition-transform duration-150 active:scale-[0.985]',
-              isDark
-                ? 'bg-[#1A1A1D] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-                : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
-            )}
-          >
-            <div className="flex min-w-0 items-center gap-3.5">
-              <span
+      <MobileBottomSheet
+        open={shortcutSheetOpen}
+        onOpenChange={setShortcutSheetOpen}
+        title="自定义底栏快捷直达"
+      >
+        <div className="space-y-2 pb-2">
+          {shortcutOptions.map((opt) => {
+            const selected = opt.key === shortcutKey
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  setMobileQuickShortcut(opt.key)
+                  setShortcutSheetOpen(false)
+                  toast(`底栏快捷直达已设为「${opt.label}」`, 'success')
+                }}
                 className={cn(
-                  'grid h-11 w-11 shrink-0 place-items-center rounded-[13px]',
-                  BADGE_THEMES[idx % BADGE_THEMES.length]
+                  'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[16px] px-3.5 py-2.5 text-left transition active:scale-[0.985]',
+                  selected
+                    ? isDark
+                      ? 'bg-[#2563EB]/22 text-white ring-1 ring-[#60A5FA]/40'
+                      : 'bg-[#2563EB]/10 text-[#1E293B] ring-1 ring-[#2563EB]/30'
+                    : isDark
+                      ? 'bg-white/[0.04] text-white/90'
+                      : 'bg-slate-100/80 text-[#1E293B]'
                 )}
               >
-                <Ico name={card.icon} size={20} strokeWidth={1.85} />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">
-                    {card.short}
-                  </span>
+                <div className="flex min-w-0 items-center gap-3">
                   <span
                     className={cn(
-                      'shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums',
-                      isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+                      'grid h-9 w-9 shrink-0 place-items-center rounded-full',
+                      selected
+                        ? 'bg-[#2563EB] text-white'
+                        : isDark
+                          ? 'bg-white/[0.08] text-[#93C5FD]'
+                          : 'bg-white text-[#2563EB]'
                     )}
                   >
-                    {card.stageSpan}
+                    <Ico name={opt.icon} size={17} />
                   </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-semibold">{opt.label}</div>
+                    <div
+                      className={cn(
+                        'truncate text-[11.5px]',
+                        isDark ? 'text-white/50' : 'text-slate-500'
+                      )}
+                    >
+                      {opt.desc}
+                    </div>
+                  </div>
                 </div>
-                <div
-                  className={cn(
-                    'mt-0.5 truncate text-[11.5px] tabular-nums',
-                    isDark ? 'text-white/55' : 'text-[#6E6A7C]'
-                  )}
-                >
-                  {card.name} · {card.storeCount} 家推进中
-                </div>
-              </div>
-            </div>
-
-            <span
-              className={cn(
-                'grid h-8 w-8 shrink-0 place-items-center rounded-full',
-                isDark ? 'bg-[#5F33E1]/20 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
-              )}
-            >
-              <Ico name="chevron-right" size={15} />
-            </span>
-          </button>
-        ))}
-      </section>
+                {selected ? (
+                  <Ico name="check" size={16} className="shrink-0 text-[#2563EB]" />
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      </MobileBottomSheet>
     </div>
   )
 }

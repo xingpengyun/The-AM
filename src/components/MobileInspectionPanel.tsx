@@ -299,14 +299,125 @@ export default function MobileInspectionPanel({
   }, [patrolReports, isFullScope, inspectorUsername, inspectorName])
 
   if (accessRole === 'store_admin') {
+    const matchedStore =
+      allStoreRecords.find(
+        (s) => Boolean(session?.storeName && s.name === session.storeName)
+      ) ?? null
+    const selfStore: PatrolTargetStore = matchedStore
+      ? {
+          id: matchedStore.id,
+          name: matchedStore.name,
+          region: [matchedStore.province, matchedStore.city].filter(Boolean).join(' · ') || '门店自检',
+          address: matchedStore.address || '',
+          scheduledDate: todayIsoDate()
+        }
+      : {
+          id: `self-${session?.username || 'store'}`,
+          name: session?.storeName || '当前门店',
+          region: '门店自检',
+          address: '',
+          scheduledDate: todayIsoDate()
+        }
+    const selfReports = patrolReports.filter(
+      (r) =>
+        r.storeId === selfStore.id ||
+        r.storeName === selfStore.name ||
+        (inspectorUsername && r.inspectorUsername === inspectorUsername)
+    )
+    const selfOverlayClass = mode === 'responsive' ? 'fixed' : 'absolute'
+
     return (
-      <div className="space-y-4 pt-1">
-        <div className="ios-card flex min-h-[240px] flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ios-surface-2)] text-[var(--ios-orange)]">
-            <Ico name="store" size={22} />
+      <div className="space-y-3.5 pt-1">
+        <div className="ios-card rounded-[20px] p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[var(--ios-ink-3)]">门店管理层自检</div>
+              <div className="mt-1 truncate text-[16px] font-bold text-[var(--ios-ink)]">
+                {selfStore.name}
+              </div>
+              {selfStore.region ? (
+                <div className="mt-0.5 truncate text-[11.5px] text-[var(--ios-ink-3)]">
+                  {selfStore.region}
+                </div>
+              ) : null}
+            </div>
+            <span className="shrink-0 rounded-full bg-[var(--ios-surface-2)] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[var(--ios-ink-2)]">
+              已自检 {selfReports.length} 次
+            </span>
           </div>
-          <p className="text-[14.5px] font-semibold text-[var(--ios-ink)]">门店管理功能预留区</p>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFormTarget({
+                category: 'offline',
+                store: selfStore
+              })
+            }
+            className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--primary,#4f46e5)] text-[13.5px] font-semibold text-white transition-transform active:scale-[0.985]"
+          >
+            <Ico name="clipboard" size={16} />
+            <span>开始门店自检巡检</span>
+          </button>
         </div>
+
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[12.5px] font-semibold text-[var(--ios-ink-2)]">历史自检记录</span>
+            <span className="text-[11px] tabular-nums text-[var(--ios-ink-3)]">
+              共 {selfReports.length} 条
+            </span>
+          </div>
+          {selfReports.length === 0 ? (
+            <div className="ios-card rounded-[20px] px-5 py-8 text-center text-[12.5px] text-[var(--ios-ink-3)]">
+              暂无门店自检记录
+            </div>
+          ) : (
+            selfReports.map((rep) => {
+              const issueCount =
+                rep.checklist?.filter((item) => !item.passed).length ?? 0
+              return (
+                <div key={rep.id} className="ios-card rounded-[18px] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[13.5px] font-semibold text-[var(--ios-ink)]">
+                      {rep.patrolDate} · {rep.inspectorName}
+                    </span>
+                    {typeof rep.score === 'number' ? (
+                      <span className="shrink-0 rounded-full bg-[var(--ios-surface-2)] px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-[var(--primary,#4f46e5)]">
+                        {rep.score} 分
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] tabular-nums text-[var(--ios-ink-3)]">
+                    <span>{PATROL_CATEGORY_BY_KEY[rep.category].stageName}</span>
+                    <span>·</span>
+                    <span>{issueCount > 0 ? `异常 ${issueCount} 项` : '全部合格'}</span>
+                  </div>
+                  {rep.summary ? (
+                    <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--ios-ink-2)]">
+                      {rep.summary}
+                    </p>
+                  ) : null}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <PatrolInspectFormModal
+          key={formTarget ? `self-${formTarget.category}-${formTarget.store.id}` : 'self-closed'}
+          open={Boolean(formTarget)}
+          category={formTarget?.category ?? 'offline'}
+          templateMode="self_check"
+          store={formTarget?.store ?? null}
+          inspectorName={`${inspectorName}（门店自检）`}
+          inspectorUsername={inspectorUsername}
+          overlayPositionClass={selfOverlayClass}
+          onClose={() => setFormTarget(null)}
+          onSubmitted={(rep) => {
+            onNotice?.(`「${rep.storeName}」自检已提交至巡店后台`)
+          }}
+        />
       </div>
     )
   }
@@ -774,7 +885,7 @@ export default function MobileInspectionPanel({
         onClose={() => setFormTarget(null)}
         onSubmitted={(rep) => {
           const stageLabel = PATROL_CATEGORY_BY_KEY[rep.category].stageName
-          onNotice?.(`「${rep.storeName}」已提交至运营中心合规管理部 S8 · ${stageLabel}`)
+          onNotice?.(`「${rep.storeName}」已提交至巡店后台 · ${stageLabel}`)
         }}
       />
 

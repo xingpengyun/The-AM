@@ -81,14 +81,14 @@ export default function MobileListPage() {
   const activeFilterCount = (selectedDept !== 'all' ? 1 : 0) + (selectedStage !== 'all' ? 1 : 0)
 
   const cardSurface = isDark
-    ? 'bg-[#1A1A1D] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-    : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
+    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_38px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
+    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_38px_-20px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
 
   const BADGE_THEMES = [
-    isDark ? 'bg-[#F478B8]/18 text-[#F478B8]' : 'bg-[#FFE4F2] text-[#F478B8]',
-    isDark ? 'bg-[#9260F4]/18 text-[#c4b5fd]' : 'bg-[#EDE4FF] text-[#9260F4]',
-    isDark ? 'bg-[#FF9142]/18 text-[#ffb884]' : 'bg-[#FFE6D4] text-[#FF9142]',
-    isDark ? 'bg-[#0087FF]/18 text-[#7cc4ff]' : 'bg-[#E3F2FF] text-[#0087FF]'
+    isDark ? 'bg-white/[0.07] text-[#60A5FA]' : 'bg-[#EEF2F9] text-[#2563EB]',
+    isDark ? 'bg-white/[0.07] text-[#34D399]' : 'bg-[#EEF2F9] text-[#059669]',
+    isDark ? 'bg-white/[0.07] text-[#FB7185]' : 'bg-[#EEF2F9] text-[#E11D48]',
+    isDark ? 'bg-white/[0.07] text-[#C4B5FD]' : 'bg-[#EEF2F9] text-[#4F46E5]'
   ] as const
 
   return (
@@ -100,8 +100,8 @@ export default function MobileListPage() {
           </h1>
           <span
             className={cn(
-              'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-              isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+              'grid h-5 min-w-[22px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
+              isDark ? 'bg-[#2E7CF6]/20 text-[#60A5FA]' : 'bg-[#2563EB]/10 text-[#2563EB]'
             )}
           >
             {filteredStores.length}
@@ -112,12 +112,12 @@ export default function MobileListPage() {
           type="button"
           onClick={() => setFilterOpen(true)}
           className={cn(
-            'flex h-9 items-center gap-1.5 rounded-[12px] px-3.5 text-[12.5px] font-semibold transition-transform active:scale-95',
+            'flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-transform active:scale-95',
             activeFilterCount > 0
-              ? 'bg-[#5F33E1] text-white shadow-[0_6px_16px_-4px_rgba(95,51,225,0.55)]'
+              ? 'bg-[#2563EB] text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.52)]'
               : isDark
-                ? 'bg-[#5F33E1]/20 text-[#c4b5fd]'
-                : 'bg-[#EDE8FF] text-[#5F33E1]'
+                ? 'border border-white/[0.08] bg-white/[0.06] text-[#CBD5E1] backdrop-blur-xl'
+                : 'border border-white/95 bg-white/76 text-[#334155] shadow-[0_6px_16px_-8px_rgba(15,23,42,0.14)] backdrop-blur-xl'
           )}
         >
           <Ico name="filter" size={14} />
@@ -125,9 +125,13 @@ export default function MobileListPage() {
         </button>
       </header>
 
-      {/* 纯白大圆角搜索卡 */}
+      {/* 大圆角毛玻璃搜索卡 */}
       <div className={cn('flex items-center gap-2.5 rounded-[18px] px-4 py-2.5', cardSurface)}>
-        <Ico name="search" size={15} className="shrink-0 text-[#5F33E1]" />
+        <Ico
+          name="search"
+          size={15}
+          className={cn('shrink-0', isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]')}
+        />
         <input
           type="search"
           value={keyword}
@@ -193,11 +197,11 @@ export default function MobileListPage() {
                   </span>
                   <span
                     className={cn(
-                      'grid h-7 min-w-[30px] shrink-0 place-items-center rounded-[8px] px-1.5 font-mono text-[10.5px] font-bold tabular-nums',
+                      'grid h-7 shrink-0 place-items-center rounded-[8px] px-2 text-[10.5px] font-bold',
                       BADGE_THEMES[idx % BADGE_THEMES.length]
                     )}
                   >
-                    {stage?.no ?? store.currentStage.toUpperCase()}
+                    {stage?.name ?? '推进中'}
                   </span>
                 </div>
 
@@ -322,7 +326,7 @@ export default function MobileListPage() {
                       : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
                   )}
                 >
-                  {st.no} {st.name}
+                  {st.name}
                 </button>
               ))}
             </div>
@@ -361,8 +365,7 @@ export default function MobileListPage() {
             <div className="rounded-[14px] bg-[var(--bg-surface-subtle)] p-3.5">
               <div className="text-[11.5px] text-[#6E6A7C] dark:text-white/55">当前阶段</div>
               <div className="mt-1 text-[14px] font-semibold">
-                {stageByKey[activeStore.currentStage]?.no}{' '}
-                {stageByKey[activeStore.currentStage]?.name}
+                {stageByKey[activeStore.currentStage]?.name ?? '推进中'}
               </div>
             </div>
             <div className="rounded-[14px] bg-[var(--bg-surface-subtle)] p-3.5">

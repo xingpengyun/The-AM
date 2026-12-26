@@ -3584,8 +3584,17 @@ button.min-task-cell.is-selected .min-task-code {
 /* 移动端各部门模块详情页留白与呼吸感优化（仅 <= 767px 生效，桌面端完全不变） */
 @media (max-width: 767px) {
   .min-dept-page {
-    padding: 12px 16px 24px;
-    gap: 16px;
+    padding: 0 0 24px;
+    gap: 14px;
+  }
+  .min-dept-title {
+    display: none;
+  }
+  .min-dept-header {
+    padding-top: 10px;
+  }
+  .min-dept-header-row {
+    gap: 6px;
   }
   .min-dept-head {
     justify-content: flex-start;
@@ -3598,11 +3607,15 @@ button.min-task-cell.is-selected .min-task-code {
     gap: 8px;
   }
   .min-flow-shell {
-    border-radius: 22px;
+    border-radius: 20px;
   }
   .min-flow-body.has-store-side {
-    padding: 16px 14px 20px;
-    gap: 18px;
+    padding: 12px 10px 18px;
+    gap: 14px;
+  }
+  .min-flow-body.has-store-side.is-peixun-gantt {
+    padding: 8px 0 16px;
+    gap: 14px;
   }
   .min-flow-body.has-store-side > .dept-node-info .dept-rec-card {
     padding: 14px;

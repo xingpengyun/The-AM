@@ -17,9 +17,9 @@ function titleForMobileAdmin(pathname: string): string {
 }
 
 /**
- * 移动端内部管理端独立外壳（100% 统一 Task Management & To-do List App 视觉风格）：
- * - 浅色：纯白通透画布 #FFFFFF + 四角柔和薄荷/柠檬黄/薰衣草紫弥散光晕，主文字 #24252C
- * - 深色：OLED 曜石黑 #09090B 画布 + #1A1A1D 无边框暗卡 + 主紫 #5F33E1
+ * 移动端管理端统一外壳（黑白同构 · Obsidian Glass × Porcelain Frost）：
+ * - 深色：午夜黑曜 #080B14 + 顶部电光蓝 & 中段暗紫极细微光，衬托真毛玻璃折光边
+ * - 浅色：冷银瓷雾 #EDF1F8 + 极克制冰蓝 & 银紫柔雾，让白瓷毛玻璃卡片产生清晰的空气层次
  */
 export default function MobileAdminLayout() {
   const location = useLocation()
@@ -46,25 +46,21 @@ export default function MobileAdminLayout() {
       style={{ overscrollBehaviorY: 'contain' }}
       className={cn(
         'relative min-h-[100dvh] w-full overflow-x-hidden [-webkit-tap-highlight-color:transparent]',
-        isDark ? 'bg-[#09090B] text-white' : 'bg-[#FFFFFF] text-[#24252C]'
+        isDark ? 'bg-[#080B14] text-[#F8FAFC]' : 'bg-[#EDF1F8] text-[#0F172A]'
       )}
     >
-      {/* 与阿蛮学院完全同源的弥散柔光背景（顶部 0~72px 强制纯透明，与 iOS 灵动岛 / Android 状态栏零色差融合） */}
+      {/* 氛围光场层：为上层毛玻璃卡片提供细腻柔和的透光底色 */}
       <div
         aria-hidden="true"
         style={{
-          background:
-            'radial-gradient(circle 220px at 8% 32%, rgba(167, 243, 208, 0.24) 0%, transparent 72%), radial-gradient(circle 240px at 94% 36%, rgba(254, 240, 138, 0.26) 0%, transparent 72%), radial-gradient(circle 260px at 86% 78%, rgba(237, 232, 255, 0.55) 0%, transparent 74%), radial-gradient(circle 220px at 14% 84%, rgba(252, 231, 243, 0.28) 0%, transparent 72%)',
-          maskImage: 'linear-gradient(to bottom, transparent 0px, transparent 72px, black 170px)',
-          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, transparent 72px, black 170px)'
+          background: isDark
+            ? 'radial-gradient(ellipse 90% 42% at 50% -6%, rgba(46, 124, 246, 0.22) 0%, transparent 72%), radial-gradient(circle 240px at 86% 52%, rgba(139, 92, 246, 0.14) 0%, transparent 74%), radial-gradient(circle 200px at 14% 72%, rgba(244, 63, 94, 0.08) 0%, transparent 74%)'
+            : 'radial-gradient(ellipse 90% 42% at 50% -6%, rgba(59, 130, 246, 0.15) 0%, transparent 72%), radial-gradient(circle 260px at 88% 54%, rgba(139, 92, 246, 0.11) 0%, transparent 74%), radial-gradient(circle 220px at 12% 76%, rgba(14, 165, 233, 0.09) 0%, transparent 74%)'
         }}
-        className={cn(
-          'pointer-events-none fixed inset-0 z-0',
-          isDark ? 'opacity-15' : 'opacity-95'
-        )}
+        className="pointer-events-none fixed inset-0 z-0"
       />
 
-      {/* 顶部安全区占位（iPhone 灵动岛 / 状态栏），确保下拉刷新动画从安全区下方展开、不被遮挡 */}
+      {/* 顶部安全区占位 */}
       <div
         className="w-full shrink-0"
         style={{ height: 'env(safe-area-inset-top, 0px)' }}
@@ -81,8 +77,8 @@ export default function MobileAdminLayout() {
       <main
         className="relative z-10 mx-auto w-full max-w-xl px-4"
         style={{
-          paddingTop: '14px',
-          paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))'
+          paddingTop: '12px',
+          paddingBottom: 'calc(108px + env(safe-area-inset-bottom, 0px))'
         }}
       >
         <motion.div

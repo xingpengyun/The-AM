@@ -2,12 +2,17 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import {
+  OpeningStoreTimelineCard,
+  type OpeningStoreGroup
+} from '@/components/patrol/OpeningStoreTimelineCard'
+import {
   deletePatrolReport,
   PATROL_CATEGORY_BY_KEY,
   reviewCheckInBypass,
   usePatrolAccessScope,
   usePatrolCheckIns,
   usePatrolReports,
+  type OpeningDayKey,
   type PatrolCategory,
   type PatrolCheckInType,
   type PatrolReportRecord
@@ -278,6 +283,75 @@ export function CompliancePatrolBoard({
       }),
     [scopedReports, selectedStoreFilter, selectedSupervisorFilter, q]
   )
+
+  /* 开店报告按门店聚合成「一店一条 5 节点进度线」，其余类型保持单条记录 */
+  const displayEntries = useMemo(() => {
+    const openingByStore = new Map<string, OpeningStoreGroup>()
+    const singleReports: Array<{
+      id: string
+      report: PatrolReportRecord
+      sortKey: string
+    }> = []
+
+    for (const rep of visibleReports) {
+      if (rep.category !== 'opening') {
+        singleReports.push({
+          id: rep.id,
+          report: rep,
+          sortKey: rep.submittedAt
+        })
+        continue
+      }
+      const storeKey = rep.storeName
+      const dayKey: OpeningDayKey = rep.openingData?.day ?? 'pre'
+      const existing = openingByStore.get(storeKey)
+      if (!existing) {
+        const stages: Partial<Record<OpeningDayKey, PatrolReportRecord>> = { [dayKey]: rep }
+        const group: OpeningStoreGroup = {
+          kind: 'opening_group',
+          id: `opening-store:${storeKey}`,
+          storeName: rep.storeName,
+          region: rep.region,
+          inspectorName: rep.inspectorName,
+          patrolDate: rep.patrolDate,
+          latestSubmittedAt: rep.submittedAt,
+          latestCheckInType: rep.checkInType,
+          stages,
+          submittedCount: 1
+        }
+        openingByStore.set(storeKey, group)
+      } else {
+        const prevStageRep = existing.stages[dayKey]
+        if (!prevStageRep || rep.submittedAt > prevStageRep.submittedAt) {
+          existing.stages[dayKey] = rep
+        }
+        if (rep.submittedAt > existing.latestSubmittedAt) {
+          existing.latestSubmittedAt = rep.submittedAt
+          existing.latestCheckInType = rep.checkInType
+          existing.patrolDate = rep.patrolDate
+          existing.inspectorName = rep.inspectorName
+        }
+        existing.submittedCount = Object.keys(existing.stages).length
+      }
+    }
+
+    const combined: Array<{
+      sortKey: string
+      entry: OpeningStoreGroup | { kind: 'single_report'; id: string; report: PatrolReportRecord }
+    }> = [
+      ...Array.from(openingByStore.values()).map((g) => ({
+        sortKey: g.latestSubmittedAt,
+        entry: g
+      })),
+      ...singleReports.map((r) => ({
+        sortKey: r.sortKey,
+        entry: { kind: 'single_report' as const, id: r.id, report: r.report }
+      }))
+    ]
+
+    combined.sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+    return combined.map((c) => c.entry)
+  }, [visibleReports])
 
   const visibleIssues = useMemo(
     () =>
@@ -559,11 +633,22 @@ export function CompliancePatrolBoard({
 
       {/* 主列表区 */}
       {viewTab === 'reports' ? (
-        visibleReports.length === 0 ? (
+        displayEntries.length === 0 ? (
           <EmptyCard text={`暂无${boardTitle}记录`} />
         ) : (
           <div className="space-y-3">
-            {visibleReports.map((rep) => {
+            {displayEntries.map((entry) => {
+              if (entry.kind === 'opening_group') {
+                return (
+                  <OpeningStoreTimelineCard
+                    key={entry.id}
+                    group={entry}
+                    canDelete={scope.canApproveBypass}
+                    onDeleteReport={handleDelete}
+                  />
+                )
+              }
+              const rep = entry.report
               const expanded = expandedId === rep.id
               const cat = PATROL_CATEGORY_BY_KEY[rep.category]
               const checkBadge = checkInBadgeMeta(rep.checkInType)

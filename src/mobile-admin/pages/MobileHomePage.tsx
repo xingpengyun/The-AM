@@ -2,421 +2,526 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
-import { fmtNum, provinceStoreTotal } from '@/data/business'
-import { departmentByKey, stageByKey } from '@/data/org'
+import { departmentByKey, departments } from '@/data/org'
+import { usePatrolReports } from '@/data/patrol-reports'
+import { useStoresStore } from '@/data/stores'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import type { Store } from '@/services/taskRecordApi'
 import { useStores } from '@/services/taskRecordStore'
 import { allowedDepartmentsOf, canAccessModule, canAccessStores, getSession } from '@/utils/auth'
-import MobileBottomSheet from '../components/MobileBottomSheet'
-import ProgressRing from '../components/ProgressRing'
+
+const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
 
 /**
- * Tab 1：100% 统一 Task Management & To-do List App 视觉风格（与阿蛮学院首页完全同源）
- * 1. 顶部渐变头像问候行（你好！+ 姓名）+ 淡紫「阿蛮学院」切换胶囊
- * 2. 主紫总览大卡片（#5F33E1）+ 76px 粗白进度圆环 + 淡紫白快捷按钮
- * 3. 「快捷业务」横向淡彩卡片流（冰蓝 #E7F3FF / 暖桃橙 #FFE9E1 / 淡紫 #EFEAFF）
- * 4. 「近期推进门店」Task Groups 独立纯白大圆角卡片 + 粉/紫/橙/蓝彩色进度圆环
+ * Tab 1 总览（黑白 100% 同构 · Obsidian Glass × Porcelain Frost）
+ * 统一骨架：
+ * 1. 光环头像顶栏 + 圆形毛玻璃快捷按钮
+ * 2. 居中超大 KPI 指标切换器
+ * 3. 双线发光贝塞尔波浪趋势曲线
+ * 4. 4 格极简毛玻璃概览胶囊
+ * 5. 底部大圆角毛玻璃抽屉面板（我的核心业务）
  */
 export default function MobileHomePage() {
   const navigate = useNavigate()
   const isDark = useWorkspaceTheme() === 'dark'
   const session = getSession()
-  const allStores = useStores()
+  const pipelineStores = useStores()
+  const storeRecords = useStoresStore()
+  const patrolReports = usePatrolReports()
   const scope = allowedDepartmentsOf(session)
-  const canAccessAcademy = canAccessModule('course_manage', session)
-  const canTraining = canAccessModule('training', session)
+  const isFullAccess = !scope || scope.length === 0
+  const canPatrol = canAccessModule('patrol', session)
+  const canAcademy = canAccessModule('course_manage', session)
   const canStores = canAccessStores(session)
 
-  const [selectedStore, setSelectedStore] = useState<Store | null>(null)
+  const [metricIdx, setMetricIdx] = useState(0)
 
-  const visibleStores = useMemo(() => {
-    if (!scope || scope.length === 0) return allStores
-    return allStores.filter((s) => scope.includes(s.dept))
-  }, [allStores, scope])
+  const today = new Date()
+  const dateText = `${today.getMonth() + 1}月${today.getDate()}日 · ${WEEKDAY_NAMES[today.getDay()]}`
 
-  const sprintCount = useMemo(
-    () => visibleStores.filter((s) => Number(s.currentStage.replace('s', '')) >= 8).length,
-    [visibleStores]
-  )
+  const stats = useMemo(() => {
+    const visiblePipeline = isFullAccess
+      ? pipelineStores
+      : pipelineStores.filter((s) => scope?.includes(s.dept))
+    const operatingCount = storeRecords.filter((s) => s.status === '营业中').length
+    const preparingCount = storeRecords.filter((s) => s.status !== '营业中').length
+    const totalStores = storeRecords.length
+    const allowedDeptCount = isFullAccess ? departments.length : (scope?.length ?? 0)
+    const primaryDept = isFullAccess ? 'quyu' : (scope?.[0] ?? 'quyu')
 
-  const avgStagePct = useMemo(() => {
-    if (visibleStores.length === 0) return 0
-    const total = visibleStores.reduce((sum, s) => {
-      const n = Number(s.currentStage.replace('s', '')) || 1
-      return sum + Math.round((n / 11) * 100)
-    }, 0)
-    return Math.round(total / visibleStores.length)
-  }, [visibleStores])
+    return {
+      totalStores,
+      operatingCount,
+      preparingCount,
+      inProgressCount: visiblePipeline.length,
+      patrolCount: patrolReports.length,
+      allowedDeptCount,
+      primaryDept,
+      primaryDeptName: departmentByKey[primaryDept]?.short ?? '工作台'
+    }
+  }, [pipelineStores, storeRecords, patrolReports.length, isFullAccess, scope])
 
   const displayName = session?.displayName ?? '伙伴'
 
-  const quickEntries: Array<{
+  const metrics = [
+    {
+      label: '在营门店总数',
+      value: stats.operatingCount.toLocaleString('en-US'),
+      subLeftLabel: '筹备中',
+      subLeftValue: `${stats.preparingCount} 家`,
+      subRightLabel: '累计巡检',
+      subRightValue: `+${stats.patrolCount} 次`
+    },
+    {
+      label: '筹备推进中',
+      value: stats.preparingCount.toLocaleString('en-US'),
+      subLeftLabel: '全网门店',
+      subLeftValue: `${stats.totalStores} 家`,
+      subRightLabel: '推进任务',
+      subRightValue: `${stats.inProgressCount} 项`
+    },
+    {
+      label: '累计巡检报告',
+      value: stats.patrolCount.toLocaleString('en-US'),
+      subLeftLabel: '在营门店',
+      subLeftValue: `${stats.operatingCount} 家`,
+      subRightLabel: '负责部门',
+      subRightValue: `${stats.allowedDeptCount} 个`
+    }
+  ]
+  const currentMetric = metrics[metricIdx % metrics.length]
+
+  const quickCells: Array<{
     key: string
-    tag: string
-    title: string
-    sub: string
-    icon: IconName
+    label: string
+    value: number
+    accent: string
     to: string
-    progress: number
   }> = [
     {
-      key: 'stores',
-      tag: 'S1–S11 全链路',
-      title: '全门店台账',
-      sub: `${visibleStores.length} 家推进中`,
-      icon: 'store',
-      to: canStores ? '/m-admin/list' : '/m-admin/workbench',
-      progress: visibleStores.length > 0 ? Math.max(18, avgStagePct) : 35
+      key: 'operating',
+      label: '营业中',
+      value: stats.operatingCount,
+      accent: isDark ? 'text-[#34D399]' : 'text-[#059669]',
+      to: canStores ? '/stores' : '/m-admin/list'
     },
     {
-      key: 'workbench',
-      tag: '业务协作',
-      title: '业务工作台',
-      sub: '全部授权部门入口',
-      icon: 'grid',
-      to: '/m-admin/workbench',
-      progress: 68
+      key: 'preparing',
+      label: '筹备中',
+      value: stats.preparingCount,
+      accent: isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]',
+      to: '/m-admin/list'
     },
     {
-      key: 'training',
-      tag: '开店赋能',
-      title: canTraining ? '加盟商排期与赋能' : '全链路部门看板',
-      sub: canTraining ? '开店计划 · 培训跟踪' : '跨部门阶段进度',
-      icon: canTraining ? 'users' : 'layers',
-      to: canTraining ? '/training' : '/m-admin/workbench',
-      progress: 52
+      key: 'patrol',
+      label: '已巡检',
+      value: stats.patrolCount,
+      accent: isDark ? 'text-[#FB7185]' : 'text-[#E11D48]',
+      to: canPatrol ? '/patrol' : '/m-admin/workbench'
+    },
+    {
+      key: 'depts',
+      label: '部门数',
+      value: stats.allowedDeptCount,
+      accent: isDark ? 'text-[#C4B5FD]' : 'text-[#6D28D9]',
+      to: '/m-admin/workbench'
     }
   ]
 
-  const IN_PROGRESS_THEMES = [
+  const moduleRows: Array<{
+    key: string
+    icon: IconName
+    title: string
+    sub: string
+    value: string
+    delta: string
+    deltaColor: string
+    to: string
+  }> = [
+    ...(canPatrol
+      ? [
+          {
+            key: 'patrol',
+            icon: 'clipboard' as IconName,
+            title: '现场巡店',
+            sub: '开店 / 线下 / 线上巡检打卡',
+            value: `${stats.patrolCount} 次`,
+            delta: '立即打卡',
+            deltaColor: isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]',
+            to: '/patrol'
+          }
+        ]
+      : []),
+    ...(canAcademy
+      ? [
+          {
+            key: 'academy',
+            icon: 'graduation' as IconName,
+            title: '阿蛮学院',
+            sub: '门店课程学习与考核通行证',
+            value: '已开通',
+            delta: '进入学习',
+            deltaColor: isDark ? 'text-[#34D399]' : 'text-[#059669]',
+            to: '/course-manage'
+          }
+        ]
+      : []),
     {
-      cardBg: isDark ? 'bg-[#0087FF]/14' : 'bg-[#E7F3FF]',
-      iconBg: isDark ? 'bg-[#F478B8]/22 text-[#F478B8]' : 'bg-[#FFE4F2] text-[#F478B8]',
-      barTrack: isDark ? 'bg-white/12' : 'bg-white',
-      barFill: 'bg-[#0087FF]'
+      key: 'dept',
+      icon: 'map',
+      title: `${stats.primaryDeptName}工作台`,
+      sub: departmentByKey[stats.primaryDept]?.name ?? '业务部门',
+      value: `${stats.inProgressCount} 项`,
+      delta: `${stats.allowedDeptCount} 个部门`,
+      deltaColor: isDark ? 'text-[#34D399]' : 'text-[#059669]',
+      to: `/dept/${stats.primaryDept}`
     },
-    {
-      cardBg: isDark ? 'bg-[#FF7D53]/14' : 'bg-[#FFE9E1]',
-      iconBg: isDark ? 'bg-[#FF7D53]/24 text-[#ffb499]' : 'bg-[#FFE0D1] text-[#FF7D53]',
-      barTrack: isDark ? 'bg-white/12' : 'bg-white',
-      barFill: 'bg-[#FF7D53]'
-    },
-    {
-      cardBg: isDark ? 'bg-[#9260F4]/14' : 'bg-[#EFEAFF]',
-      iconBg: isDark ? 'bg-[#9260F4]/24 text-[#c4b5fd]' : 'bg-[#E4D9FF] text-[#5F33E1]',
-      barTrack: isDark ? 'bg-white/12' : 'bg-white',
-      barFill: 'bg-[#5F33E1]'
-    }
-  ] as const
+    ...(canStores
+      ? [
+          {
+            key: 'stores',
+            icon: 'store' as IconName,
+            title: '全门店台账',
+            sub: '跨部门筹建与营业台账',
+            value: `${stats.totalStores} 家`,
+            delta: `筹备 ${stats.preparingCount}`,
+            deltaColor: isDark ? 'text-[#FB7185]' : 'text-[#E11D48]',
+            to: '/stores'
+          }
+        ]
+      : [])
+  ]
 
-  const GROUP_THEMES = [
-    {
-      iconBg: isDark ? 'bg-[#F478B8]/18 text-[#F478B8]' : 'bg-[#FFE4F2] text-[#F478B8]',
-      ringColor: '#F478B8',
-      ringTrack: 'rgba(244, 120, 184, 0.18)'
-    },
-    {
-      iconBg: isDark ? 'bg-[#9260F4]/18 text-[#c4b5fd]' : 'bg-[#EDE4FF] text-[#9260F4]',
-      ringColor: '#9260F4',
-      ringTrack: 'rgba(146, 96, 244, 0.18)'
-    },
-    {
-      iconBg: isDark ? 'bg-[#FF9142]/18 text-[#ffb884]' : 'bg-[#FFE6D4] text-[#FF9142]',
-      ringColor: '#FF9142',
-      ringTrack: 'rgba(255, 145, 66, 0.18)'
-    },
-    {
-      iconBg: isDark ? 'bg-[#0087FF]/18 text-[#7cc4ff]' : 'bg-[#E3F2FF] text-[#0087FF]',
-      ringColor: '#0087FF',
-      ringTrack: 'rgba(0, 135, 255, 0.18)'
-    }
-  ] as const
+  const glassCircleBtn = isDark
+    ? 'border border-white/[0.08] bg-white/[0.06] text-[#CBD5E1] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl'
+    : 'border border-white/90 bg-white/75 text-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_20px_-10px_rgba(15,23,42,0.16)] backdrop-blur-xl'
+
+  const glassTile = isDark
+    ? 'border border-white/[0.07] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_14px_30px_-16px_rgba(0,0,0,0.75)] backdrop-blur-xl'
+    : 'border border-white/90 bg-white/72 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_30px_-18px_rgba(15,23,42,0.12)] backdrop-blur-xl'
 
   return (
-    <div className="space-y-5">
-      {/* 顶部头像问候行 + 阿蛮学院轻切换（与阿蛮学院首页 100% 对称） */}
-      <header className="flex items-center justify-between gap-3 px-0.5">
+    <div className="space-y-4">
+      {/* 1. 顶栏：左侧光环头像 + 日期与姓名，右侧圆形毛玻璃快捷钮 */}
+      <header className="flex items-center justify-between gap-3 px-0.5 pt-1">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#5F33E1] to-[#9260F4] text-[15px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+          <div
+            className={cn(
+              'grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold ring-2',
+              isDark
+                ? 'bg-[#10172A] text-[#60A5FA] ring-[#2E7CF6]/80 shadow-[0_0_18px_rgba(46,124,246,0.45)]'
+                : 'bg-white text-[#2563EB] ring-[#2563EB]/65 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.3)]'
+            )}
+          >
             {displayName.slice(0, 1)}
           </div>
           <div className="min-w-0">
-            <p className={cn('text-[12px] font-medium', isDark ? 'text-white/55' : 'text-[#6E6A7C]')}>
-              你好！
+            <p
+              className={cn(
+                'text-[11px] font-medium tabular-nums',
+                isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'
+              )}
+            >
+              {dateText}
             </p>
-            <h1 className="truncate text-[19px] leading-tight font-bold tracking-[-0.02em]">
+            <h1 className="truncate text-[16px] font-bold tracking-[-0.01em]">
               {displayName}
             </h1>
           </div>
         </div>
 
-        {canAccessAcademy ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate('/course-manage')}
+            aria-label="搜索门店"
+            onClick={() => navigate('/m-admin/list')}
             className={cn(
-              'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-transform active:scale-95',
-              isDark
-                ? 'bg-[#5F33E1]/22 text-[#c4b5fd]'
-                : 'bg-[#EDE8FF] text-[#5F33E1]'
+              'grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90',
+              glassCircleBtn
             )}
           >
-            <Ico name="graduation" size={14} />
-            <span>阿蛮学院</span>
+            <Ico name="search" size={17} />
           </button>
-        ) : null}
+          <button
+            type="button"
+            aria-label="个人设置"
+            onClick={() => navigate('/m-admin/profile')}
+            className={cn(
+              'grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90',
+              glassCircleBtn
+            )}
+          >
+            <Ico name="settings" size={17} />
+          </button>
+        </div>
       </header>
 
-      {/* 主紫总览大卡（100% 还原 Figma Home #5F33E1 Hero Card + 粗白进度圆环） */}
-      <section className="relative flex items-center justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F33E1] p-5 text-white shadow-[0_16px_34px_-12px_rgba(95,51,225,0.55)]">
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col items-start gap-4">
-          <div className="space-y-1">
-            <p className="text-[14.5px] leading-snug font-medium text-white/95">
-              全国在网 <span className="font-bold tabular-nums">{fmtNum(provinceStoreTotal)}</span> 家
-            </p>
-            <p className="text-[11.5px] text-white/75 tabular-nums">
-              推进中 {visibleStores.length} 家 · 冲刺开业 {sprintCount} 家
-            </p>
+      {/* 2. 居中超大核心数字切换器 */}
+      <section className="pt-1 text-center">
+        <div className="flex items-center justify-center gap-6">
+          <button
+            type="button"
+            aria-label="上一项指标"
+            onClick={() => setMetricIdx((prev) => (prev - 1 + metrics.length) % metrics.length)}
+            className={cn(
+              'grid h-9 w-9 place-items-center rounded-full transition active:scale-90',
+              isDark ? 'text-[#64748B] hover:text-white' : 'text-[#94A3B8] hover:text-[#0F172A]'
+            )}
+          >
+            <Ico name="chevron-left" size={18} />
+          </button>
+
+          <div className="min-w-[152px]">
+            <div className="text-[44px] leading-none font-bold tracking-[-0.04em] tabular-nums">
+              {currentMetric.value}
+            </div>
+            <div
+              className={cn(
+                'mt-1.5 text-[11.5px] font-medium',
+                isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'
+              )}
+            >
+              {currentMetric.label}
+            </div>
           </div>
 
           <button
             type="button"
-            onClick={() => navigate(canStores ? '/m-admin/list' : '/m-admin/workbench')}
-            className="rounded-[12px] bg-[#EEE9FF] px-4 py-2 text-[13px] font-bold text-[#5F33E1] shadow-sm transition-transform active:scale-95"
+            aria-label="下一项指标"
+            onClick={() => setMetricIdx((prev) => (prev + 1) % metrics.length)}
+            className={cn(
+              'grid h-9 w-9 place-items-center rounded-full transition active:scale-90',
+              isDark ? 'text-[#64748B] hover:text-white' : 'text-[#94A3B8] hover:text-[#0F172A]'
+            )}
           >
-            查看门店台账
+            <Ico name="chevron-right" size={18} />
           </button>
         </div>
 
-        <div className="relative z-10 shrink-0">
-          <ProgressRing
-            value={avgStagePct}
-            size={76}
-            strokeWidth={7}
-            trackColor="rgba(255,255,255,0.24)"
-            progressColor="#FFFFFF"
-            labelClassName="text-[14px] font-bold text-white"
-          />
+        <div className="mt-2.5 flex items-center justify-center gap-5 text-[11.5px] tabular-nums">
+          <span className={isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'}>
+            {currentMetric.subLeftLabel}:{' '}
+            <b className={cn('font-semibold', isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]')}>
+              {currentMetric.subLeftValue}
+            </b>
+          </span>
+          <span className={isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'}>
+            {currentMetric.subRightLabel}:{' '}
+            <b className={cn('font-semibold', isDark ? 'text-[#34D399]' : 'text-[#059669]')}>
+              {currentMetric.subRightValue}
+            </b>
+          </span>
         </div>
       </section>
 
-      {/* 快捷业务：横向淡彩进度卡（In Progress 风格） */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-0.5">
-          <h2 className="text-[18px] font-bold tracking-[-0.02em]">核心业务</h2>
-          <span
+      {/* 3. 双线发光波浪曲线（深浅双主题同构，精准调校对比度与光晕） */}
+      <div className="-mx-4 overflow-hidden">
+        <svg
+          viewBox="0 0 390 98"
+          fill="none"
+          className="h-[92px] w-full"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient
+              id="homeBlueWave"
+              x1="0"
+              y1="0"
+              x2="390"
+              y2="0"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor={isDark ? '#38BDF8' : '#60A5FA'} stopOpacity="0.22" />
+              <stop offset="50%" stopColor={isDark ? '#3B82F6' : '#2563EB'} stopOpacity="1" />
+              <stop offset="100%" stopColor={isDark ? '#60A5FA' : '#3B82F6'} stopOpacity="0.95" />
+            </linearGradient>
+            <linearGradient
+              id="homeRedWave"
+              x1="0"
+              y1="0"
+              x2="390"
+              y2="0"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor={isDark ? '#FB7185' : '#FDA4AF'} stopOpacity="0.22" />
+              <stop offset="52%" stopColor={isDark ? '#F43F5E' : '#E11D48'} stopOpacity="0.92" />
+              <stop offset="100%" stopColor={isDark ? '#FDA4AF' : '#FB7185'} stopOpacity="0.88" />
+            </linearGradient>
+            <filter id="waveGlowBlue" x="-10%" y="-40%" width="120%" height="180%">
+              <feGaussianBlur stdDeviation={isDark ? '4' : '2.6'} result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="waveGlowRed" x="-10%" y="-40%" width="120%" height="180%">
+              <feGaussianBlur stdDeviation={isDark ? '3.5' : '2.2'} result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* 右侧柔和延伸线 */}
+          <path
+            d="M274 44 C308 52, 344 40, 390 50"
+            stroke={isDark ? '#60A5FA' : '#2563EB'}
+            strokeOpacity={isDark ? '0.22' : '0.18'}
+            strokeWidth="1.2"
+          />
+          <path
+            d="M274 66 C312 60, 346 74, 390 68"
+            stroke={isDark ? '#FB7185' : '#E11D48'}
+            strokeOpacity={isDark ? '0.22' : '0.18'}
+            strokeWidth="1.2"
+          />
+
+          {/* 电光蓝主波浪 */}
+          <path
+            d="M0 64 C32 50, 52 28, 88 50 C122 72, 152 84, 188 44 C216 14, 242 30, 274 44"
+            stroke="url(#homeBlueWave)"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            filter="url(#waveGlowBlue)"
+          />
+          {/* 珊瑚红辅波浪 */}
+          <path
+            d="M0 76 C44 60, 76 68, 114 40 C154 14, 186 18, 218 46 C242 66, 256 68, 274 66"
+            stroke="url(#homeRedWave)"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            filter="url(#waveGlowRed)"
+          />
+
+          <circle
+            cx="274"
+            cy="44"
+            r="4.5"
+            fill={isDark ? '#080B14' : '#EDF1F8'}
+            stroke={isDark ? '#60A5FA' : '#2563EB'}
+            strokeWidth="2.2"
+          />
+          <circle
+            cx="274"
+            cy="66"
+            r="4.5"
+            fill={isDark ? '#080B14' : '#EDF1F8'}
+            stroke={isDark ? '#FB7185' : '#E11D48'}
+            strokeWidth="2.2"
+          />
+        </svg>
+      </div>
+
+      {/* 4. 4 格精简毛玻璃数据胶囊（替代卡通大色块） */}
+      <section className="grid grid-cols-4 gap-2">
+        {quickCells.map((cell) => (
+          <button
+            key={cell.key}
+            type="button"
+            onClick={() => navigate(cell.to)}
             className={cn(
-              'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-              isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+              'flex flex-col items-center justify-center rounded-[18px] px-2 py-3 text-center transition-transform active:scale-95',
+              glassTile
             )}
           >
-            {quickEntries.length}
-          </span>
+            <span className={cn('text-[19px] leading-none font-bold tabular-nums', cell.accent)}>
+              {cell.value}
+            </span>
+            <span
+              className={cn(
+                'mt-1.5 text-[10.5px] font-medium',
+                isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'
+              )}
+            >
+              {cell.label}
+            </span>
+          </button>
+        ))}
+      </section>
+
+      {/* 5. 底部大圆角毛玻璃抽屉面板（黑白同构） */}
+      <section
+        style={{
+          background: isDark
+            ? 'radial-gradient(circle 190px at 80% 8%, rgba(99, 102, 241, 0.24) 0%, rgba(244, 63, 94, 0.08) 38%, rgba(15, 21, 36, 0.92) 76%)'
+            : 'radial-gradient(circle 190px at 80% 8%, rgba(59, 130, 246, 0.14) 0%, rgba(139, 92, 246, 0.07) 38%, rgba(255, 255, 255, 0.84) 76%)'
+        }}
+        className={cn(
+          'rounded-[28px] px-4 pb-4 pt-3 backdrop-blur-2xl',
+          isDark
+            ? 'border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_48px_-20px_rgba(0,0,0,0.88)]'
+            : 'border border-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_20px_44px_-22px_rgba(15,23,42,0.14)]'
+        )}
+      >
+        <div className="mb-2 flex justify-center">
+          <Ico
+            name="chevron-down"
+            size={14}
+            className={cn('rotate-180', isDark ? 'text-white/30' : 'text-[#94A3B8]')}
+          />
         </div>
 
-        <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {quickEntries.map((entry, idx) => {
-            const theme = IN_PROGRESS_THEMES[idx % IN_PROGRESS_THEMES.length]
-            return (
-              <button
-                key={entry.key}
-                type="button"
-                onClick={() => navigate(entry.to)}
-                className={cn(
-                  'flex min-h-[126px] w-[204px] shrink-0 snap-start flex-col justify-between rounded-[20px] p-4 text-left transition-transform duration-150 active:scale-[0.98]',
-                  theme.cardBg
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={cn(
-                      'truncate text-[11.5px] font-medium',
-                      isDark ? 'text-white/60' : 'text-[#6E6A7C]'
-                    )}
-                  >
-                    {entry.tag}
-                  </span>
-                  <span
-                    className={cn(
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-[9px]',
-                      theme.iconBg
-                    )}
-                  >
-                    <Ico name={entry.icon} size={14} />
-                  </span>
-                </div>
+        <div className="mb-2 flex items-center justify-between px-0.5">
+          <span className="text-[13px] font-semibold">我的核心业务</span>
+          <button
+            type="button"
+            onClick={() => navigate('/m-admin/workbench')}
+            className={cn(
+              'text-[11.5px] font-medium transition',
+              isDark ? 'text-[#7C88A1] hover:text-white' : 'text-[#64748B] hover:text-[#0F172A]'
+            )}
+          >
+            全部入口
+          </button>
+        </div>
 
-                <div className="mt-2">
-                  <div className="truncate text-[15px] font-semibold tracking-[-0.01em]">
-                    {entry.title}
-                  </div>
+        <div
+          className={cn(
+            'divide-y',
+            isDark ? 'divide-white/[0.06]' : 'divide-slate-900/[0.06]'
+          )}
+        >
+          {moduleRows.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              onClick={() => navigate(row.to)}
+              className="flex min-h-[62px] w-full items-center justify-between gap-3 py-3 text-left transition-transform active:scale-[0.985]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className={cn(
+                    'grid h-10 w-10 shrink-0 place-items-center rounded-full',
+                    isDark
+                      ? 'border border-white/[0.08] bg-white/[0.06] text-white'
+                      : 'border border-white bg-[#EEF2F9] text-[#1E293B] shadow-[0_4px_10px_-4px_rgba(15,23,42,0.1)]'
+                  )}
+                >
+                  <Ico name={row.icon} size={18} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[14px] font-semibold">{row.title}</div>
                   <div
                     className={cn(
                       'mt-0.5 truncate text-[11.5px]',
-                      isDark ? 'text-white/55' : 'text-[#6E6A7C]'
+                      isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'
                     )}
                   >
-                    {entry.sub}
+                    {row.sub}
                   </div>
                 </div>
-
-                <div className={cn('mt-3 h-[6px] w-full overflow-hidden rounded-full', theme.barTrack)}>
-                  <div
-                    style={{ width: `${entry.progress}%` }}
-                    className={cn('h-full rounded-full', theme.barFill)}
-                  />
+              </div>
+              <div className="shrink-0 text-right tabular-nums">
+                <div className="text-[14px] font-bold">{row.value}</div>
+                <div className={cn('mt-0.5 text-[11px] font-semibold', row.deltaColor)}>
+                  {row.delta}
                 </div>
-              </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* 近期推进门店：Task Groups 独立纯白大圆角卡片 + 彩色进度圆环 */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[18px] font-bold tracking-[-0.02em]">近期推进门店</h2>
-            <span
-              className={cn(
-                'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-                isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
-              )}
-            >
-              {visibleStores.length}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/m-admin/list')}
-            className={cn(
-              'text-[12px] font-semibold active:opacity-70',
-              isDark ? 'text-[#b9a5ff]' : 'text-[#5F33E1]'
-            )}
-          >
-            查看全部
-          </button>
-        </div>
-
-        {visibleStores.length === 0 ? (
-          <div
-            className={cn(
-              'rounded-[18px] p-8 text-center text-[13px]',
-              isDark
-                ? 'bg-[#1A1A1D] text-white/50 shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-                : 'bg-white text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
-            )}
-          >
-            暂无推进中的门店
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {visibleStores.slice(0, 6).map((store, index) => {
-              const stage = stageByKey[store.currentStage]
-              const dept = departmentByKey[store.dept]
-              const stageNo = Number(store.currentStage.replace('s', '')) || 1
-              const pct = Math.round((stageNo / 11) * 100)
-              const theme = GROUP_THEMES[index % GROUP_THEMES.length]
-              return (
-                <button
-                  key={store.id}
-                  type="button"
-                  onClick={() => setSelectedStore(store)}
-                  className={cn(
-                    'flex min-h-[70px] w-full items-center justify-between gap-3 rounded-[18px] px-4 py-3.5 text-left transition-transform duration-150 active:scale-[0.985]',
-                    isDark
-                      ? 'bg-[#1A1A1D] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
-                      : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <span
-                      className={cn(
-                        'grid h-10 w-10 shrink-0 place-items-center rounded-[12px] font-mono text-[12px] font-bold tabular-nums',
-                        theme.iconBg
-                      )}
-                    >
-                      {stage?.no ?? store.currentStage.toUpperCase()}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-[14.5px] font-semibold tracking-[-0.01em]">
-                        {store.name}
-                      </div>
-                      <div
-                        className={cn(
-                          'mt-0.5 truncate text-[11.5px]',
-                          isDark ? 'text-white/55' : 'text-[#6E6A7C]'
-                        )}
-                      >
-                        {stage?.name ?? store.currentStage} · {dept?.short ?? store.dept} · {store.city}
-                      </div>
-                    </div>
-                  </div>
-
-                  <ProgressRing
-                    value={pct}
-                    size={44}
-                    strokeWidth={4}
-                    trackColor={theme.ringTrack}
-                    progressColor={theme.ringColor}
-                    labelClassName={cn(
-                      'text-[10px] font-bold',
-                      isDark ? 'text-white' : 'text-[#24252C]'
-                    )}
-                  />
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 门店详情底部抽屉 */}
-      <MobileBottomSheet
-        open={Boolean(selectedStore)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedStore(null)
-        }}
-        title={selectedStore?.name ?? '门店详情'}
-        description={
-          selectedStore ? `${selectedStore.code} · ${selectedStore.city} ${selectedStore.region}` : undefined
-        }
-        footer={
-          selectedStore ? (
-            <button
-              type="button"
-              onClick={() => {
-                const { dept, currentStage } = selectedStore
-                setSelectedStore(null)
-                navigate(`/dept/${dept}/stage/${currentStage}`)
-              }}
-              className="flex h-12 w-full items-center justify-center rounded-[16px] bg-[#5F33E1] text-[14.5px] font-bold text-white shadow-[0_10px_22px_-8px_rgba(95,51,225,0.6)] active:scale-[0.98]"
-            >
-              进入阶段看板
+              </div>
             </button>
-          ) : null
-        }
-      >
-        {selectedStore ? (
-          <div className="grid grid-cols-2 gap-3 py-1">
-            <div className="rounded-[16px] bg-[var(--bg-surface-subtle)] p-3.5">
-              <div className="text-[11.5px] text-[#6E6A7C] dark:text-white/55">当前阶段</div>
-              <div className="mt-1 text-[14.5px] font-bold">
-                {stageByKey[selectedStore.currentStage]?.no}{' '}
-                {stageByKey[selectedStore.currentStage]?.name}
-              </div>
-            </div>
-            <div className="rounded-[16px] bg-[var(--bg-surface-subtle)] p-3.5">
-              <div className="text-[11.5px] text-[#6E6A7C] dark:text-white/55">主责部门</div>
-              <div className="mt-1 text-[14.5px] font-bold">
-                {departmentByKey[selectedStore.dept]?.name ?? selectedStore.dept}
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </MobileBottomSheet>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

@@ -18,6 +18,7 @@ import GanttBarMobileSheet, { type GanttBarSheetData } from '@/components/GanttB
 import MarqueeBarTitle from '@/components/MarqueeBarTitle'
 import AnimatedLockIcon from '@/components/AnimatedLockIcon'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
+import { usePatrolCheckIns, usePatrolReports } from '@/data/patrol-reports'
 import { pushLeadAssignNotification } from '@/data/notifications'
 import { findMatchedCheckInForSchedule } from '@/data/quyu-inspection-policy'
 import { appendStoreTrainingRecord, type StoreRecord, type StoreTrainingRecord } from '@/data/stores'
@@ -284,6 +285,8 @@ export function PeixunGanttBoard({
   const scrollSeqRef = useRef(0)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
   const { staffAccounts, inspections } = useInspectionTrainingStore()
+  const patrolCheckIns = usePatrolCheckIns()
+  const patrolReports = usePatrolReports()
   const dayWidth = zoomMode === 'month' ? DAY_WIDTH_MONTH : DAY_WIDTH_WEEK
   const laneColWidth = isCompactViewport ? LANE_COL_WIDTH_MOBILE : LANE_COL_WIDTH_DESKTOP
 
@@ -1977,7 +1980,12 @@ export function PeixunGanttBoard({
                             item.storeName
                           )
                           const traineeInline = itemTrainees.map((t) => t.name).join('、')
-                          const matchedCheckIn = findMatchedCheckInForSchedule(item, inspections)
+                          const matchedCheckIn = findMatchedCheckInForSchedule(
+                            item,
+                            inspections,
+                            patrolCheckIns,
+                            patrolReports
+                          )
                           const isDone = Boolean(item.completed || matchedCheckIn)
                           const isLockedOpening = isLockedOpeningItem(item)
                           const isItemLocked = Boolean(item.locked)
@@ -2410,7 +2418,9 @@ export function PeixunGanttBoard({
                       storeName: modalStoreName,
                       startDate: modal.startDate
                     },
-                    inspections
+                    inspections,
+                    patrolCheckIns,
+                    patrolReports
                   )
                 : null
 

@@ -140,6 +140,16 @@ export default function MobileWorkbenchView() {
 
     const rawSpecial: WorkbenchItem[] = [
       {
+        key: 'patrol',
+        label: '现场巡店',
+        desc: '开店 / 常规 / 线上巡检与巡店后台',
+        to: '/patrol',
+        icon: 'clipboard',
+        lightTile: 'bg-teal-500/[0.12] text-teal-600',
+        darkTile: 'bg-teal-500/[0.18] text-teal-300',
+        allowed: canAccessModule('patrol', session)
+      },
+      {
         key: 'academy',
         label: '阿蛮学院',
         desc: '门店课程、考核与荣誉通行证',

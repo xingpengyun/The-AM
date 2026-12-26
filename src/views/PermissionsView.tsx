@@ -541,7 +541,9 @@ export default function PermissionsView() {
     try {
       updateAccountModules(row.username, next)
       toast(
-        `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${mod === 'training' ? '加盟商管理' : '培训管理'}」权限`,
+        `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${
+          mod === 'training' ? '加盟商管理' : mod === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+        }」权限`,
         'success'
       )
       refresh()
@@ -900,7 +902,8 @@ export default function PermissionsView() {
                         {(
                           [
                             { key: 'training', label: '加盟商' },
-                            { key: 'course_manage', label: '培训管理' }
+                            { key: 'course_manage', label: '阿蛮学院后台' },
+                            { key: 'patrol', label: '巡店后台' }
                           ] as const
                         ).map((mod) => (
                           <button
@@ -919,7 +922,9 @@ export default function PermissionsView() {
                       <span className="text-[var(--min-ink-2)]">
                         {row.modules.length > 0
                           ? row.modules
-                              .map((m) => (m === 'training' ? '加盟商' : '培训管理'))
+                              .map((m) =>
+                                m === 'training' ? '加盟商' : m === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+                              )
                               .join(' / ')
                           : '未开通'}
                       </span>
@@ -1085,10 +1090,20 @@ export default function PermissionsView() {
                             type="button"
                             className={`scope-pill-btn ${row.modules.includes('course_manage') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'course_manage')}
-                            title="点击切换「培训管理」模块权限"
+                            title="点击切换「阿蛮学院后台」模块权限"
                           >
                             <span className="scope-text">
-                              {row.modules.includes('course_manage') ? '✓ 培训管理' : '+ 培训管理'}
+                              {row.modules.includes('course_manage') ? '✓ 阿蛮学院后台' : '+ 阿蛮学院后台'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`scope-pill-btn ${row.modules.includes('patrol') ? 'is-module-on' : 'is-module-off'}`}
+                            onClick={() => toggleModuleAccess(row, 'patrol')}
+                            title="点击切换「巡店后台」模块权限"
+                          >
+                            <span className="scope-text">
+                              {row.modules.includes('patrol') ? '✓ 巡店后台' : '+ 巡店后台'}
                             </span>
                           </button>
                         </div>
@@ -1096,7 +1111,9 @@ export default function PermissionsView() {
                         <span className="scope-text muted">
                           {row.modules.length > 0
                             ? row.modules
-                                .map((m) => (m === 'training' ? '加盟商' : '培训管理'))
+                                .map((m) =>
+                                  m === 'training' ? '加盟商' : m === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+                                )
                                 .join(' / ')
                             : '未开通'}
                         </span>
@@ -1582,7 +1599,13 @@ export default function PermissionsView() {
                         setNewDept(pickedDept)
                         setNewGender(Math.random() > 0.5 ? 'male' : 'female')
                         setNewRole('staff')
-                        setNewManagerUsername('')
+                        setNewManagerUsername(
+                          newDept === 'quyu'
+                            ? session?.role === 'region_admin'
+                              ? session.username
+                              : (quyuManagers[0]?.username ?? '')
+                            : ''
+                        )
                         setNewManagedProvinces([])
                         toast('已一键填写测试人员信息，可直接创建', 'success')
                       }}

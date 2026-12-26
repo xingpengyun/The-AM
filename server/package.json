@@ -12,7 +12,9 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx prisma/seed.ts",
-    "prisma:studio": "prisma studio --port 5555"
+    "prisma:studio": "prisma studio --port 5555",
+    "db:export": "node scripts/db-snapshot.mjs export",
+    "db:import": "node scripts/db-snapshot.mjs import"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

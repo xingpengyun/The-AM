@@ -24,8 +24,8 @@ export interface QuyuTaskDeckProps {
   onActiveChange?: (key: QuyuTaskCardKey | null) => void
 }
 
-const DEFAULT_ORDER: QuyuTaskCardKey[] = ['opening', 'inspection', 'teaching', 'special']
-const ORDER_STORAGE_KEY = 'bonbon.quyu.taskDeckOrder.v2'
+const DEFAULT_ORDER: QuyuTaskCardKey[] = ['opening', 'special', 'inspection', 'teaching']
+const ORDER_STORAGE_KEY = 'bonbon.quyu.taskDeckOrder.v3'
 
 function readSavedOrder(): QuyuTaskCardKey[] {
   try {

@@ -50,7 +50,7 @@ function parseDotDate(val: string): Date | null {
 
 export type SelectOption = string | { value: string; label: string }
 
-/* 1. 自定义风格下拉选择器 */
+/* 1. 自定义风格下拉选择器（Portal 定位，避免被 overflow-hidden 卡片或抽屉裁切） */
 export function HandoverSelect({
   value,
   options,
@@ -72,7 +72,14 @@ export function HandoverSelect({
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement | null>(null)
-  useClickOutside(wrapRef, open, () => setOpen(false))
+  const popRef = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<{
+    left: number
+    minWidth: number
+    top?: number
+    bottom?: number
+    maxHeight: number
+  } | null>(null)
 
   const normalized = useMemo(
     () =>
@@ -86,6 +93,65 @@ export function HandoverSelect({
     size === 'sm'
       ? 'h-8 rounded-[8px] px-2.5 text-[12px]'
       : 'h-9 rounded-lg px-3 text-[13px]'
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) {
+        return
+      }
+      setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    const update = () => {
+      const rect = wrapRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const minWidth = Math.min(rect.width, window.innerWidth - 24)
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - minWidth - 12))
+      const spaceBelow = window.innerHeight - rect.bottom - 12
+      const spaceAbove = rect.top - 12
+      const estH = Math.min(Math.max(normalized.length, 1) * 34 + 20, 240)
+      const openUpward = spaceBelow < Math.min(estH, 160) && spaceAbove > spaceBelow
+      if (openUpward) {
+        setPos({
+          left,
+          minWidth,
+          bottom: window.innerHeight - rect.top + 6,
+          maxHeight: Math.min(220, Math.max(100, spaceAbove - 12))
+        })
+      } else {
+        setPos({
+          left,
+          minWidth,
+          top: rect.bottom + 6,
+          maxHeight: Math.min(220, Math.max(100, spaceBelow - 12))
+        })
+      }
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update, true)
+    }
+  }, [open, normalized.length])
 
   return (
     <div ref={wrapRef} className={`relative ${className}`}>
@@ -109,33 +175,54 @@ export function HandoverSelect({
         />
       </button>
 
-      {open ? (
-        <div className={`${popoverCls} min-w-full`}>
-          <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
-            {normalized.map((opt) => {
-              const selected = opt.value === value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.value)
-                    setOpen(false)
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
-                    selected
-                      ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
-                      : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  {selected ? <Ico name="check" size={12} /> : null}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ) : null}
+      {open && pos
+        ? createPortal(
+            <div
+              ref={popRef}
+              style={{
+                left: pos.left,
+                minWidth: pos.minWidth,
+                top: pos.top,
+                bottom: pos.bottom
+              }}
+              className="min-pop-in fixed z-[1400] max-w-[calc(100vw-24px)] rounded-xl border-0 bg-[var(--surface)] p-2 shadow-[0_16px_38px_-10px_rgba(15,23,42,0.22),0_4px_12px_-4px_rgba(15,23,42,0.08)] dark:bg-[var(--neutral-3)] dark:shadow-[0_18px_42px_-10px_rgba(0,0,0,0.68)]"
+            >
+              <div
+                style={{ maxHeight: pos.maxHeight }}
+                className="space-y-0.5 overflow-y-auto"
+              >
+                {normalized.length > 0 ? (
+                  normalized.map((opt) => {
+                    const selected = opt.value === value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          onChange(opt.value)
+                          setOpen(false)
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
+                          selected
+                            ? 'bg-[var(--min-blue-soft)] font-semibold text-[var(--min-blue-ink)]'
+                            : 'text-[var(--min-ink)] hover:bg-[var(--min-pod-soft)]'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selected ? <Ico name="check" size={12} /> : null}
+                      </button>
+                    )
+                  })
+                ) : (
+                  <div className="px-2.5 py-2 text-center text-[12px] text-[var(--min-ink-3)]">
+                    暂无可选项
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   )
 }

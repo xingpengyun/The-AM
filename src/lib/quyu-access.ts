@@ -7,6 +7,7 @@
  * - 区域督导：仅可见安排给自己的筹备门店与自己的排期（严格只读，不可改排他人或自行排期）。
  */
 
+import { normalizeProvinceName } from '@/data/china-regions'
 import type { PeixunGanttItem, PeixunGanttTone, PeixunTrainingStore } from '@/data/peixun-gantt'
 import type { StoreRecord } from '@/data/stores'
 import {
@@ -26,6 +27,45 @@ const SYNC_LANE_TONES: ReadonlyArray<PeixunGanttTone> = [
 ]
 
 /**
+ * 当区域督导未显式绑定 managerUsername 时，根据其负责省份（managedProvinces）
+ * 与各区域管理的分管省份重合度自动推断归属的区域管理账号。
+ */
+function inferManagerAccountByProvinces(
+  acc: AccountSummary,
+  managerAccounts: AccountSummary[]
+): AccountSummary | undefined {
+  const supProvs = new Set(
+    (acc.managedProvinces ?? []).map(normalizeProvinceName).filter(Boolean)
+  )
+  if (supProvs.size === 0 || managerAccounts.length === 0) return undefined
+  let best: AccountSummary | undefined
+  let bestOverlap = 0
+  for (const mgr of managerAccounts) {
+    const mgrProvs = (mgr.managedProvinces ?? [])
+      .map(normalizeProvinceName)
+      .filter(Boolean)
+    if (mgrProvs.length === 0) continue
+    let overlap = 0
+    for (const p of mgrProvs) {
+      if (supProvs.has(p)) overlap += 1
+    }
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap
+      best = mgr
+    }
+  }
+  return best
+}
+
+function findAccountByUsername(
+  accountByUsername: Map<string, AccountSummary>,
+  username?: string
+): AccountSummary | undefined {
+  const key = username?.trim().toLowerCase()
+  return key ? accountByUsername.get(key) : undefined
+}
+
+/**
  * 将「人员权限」中已开通的运营中心区域运营部账号（区域管理本人 + 区域督导）
  * 同步为右侧甘特图泳道列表，确保与人员权限实时一致，不显示已删除的演示成员。
  */
@@ -33,7 +73,12 @@ export function buildSyncedQuyuLanes(
   existingLanes: PeixunTrainingStore[]
 ): PeixunTrainingStore[] {
   const quyuAccounts = listQuyuAccounts()
-  const accountByUsername = new Map(quyuAccounts.map((a) => [a.username, a]))
+  const accountByUsername = new Map(
+    quyuAccounts.map((a) => [a.username.toLowerCase(), a])
+  )
+  const managerAccounts = quyuAccounts.filter(
+    (a) => a.role === 'region_admin' || a.quyuRole === 'regional_manager'
+  )
   const activeMembers = quyuAccounts.filter(
     (a) => a.role === 'region_admin' || a.role === 'staff'
   )
@@ -42,23 +87,28 @@ export function buildSyncedQuyuLanes(
   const existingByUsername = new Map<string, PeixunTrainingStore>()
   const existingByName = new Map<string, PeixunTrainingStore>()
   for (const lane of existingLanes) {
-    if (lane.supervisorUsername) existingByUsername.set(lane.supervisorUsername, lane)
+    if (lane.supervisorUsername) {
+      existingByUsername.set(lane.supervisorUsername.toLowerCase(), lane)
+    }
     const cleanName = lane.name.trim()
     if (cleanName && !existingByName.has(cleanName)) existingByName.set(cleanName, lane)
   }
 
+  const resolveAccManagerName = (acc: AccountSummary): string => {
+    if (acc.role === 'region_admin' || acc.quyuRole === 'regional_manager') {
+      return acc.displayName.trim()
+    }
+    const direct = findAccountByUsername(accountByUsername, acc.managerUsername)
+    if (direct) return direct.displayName.trim()
+    const inferred = inferManagerAccountByProvinces(acc, managerAccounts)
+    if (inferred) return inferred.displayName.trim()
+    return ''
+  }
+
   // 区域管理本人优先，再按归属区域管理分组排列下属区域督导
   const sorted = [...activeMembers].sort((a, b) => {
-    const aMgr =
-      a.role === 'region_admin'
-        ? a.displayName.trim()
-        : (a.managerUsername ? accountByUsername.get(a.managerUsername)?.displayName.trim() : '') ||
-          'zzz'
-    const bMgr =
-      b.role === 'region_admin'
-        ? b.displayName.trim()
-        : (b.managerUsername ? accountByUsername.get(b.managerUsername)?.displayName.trim() : '') ||
-          'zzz'
+    const aMgr = resolveAccManagerName(a) || 'zzz'
+    const bMgr = resolveAccManagerName(b) || 'zzz'
     const mgrCmp = aMgr.localeCompare(bMgr, 'zh-CN')
     if (mgrCmp !== 0) return mgrCmp
     const roleRankA = a.role === 'region_admin' ? 0 : 1
@@ -69,13 +119,13 @@ export function buildSyncedQuyuLanes(
 
   return sorted.map((acc, idx) => {
     const existing =
-      existingByUsername.get(acc.username) ?? existingByName.get(acc.displayName.trim())
-    const isManager = acc.role === 'region_admin'
+      existingByUsername.get(acc.username.toLowerCase()) ??
+      existingByName.get(acc.displayName.trim())
+    const isManager = acc.role === 'region_admin' || acc.quyuRole === 'regional_manager'
+    const resolvedMgr = resolveAccManagerName(acc)
     const managerName = isManager
       ? acc.displayName.trim()
-      : (acc.managerUsername
-          ? accountByUsername.get(acc.managerUsername)?.displayName.trim()
-          : undefined) ?? existing?.managerName
+      : resolvedMgr || existing?.managerName
     return {
       id: existing?.id ?? (isManager ? `sup-mgr-${acc.username}` : `sup-${acc.username}`),
       name: acc.displayName.trim(),
@@ -123,16 +173,23 @@ function normalizeName(v?: string): string {
 function resolveLaneManagerName(
   lane: PeixunTrainingStore,
   accountByUsername: Map<string, AccountSummary>,
-  accountByName: Map<string, AccountSummary>
+  accountByName: Map<string, AccountSummary>,
+  managerAccounts: AccountSummary[] = []
 ): string {
   if (lane.managerName && lane.managerName.trim()) {
     return lane.managerName.trim()
   }
   const supAcc =
-    (lane.supervisorUsername ? accountByUsername.get(lane.supervisorUsername) : undefined) ??
+    findAccountByUsername(accountByUsername, lane.supervisorUsername) ??
     accountByName.get(lane.name.trim())
-  if (supAcc?.managerUsername) {
-    return accountByUsername.get(supAcc.managerUsername)?.displayName ?? ''
+  if (supAcc) {
+    if (supAcc.role === 'region_admin' || supAcc.quyuRole === 'regional_manager') {
+      return supAcc.displayName.trim()
+    }
+    const direct = findAccountByUsername(accountByUsername, supAcc.managerUsername)
+    if (direct) return direct.displayName.trim()
+    const inferred = inferManagerAccountByProvinces(supAcc, managerAccounts)
+    if (inferred) return inferred.displayName.trim()
   }
   return ''
 }
@@ -142,7 +199,11 @@ function laneMatchesSupervisorAccount(
   username?: string,
   displayName?: string
 ): boolean {
-  if (username && lane.supervisorUsername && lane.supervisorUsername === username) {
+  if (
+    username &&
+    lane.supervisorUsername &&
+    lane.supervisorUsername.toLowerCase() === username.toLowerCase()
+  ) {
     return true
   }
   const dn = normalizeName(displayName)
@@ -160,7 +221,9 @@ export function resolveQuyuAccessContext(params: {
   const actualRole = resolveQuyuRole(session)
 
   const quyuAccounts = listQuyuAccounts()
-  const accountByUsername = new Map(quyuAccounts.map((a) => [a.username, a]))
+  const accountByUsername = new Map(
+    quyuAccounts.map((a) => [a.username.toLowerCase(), a])
+  )
   const accountByName = new Map(quyuAccounts.map((a) => [a.displayName.trim(), a]))
 
   const managerAccounts = quyuAccounts.filter(
@@ -169,7 +232,7 @@ export function resolveQuyuAccessContext(params: {
   const managerOptionSet = new Set<string>()
   for (const m of managerAccounts) managerOptionSet.add(m.displayName.trim())
   for (const lane of allLanes) {
-    const mn = resolveLaneManagerName(lane, accountByUsername, accountByName)
+    const mn = resolveLaneManagerName(lane, accountByUsername, accountByName, managerAccounts)
     if (mn) managerOptionSet.add(mn)
   }
   for (const s of preparingStores) {
@@ -180,19 +243,19 @@ export function resolveQuyuAccessContext(params: {
 
   // 将所有督导泳道按「归属区域经理 -> 原顺序」稳定排列，便于总经理总览
   const orderedLanes = [...allLanes].sort((a, b) => {
-    const ma = resolveLaneManagerName(a, accountByUsername, accountByName) || 'zzz'
-    const mb = resolveLaneManagerName(b, accountByUsername, accountByName) || 'zzz'
+    const ma = resolveLaneManagerName(a, accountByUsername, accountByName, managerAccounts) || 'zzz'
+    const mb = resolveLaneManagerName(b, accountByUsername, accountByName, managerAccounts) || 'zzz'
     return ma.localeCompare(mb, 'zh-CN')
   })
 
   // 1. 区域督导登录：可查看自己所在区域（所属区域管理本人 + 同组全部区域督导）的时间轴与排期
   if (actualRole === 'supervisor') {
     const myAccount =
-      (session?.username ? accountByUsername.get(session.username) : undefined) ??
+      findAccountByUsername(accountByUsername, session?.username) ??
       (session?.displayName ? accountByName.get(session.displayName.trim()) : undefined)
-    const myManagerAcc = myAccount?.managerUsername
-      ? accountByUsername.get(myAccount.managerUsername)
-      : undefined
+    const myManagerAcc =
+      findAccountByUsername(accountByUsername, myAccount?.managerUsername) ??
+      (myAccount ? inferManagerAccountByProvinces(myAccount, managerAccounts) : undefined)
     const myManagerName = normalizeName(myManagerAcc?.displayName)
 
     const myOwnLanes = orderedLanes.filter((lane) =>
@@ -203,19 +266,27 @@ export function resolveQuyuAccessContext(params: {
           if (laneMatchesSupervisorAccount(lane, session?.username, session?.displayName)) {
             return true
           }
-          if (myManagerAcc?.username && lane.supervisorUsername === myManagerAcc.username) {
+          if (
+            myManagerAcc?.username &&
+            lane.supervisorUsername?.toLowerCase() === myManagerAcc.username.toLowerCase()
+          ) {
             return true
           }
           if (lane.name.trim() === myManagerName) return true
-          const resolved = resolveLaneManagerName(lane, accountByUsername, accountByName)
+          const resolved = resolveLaneManagerName(
+            lane,
+            accountByUsername,
+            accountByName,
+            managerAccounts
+          )
           if (resolved && resolved === myManagerName) return true
-          const supAcc = lane.supervisorUsername
-            ? accountByUsername.get(lane.supervisorUsername)
-            : accountByName.get(lane.name.trim())
+          const supAcc =
+            findAccountByUsername(accountByUsername, lane.supervisorUsername) ??
+            accountByName.get(lane.name.trim())
           return Boolean(
             supAcc?.managerUsername &&
               myManagerAcc?.username &&
-              supAcc.managerUsername === myManagerAcc.username
+              supAcc.managerUsername.toLowerCase() === myManagerAcc.username.toLowerCase()
           )
         })
       : myOwnLanes
@@ -254,14 +325,28 @@ export function resolveQuyuAccessContext(params: {
   if (actualRole === 'regional_manager') {
     const managerName = normalizeName(session?.displayName)
     const ownedLanes = orderedLanes.filter((lane) => {
-      if (session?.username && lane.supervisorUsername === session.username) return true
+      if (
+        session?.username &&
+        lane.supervisorUsername?.toLowerCase() === session.username.toLowerCase()
+      ) {
+        return true
+      }
       if (managerName && lane.name.trim() === managerName) return true
-      const resolved = resolveLaneManagerName(lane, accountByUsername, accountByName)
+      const resolved = resolveLaneManagerName(
+        lane,
+        accountByUsername,
+        accountByName,
+        managerAccounts
+      )
       if (resolved && managerName) return resolved === managerName
-      const supAcc = lane.supervisorUsername
-        ? accountByUsername.get(lane.supervisorUsername)
-        : accountByName.get(lane.name.trim())
-      return Boolean(supAcc?.managerUsername && session?.username && supAcc.managerUsername === session.username)
+      const supAcc =
+        findAccountByUsername(accountByUsername, lane.supervisorUsername) ??
+        accountByName.get(lane.name.trim())
+      return Boolean(
+        supAcc?.managerUsername &&
+          session?.username &&
+          supAcc.managerUsername.toLowerCase() === session.username.toLowerCase()
+      )
     })
 
     const filterLaneId = options?.managerFilterLaneId
@@ -312,7 +397,8 @@ export function resolveQuyuAccessContext(params: {
       ? orderedLanes.filter(
           (lane) =>
             lane.name.trim() === targetManager ||
-            resolveLaneManagerName(lane, accountByUsername, accountByName) === targetManager
+            resolveLaneManagerName(lane, accountByUsername, accountByName, managerAccounts) ===
+              targetManager
         )
       : orderedLanes
     const ownedStores = targetManager
@@ -385,7 +471,8 @@ export function resolveQuyuAccessContext(params: {
       ? orderedLanes.filter(
           (lane) =>
             lane.name.trim() === focusMgr ||
-            resolveLaneManagerName(lane, accountByUsername, accountByName) === focusMgr
+            resolveLaneManagerName(lane, accountByUsername, accountByName, managerAccounts) ===
+              focusMgr
         )
       : orderedLanes
   const effectiveVisibleLanes = scopedLanes.length > 0 ? scopedLanes : orderedLanes

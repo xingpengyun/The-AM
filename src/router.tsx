@@ -17,6 +17,7 @@ const OverviewView = lazy(() => import('@/views/OverviewView'))
 const StoresView = lazy(() => import('@/views/StoresView'))
 const TrainingView = lazy(() => import('@/views/TrainingView'))
 const TrainingManageView = lazy(() => import('@/views/TrainingManageView'))
+const PatrolManageView = lazy(() => import('@/views/PatrolManageView'))
 const MobileWorkbenchView = lazy(() => import('@/views/MobileWorkbenchView'))
 const MobileAdminGuard = lazy(() => import('@/mobile-admin/MobileAdminGuard'))
 const MobileAdminLayout = lazy(() => import('@/mobile-admin/MobileAdminLayout'))
@@ -165,7 +166,8 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
   useEffect(() => {
     if (denied && !notified.current) {
       notified.current = true
-      const label = mod === 'training' ? '加盟商管理' : '培训管理'
+      const label =
+        mod === 'training' ? '加盟商管理' : mod === 'patrol' ? '巡店后台' : '阿蛮学院后台'
       toast(`当前账号未开通「${label}」权限`, 'warning')
     }
   }, [denied, mod])
@@ -236,6 +238,10 @@ export default function AppRoutes() {
           <Route
             path="/course-manage"
             element={<ModuleGuard mod="course_manage"><TrainingManageView /></ModuleGuard>}
+          />
+          <Route
+            path="/patrol"
+            element={<ModuleGuard mod="patrol"><PatrolManageView /></ModuleGuard>}
           />
           <Route path="/settings" element={<InternalOnly><SettingsView /></InternalOnly>} />
           <Route

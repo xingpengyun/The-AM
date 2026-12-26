@@ -77,6 +77,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isStores = location.pathname === '/stores'
   const isTraining = location.pathname.startsWith('/training')
   const isCourseManage = location.pathname.startsWith('/course-manage')
+  const isPatrol = location.pathname.startsWith('/patrol')
   const currentDeptKey = parseDeptKey(location.pathname)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [prismRun, setPrismRun] = useState(0)
@@ -122,6 +123,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const canSeeStores = canAccessStores(session)
   const canTraining = !isExternal && canAccessModule('training', session)
   const canCourseManage = isExternal || canAccessModule('course_manage', session)
+  const canPatrol = !isExternal && canAccessModule('patrol', session)
 
   function goTo(path: string, alreadyActive: boolean, disabled = false): void {
     if (disabled) return
@@ -292,7 +294,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <button
               type="button"
               disabled={!canCourseManage}
-              title={!canCourseManage ? '未开通「培训管理」权限，请联系管理员' : isExternal ? '课程预览' : '培训管理'}
+              title={!canCourseManage ? '未开通「阿蛮学院后台」权限，请联系管理员' : isExternal ? '课程预览' : '阿蛮学院后台'}
               className={`side-item${isCourseManage ? ' active' : ''}${!canCourseManage ? ' is-disabled' : ''}`}
               aria-current={isCourseManage ? 'page' : undefined}
               onMouseEnter={() => canCourseManage && setHoveredApp('course-manage')}
@@ -301,9 +303,26 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               {hoveredApp === 'course-manage' && !isCourseManage ? <HoverPill scope="apps" /> : null}
               {isCourseManage ? <ActivePill /> : null}
               <Ico name="video" size={16} weight={isCourseManage ? 'bold' : 'regular'} />
-              <span className="side-item-label">{isExternal ? '课程预览' : '培训管理'}</span>
+              <span className="side-item-label">{isExternal ? '课程预览' : '阿蛮学院后台'}</span>
               {!canCourseManage ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
             </button>
+            {!isExternal ? (
+              <button
+                type="button"
+                disabled={!canPatrol}
+                title={!canPatrol ? '未开通「巡店后台」权限，请联系管理员' : '巡店后台'}
+                className={`side-item${isPatrol ? ' active' : ''}${!canPatrol ? ' is-disabled' : ''}`}
+                aria-current={isPatrol ? 'page' : undefined}
+                onMouseEnter={() => canPatrol && setHoveredApp('patrol')}
+                onClick={() => goTo('/patrol', isPatrol, !canPatrol)}
+              >
+                {hoveredApp === 'patrol' && !isPatrol ? <HoverPill scope="apps" /> : null}
+                {isPatrol ? <ActivePill /> : null}
+                <Ico name="clipboard" size={16} weight={isPatrol ? 'bold' : 'regular'} />
+                <span className="side-item-label">巡店后台</span>
+                {!canPatrol ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+              </button>
+            ) : null}
           </div>
         </nav>
 
