@@ -388,6 +388,28 @@ export function OpeningStoreTimelineCard({
                   </div>
                 </div>
               ) : null}
+
+              {activeReport.storeSignatureDataUrl ? (
+                <div className="space-y-2 border-t border-[var(--line-soft)] pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[12px] font-bold text-[var(--ink-2)]">
+                      门店{activeReport.storeSignerRole ?? '店长'}签字确认
+                    </h4>
+                    {activeReport.storeSignedAt ? (
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                        {activeReport.storeSignedAt}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center justify-center rounded-2xl bg-[var(--neutral-3)]/70 p-3">
+                    <img
+                      src={activeReport.storeSignatureDataUrl}
+                      alt="门店签字凭证"
+                      className="h-[96px] max-w-full object-contain dark:invert"
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             {/* 弹窗底栏 */}

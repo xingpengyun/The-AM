@@ -1,8 +1,9 @@
-﻿import { useCallback, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { OpeningPreForm } from '@/components/OpeningPreForm'
 import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
 import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
+import { SignaturePad } from '@/components/SignaturePad'
 import { buildChecklistFromConfig } from '@/data/patrol-config'
 import {
   PATROL_CATEGORY_BY_KEY,
@@ -16,6 +17,7 @@ import {
   type PatrolReportRecord
 } from '@/data/patrol-reports'
 import { BACKDROP_TRANSITION, BACKDROP_VARIANTS, SPRING_PILL } from '@/lib/motion'
+import { toast } from '@/lib/toast'
 
 export interface PatrolTargetStore {
   id: string
@@ -79,6 +81,35 @@ export function PatrolInspectFormModal({
     setOfflineSnap(snap)
   }, [])
 
+  const needsStoreSignature =
+    (category === 'opening' || category === 'offline') && templateMode !== 'self_check'
+  const [storeSignerRole, setStoreSignerRole] = useState<'店长' | '老板'>('店长')
+  const [storeSignatureDataUrl, setStoreSignatureDataUrl] = useState<string | null>(null)
+  const [storeSignedAt, setStoreSignedAt] = useState<string | undefined>(undefined)
+  const [sigResetKey, setSigResetKey] = useState(0)
+  const sigSectionRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (open) {
+      setStoreSignatureDataUrl(null)
+      setStoreSignedAt(undefined)
+      setSigResetKey((k) => k + 1)
+    }
+  }, [open, store?.id, category, openingDay])
+
+  const handleSignatureChange = useCallback((svgDataUrl: string | null) => {
+    setStoreSignatureDataUrl(svgDataUrl)
+    if (svgDataUrl) {
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      setStoreSignedAt(
+        `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+      )
+    } else {
+      setStoreSignedAt(undefined)
+    }
+  }, [])
+
   const photoInputRef = useRef<HTMLInputElement | null>(null)
 
   const handleOpeningSnap = useCallback(
@@ -127,6 +158,11 @@ export function PatrolInspectFormModal({
 
   const handleSubmit = () => {
     if (!store) return
+    if (needsStoreSignature && !storeSignatureDataUrl) {
+      toast('请先由门店店长或老板完成手写签字', 'error')
+      sigSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     const checkInType = resolveCheckInType()
 
     if (category === 'opening') {
@@ -172,6 +208,9 @@ export function PatrolInspectFormModal({
           dayLabel,
           daySummary: baseSnap.planText || undefined
         },
+        storeSignatureDataUrl: storeSignatureDataUrl ?? undefined,
+        storeSignerRole: storeSignatureDataUrl ? storeSignerRole : undefined,
+        storeSignedAt,
         photos: combinedPhotos
       })
       onSubmitted(report)
@@ -208,6 +247,9 @@ export function PatrolInspectFormModal({
         opportunities: snap?.opportunitiesText.trim() || undefined,
         issues: snap?.issuesText.trim() || undefined,
         checklist: finalChecklist,
+        storeSignatureDataUrl: storeSignatureDataUrl ?? undefined,
+        storeSignerRole: storeSignatureDataUrl ? storeSignerRole : undefined,
+        storeSignedAt,
         photos: snap?.photos ?? []
       })
       onSubmitted(report)
@@ -549,6 +591,49 @@ export function PatrolInspectFormModal({
                   </section>
                 </>
               )}
+
+              {/* 督导下店巡检/开业日报提交前：门店店长或老板手写签字确认 */}
+              {needsStoreSignature ? (
+                <section
+                  ref={sigSectionRef}
+                  className="rounded-[22px] bg-[var(--ios-surface)] px-4 py-4"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h4 className="text-[13px] font-semibold text-[var(--ios-ink)]">
+                      门店签字确认
+                    </h4>
+                    <div className="inline-flex items-center rounded-full bg-[var(--ios-surface-2)] p-0.5 text-[11.5px] font-medium">
+                      {(['店长', '老板'] as const).map((role) => {
+                        const active = storeSignerRole === role
+                        return (
+                          <button
+                            key={role}
+                            type="button"
+                            onClick={() => setStoreSignerRole(role)}
+                            className={`rounded-full px-3 py-1 transition-all active:scale-95 ${
+                              active
+                                ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
+                                : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
+                            }`}
+                          >
+                            {role}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-center">
+                    <SignaturePad
+                      key={sigResetKey}
+                      hint={`请门店${storeSignerRole}在此签字`}
+                      signedLabel={`${storeSignerRole}已签字`}
+                      clearLabel="重写"
+                      onSignatureChange={handleSignatureChange}
+                    />
+                  </div>
+                </section>
+              ) : null}
             </div>
 
             {/* 底部吸底操作栏 */}

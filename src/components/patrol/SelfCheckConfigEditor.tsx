@@ -346,7 +346,7 @@ export function SelfCheckConfigEditor({
           return (
             <div
               key={item.id}
-              className="group grid items-center gap-2 py-2.5 lg:grid-cols-[26px_124px_minmax(0,1fr)_96px_170px_auto]"
+              className="group -mx-2.5 grid items-center gap-2 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-[var(--primary)]/[0.06] lg:grid-cols-[26px_124px_minmax(0,1fr)_96px_170px_auto]"
             >
               <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
                 {String(idx + 1).padStart(2, '0')}

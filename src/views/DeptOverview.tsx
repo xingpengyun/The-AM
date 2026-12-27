@@ -11,6 +11,7 @@ import ProvinceGrowthCard from '@/components/ProvinceGrowthCard'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
+import { ParticleLoader } from '@/components/ParticleLoader'
 import { ComplianceSelfCheckBoard } from '@/components/patrol/ComplianceSelfCheckBoard'
 import {
   PATROL_CATEGORIES,
@@ -27,6 +28,9 @@ import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
 const ComplianceDailyScoreBoard = lazy(() => import('@/components/ComplianceDailyScoreBoard'))
+const ComplianceOpeningRevenueBoard = lazy(
+  () => import('@/components/patrol/ComplianceOpeningRevenueBoard')
+)
 const ProvinceMap = lazy(() => import('@/components/ProvinceMap'))
 import { toast } from '@/lib/toast'
 import { useWorkspaceTheme } from '@/lib/theme'
@@ -610,6 +614,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     null
   )
   const isComplianceS8Board = dept?.key === 'compliance' && focusedStageKey === 's8'
+  const isComplianceOpeningView = isComplianceS8Board && compliancePatrolCategory === 'opening'
   const [quyuSelfCheckActive, setQuyuSelfCheckActive] = useState(
     () => dept?.key === 'quyu' && stageQuery === 'self_check'
   )
@@ -1073,8 +1078,8 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 <div className="home-map-wrap home-surface-card">
                   <Suspense
                     fallback={
-                      <div className="panel map-card flex min-h-[340px] items-center justify-center text-[12.5px] text-[var(--min-ink-3)]">
-                        正在加载全国门店地图…
+                      <div className="panel map-card flex min-h-[340px] items-center justify-center">
+                        <ParticleLoader size={52} label="正在加载全国门店地图…" />
                       </div>
                     }
                   >
@@ -1823,13 +1828,19 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               {dept ? (
                 <Suspense
                   fallback={
-                    <div className="min-pod flex min-h-[180px] items-center justify-center text-[12px] text-[var(--min-ink-3)]">
-                      正在加载日历看板…
+                    <div className="min-pod flex min-h-[220px] items-center justify-center">
+                      <ParticleLoader size={48} label="正在加载看板…" />
                     </div>
                   }
                 >
                   {dept.key === 'compliance' ? (
-                    <ComplianceDailyScoreBoard />
+                    <div className="dept-cal-panel">
+                      {isComplianceOpeningView ? (
+                        <ComplianceOpeningRevenueBoard />
+                      ) : (
+                        <ComplianceDailyScoreBoard />
+                      )}
+                    </div>
                   ) : (
                     <DeptCustomerCalendar
                       deptKey={dept.key}

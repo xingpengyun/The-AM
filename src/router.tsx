@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { Navigate, Outlet, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import AppLayout from '@/App'
+import { ParticleLoader } from '@/components/ParticleLoader'
 import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { useIsMobileViewport } from '@/lib/viewport'
 import { toast } from '@/lib/toast'
@@ -28,8 +29,8 @@ const MobileProfilePage = lazy(() => import('@/mobile-admin/pages/MobileProfileP
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-[240px] w-full items-center justify-center p-8 text-[12.5px] text-[var(--min-ink-3,var(--ink-3))]">
-      正在加载页面…
+    <div className="flex min-h-[260px] w-full items-center justify-center p-8">
+      <ParticleLoader size={56} label="正在加载页面…" />
     </div>
   )
 }

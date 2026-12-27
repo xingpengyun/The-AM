@@ -201,7 +201,10 @@ export function OpeningConfigEditor({
         {items.map((item, idx) => {
           const isEditing = editingId === item.id
           return (
-            <div key={item.id} className="group py-3 first:pt-1">
+            <div
+              key={item.id}
+              className="group -mx-2.5 rounded-xl px-2.5 py-3 transition-colors hover:bg-[var(--primary)]/[0.06] first:pt-2"
+            >
               {isEditing ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-2">

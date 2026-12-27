@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Ico from '@/components/Ico'
-import {
-  PatrolDimensionRadar,
-  type RadarAxisItem
-} from '@/components/patrol/PatrolDimensionRadar'
+import { BudgetDonut, type BudgetDonutCategory } from '@/components/BudgetDonut'
+import type { RadarAxisItem } from '@/components/patrol/PatrolDimensionRadar'
 import type { PatrolChecklistItem, PatrolReportRecord } from '@/data/patrol-reports'
 
 export interface StorePatrolReportViewProps {
@@ -184,19 +182,84 @@ export function StorePatrolReportView({ reports, onBack }: StorePatrolReportView
           ) : null}
         </div>
 
-        {/* 图一：整体四维雷达图（QSC管控 / 储存规范 / 食安管理 / 企业红线） */}
-        <PatrolDimensionRadar
-          title="整体维度评分"
-          axes={overallAxes}
-          accentColor="#4F46E5"
-        />
+        {/* 整体维度评分 + QSC 管控四分级：手机端保持黄金单卡比例，宽屏双列并排 */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BudgetDonut
+            depth={24}
+            title="整体维度评分"
+            totalText={`${score}分`}
+            items={
+              [
+                {
+                  name: overallAxes[0].label,
+                  amount: Math.max(4, Number(overallAxes[0].valueText.split('/')[0]) || 44),
+                  hue: '#3d7bff',
+                  displayValue: overallAxes[0].valueText,
+                  badgeText: overallAxes[0].valueText
+                },
+                {
+                  name: overallAxes[1].label,
+                  amount: Math.max(4, Number(overallAxes[1].valueText.split('/')[0]) || 17),
+                  hue: '#c86ff0',
+                  displayValue: overallAxes[1].valueText,
+                  badgeText: overallAxes[1].valueText
+                },
+                {
+                  name: overallAxes[2].label,
+                  amount: Math.max(4, Number(overallAxes[2].valueText.split('/')[0]) || 34),
+                  hue: '#ffb224',
+                  displayValue: overallAxes[2].valueText,
+                  badgeText: overallAxes[2].valueText
+                },
+                {
+                  name: overallAxes[3].label,
+                  amount: overallAxes[3].danger ? 14 : 12,
+                  hue: overallAxes[3].danger ? '#e5484d' : '#38bdf8',
+                  displayValue: overallAxes[3].valueText,
+                  badgeText: overallAxes[3].valueText
+                }
+              ] satisfies BudgetDonutCategory[]
+            }
+          />
 
-        {/* 图二：QSC 四分级雷达图（品牌形象 / 菜品制作标准 / 服务规范 / 卫生） */}
-        <PatrolDimensionRadar
-          title="QSC 管控四分级"
-          axes={qscSubAxes}
-          accentColor="#10B981"
-        />
+          <BudgetDonut
+            depth={24}
+            title="QSC 管控四分级"
+            totalText={overallAxes[0].valueText}
+            items={
+              [
+                {
+                  name: qscSubAxes[1].label,
+                  amount: Math.max(3, Number(qscSubAxes[1].valueText.split('/')[0]) || 19),
+                  hue: '#3d7bff',
+                  displayValue: qscSubAxes[1].valueText,
+                  badgeText: qscSubAxes[1].valueText
+                },
+                {
+                  name: qscSubAxes[3].label,
+                  amount: Math.max(3, Number(qscSubAxes[3].valueText.split('/')[0]) || 9),
+                  hue: '#c86ff0',
+                  displayValue: qscSubAxes[3].valueText,
+                  badgeText: qscSubAxes[3].valueText
+                },
+                {
+                  name: qscSubAxes[2].label,
+                  amount: Math.max(3, Number(qscSubAxes[2].valueText.split('/')[0]) || 8),
+                  hue: '#ffb224',
+                  displayValue: qscSubAxes[2].valueText,
+                  badgeText: qscSubAxes[2].valueText
+                },
+                {
+                  name: qscSubAxes[0].label,
+                  amount: Math.max(3, Number(qscSubAxes[0].valueText.split('/')[0]) || 6),
+                  hue: '#38bdf8',
+                  displayValue: qscSubAxes[0].valueText,
+                  badgeText: qscSubAxes[0].valueText
+                }
+              ] satisfies BudgetDonutCategory[]
+            }
+          />
+        </div>
 
         {/* 需要整改的地方 */}
         <div className="ios-card space-y-3 rounded-[20px] p-4">

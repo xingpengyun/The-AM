@@ -121,6 +121,12 @@ export interface PatrolReportRecord {
   isSelfCheck?: boolean
   /** 门店自检班次：开档 / 收档 */
   selfCheckShift?: 'open' | 'close'
+  /** 门店店长/老板手写签字确认（SVG DataURL） */
+  storeSignatureDataUrl?: string
+  /** 签字人角色：店长 / 老板 */
+  storeSignerRole?: '店长' | '老板'
+  /** 签字确认时间 */
+  storeSignedAt?: string
   photos: string[]
 }
 

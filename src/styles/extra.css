@@ -1167,3 +1167,1067 @@
 .badge-flip-back {
   transform: rotateY(180deg);
 }
+
+
+/* ══ Signature pad (MIT — bencho.dev/licence) ════════════════════════════════════════ */
+.sig-frame {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+}
+
+.sig {
+  position: relative;
+  flex: none;
+  /* folding into the pill, and opening back out: one long
+     quint-out glide, no overshoot — a card this size bouncing
+     read as a jolt, not a landing */
+  transition:
+    width 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--neutral-3, var(--surface));
+  color: var(--ink);
+  font-family: inherit;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+[data-stroke='on'] .sig {
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+.sig-ink {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  --sig-c: var(--ink);
+  color: var(--sig-c);
+  transition: color 260ms ease;
+}
+
+.sig[data-ink='Blue'] .sig-ink {
+  --sig-c: #2446d8;
+}
+
+[data-theme='dark'] .sig[data-ink='Blue'] .sig-ink {
+  --sig-c: #7d95ff;
+}
+
+/* signed, and held: the ink settles to a soft tint of itself before
+   the pad folds it away */
+.sig[data-settled] .sig-ink {
+  color: color-mix(in srgb, var(--sig-c) 30%, var(--neutral-3, var(--surface)));
+}
+
+.sig-line {
+  position: absolute;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.sig-hint {
+  position: absolute;
+  top: 140px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 400;
+  pointer-events: none;
+  letter-spacing: 0em;
+  opacity: 0.38;
+  transition: opacity 220ms ease;
+}
+
+.sig[data-inked] .sig-hint {
+  opacity: 0;
+}
+
+/* signed: the signature shrinks WITH the card, on the same
+   curve, into the middle of the pill — and fades as it goes, so
+   by the time it would be too small to read it is gone */
+.sig[data-signed] {
+  cursor: default;
+}
+
+.sig-face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 180px;
+  translate: -50% -50%;
+  transition:
+    scale 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms ease 220ms;
+}
+
+.sig[data-signed] .sig-face {
+  scale: 0.35;
+  opacity: 0;
+  transition:
+    scale 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms ease 160ms;
+}
+
+.sig[data-settled] :is(.sig-clear, .sig-hint) {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.sig[data-settled] .sig-line {
+  opacity: 0.08;
+  transition: opacity 420ms ease;
+}
+
+.sig-said {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.sig-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  width: 100%;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  /* in once the pill has nearly arrived */
+  animation: sig-said 320ms ease 420ms both;
+  letter-spacing: 0em;
+}
+
+.sig-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.sig-check {
+  color: #1f9d55;
+  animation: sig-check 420ms cubic-bezier(0.3, 1.6, 0.4, 1) 460ms both;
+}
+
+.sig-clear {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--inner);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    opacity 160ms ease,
+    scale 220ms cubic-bezier(0.24, 1.34, 0.38, 1),
+    background 160ms ease;
+  letter-spacing: 0em;
+}
+
+.sig[data-inked] .sig-clear {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+}
+
+.sig-clear:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.sig-clear:active {
+  scale: 0.96;
+}
+
+.sig-clear:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@keyframes sig-said {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sig-check {
+  from {
+    opacity: 0;
+    scale: 0.3;
+    rotate: -20deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sig,
+  .sig-face,
+  .sig-ink,
+  .sig-hint,
+  .sig-clear,
+  .sig-pill,
+  .sig-check {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+
+/* ══ Stacked bars (MIT — bencho.dev/licence) ════════════════════════════════════════ */
+.stb {
+  --stb-c1: color-mix(in srgb, var(--ink) 100%, var(--neutral-2, var(--surface)));
+  --stb-c2: color-mix(in srgb, var(--ink) 78%, var(--neutral-2, var(--surface)));
+  --stb-c3: color-mix(in srgb, var(--ink) 60%, var(--neutral-2, var(--surface)));
+  --stb-c4: color-mix(in srgb, var(--ink) 44%, var(--neutral-2, var(--surface)));
+  --stb-c5: color-mix(in srgb, var(--ink) 32%, var(--neutral-2, var(--surface)));
+  --stb-c6: color-mix(in srgb, var(--ink) 22%, var(--neutral-2, var(--surface)));
+  --stb-alert: color-mix(in srgb, var(--ink) 100%, var(--neutral-2, var(--surface)));
+  --stb-soft: color-mix(in srgb, var(--ink) 72%, var(--neutral-2, var(--surface)));
+  --stb-mute: color-mix(in srgb, var(--ink) 52%, var(--neutral-2, var(--surface)));
+  --stb-faint: color-mix(in srgb, var(--ink) 32%, var(--neutral-2, var(--surface)));
+  --stb-w6: color-mix(in srgb, var(--ink) 6%, transparent);
+  --stb-w12: color-mix(in srgb, var(--ink) 12%, transparent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: var(--neutral-2, var(--surface));
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* the Arc ring's and Audio trim's palette (2026-11-19), cool at the
+   foot of each stack warming to the top; the bounced bars keep the
+   status red, the one colour here that means something */
+.stb[data-colour='on'] {
+  --stb-c1: #3d7bff;
+  --stb-c2: #d77bf2;
+  --stb-c3: #ff7a1a;
+  --stb-c4: #ffbe1a;
+  --stb-c5: #34c759;
+  --stb-c6: #ffe23d;
+  --stb-alert: #e5484d;
+}
+
+[data-stroke='on'] .stb {
+  box-shadow: 0 0 0 1px var(--line-soft);
+}
+
+/* header: icon tile, title, Day / Week */
+.stb-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stb-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 16 / 13, the recent blocks' title and meta (Audio trim, Arc ring, 2026-11-19) */
+.stb-title {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+.stb-sub {
+  font-size: 13px;
+  color: var(--stb-mute);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stb-seg-ctl {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 2px;
+  /* a pill, track and thumb, as the recent blocks' controls */
+  border-radius: 999px;
+  background: var(--stb-w6);
+}
+
+.stb-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  border-radius: 999px;
+  background: var(--neutral-2, var(--surface));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stb-seg-ctl[data-mode='Week'] .stb-thumb {
+  transform: translateX(100%);
+}
+
+.stb-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0 12px;
+  height: 30px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--stb-mute);
+  cursor: pointer;
+  border-radius: 999px;
+  transition:
+    color 160ms ease,
+    scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stb-tab[data-on] {
+  color: var(--ink);
+}
+
+.stb-tab:hover:not([data-on]) {
+  color: var(--stb-soft);
+}
+
+.stb-tab:active {
+  scale: 0.96;
+}
+
+.stb-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+}
+
+/* the one figure */
+.stb-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: -4px;
+}
+
+.stb-num {
+  font-size: 30px;
+  font-weight: 500;
+  /* proportional figures, a touch tighter (2026-11-19): tabular ones gave
+     the 1 an 8's width and the figure read gappy. It only changes on the
+     Day / Week switch, where it pops in fresh, so nothing jitters.
+     0: at -0.04 the narrow 1 crowded the 8, and -0.02 still read tight */
+  letter-spacing: 0em;
+  line-height: 32px;
+  font-variant-numeric: proportional-nums;
+}
+
+.stb-unit {
+  font-size: 13px;
+  color: var(--stb-mute);
+}
+
+/* Price flow's pop in: each character rises a touch from below, out
+   of a slight blur and from nothing, a hair past its mark — left to
+   right, 70ms apart */
+.stb-digit {
+  display: inline-block;
+}
+
+.stb-digit[data-pop] {
+  animation: stb-pop 500ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stb-digit[data-pop] {
+    animation: none;
+  }
+}
+
+/* the plot: absolutely placed columns, each segment its own rounded box */
+.stb-plot {
+  position: relative;
+  width: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.stb-base {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--stb-w12);
+}
+
+.stb-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.stb-bar,
+.stb-esc {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: var(--stb-r);
+  transition:
+    height 600ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 14ms),
+    bottom 600ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 14ms),
+    background-color 160ms ease;
+}
+
+.stb-bar {
+  background-color: var(--c);
+}
+
+.stb-esc {
+  background-color: var(--stb-alert);
+}
+
+/* Mono: escalated is full ink, hatched, so it never reads as Identity */
+.stb[data-colour='off'] .stb-esc {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 1.5px,
+    var(--neutral-2, var(--surface)) 1.5px 3px
+  );
+}
+
+/* scrubbing: the others step back by mixing toward the slab */
+.stb[data-scrub] .stb-col:not([data-on]) .stb-bar {
+  background-color: color-mix(in srgb, var(--c) 38%, var(--neutral-2, var(--surface)));
+}
+
+.stb[data-scrub] .stb-col:not([data-on]) .stb-esc {
+  background-color: color-mix(in srgb, var(--stb-alert) 38%, var(--neutral-2, var(--surface)));
+}
+
+.stb-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--stb-mute);
+  border-radius: var(--stb-rr);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.stb[data-scrub] .stb-ring {
+  opacity: 1;
+}
+
+/* the tooltip: beside the column, gliding on a spring */
+.stb-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--neutral-2, var(--surface));
+  /* filled like the card, parted from the bars by a soft grey hairline */
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, var(--neutral-2, var(--surface)));
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.stb[data-scrub] .stb-tip {
+  opacity: 1;
+}
+
+.stb-tip-head,
+.stb-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.stb-tip-head {
+  justify-content: space-between;
+  color: var(--stb-mute);
+  margin-bottom: 2px;
+}
+
+.stb-tip b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stb-tip-row span {
+  flex: 1;
+  color: var(--stb-soft);
+}
+
+.stb-tip-row b {
+  font-weight: 400;
+}
+
+.stb-tip-row i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background-color: var(--c);
+}
+
+.stb-tip-row[data-esc] i {
+  background-color: var(--stb-alert);
+}
+
+.stb[data-colour='off'] .stb-tip-row[data-esc] i {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 1.5px,
+    var(--neutral-2, var(--surface)) 1.5px 3px
+  );
+}
+
+/* one tiny footer: first and last date */
+.stb-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -8px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--stb-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes stb-pop {
+  from {
+    transform: translateY(0.18em);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    transform: none;
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+
+/* ══ 星尘粒子聚散加载器（ParticleLoader） ════════════════════════════════════════ */
+.particle-loader-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.particle-loader {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+[data-theme='dark'] .particle-loader {
+  color: #ffffff;
+}
+
+.particle-ring-outer {
+  transform-origin: 50px 50px;
+  animation: particle-spin-cw 11s linear infinite;
+}
+
+.particle-ring-mid {
+  transform-origin: 50px 50px;
+  animation: particle-spin-ccw 8.5s linear infinite;
+}
+
+.particle-ring-inner {
+  transform-origin: 50px 50px;
+  animation: particle-spin-cw 6.5s linear infinite;
+}
+
+.particle-dot {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: particle-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.particle-loader-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-3, var(--min-ink-3));
+}
+
+@keyframes particle-spin-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes particle-spin-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes particle-twinkle {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: scale(0.65);
+  }
+  50% {
+    opacity: 0.96;
+    transform: scale(1.22);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .particle-ring-outer,
+  .particle-ring-mid,
+  .particle-ring-inner,
+  .particle-dot {
+    animation: none;
+  }
+  .particle-dot {
+    opacity: 0.7;
+  }
+}
+
+/* ══ 移动端按钮触控交互整改（无延迟响应 + 细腻物理按压 + 去灰框） ══════════════════ */
+.ios-preview-frame button,
+.mobile-admin-shell button,
+[data-mobile-root] button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease,
+    box-shadow 180ms ease,
+    filter 160ms ease;
+}
+
+/* 常规胶囊 / 图标 / 操作按钮：轻快弹性下压 */
+.ios-preview-frame button:active:not(:disabled):not(.ios-card),
+.mobile-admin-shell button:active:not(:disabled):not(.ios-card),
+[data-mobile-root] button:active:not(:disabled):not(.ios-card) {
+  transform: scale(0.96);
+  filter: brightness(0.95);
+}
+
+/* 整卡型可点击按钮：克制微压（避免整张大卡缩放过猛） */
+.ios-preview-frame button.ios-card:active:not(:disabled),
+.mobile-admin-shell button.ios-card:active:not(:disabled),
+[data-mobile-root] button.ios-card:active:not(:disabled) {
+  transform: scale(0.985);
+  filter: brightness(0.97);
+}
+
+.ios-preview-frame button:disabled,
+.mobile-admin-shell button:disabled,
+[data-mobile-root] button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 移动端分段控制器与导航胶囊：防止窄屏换行挤爆 */
+.ios-segment button,
+.ios-dock button {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-preview-frame button:active:not(:disabled),
+  .mobile-admin-shell button:active:not(:disabled),
+  [data-mobile-root] button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+
+/* ══ Budget donut (MIT — bencho.dev/licence) ════════════════════════════════════════
+   A solid ring seen at an angle: tops in the category's colour, walls
+   the same colour walked toward black, so the light reads as from
+   above. A lifted slice keeps its colour; the rest step back to a
+   soft tint of theirs. */
+.bdg {
+  --on: var(--ios-ink, var(--ink, #17181a));
+  --sl: var(--ios-surface, var(--neutral-2, var(--surface, #ffffff)));
+  --mute: color-mix(in srgb, var(--on) 50%, var(--sl));
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--sl);
+  color: var(--on);
+  font-family: inherit;
+  letter-spacing: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.bdg[data-stroke='on'],
+[data-stroke='on'] .bdg {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 10%, var(--sl));
+}
+
+.bdg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bdg-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+}
+
+.bdg-seg {
+  display: inline-flex;
+  flex: none;
+  height: 30px;
+  padding: 2px;
+  gap: 2px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--on) 4%, var(--sl));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 9%, var(--sl));
+}
+
+.bdg-seg-opt {
+  position: relative;
+  min-width: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--mute);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    scale 160ms ease;
+}
+
+.bdg-seg-opt[aria-checked='true'] {
+  color: var(--on);
+}
+
+.bdg-seg-opt:active {
+  scale: 0.96;
+}
+
+.bdg-seg-opt:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.bdg-seg-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sl);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--on) 9%, var(--sl)),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.bdg-seg-text {
+  position: relative;
+}
+
+.bdg-plot {
+  position: relative;
+  margin-top: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bdg-plot svg {
+  display: block;
+  overflow: visible;
+}
+
+/* a wall is a deeper step of the slice's own colour */
+.bdg-top,
+.bdg-wall {
+  transition: fill 260ms ease;
+}
+
+.bdg-top {
+  fill: var(--c);
+}
+
+.bdg-wall {
+  fill: color-mix(in oklab, var(--c) 78%, #000);
+}
+
+/* with one picked, the rest go to a single grey, none of their own colour */
+.bdg-top[data-dim] {
+  fill: color-mix(in srgb, var(--on) 10%, var(--sl));
+}
+
+.bdg-wall[data-dim] {
+  fill: color-mix(in srgb, var(--on) 20%, var(--sl));
+}
+
+[data-theme='dark'] .bdg-top[data-dim] {
+  fill: color-mix(in srgb, var(--on) 22%, var(--sl));
+}
+
+[data-theme='dark'] .bdg-wall[data-dim] {
+  fill: color-mix(in srgb, var(--on) 13%, var(--sl));
+}
+
+.bdg-mid {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.bdg-fig {
+  font-size: 21px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: proportional-nums;
+}
+
+.bdg-roll {
+  display: inline-flex;
+}
+
+.bdg-wheel {
+  position: relative;
+  display: inline-block;
+  height: 1.15em;
+  overflow: hidden;
+}
+
+.bdg-digit {
+  display: block;
+  line-height: 1.15em;
+}
+
+.bdg-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 4px;
+  margin-top: 8px;
+}
+
+.bdg-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--on);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background 150ms ease,
+    scale 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bdg-key:hover {
+    background: color-mix(in srgb, var(--on) 5%, var(--sl));
+  }
+}
+
+.bdg-key:active {
+  scale: 0.96;
+}
+
+.bdg-key:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--on) 72%, var(--sl));
+  outline-offset: 2px;
+}
+
+.bdg-key[aria-checked='true'] {
+  background: color-mix(in srgb, var(--on) 6%, var(--sl));
+}
+
+.bdg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  transition: background 260ms ease;
+}
+
+.bdg-key-pct {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.bdg-key[data-dim] {
+  color: var(--mute);
+}
+
+.bdg-key[data-dim] .bdg-dot {
+  background: color-mix(in srgb, var(--on) 20%, var(--sl));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bdg-plot path,
+  .bdg-dot,
+  .bdg-key {
+    transition-duration: 1ms;
+  }
+}
+
+/* ══ Dark mode adaptations (synced with [data-theme='dark']) ═════════════════ */
+[data-theme='dark'] .bdg {
+  --mute: color-mix(in srgb, var(--on) 68%, var(--sl));
+}
+
+[data-theme='dark'] .bdg-seg {
+  background: color-mix(in srgb, var(--on) 10%, var(--sl));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 16%, var(--sl));
+}
+
+[data-theme='dark'] .bdg-seg-thumb {
+  background: color-mix(in srgb, var(--on) 26%, var(--sl));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on) 38%, var(--sl));
+}
+
+
+/* ══ BudgetDonut 紧凑双列精致模式 ══════════════════════════════════════════════ */
+.bdg.is-compact {
+  padding: 12px 11px;
+  border-radius: 18px;
+}
+
+.bdg.is-compact .bdg-title {
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bdg.is-compact .bdg-seg {
+  height: 24px;
+  padding: 1.5px;
+  border-radius: 7px;
+}
+
+.bdg.is-compact .bdg-seg-opt {
+  min-width: 28px;
+  padding: 0 6px;
+  font-size: 10px;
+  border-radius: 5.5px;
+}
+
+.bdg.is-compact .bdg-plot {
+  margin-top: 8px;
+}
+
+.bdg.is-compact .bdg-fig {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.bdg.is-compact .bdg-keys {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.bdg.is-compact .bdg-key {
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  justify-content: space-between;
+  font-size: 10.5px;
+}
+
+.bdg.is-compact .bdg-key-name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bdg.is-compact .bdg-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+}

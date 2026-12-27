@@ -2575,26 +2575,6 @@ export default function MobileCoursePreview({
               )
             })()}
 
-            {/* 门店自检入口：仅门店店长与加盟商可见，店员不可见 */}
-            {inspectionRole === 'store_admin' ? (
-              <button
-                type="button"
-                onClick={() => setDockTab('inspection')}
-                className="ios-card flex min-h-[54px] w-full items-center justify-between gap-3 rounded-[22px] px-4 py-3.5 text-left transition active:scale-[0.985]"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-[var(--primary,#4f46e5)]/12 text-[var(--primary,#4f46e5)]">
-                    <Ico name="clipboard" size={17} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold text-[var(--ios-ink)]">门店自检</p>
-                    <p className="mt-0.5 text-[11px] text-[var(--ios-ink-3)]">开档 / 收档填报与拍照</p>
-                  </div>
-                </div>
-                <Ico name="chevron-right" size={16} className="shrink-0 text-[var(--ios-ink-3)]" />
-              </button>
-            ) : null}
-
             {/* 外观主题（与 PC 端双向同步） */}
             <div className="ios-card flex items-center justify-between gap-3 rounded-[22px] px-4 py-3.5">
               <div className="min-w-0">

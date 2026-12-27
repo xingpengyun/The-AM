@@ -8,12 +8,11 @@ import {
   usePatrolReports,
   type PatrolCategory
 } from '@/data/patrol-reports'
-import { useStoresStore } from '@/data/stores'
 import { SPRING_PILL } from '@/lib/motion'
 
 type Granularity = 'day' | 'week'
 type RangeOption = '14d' | '21d' | '30d'
-type SourceFilter = 'all' | PatrolCategory
+type SourceFilter = 'all' | 'offline' | 'online'
 type GroupByOption = 'store' | 'category'
 type VerdictFilter = 'all' | 'excellent' | 'good' | 'alert'
 
@@ -38,7 +37,15 @@ interface ChartBucket {
     avgScore: number
     count: number
   }>
+  alertSegments: Array<{
+    seriesKey: string
+    label: string
+    color: string
+    score: number
+  }>
   totalScoreUnits: number
+  passedAvgScore: number | null
+  alertMinScore: number | null
   avgScore: number
   patrolCount: number
   alertCount: number
@@ -54,7 +61,25 @@ const SERIES_PALETTE = [
   '#E879F9' // Fuchsia
 ] as const
 
-const ALERT_COLOR = '#E14D67'
+/* 复刻参考图柔和糖果 5 色阶（80-100 分 5 个层级，一档一色）+ 80 以下统一珊瑚红 */
+const POS_TIERS = [
+  { key: 't1', label: '80-84', min: 80, max: 84, color: '#8B5CF6' }, // 紫罗兰（达标）
+  { key: 't2', label: '85-89', min: 85, max: 89, color: '#5B8DEF' }, // 柔和宝蓝（达标）
+  { key: 't3', label: '90-93', min: 90, max: 93, color: '#7DD3FC' }, // 冰天蓝（优秀）
+  { key: 't4', label: '94-96', min: 94, max: 96, color: '#FCD34D' }, // 奶油暖黄（优秀）
+  { key: 't5', label: '97-100', min: 97, max: 100, color: '#F472B6' } // 樱花粉（优秀）
+] as const
+
+const ALERT_COLOR = '#E14D67' // 不达标 (<80) 统一珊瑚红
+
+function scoreBandColor(score: number): string {
+  if (score < 80) return ALERT_COLOR
+  if (score >= 97) return POS_TIERS[4].color
+  if (score >= 94) return POS_TIERS[3].color
+  if (score >= 90) return POS_TIERS[2].color
+  if (score >= 85) return POS_TIERS[1].color
+  return POS_TIERS[0].color
+}
 
 const RANGE_LABELS: Record<RangeOption, string> = {
   '14d': '近 14 天',
@@ -64,7 +89,6 @@ const RANGE_LABELS: Record<RangeOption, string> = {
 
 const SOURCE_LABELS: Record<SourceFilter, string> = {
   all: '全部类型',
-  opening: '开店报告',
   offline: '线下巡检',
   online: '线上巡检'
 }
@@ -77,7 +101,7 @@ const GROUP_LABELS: Record<GroupByOption, string> = {
 const VERDICT_LABELS: Record<VerdictFilter, string> = {
   all: '全部评分',
   excellent: '优秀 (≥90)',
-  good: '良好 (80-89)',
+  good: '达标 (80-89)',
   alert: '待整改 (<80)'
 }
 
@@ -176,12 +200,13 @@ function FilterDropdown<T extends string>({
 export default function ComplianceDailyScoreBoard() {
   const scope = usePatrolAccessScope()
   const patrolReports = usePatrolReports()
-  const { inspections: legacyInspections, stores: trainingStores } = useInspectionTrainingStore()
-  const allStores = useStoresStore()
+  const { inspections: legacyInspections } = useInspectionTrainingStore()
 
   const [granularity, setGranularity] = useState<Granularity>('day')
-  const [range, setRange] = useState<RangeOption>('14d')
+  const [range, setRange] = useState<RangeOption>('30d')
   const [source, setSource] = useState<SourceFilter>('all')
+  const effectiveSource: SourceFilter =
+    source === 'offline' || source === 'online' ? source : 'all'
   const [groupBy, setGroupBy] = useState<GroupByOption>('store')
   const [verdict, setVerdict] = useState<VerdictFilter>('all')
   const [activeBucketKey, setActiveBucketKey] = useState<string | null>(null)
@@ -201,58 +226,19 @@ export default function ComplianceDailyScoreBoard() {
     return out
   }, [rangeDays])
 
-  /* 门店池（用于展示多门店对比） */
-  const featuredStoreNames = useMemo(() => {
-    const names: string[] = []
-    const seen = new Set<string>()
-    for (const r of patrolReports) {
-      if (!seen.has(r.storeName)) {
-        seen.add(r.storeName)
-        names.push(r.storeName)
-      }
-    }
-    for (const s of allStores) {
-      if (names.length >= 6) break
-      if (s.status === '营业中' && !seen.has(s.name)) {
-        seen.add(s.name)
-        names.push(s.name)
-      }
-    }
-    for (const s of trainingStores) {
-      if (names.length >= 6) break
-      if (!seen.has(s.name)) {
-        seen.add(s.name)
-        names.push(s.name)
-      }
-    }
-    return names.slice(0, 6)
-  }, [patrolReports, allStores, trainingStores])
-
-  /* 仅汇总真实巡检提交数据，不生成任何演示假数据 */
+  /* 仅汇总真实巡检提交数据，按 门店+日期 去重避免重复统计 */
   const allScoreEntries = useMemo<DailyStoreScore[]>(() => {
     const entries: DailyStoreScore[] = []
     const dateSet = new Set(dateSequence)
+    const seenStoreDate = new Set<string>()
 
-    /* 1. 督导在巡店模块真实提交的报告 */
+    /* 1. 督导在巡店模块真实提交的报告（开店报告无评分，不计入每日巡店评分） */
     for (const rep of patrolReports) {
+      if (rep.category === 'opening') continue
       const d = (rep.patrolDate || rep.submittedAt.slice(0, 10)).slice(0, 10)
       if (!dateSet.has(d)) continue
-      const score =
-        rep.score ??
-        (rep.openingData
-          ? Math.round(
-              ((rep.openingData.basicItems.filter((i) => i.checked).length +
-                rep.openingData.materialItems.filter((i) => i.checked).length +
-                rep.openingData.noticeItems.filter((i) => i.checked).length) /
-                Math.max(
-                  1,
-                  rep.openingData.basicItems.length +
-                    rep.openingData.materialItems.length +
-                    rep.openingData.noticeItems.length
-                )) *
-                100
-            )
-          : 92)
+      const score = rep.score ?? 92
+      seenStoreDate.add(`${rep.storeName}|${d}`)
       entries.push({
         storeName: rep.storeName,
         category: rep.category,
@@ -263,10 +249,12 @@ export default function ComplianceDailyScoreBoard() {
       })
     }
 
-    /* 2. 系统既有巡检记录 */
+    /* 2. 系统既有巡检记录（若同店同日已有新报告则跳过，避免重复） */
     for (const ins of legacyInspections) {
       const d = ins.inspectedAt.slice(0, 10)
       if (!dateSet.has(d)) continue
+      if (seenStoreDate.has(`${ins.storeName}|${d}`)) continue
+      seenStoreDate.add(`${ins.storeName}|${d}`)
       entries.push({
         storeName: ins.storeName,
         category: 'offline',
@@ -284,30 +272,28 @@ export default function ComplianceDailyScoreBoard() {
   const filteredEntries = useMemo(() => {
     return allScoreEntries.filter((e) => {
       if (!scope.matchesStoreName(e.storeName, e.inspectorName)) return false
-      if (source !== 'all' && e.category !== source) return false
+      if (effectiveSource !== 'all' && e.category !== effectiveSource) return false
       if (verdict === 'excellent' && e.score < 90) return false
       if (verdict === 'good' && (e.score < 80 || e.score >= 90)) return false
       if (verdict === 'alert' && e.score >= 80) return false
       return true
     })
-  }, [allScoreEntries, scope, source, verdict])
+  }, [allScoreEntries, scope, effectiveSource, verdict])
 
-  /* 图例序列定义 */
+  /* 图例序列定义：按门店时展示上方 5 个分值层级色块，按类型时展示巡检类型 */
   const seriesDefs = useMemo(() => {
     if (groupBy === 'category') {
       return [
-        { key: 'opening', label: '开店报告', color: SERIES_PALETTE[0] },
         { key: 'offline', label: '线下巡检', color: SERIES_PALETTE[1] },
         { key: 'online', label: '线上巡检', color: SERIES_PALETTE[4] }
       ]
     }
-    return featuredStoreNames.map((name, idx) => ({
-      key: name,
-      label: name.length > 6 ? `${name.slice(0, 6)}…` : name,
-      fullName: name,
-      color: SERIES_PALETTE[idx % SERIES_PALETTE.length]
+    return POS_TIERS.map((t) => ({
+      key: t.key,
+      label: t.label,
+      color: t.color
     }))
-  }, [groupBy, featuredStoreNames])
+  }, [groupBy])
 
   const seriesColorMap = useMemo(
     () => new Map(seriesDefs.map((s) => [s.key, s.color])),
@@ -365,16 +351,43 @@ export default function ComplianceDailyScoreBoard() {
         segMap.set(sKey, cur)
       }
 
-      const segments = Array.from(segMap.entries()).map(([sKey, val]) => ({
-        seriesKey: sKey,
-        label: val.label,
-        color: seriesColorMap.get(sKey) ?? SERIES_PALETTE[2],
-        value: Math.round(val.sum / val.count), // 该门店/类型当日均分作为堆叠高度
-        avgScore: Math.round(val.sum / val.count),
-        count: val.count
-      }))
+      const segments = Array.from(segMap.entries())
+        .map(([sKey, val]) => {
+          const avg = Math.round(val.sum / val.count)
+          const color =
+            groupBy === 'category'
+              ? (seriesColorMap.get(sKey) ?? SERIES_PALETTE[1])
+              : scoreBandColor(avg)
+          return {
+            seriesKey: sKey,
+            label: val.label,
+            color,
+            value: val.count,
+            avgScore: avg,
+            count: val.count
+          }
+        })
+        /* 从下往上按分数由低到高排列，还原参考图的彩虹层级感 */
+        .sort((a, b) => a.avgScore - b.avgScore)
+
+      const alertSegments = [...alertItems]
+        .sort((a, b) => b.score - a.score)
+        .map((item, idx) => ({
+          seriesKey: `${item.storeName}-${idx}`,
+          label: item.storeName,
+          color: ALERT_COLOR,
+          score: item.score
+        }))
 
       const totalScoreUnits = segments.reduce((acc, s) => acc + s.value, 0)
+      const passedAvgScore =
+        passedItems.length > 0
+          ? Number(
+              (passedItems.reduce((acc, i) => acc + i.score, 0) / passedItems.length).toFixed(1)
+            )
+          : null
+      const alertMinScore =
+        alertItems.length > 0 ? Math.min(...alertItems.map((i) => i.score)) : null
       const avgScore =
         g.items.length > 0
           ? Number((g.items.reduce((acc, i) => acc + i.score, 0) / g.items.length).toFixed(1))
@@ -385,7 +398,10 @@ export default function ComplianceDailyScoreBoard() {
         label: g.label,
         shortLabel: g.shortLabel,
         segments,
+        alertSegments,
         totalScoreUnits,
+        passedAvgScore,
+        alertMinScore,
         avgScore,
         patrolCount: g.items.length,
         alertCount: alertItems.length,
@@ -441,19 +457,70 @@ export default function ComplianceDailyScoreBoard() {
   const focusedIndex = buckets.findIndex((b) => b.key === focusedKey)
   const focusedBucket = focusedIndex >= 0 ? buckets[focusedIndex] : null
 
-  /* SVG 布局参数 */
+  /* SVG 布局参数（右侧留出空间放分数刻度 + 区间大括号标注，柱宽饱满紧致复刻参考图） */
   const svgW = 420
   const svgH = 228
-  const padLeft = 8
-  const padRight = 32
+  const padLeft = 6
+  const padRight = 68
   const padTop = 14
-  const zeroY = 166
-  const alertMaxH = 38
+  const zeroY = 160
+  const alertMaxH = 44
   const plotW = svgW - padLeft - padRight
-  const maxPos = Math.max(180, ...buckets.map((b) => b.totalScoreUnits))
-  const maxAlert = Math.max(2, ...buckets.map((b) => b.alertCount))
   const colStep = buckets.length > 0 ? plotW / buckets.length : plotW
-  const barW = Math.max(6, Math.min(18, colStep * 0.58))
+  /* 严格复刻参考图纤细紧凑的竖条比例（约 8–10px 宽，列间透气约 3px） */
+  const barW = Math.max(6, Math.min(11, colStep * 0.68))
+
+  const y100 = padTop
+  const y90 = zeroY - 0.5 * (zeroY - padTop)
+  const y80 = zeroY
+  const y60 = zeroY + alertMaxH
+
+  /* 绘制右侧精致贝塞尔大括号 `}` + 区间标签 */
+  const renderRangeBrace = (
+    yTop: number,
+    yBottom: number,
+    label: string,
+    color: string
+  ) => {
+    const bx = svgW - padRight + 24
+    const inset = 3
+    const t = yTop + inset
+    const b = yBottom - inset
+    const mid = (t + b) / 2
+    const w = 5
+    const tip = 3.5
+    const d = [
+      `M ${bx} ${t}`,
+      `Q ${bx + w} ${t} ${bx + w} ${t + Math.min(8, (mid - t) * 0.6)}`,
+      `L ${bx + w} ${mid - Math.min(6, (mid - t) * 0.35)}`,
+      `Q ${bx + w} ${mid} ${bx + w + tip} ${mid}`,
+      `Q ${bx + w} ${mid} ${bx + w} ${mid + Math.min(6, (b - mid) * 0.35)}`,
+      `L ${bx + w} ${b - Math.min(8, (b - mid) * 0.6)}`,
+      `Q ${bx + w} ${b} ${bx} ${b}`
+    ].join(' ')
+    return (
+      <g key={label} aria-hidden="true">
+        <path
+          d={d}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.35}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={0.85}
+        />
+        <text
+          x={bx + w + tip + 4}
+          y={mid + 3.5}
+          fontSize="9.5"
+          fontWeight={600}
+          fill={color}
+        >
+          {label}
+        </text>
+      </g>
+    )
+  }
 
   const tickStep = Math.max(1, Math.floor(buckets.length / 4))
 
@@ -527,10 +594,9 @@ export default function ComplianceDailyScoreBoard() {
         />
         <FilterDropdown
           label="巡检类型"
-          value={source}
+          value={effectiveSource}
           options={[
             { value: 'all', label: SOURCE_LABELS.all },
-            { value: 'opening', label: SOURCE_LABELS.opening },
             { value: 'offline', label: SOURCE_LABELS.offline },
             { value: 'online', label: SOURCE_LABELS.online }
           ]}
@@ -607,11 +673,14 @@ export default function ComplianceDailyScoreBoard() {
           className="h-[218px] w-full select-none overflow-visible"
           onMouseLeave={() => setHoveredBucketKey(null)}
         >
-          {/* 水平辅助网格线 */}
-          {[0.5, 1].map((ratio) => {
+          {/* 水平辅助网格线：90 分优秀线、100 分满分线 */}
+          {[
+            { score: 90, ratio: 0.5 },
+            { score: 100, ratio: 1 }
+          ].map(({ score, ratio }) => {
             const y = zeroY - ratio * (zeroY - padTop)
             return (
-              <g key={ratio}>
+              <g key={score}>
                 <line
                   x1={padLeft}
                   x2={svgW - padRight}
@@ -627,13 +696,13 @@ export default function ComplianceDailyScoreBoard() {
                   fill="var(--ink-3)"
                   className="font-mono tabular-nums"
                 >
-                  {Math.round(maxPos * ratio)}
+                  {score}
                 </text>
               </g>
             )
           })}
 
-          {/* 0 基线 */}
+          {/* 80 分达标分界线 */}
           <line
             x1={padLeft}
             x2={svgW - padRight}
@@ -646,42 +715,86 @@ export default function ComplianceDailyScoreBoard() {
             x={svgW - padRight + 6}
             y={zeroY + 3}
             fontSize="9.5"
-            fill="var(--ink-3)"
-            className="font-mono"
+            fontWeight={600}
+            fill="var(--ink-2)"
+            className="font-mono tabular-nums"
           >
-            0
+            80
           </text>
-          <text
-            x={svgW - padRight + 6}
-            y={zeroY + alertMaxH}
-            fontSize="9.5"
-            fill="var(--ink-3)"
-            className="font-mono"
-          >
-            {maxAlert}
-          </text>
+          {/* 80 分以下 10 分一档辅助线：70 分、60 分 */}
+          {[
+            { score: 70, ratio: 0.5 },
+            { score: 60, ratio: 1 }
+          ].map(({ score, ratio }) => {
+            const y = zeroY + ratio * alertMaxH
+            return (
+              <g key={score}>
+                <line
+                  x1={padLeft}
+                  x2={svgW - padRight}
+                  y1={y}
+                  y2={y}
+                  stroke="var(--line-soft)"
+                  strokeDasharray="2 3"
+                />
+                <text
+                  x={svgW - padRight + 6}
+                  y={y + 3}
+                  fontSize="9.5"
+                  fill="var(--ink-3)"
+                  className="font-mono tabular-nums"
+                >
+                  {score}
+                </text>
+              </g>
+            )
+          })}
 
-          {/* 每日/每周堆叠胶囊柱 */}
+          {/* 右侧区间大括号标注：90–100 优秀 / 80–89 达标 / <80 待整改 */}
+          {renderRangeBrace(y100, y90, '优秀', '#F472B6')}
+          {renderRangeBrace(y90, y80, '达标', '#5B8DEF')}
+          {renderRangeBrace(y80, y60, '待整改', ALERT_COLOR)}
+
+          {/* 每日/每周双向分数柱（以 80 分为分界线：上方 80–100 分，下方 <80 分待整改） */}
           {buckets.map((bucket, idx) => {
             const cx = padLeft + idx * colStep + colStep / 2
             const x = cx - barW / 2
             const isFocused = bucket.key === focusedKey
-            const gap = 2
-            const usablePosH = zeroY - padTop - 4
+            const gap = 1.5
+            const usablePosH = zeroY - padTop - 2
+
+            /* 正向总高度严格对应 80–100 分的当日达标均分位置 */
+            const posTotalH =
+              bucket.passedAvgScore !== null
+                ? Math.max(
+                    8,
+                    (Math.min(100, Math.max(80, bucket.passedAvgScore)) - 80) / 20 * usablePosH
+                  )
+                : 0
+            const segTotalUnits = Math.max(1, bucket.totalScoreUnits)
+            const totalGap = Math.max(0, bucket.segments.length - 1) * gap
+            const netPosH = Math.max(6, posTotalH - totalGap)
 
             let curY = zeroY - 2
-            const posRects = bucket.segments.map((seg) => {
-              const rawH = (seg.value / maxPos) * usablePosH
-              const h = Math.max(4, rawH - gap)
-              curY -= h
-              const rect = { ...seg, y: curY, h }
-              curY -= gap
-              return rect
-            })
+            const posRects =
+              posTotalH > 0
+                ? bucket.segments.map((seg) => {
+                    const h = Math.max(3, (seg.value / segTotalUnits) * netPosH)
+                    curY -= h
+                    const rect = { ...seg, y: curY, h }
+                    curY -= gap
+                    return rect
+                  })
+                : []
 
+            /* 负向红柱从 80 分往下延伸至当日待整改最低分（最低映射到 60 分线） */
             const alertH =
-              bucket.alertCount > 0
-                ? Math.max(6, (bucket.alertCount / maxAlert) * (alertMaxH - 4))
+              bucket.alertMinScore !== null
+                ? Math.max(
+                    6,
+                    ((80 - Math.max(60, Math.min(80, bucket.alertMinScore))) / 20) *
+                      (alertMaxH - 4)
+                  )
                 : 0
             const topY = posRects.length > 0 ? posRects[posRects.length - 1].y - 3 : zeroY - 8
             const bottomY = zeroY + (alertH > 0 ? alertH + 5 : 6)
@@ -702,22 +815,22 @@ export default function ComplianceDailyScoreBoard() {
                   fill="transparent"
                 />
 
-                {/* 选中列高亮外框（复刻参考图效果） */}
+                {/* 选中列高亮外框（复刻参考图纤细贴合外框） */}
                 {isFocused ? (
                   <rect
-                    x={x - 3}
+                    x={x - 2}
                     y={topY}
-                    width={barW + 6}
+                    width={barW + 4}
                     height={Math.max(18, bottomY - topY)}
-                    rx={5}
+                    rx={3.5}
                     fill="none"
                     stroke="var(--ink-2)"
-                    strokeOpacity={0.55}
+                    strokeOpacity={0.7}
                     strokeWidth={1.25}
                   />
                 ) : null}
 
-                {/* 正向堆叠胶囊段 */}
+                {/* 正向堆叠胶囊段（悬浮聚焦时非当前列柔和退后） */}
                 {posRects.map((seg) => (
                   <rect
                     key={seg.seriesKey}
@@ -725,22 +838,24 @@ export default function ComplianceDailyScoreBoard() {
                     y={seg.y}
                     width={barW}
                     height={seg.h}
-                    rx={2.5}
+                    rx={2}
                     fill={seg.color}
-                    opacity={isFocused ? 1 : 0.88}
+                    opacity={hoveredBucketKey && !isFocused ? 0.36 : 1}
+                    style={{ transition: 'opacity 160ms ease' }}
                   />
                 ))}
 
-                {/* 负向待整改柱（<80分） */}
+                {/* 负向待整改柱（<80分统一珊瑚红） */}
                 {alertH > 0 ? (
                   <rect
                     x={x}
                     y={zeroY + 3}
                     width={barW}
                     height={alertH}
-                    rx={2.5}
+                    rx={2}
                     fill={ALERT_COLOR}
-                    opacity={isFocused ? 1 : 0.85}
+                    opacity={hoveredBucketKey && !isFocused ? 0.36 : 1}
+                    style={{ transition: 'opacity 160ms ease' }}
                   />
                 ) : null}
 
@@ -767,10 +882,10 @@ export default function ComplianceDailyScoreBoard() {
         {/* 悬浮交互详情浮层（展示当前柱各门店具体评分） */}
         {hoveredBucketKey && focusedBucket && focusedBucket.patrolCount > 0 ? (
           <div
-            className="pointer-events-none absolute top-3 z-20 w-[196px] rounded-xl bg-[var(--neutral-2)]/95 p-2.5 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.32)] ring-1 ring-[var(--neutral-7)] backdrop-blur-md"
+            className="pointer-events-none absolute top-3 z-20 w-[196px] max-w-[calc(100%-24px)] rounded-xl bg-[var(--neutral-2)]/95 p-2.5 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.32)] ring-1 ring-[var(--neutral-7)] backdrop-blur-md"
             style={{
-              left: focusedIndex > buckets.length * 0.55 ? '14px' : undefined,
-              right: focusedIndex <= buckets.length * 0.55 ? '36px' : undefined
+              left: focusedIndex > buckets.length * 0.5 ? '12px' : undefined,
+              right: focusedIndex <= buckets.length * 0.5 ? '12px' : undefined
             }}
           >
             <div className="mb-1.5 flex items-center justify-between border-b border-[var(--line-soft)] pb-1 text-[11px]">
@@ -790,11 +905,9 @@ export default function ComplianceDailyScoreBoard() {
                       className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
                       style={{
                         backgroundColor:
-                          item.score < 80
-                            ? ALERT_COLOR
-                            : (seriesColorMap.get(
-                                groupBy === 'category' ? item.category : item.storeName
-                              ) ?? SERIES_PALETTE[0])
+                          groupBy === 'category' && item.score >= 80
+                            ? (seriesColorMap.get(item.category) ?? SERIES_PALETTE[1])
+                            : scoreBandColor(item.score)
                       }}
                     />
                     <span className="truncate">{item.storeName}</span>

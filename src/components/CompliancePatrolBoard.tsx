@@ -844,6 +844,28 @@ export function CompliancePatrolBoard({
                           </div>
                         </div>
                       ) : null}
+
+                      {rep.storeSignatureDataUrl ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-[12px] font-bold text-[var(--ink)]">
+                              门店{rep.storeSignerRole ?? '店长'}签字确认
+                            </h4>
+                            {rep.storeSignedAt ? (
+                              <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                                {rep.storeSignedAt}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="inline-flex items-center justify-center rounded-2xl bg-[var(--neutral-3)]/70 px-4 py-2.5">
+                            <img
+                              src={rep.storeSignatureDataUrl}
+                              alt="门店签字凭证"
+                              className="h-[88px] max-w-[260px] object-contain dark:invert"
+                            />
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </article>
