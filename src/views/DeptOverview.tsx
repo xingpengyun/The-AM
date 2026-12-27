@@ -11,11 +11,7 @@ import ProvinceGrowthCard from '@/components/ProvinceGrowthCard'
 import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipelineWorkspace'
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
-import {
-  ComplianceSelfCheckBoard,
-  useScopedSelfCheckCounts,
-  type SelfCheckFilterKey
-} from '@/components/patrol/ComplianceSelfCheckBoard'
+import { ComplianceSelfCheckBoard } from '@/components/patrol/ComplianceSelfCheckBoard'
 import {
   PATROL_CATEGORIES,
   useScopedPatrolReportCounts,
@@ -499,6 +495,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
    */
   useEffect(() => {
     if (isGlobal) return
+    if (dept?.key === 'quyu' && stageQuery === 'self_check') return
     const next = resolveDeptStageKey(dept?.key, stageQuery, deptStages) ?? defaultStageKey
     const nextRoute = next ? routeStageKeyOf(dept?.key, next, deptStages) : null
     setFocusedStageKey(next)
@@ -612,11 +609,15 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [compliancePatrolCategory, setCompliancePatrolCategory] = useState<PatrolCategory | null>(
     null
   )
-  const complianceSelfCheckCounts = useScopedSelfCheckCounts()
-  const [complianceSelfCheckFilter, setComplianceSelfCheckFilter] =
-    useState<SelfCheckFilterKey>('all')
   const isComplianceS8Board = dept?.key === 'compliance' && focusedStageKey === 's8'
-  const isComplianceS9Board = dept?.key === 'compliance' && focusedStageKey === 's9'
+  const [quyuSelfCheckActive, setQuyuSelfCheckActive] = useState(
+    () => dept?.key === 'quyu' && stageQuery === 'self_check'
+  )
+  const isQuyuSelfCheckBoard = dept?.key === 'quyu' && quyuSelfCheckActive
+
+  useEffect(() => {
+    setQuyuSelfCheckActive(dept?.key === 'quyu' && stageQuery === 'self_check')
+  }, [dept?.key, stageQuery])
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
     if (!dept || !selectedTask) return
@@ -1217,45 +1218,88 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               </div>
 
               <div className="min-dept-tabs" role="tablist" aria-label="部门功能切换">
-                {deptStages.map((st) => {
-                  const count = dept ? tasksOf(dept.key, st.key).length : 0
-                  const active = focusedStageKey === st.key
-                  const customDisplay = customStageDisplayOf(dept?.key, st.key)
-                  const labelText = customDisplay ? customDisplay.name : st.no
-                  const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
-                  return (
-                    <button
-                      key={st.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      className={`min-dept-tab${active ? ' is-active' : ''}`}
-                      title={`${titleText} · ${count} 项任务`}
-                      onClick={() => {
-                        setActiveCaseId(null)
-                        setFocusedStageKey(st.key)
-                        setSearchParams(
-                          { stage: routeStageKeyOf(dept?.key, st.key, deptStages) },
-                          { replace: true }
-                        )
-                      }}
-                    >
-                      <span className="min-dept-tab-label">{labelText}</span>
-                      {active ? (
-                        <motion.span
-                          layoutId={`dept-header-tab-line-${dept?.key ?? 'global'}`}
-                          className="min-dept-tab-line"
-                          transition={SPRING_PILL}
-                          aria-hidden="true"
-                        />
-                      ) : null}
-                    </button>
-                  )
-                })}
+                {(() => {
+                  const selfCheckTab =
+                    dept?.key === 'quyu' ? (
+                      <button
+                        key="quyu-self-check"
+                        type="button"
+                        role="tab"
+                        aria-selected={isQuyuSelfCheckBoard}
+                        className={`min-dept-tab${isQuyuSelfCheckBoard ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setActiveCaseId(null)
+                          setQuyuSelfCheckActive(true)
+                          setSearchParams({ stage: 'self_check' }, { replace: true })
+                        }}
+                      >
+                        <span className="min-dept-tab-label">门店自检</span>
+                        {isQuyuSelfCheckBoard ? (
+                          <motion.span
+                            layoutId="dept-header-tab-line-quyu"
+                            className="min-dept-tab-line"
+                            transition={SPRING_PILL}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                    ) : null
+
+                  const stageTabs = deptStages.map((st) => {
+                    const count = dept ? tasksOf(dept.key, st.key).length : 0
+                    const active = !isQuyuSelfCheckBoard && focusedStageKey === st.key
+                    const customDisplay = customStageDisplayOf(dept?.key, st.key)
+                    const labelText = customDisplay ? customDisplay.name : st.no
+                    const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
+                    return (
+                      <button
+                        key={st.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        className={`min-dept-tab${active ? ' is-active' : ''}`}
+                        title={`${titleText} · ${count} 项任务`}
+                        onClick={() => {
+                          setQuyuSelfCheckActive(false)
+                          setActiveCaseId(null)
+                          setFocusedStageKey(st.key)
+                          setSearchParams(
+                            { stage: routeStageKeyOf(dept?.key, st.key, deptStages) },
+                            { replace: true }
+                          )
+                        }}
+                      >
+                        <span className="min-dept-tab-label">{labelText}</span>
+                        {active ? (
+                          <motion.span
+                            layoutId={`dept-header-tab-line-${dept?.key ?? 'global'}`}
+                            className="min-dept-tab-line"
+                            transition={SPRING_PILL}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                    )
+                  })
+
+                  if (!selfCheckTab) return stageTabs
+                  const otherIdx = deptStages.findIndex((st) => st.key === 's10')
+                  if (otherIdx === -1) return [...stageTabs, selfCheckTab]
+                  return [
+                    ...stageTabs.slice(0, otherIdx),
+                    selfCheckTab,
+                    ...stageTabs.slice(otherIdx)
+                  ]
+                })()}
               </div>
             </header>
 
-            {/* 下方大卡片主体：加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持「左时间线 | 中表单 | 右日历看板 | 下方客户列表」 */}
+            {/* 下方大卡片主体：区域运营部「门店自检」全宽展示；加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持标准工作台 */}
+            {isQuyuSelfCheckBoard ? (
+              <div className="p-5">
+                <ComplianceSelfCheckBoard showStatusFilter />
+              </div>
+            ) : (
             <div
               key={focusedStageKey ?? 'all'}
               className={`min-flow-body has-store-side${isGanttWorkbenchView ? ' is-peixun-gantt' : ''}`}
@@ -1438,33 +1482,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         ) : null
                       }
                     />
-                  ) : isComplianceS9Board ? (
-                    <ComplianceSelfCheckBoard
-                      filter={complianceSelfCheckFilter}
-                      headerRight={
-                        formHasOverflow ? (
-                          <figure className="min-scroll-ring" aria-hidden="true">
-                            <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
-                              <circle
-                                cx="50"
-                                cy="50"
-                                r="34"
-                                pathLength={1}
-                                className="min-scroll-ring-bg"
-                              />
-                              <motion.circle
-                                cx="50"
-                                cy="50"
-                                r="34"
-                                pathLength={1}
-                                className="min-scroll-ring-indicator"
-                                style={{ pathLength: formScrollYProgress }}
-                              />
-                            </svg>
-                          </figure>
-                        ) : null
-                      }
-                    />
                   ) : selectedTask && dept && selectedTask.id !== 'yunnan-online:s5:D7-N3' ? (
                     <DeptPipelineForm
                       tasks={pipelineTasks}
@@ -1582,24 +1599,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       </span>
                     </button>
                   </div>
-                ) : isComplianceS9Board ? (
-                  <div className="mb-1 flex w-full shrink-0 justify-start">
-                    <button
-                      type="button"
-                      onClick={() => setComplianceSelfCheckFilter('all')}
-                      aria-pressed={complianceSelfCheckFilter === 'all'}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 text-[12px] transition-colors ${
-                        complianceSelfCheckFilter === 'all'
-                          ? 'font-semibold text-[var(--primary)]'
-                          : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <span>全部自检</span>
-                      <span className="font-mono text-[11.5px] tabular-nums opacity-75">
-                        {complianceSelfCheckCounts.total}
-                      </span>
-                    </button>
-                  </div>
                 ) : null}
                 <div
                   ref={flowCanvasRef}
@@ -1626,54 +1625,6 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                                 </div>
                               ) : null}
                               <div className="min-single-title">{cat.stageName}</div>
-                            </div>
-                          </div>
-                          {showNextConnector ? (
-                            <div className="min-flow-connector is-down" aria-hidden="true" />
-                          ) : null}
-                        </div>
-                      )
-                    })
-                  ) : isComplianceS9Board ? (
-                    (
-                      [
-                        {
-                          key: 'all' as const,
-                          label: '全部自检',
-                          count: complianceSelfCheckCounts.total,
-                          tone: 'sky'
-                        },
-                        {
-                          key: 'passed' as const,
-                          label: '全项合格',
-                          count: complianceSelfCheckCounts.passed,
-                          tone: 'emerald'
-                        },
-                        {
-                          key: 'issues' as const,
-                          label: '待整改异常',
-                          count: complianceSelfCheckCounts.issues,
-                          tone: 'coral'
-                        }
-                      ] as const
-                    ).map((card, idx) => {
-                      const isSelected = complianceSelfCheckFilter === card.key
-                      const showNextConnector = idx < 2
-                      return (
-                        <div key={card.key} className="min-stage-group">
-                          <div className="min-single-pod-wrap">
-                            <div
-                              className={`min-pod min-stage-pod min-single-pod is-tone-${card.tone}${isSelected ? ' is-selected' : ''}`}
-                              onClick={() => setComplianceSelfCheckFilter(card.key)}
-                            >
-                              {card.count > 0 ? (
-                                <div className="min-single-head">
-                                  <div className="min-node-icons">
-                                    <span className="min-card-count-pill">{card.count} 份自检</span>
-                                  </div>
-                                </div>
-                              ) : null}
-                              <div className="min-single-title">{card.label}</div>
                             </div>
                           </div>
                           {showNextConnector ? (
@@ -1898,6 +1849,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 </>
               )}
             </div>
+            )}
           </section>
 
         </div>

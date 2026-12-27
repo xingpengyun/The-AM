@@ -8,9 +8,8 @@ import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
 import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
-import MobileInspectionPanel, {
-  type MobileInspectionRole
-} from '@/components/MobileInspectionPanel'
+import { StoreSelfCheckPanel } from '@/components/patrol/StoreSelfCheckPanel'
+import type { MobileInspectionRole } from '@/components/MobileInspectionPanel'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { resolveCourseMediaUrl } from '@/data/course-manage'
 import { syncCloudScope } from '@/api/cloud-sync'
@@ -26,14 +25,20 @@ import {
   type ThemePreference
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
+import { findStoreStaffByPhone } from '@/data/inspection-training'
 import { changeMyPassword, getSession, type Session } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
 function resolveMobileInspectionRole(session: Session | null): MobileInspectionRole | null {
   if (!session) return null
-  /* 阿蛮学院仅面向门店店长 / 加盟商管理层提供「门店自检」；公司内部督导巡店统一归入工作台 */
-  if (session.isExternal && (session.externalRole === '店长' || session.externalRole === '加盟商')) {
-    return 'store_admin'
+  /* 超级管理员始终可预览；外部账号以最新员工名录职位为准（仅店长 / 加盟商可见，降职为店员后立即失效） */
+  if (session.role === 'admin') return 'store_admin'
+  if (session.isExternal) {
+    const liveStaff = findStoreStaffByPhone(session.username)
+    const effectiveRole = liveStaff?.role ?? session.externalRole
+    if (effectiveRole === '店长' || effectiveRole === '加盟商') {
+      return 'store_admin'
+    }
   }
   return null
 }
@@ -2432,11 +2437,9 @@ export default function MobileCoursePreview({
             </section>
           </div>
         ) : dockTab === 'inspection' && inspectionRole ? (
-          /* ==================== Tab：巡店（仅公司督导 / 门店管理员可见） ==================== */
-          <MobileInspectionPanel
-            accessRole={inspectionRole}
-            inspectorName={session?.displayName ?? '区域督导'}
-            mode={mode}
+          /* ==================== 设置子页：门店开收档自检（仅门店店长 / 加盟商可见） ==================== */
+          <StoreSelfCheckPanel
+            onBack={() => setDockTab('settings')}
             onNotice={(msg) => toast(msg, 'success')}
           />
         ) : (
@@ -2571,6 +2574,26 @@ export default function MobileCoursePreview({
                 </div>
               )
             })()}
+
+            {/* 门店自检入口：仅门店店长与加盟商可见，店员不可见 */}
+            {inspectionRole === 'store_admin' ? (
+              <button
+                type="button"
+                onClick={() => setDockTab('inspection')}
+                className="ios-card flex min-h-[54px] w-full items-center justify-between gap-3 rounded-[22px] px-4 py-3.5 text-left transition active:scale-[0.985]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-[var(--primary,#4f46e5)]/12 text-[var(--primary,#4f46e5)]">
+                    <Ico name="clipboard" size={17} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[var(--ios-ink)]">门店自检</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--ios-ink-3)]">开档 / 收档填报与拍照</p>
+                  </div>
+                </div>
+                <Ico name="chevron-right" size={16} className="shrink-0 text-[var(--ios-ink-3)]" />
+              </button>
+            ) : null}
 
             {/* 外观主题（与 PC 端双向同步） */}
             <div className="ios-card flex items-center justify-between gap-3 rounded-[22px] px-4 py-3.5">
@@ -2796,7 +2819,7 @@ export default function MobileCoursePreview({
             { key: 'home', icon: 'home', label: '首页' },
             { key: 'exam', icon: 'book', label: '考试' },
             { key: 'explore', icon: 'trophy', label: '探索' },
-            ...(inspectionRole
+            ...(inspectionRole === 'store_admin'
               ? [{ key: 'inspection', icon: 'clipboard' as const, label: '自检' }]
               : []),
             { key: 'settings', icon: 'user', label: '我的' }

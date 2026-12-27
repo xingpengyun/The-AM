@@ -79,6 +79,20 @@ export interface PatrolChecklistItem {
   title: string
   passed: boolean
   note?: string
+  /** 是否要求现场拍照 */
+  requirePhoto?: boolean
+  /** 要求拍照张数 */
+  photoCount?: number
+  /** 可选打分按钮（含负分） */
+  scoreOptions?: number[]
+  /** 门店实际选择的分值 */
+  selectedScore?: number
+  /** 是否允许门店选择「不适用」 */
+  allowNotApplicable?: boolean
+  /** 门店是否选择了「不适用」 */
+  notApplicable?: boolean
+  /** 该项目拍摄的带水印现场照片 */
+  photos?: string[]
 }
 
 export interface PatrolReportRecord {
@@ -105,6 +119,8 @@ export interface PatrolReportRecord {
   openingData?: OpeningFormSnapshot
   /** 是否为阿蛮学院门店管理层提交的「门店自检」报告 */
   isSelfCheck?: boolean
+  /** 门店自检班次：开档 / 收档 */
+  selfCheckShift?: 'open' | 'close'
   photos: string[]
 }
 
@@ -651,6 +667,7 @@ export interface PatrolAccessScope {
   label: string
   canApproveBypass: boolean
   matchesReport: (r: PatrolReportRecord) => boolean
+  matchesSelfCheck: (r: PatrolReportRecord) => boolean
   matchesCheckIn: (c: PatrolCheckInRecord) => boolean
   matchesStoreName: (storeName: string, inspectorName?: string) => boolean
 }
@@ -673,6 +690,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         label: '仅本人',
         canApproveBypass: false,
         matchesReport: () => false,
+        matchesSelfCheck: () => false,
         matchesCheckIn: () => false,
         matchesStoreName: () => false
       }
@@ -683,7 +701,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       Boolean(session.departments?.includes('compliance'))
     const quyuRole = resolveQuyuRole(session)
 
-    /* 1. 管理员 / 稽核部（合规管理部） / 部门主管：看全部 */
+    /* 1. 管理员 / 稽核部（合规管理部） / 部门主管 / 区域运营领导：看全部 */
     if (
       session.role === 'admin' ||
       isComplianceDept ||
@@ -701,6 +719,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         label,
         canApproveBypass: true,
         matchesReport: () => true,
+        matchesSelfCheck: () => true,
         matchesCheckIn: () => true,
         matchesStoreName: () => true
       }
@@ -727,13 +746,21 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         (myAccount?.managedProvinces ?? []).map((p) => normalizeProvinceName(p)).filter(Boolean)
       )
 
-      const storeInRegion = (storeId?: string, storeName?: string): boolean => {
+      const storeInRegion = (storeId?: string, storeName?: string, regionText?: string): boolean => {
         const s = (storeId ? storeById.get(storeId) : undefined) ??
           (storeName ? storeByName.get(storeName) : undefined)
-        if (!s) return false
-        if (s.regionalManager?.trim() === myDisplayName) return true
-        if (managedProvinces.size > 0 && s.province) {
-          return managedProvinces.has(normalizeProvinceName(s.province))
+        if (s) {
+          if (s.regionalManager?.trim() === myDisplayName) return true
+          if (managedProvinces.size > 0 && s.province) {
+            return managedProvinces.has(normalizeProvinceName(s.province))
+          }
+          return false
+        }
+        if (regionText && managedProvinces.size > 0) {
+          for (const prov of managedProvinces) {
+            const short = prov.replace(/(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$/, '')
+            if (short && regionText.includes(short)) return true
+          }
         }
         return false
       }
@@ -742,7 +769,8 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         inspectorUsername?: string,
         inspectorName?: string,
         storeId?: string,
-        storeName?: string
+        storeName?: string,
+        regionText?: string
       ): boolean => {
         if (inspectorUsername && teamUsernames.has(inspectorUsername.trim().toLowerCase())) {
           return true
@@ -750,7 +778,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         if (inspectorName && teamNames.has(inspectorName.trim())) {
           return true
         }
-        return storeInRegion(storeId, storeName)
+        return storeInRegion(storeId, storeName, regionText)
       }
 
       return {
@@ -758,15 +786,57 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         label: `区域主管 · ${myDisplayName}区域`,
         canApproveBypass: true,
         matchesReport: (r) =>
-          matchByPersonOrStore(r.inspectorUsername, r.inspectorName, r.storeId, r.storeName),
+          matchByPersonOrStore(r.inspectorUsername, r.inspectorName, r.storeId, r.storeName, r.region),
+        matchesSelfCheck: (r) => storeInRegion(r.storeId, r.storeName, r.region),
         matchesCheckIn: (c) =>
-          matchByPersonOrStore(c.inspectorUsername, c.inspectorName, c.storeId, c.storeName),
+          matchByPersonOrStore(c.inspectorUsername, c.inspectorName, c.storeId, c.storeName, c.region),
         matchesStoreName: (storeName, inspectorName) =>
           matchByPersonOrStore(undefined, inspectorName, undefined, storeName)
       }
     }
 
-    /* 3. 区域督导 / 普通成员：仅看自己 */
+    /* 3. 区域督导 / 普通成员：巡店报告看本人，门店自检看自己所属区域 */
+    const quyuAccounts = listQuyuAccounts()
+    const myAccount = quyuAccounts.find(
+      (a) => a.username.trim().toLowerCase() === myUsername
+    )
+    const myManager = myAccount?.managerUsername
+      ? quyuAccounts.find(
+          (a) => a.username.trim().toLowerCase() === myAccount.managerUsername!.trim().toLowerCase()
+        )
+      : undefined
+    const supManagedProvinces = new Set(
+      [...(myAccount?.managedProvinces ?? []), ...(myManager?.managedProvinces ?? [])]
+        .map((p) => normalizeProvinceName(p))
+        .filter(Boolean)
+    )
+    const managerDisplayName = myManager?.displayName?.trim() || ''
+
+    const storeInSupervisorRegion = (
+      storeId?: string,
+      storeName?: string,
+      regionText?: string
+    ): boolean => {
+      const s =
+        (storeId ? storeById.get(storeId) : undefined) ??
+        (storeName ? storeByName.get(storeName) : undefined)
+      if (s) {
+        if (managerDisplayName && s.regionalManager?.trim() === managerDisplayName) return true
+        if (s.regionalManager?.trim() === myDisplayName) return true
+        if (supManagedProvinces.size > 0 && s.province) {
+          return supManagedProvinces.has(normalizeProvinceName(s.province))
+        }
+        return false
+      }
+      if (regionText && supManagedProvinces.size > 0) {
+        for (const prov of supManagedProvinces) {
+          const short = prov.replace(/(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$/, '')
+          if (short && regionText.includes(short)) return true
+        }
+      }
+      return false
+    }
+
     const matchSelf = (inspectorUsername?: string, inspectorName?: string): boolean => {
       if (inspectorUsername && inspectorUsername.trim().toLowerCase() === myUsername) {
         return true
@@ -779,9 +849,12 @@ export function usePatrolAccessScope(): PatrolAccessScope {
 
     return {
       level: 'self',
-      label: `区域督导 · 仅本人`,
+      label: `区域督导 · 本区域`,
       canApproveBypass: false,
       matchesReport: (r) => matchSelf(r.inspectorUsername, r.inspectorName),
+      matchesSelfCheck: (r) =>
+        matchSelf(r.inspectorUsername, r.inspectorName) ||
+        storeInSupervisorRegion(r.storeId, r.storeName, r.region),
       matchesCheckIn: (c) => matchSelf(c.inspectorUsername, c.inspectorName),
       matchesStoreName: (_storeName, inspectorName) => matchSelf(undefined, inspectorName)
     }

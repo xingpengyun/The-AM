@@ -74,6 +74,7 @@ export function PatrolInspectFormModal({
   const [summary, setSummary] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
   const [offlineSnap, setOfflineSnap] = useState<OfflinePatrolSnapshot | null>(null)
+  const [offlineQuickFillSeed, setOfflineQuickFillSeed] = useState(0)
   const handleOfflineSnap = useCallback((snap: OfflinePatrolSnapshot) => {
     setOfflineSnap(snap)
   }, [])
@@ -184,6 +185,8 @@ export function PatrolInspectFormModal({
 
     if (category === 'offline') {
       const snap = offlineSnap
+      const finalScore = snap?.score ?? score
+      const finalChecklist = snap?.checklist ?? checklist.map((c) => ({ ...c }))
       const report = submitPatrolReport({
         category,
         storeId: store.id,
@@ -198,13 +201,13 @@ export function PatrolInspectFormModal({
         checkInPhotoDataUrl: checkInRecord?.checkInPhotoDataUrl,
         bypassReason: checkInRecord?.applyReason,
         bypassApprovedBy: checkInRecord?.reviewedBy,
-        score,
+        score: finalScore,
         summary:
           snap?.summaryText.trim() ||
-          `${PATROL_CATEGORY_BY_KEY[category].moduleLabel}完成（${passedCount}/${checklist.length} 项合格）`,
+          `${PATROL_CATEGORY_BY_KEY[category].moduleLabel}完成（${finalScore} 分）`,
         opportunities: snap?.opportunitiesText.trim() || undefined,
         issues: snap?.issuesText.trim() || undefined,
-        checklist: checklist.map((c) => ({ ...c })),
+        checklist: finalChecklist,
         photos: snap?.photos ?? []
       })
       onSubmitted(report)
@@ -248,7 +251,11 @@ export function PatrolInspectFormModal({
   const meta = PATROL_CATEGORY_BY_KEY[category]
   const passedCount = checklist.filter((c) => c.passed).length
   const liveScore =
-    checklist.length > 0 ? Math.round((passedCount / checklist.length) * 100) : 100
+    category === 'offline'
+      ? (offlineSnap?.score ?? 100)
+      : checklist.length > 0
+        ? Math.round((passedCount / checklist.length) * 100)
+        : 100
 
   return (
     <AnimatePresence>
@@ -298,14 +305,25 @@ export function PatrolInspectFormModal({
                     {store.name} · {store.scheduledDate}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="关闭"
-                  className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[16px] font-normal text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
-                >
-                  ×
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {category === 'offline' ? (
+                    <button
+                      type="button"
+                      onClick={() => setOfflineQuickFillSeed((n) => n + 1)}
+                      className="inline-flex h-8.5 items-center rounded-full bg-[var(--primary,#4f46e5)]/14 px-3 text-[12px] font-semibold text-[var(--primary,#4f46e5)] transition hover:bg-[var(--primary,#4f46e5)]/22 active:scale-95"
+                    >
+                      一键填写
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="关闭"
+                    className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[16px] font-normal text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
 
               {/* 开店巡检 5 阶段分段控制器 */}
@@ -361,8 +379,10 @@ export function PatrolInspectFormModal({
                 )
               ) : category === 'offline' ? (
                 <OfflinePatrolForm
+                  storeId={store.id}
                   storeName={store.name}
                   patrolDate={store.scheduledDate}
+                  quickFillSeed={offlineQuickFillSeed}
                   onSnapshotChange={handleOfflineSnap}
                 />
               ) : (

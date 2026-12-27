@@ -612,20 +612,6 @@ export const standardTasks: StandardTask[] = [
     partner: "区域运营部",
     note: "补充事项（线上评价管理）",
     parent: null
-  },
-  {
-    id: "compliance:s9:SELF-1",
-    code: "SELF-1",
-    stage: "s9",
-    dept: "compliance",
-    name: "门店自检后台",
-    action: "汇总门店管理层通过阿蛮学院提交的门店自检报告",
-    iface: "—",
-    trigger: "门店提交自检即同步入库",
-    deliverable: "门店自检报告台账",
-    partner: "门店管理层",
-    note: "门店自检后台",
-    parent: null
   }
 ]
 

@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { buildSelfCheckChecklistFromConfig } from '@/data/patrol-config'
 import {
   deletePatrolReport,
   isSelfCheckReport,
   usePatrolAccessScope,
   usePatrolReports,
+  type PatrolChecklistItem,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
 import {
@@ -18,54 +20,97 @@ import {
 import { toast } from '@/lib/toast'
 
 export type SelfCheckFilterKey = 'all' | 'passed' | 'issues'
+export type SelfCheckShiftFilterKey = 'all' | 'open' | 'close'
 
 export function isSelfCheckHasIssue(rep: PatrolReportRecord): boolean {
-  const failedItems = rep.checklist?.filter((c) => !c.passed).length ?? 0
+  const failedItems = rep.checklist?.filter((c) => !c.passed || (c.selectedScore !== undefined && c.selectedScore < 0)).length ?? 0
+  const usesCustomScoring = Boolean(rep.checklist?.some((c) => c.selectedScore !== undefined))
+  if (usesCustomScoring) {
+    return failedItems > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 0)
+  }
   return failedItems > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 80)
+}
+
+function resolveReportShift(rep: PatrolReportRecord): 'open' | 'close' {
+  if (rep.selfCheckShift === 'close') return 'close'
+  if (rep.selfCheckShift === 'open') return 'open'
+  const text = `${rep.summary} ${rep.issues ?? ''}`
+  return /收档|闭店/.test(text) ? 'close' : 'open'
+}
+
+function resolveDisplayChecklist(rep: PatrolReportRecord): PatrolChecklistItem[] {
+  if (rep.checklist && rep.checklist.length > 0) return rep.checklist
+  const shift = resolveReportShift(rep)
+  const base = buildSelfCheckChecklistFromConfig(shift)
+  const hasIssue = isSelfCheckHasIssue(rep)
+  return base.map((item, idx) => ({
+    ...item,
+    passed: hasIssue && idx === 0 ? false : true,
+    note: hasIssue && idx === 0 && rep.issues?.trim() ? rep.issues.trim() : undefined
+  }))
 }
 
 export function useScopedSelfCheckCounts() {
   const reports = usePatrolReports()
+  const scope = usePatrolAccessScope()
   return useMemo(() => {
-    const list = reports.filter(isSelfCheckReport)
+    const list = reports.filter((r) => isSelfCheckReport(r) && scope.matchesSelfCheck(r))
     const issues = list.filter(isSelfCheckHasIssue).length
     const passed = list.length - issues
     return { total: list.length, passed, issues }
-  }, [reports])
+  }, [reports, scope])
 }
 
 export function ComplianceSelfCheckBoard({
   filter = 'all',
+  showStatusFilter = false,
   headerRight
 }: {
   filter?: SelfCheckFilterKey
+  showStatusFilter?: boolean
   headerRight?: ReactNode
 }) {
   const scope = usePatrolAccessScope()
   const allReports = usePatrolReports()
   const [searchQuery, setSearchQuery] = useState('')
+  const [shiftFilter, setShiftFilter] = useState<SelfCheckShiftFilterKey>('all')
+  const [localStatusFilter, setLocalStatusFilter] = useState<SelfCheckFilterKey>('all')
+  const [currentPage, setCurrentPage] = useState(1)
+  const PAGE_SIZE = 10
   const [viewingReport, setViewingReport] = useState<PatrolReportRecord | null>(null)
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
+
+  const effectiveFilter = showStatusFilter ? localStatusFilter : filter
 
   useEffect(() => {
-    if (!viewingReport) return
+    setCurrentPage(1)
+  }, [effectiveFilter, shiftFilter, searchQuery])
+
+  useEffect(() => {
+    if (!viewingReport && !lightboxPhoto) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setViewingReport(null)
+      if (e.key === 'Escape') {
+        if (lightboxPhoto) setLightboxPhoto(null)
+        else setViewingReport(null)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [viewingReport])
+  }, [viewingReport, lightboxPhoto])
 
   const selfCheckReports = useMemo(
-    () => allReports.filter(isSelfCheckReport),
-    [allReports]
+    () => allReports.filter((r) => isSelfCheckReport(r) && scope.matchesSelfCheck(r)),
+    [allReports, scope]
   )
 
   const visibleReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return selfCheckReports.filter((rep) => {
       const hasIssue = isSelfCheckHasIssue(rep)
-      if (filter === 'passed' && hasIssue) return false
-      if (filter === 'issues' && !hasIssue) return false
+      if (effectiveFilter === 'passed' && hasIssue) return false
+      if (effectiveFilter === 'issues' && !hasIssue) return false
+      if (shiftFilter === 'open' && rep.selfCheckShift === 'close') return false
+      if (shiftFilter === 'close' && rep.selfCheckShift !== 'close') return false
       if (!q) return true
       return (
         rep.storeName.toLowerCase().includes(q) ||
@@ -74,7 +119,7 @@ export function ComplianceSelfCheckBoard({
         rep.summary.toLowerCase().includes(q)
       )
     })
-  }, [selfCheckReports, filter, searchQuery])
+  }, [selfCheckReports, effectiveFilter, shiftFilter, searchQuery])
 
   const handleDelete = (rep: PatrolReportRecord) => {
     deletePatrolReport(rep.id)
@@ -83,11 +128,11 @@ export function ComplianceSelfCheckBoard({
   }
 
   const filterTitle =
-    filter === 'passed'
+    effectiveFilter === 'passed'
       ? '全项合格'
-      : filter === 'issues'
+      : effectiveFilter === 'issues'
         ? '待整改异常'
-        : '全部门店自检'
+        : '门店自检'
 
   const modalContent = (
     <AnimatePresence>
@@ -150,49 +195,126 @@ export function ComplianceSelfCheckBoard({
             </header>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-              <p className="text-[13px] font-medium text-[var(--min-ink)]">
-                {viewingReport.summary}
-              </p>
-
-              {viewingReport.checklist && viewingReport.checklist.length > 0 ? (
-                <div className="space-y-1.5">
-                  <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">
-                    自检核查明细（{viewingReport.checklist.filter((c) => c.passed).length}/
-                    {viewingReport.checklist.length} 项合格）
-                  </h4>
-                  <div className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)]">
-                    {viewingReport.checklist.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-start justify-between gap-3 py-2.5 text-[12.5px]"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="font-medium text-[var(--min-ink)]">
-                            <span className="mr-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                              [{item.group}]
-                            </span>
-                            {item.title}
-                          </div>
-                          {item.note ? (
-                            <p className="mt-0.5 text-[12px] text-[var(--min-ink-3)]">
-                              说明：{item.note}
-                            </p>
-                          ) : null}
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            item.passed
-                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                              : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                          }`}
-                        >
-                          {item.passed ? '合格' : '异常'}
-                        </span>
+              {(() => {
+                const detailChecklist = resolveDisplayChecklist(viewingReport)
+                const shiftLabel =
+                  resolveReportShift(viewingReport) === 'close' ? '收档自检' : '开档自检'
+                const passedCnt = detailChecklist.filter((c) => c.passed).length
+                return (
+                  <>
+                    {/* 基础信息概览 */}
+                    <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--neutral-1)] p-3 text-[12px] sm:grid-cols-4 dark:bg-[#141416]">
+                      <div>
+                        <div className="text-[11px] text-[var(--min-ink-3)]">自检班次</div>
+                        <div className="mt-0.5 font-semibold text-[var(--min-ink)]">{shiftLabel}</div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+                      <div>
+                        <div className="text-[11px] text-[var(--min-ink-3)]">所属区域</div>
+                        <div className="mt-0.5 truncate font-semibold text-[var(--min-ink)]">
+                          {viewingReport.region || '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[var(--min-ink-3)]">自检日期</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--min-ink)]">
+                          {viewingReport.patrolDate}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[var(--min-ink-3)]">核查通过</div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--min-ink)]">
+                          {passedCnt} / {detailChecklist.length} 项
+                        </div>
+                      </div>
+                    </div>
+
+                    {viewingReport.summary ? (
+                      <p className="text-[13px] leading-relaxed text-[var(--min-ink-2)]">
+                        {viewingReport.summary}
+                      </p>
+                    ) : null}
+
+                    {/* 逐项自检核查明细 */}
+                    <div className="space-y-1.5">
+                      <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">
+                        自检核查明细（{passedCnt}/{detailChecklist.length} 项合格）
+                      </h4>
+                      <div className="divide-y divide-[var(--line-soft)] border-t border-[var(--line-soft)]">
+                        {detailChecklist.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            className="space-y-2 py-2.5 text-[12.5px]"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-[var(--min-ink)]">
+                                  <span className="mr-1.5 font-mono text-[11px] tabular-nums text-[var(--min-ink-3)]">
+                                    {String(idx + 1).padStart(2, '0')}
+                                  </span>
+                                  <span className="mr-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
+                                    [{item.group}]
+                                  </span>
+                                  {item.title}
+                                </div>
+                                {item.note ? (
+                                  <p className="mt-0.5 pl-6 text-[12px] text-[var(--min-coral-ink)]">
+                                    说明：{item.note}
+                                  </p>
+                                ) : null}
+                              </div>
+                              {item.notApplicable ? (
+                                <span className="shrink-0 rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-ink-3)]">
+                                  不适用
+                                </span>
+                              ) : item.selectedScore !== undefined ? (
+                                <span
+                                  className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                                    item.selectedScore < 0
+                                      ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                      : item.selectedScore > 0
+                                        ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                        : 'bg-[var(--neutral-3)] text-[var(--min-ink-2)]'
+                                  }`}
+                                >
+                                  {item.selectedScore > 0 ? `+${item.selectedScore}分` : `${item.selectedScore}分`}
+                                </span>
+                              ) : (
+                                <span
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                                    item.passed
+                                      ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                      : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                  }`}
+                                >
+                                  {item.passed ? '合格' : '异常'}
+                                </span>
+                              )}
+                            </div>
+                            {item.photos && item.photos.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-2 pl-6">
+                                {item.photos.map((src, pIdx) => (
+                                  <button
+                                    key={pIdx}
+                                    type="button"
+                                    onClick={() => setLightboxPhoto(src)}
+                                    className="relative h-14 w-14 overflow-hidden rounded-lg bg-[var(--neutral-3)] transition hover:opacity-90"
+                                  >
+                                    <img
+                                      src={src}
+                                      alt={`${item.group}现场照 ${pIdx + 1}`}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )
+              })()}
 
               {viewingReport.issues ? (
                 <div className="space-y-1 border-t border-[var(--line-soft)] pt-3">
@@ -210,12 +332,18 @@ export function ComplianceSelfCheckBoard({
                   </h4>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {viewingReport.photos.map((src, idx) => (
-                      <img
+                      <button
                         key={idx}
-                        src={src}
-                        alt={`自检照片 ${idx + 1}`}
-                        className="aspect-square w-full rounded-xl object-cover"
-                      />
+                        type="button"
+                        onClick={() => setLightboxPhoto(src)}
+                        className="group relative aspect-square overflow-hidden rounded-xl"
+                      >
+                        <img
+                          src={src}
+                          alt={`自检照片 ${idx + 1}`}
+                          className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                        />
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -253,15 +381,67 @@ export function ComplianceSelfCheckBoard({
     <>
       <div className="space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{filterTitle}</h2>
             <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
               {visibleReports.length} 份
             </span>
+            <span className="rounded-full bg-[var(--primary)]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
+              {scope.label}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative w-[220px]">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 开档 / 收档筛选 */}
+            <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
+              {(
+                [
+                  { key: 'all', label: '全部' },
+                  { key: 'open', label: '开档' },
+                  { key: 'close', label: '收档' }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setShiftFilter(opt.key)}
+                  className={`rounded-full px-2.5 py-1 transition ${
+                    shiftFilter === opt.key
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {showStatusFilter ? (
+              <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
+                {(
+                  [
+                    { key: 'all', label: '全部状态' },
+                    { key: 'passed', label: '合格' },
+                    { key: 'issues', label: '待整改' }
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setLocalStatusFilter(opt.key)}
+                    className={`rounded-full px-2.5 py-1 transition ${
+                      localStatusFilter === opt.key
+                        ? 'bg-[var(--surface)] text-[var(--min-ink)] shadow-xs dark:bg-[#1a1a1d]'
+                        : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="relative w-[200px]">
               <Ico
                 name="search"
                 size={13}
@@ -271,7 +451,7 @@ export function ComplianceSelfCheckBoard({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索门店或提交人…"
+                placeholder="搜索门店、区域或提交人…"
                 className="h-8.5 w-full rounded-full border border-[var(--neutral-7)] bg-transparent pr-7 pl-8 text-[12px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none"
               />
               {searchQuery ? (
@@ -291,16 +471,16 @@ export function ComplianceSelfCheckBoard({
         {visibleReports.length === 0 ? (
           <div className="rounded-2xl bg-[var(--neutral-2)] py-14 text-center shadow-[var(--shadow-sm)]">
             <p className="text-[13.5px] font-semibold text-[var(--min-ink)]">暂无门店自检记录</p>
-            <p className="mt-1 text-[12px] text-[var(--min-ink-3)]">
-              门店管理层在阿蛮学院提交「门店自检」后将自动同步至此
-            </p>
           </div>
         ) : (
           <div className="space-y-2.5">
-            {visibleReports.map((rep) => {
+            {visibleReports
+              .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+              .map((rep) => {
               const passed = rep.checklist?.filter((c) => c.passed).length ?? 0
               const total = rep.checklist?.length ?? 0
               const hasIssue = isSelfCheckHasIssue(rep)
+              const shiftLabel = rep.selfCheckShift === 'close' ? '收档自检' : '开档自检'
 
               return (
                 <article
@@ -316,6 +496,15 @@ export function ComplianceSelfCheckBoard({
                         </h3>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                            rep.selfCheckShift === 'close'
+                              ? 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]'
+                              : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                          }`}
+                        >
+                          {shiftLabel}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
                             hasIssue
                               ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
                               : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
@@ -323,6 +512,11 @@ export function ComplianceSelfCheckBoard({
                         >
                           {hasIssue ? '待整改' : '全项合格'}
                         </span>
+                        {rep.region && rep.region !== '门店自检' ? (
+                          <span className="text-[11.5px] text-[var(--min-ink-3)]">
+                            {rep.region}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--min-ink-3)]">
                         <span>提交人：{rep.inspectorName}</span>
@@ -353,12 +547,119 @@ export function ComplianceSelfCheckBoard({
                       </span>
                     </div>
                   </div>
+
+                  {rep.photos.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {rep.photos.slice(0, 6).map((src, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setLightboxPhoto(src)
+                          }}
+                          className="relative h-14 w-14 overflow-hidden rounded-xl bg-[var(--neutral-3)] transition hover:opacity-90 active:scale-95"
+                        >
+                          <img
+                            src={src}
+                            alt={`${rep.storeName}自检照片 ${idx + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                      {rep.photos.length > 6 ? (
+                        <span className="grid h-14 w-14 place-items-center rounded-xl bg-[var(--neutral-3)] font-mono text-[12px] font-bold tabular-nums text-[var(--min-ink-2)]">
+                          +{rep.photos.length - 6}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </article>
               )
             })}
           </div>
         )}
+
+        {/* 分页栏（每页 10 条） */}
+        {(() => {
+          const totalPages = Math.ceil(visibleReports.length / PAGE_SIZE)
+          if (totalPages <= 1) return null
+          const safePage = Math.min(currentPage, totalPages)
+          const pages: Array<number | 'ellipsis'> = []
+          for (let p = 1; p <= totalPages; p++) {
+            if (p === 1 || p === totalPages || Math.abs(p - safePage) <= 1) {
+              pages.push(p)
+            } else if (pages[pages.length - 1] !== 'ellipsis') {
+              pages.push('ellipsis')
+            }
+          }
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="font-mono text-[12px] tabular-nums text-[var(--min-ink-3)]">
+                共 {visibleReports.length} 条 · 第 {safePage} / {totalPages} 页
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-8 items-center rounded-lg bg-[var(--neutral-2)] px-3 text-[12px] font-semibold text-[var(--min-ink)] shadow-[var(--shadow-sm)] transition hover:text-[var(--primary)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  上一页
+                </button>
+                {pages.map((p, idx) =>
+                  p === 'ellipsis' ? (
+                    <span
+                      key={`el-${idx}`}
+                      className="px-1.5 font-mono text-[12px] text-[var(--min-ink-3)]"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setCurrentPage(p)}
+                      className={`grid h-8 min-w-[32px] place-items-center rounded-lg px-2 font-mono text-[12px] font-semibold tabular-nums transition active:scale-[0.96] ${
+                        p === safePage
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'bg-[var(--neutral-2)] text-[var(--min-ink-2)] shadow-[var(--shadow-sm)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex h-8 items-center rounded-lg bg-[var(--neutral-2)] px-3 text-[12px] font-semibold text-[var(--min-ink)] shadow-[var(--shadow-sm)] transition hover:text-[var(--primary)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  下一页
+                </button>
+              </div>
+            </div>
+          )
+        })()}
       </div>
+
+      {typeof document !== 'undefined' && lightboxPhoto
+        ? createPortal(
+            <div
+              onClick={() => setLightboxPhoto(null)}
+              className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+            >
+              <img
+                src={lightboxPhoto}
+                alt="现场照片大图"
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+              />
+            </div>,
+            document.body
+          )
+        : null}
 
       {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null}
     </>

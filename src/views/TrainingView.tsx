@@ -11,6 +11,7 @@ import {
   deleteStoreStaffAccount,
   getDefaultStaffPassword,
   openStoreStaffAccount,
+  setStoreStaffRole,
   setStoreStaffSopAccess,
   setStoreStaffStatus,
   submitCourseExam,
@@ -596,6 +597,36 @@ export default function TrainingView() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
+                            {staff.storeId !== COMPANY_STAFF_STORE_ID ? (
+                              <div className="w-[96px]">
+                                <HandoverSelect
+                                  size="sm"
+                                  ariaLabel={`调整${staff.name}职位`}
+                                  disabled={!canHqManage}
+                                  value={staff.role}
+                                  options={[
+                                    { value: '店员', label: '店员' },
+                                    { value: '店长', label: '店长' },
+                                    { value: '加盟商', label: '加盟商' }
+                                  ]}
+                                  onChange={(val) => {
+                                    if (!canHqManage) {
+                                      toast('仅总部管理员可调整门店员工职位', 'warning')
+                                      return
+                                    }
+                                    const nextRole = val as StoreStaffAccount['role']
+                                    if (nextRole === staff.role) return
+                                    setStoreStaffRole(staff.id, nextRole, operatorName)
+                                    void flushCloudSyncNow()
+                                    toast(
+                                      `已将「${staff.name}」职位调整为「${nextRole}」`,
+                                      'success'
+                                    )
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+
                             {staff.status !== 'active' ? (
                               <Button
                                 size="sm"

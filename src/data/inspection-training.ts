@@ -1293,6 +1293,28 @@ export function setStoreStaffSopAccess(staffId: string, canViewSop: boolean): vo
   })
 }
 
+export function setStoreStaffRole(
+  staffId: string,
+  role: StoreStaffAccount['role'],
+  operator?: string
+): void {
+  const state = cachedState
+  const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ')
+  commitState({
+    ...state,
+    staffAccounts: state.staffAccounts.map((a) =>
+      a.id === staffId
+        ? {
+            ...a,
+            role,
+            createdBy: operator || a.createdBy,
+            createdAt: nowStr
+          }
+        : a
+    )
+  })
+}
+
 export function deleteStoreStaffAccount(staffId: string): boolean {
   const state = cachedState
   if (!state.staffAccounts.some((a) => a.id === staffId)) return false

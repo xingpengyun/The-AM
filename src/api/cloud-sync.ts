@@ -50,7 +50,9 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
   'bonbon:learner-checked-days:v2',
   'bonbon:learner-active-skin',
   'bonbon:learner-active-title-tier',
-  'bonbon:mobile-inspection-tasks-v1'
+  'bonbon:mobile-inspection-tasks-v1',
+  'bonbon:patrol-config:v1',
+  'bonbon:patrol-reports:v1'
 ])
 
 const EXTERNAL_SYNC_KEYS = new Set([
@@ -58,6 +60,8 @@ const EXTERNAL_SYNC_KEYS = new Set([
   'bonbon:media-cloud-urls:v1',
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
+  'bonbon:patrol-config:v1',
+  'bonbon:patrol-reports:v1',
   INSPECTION_TRAINING_KEY
 ])
 
@@ -209,7 +213,13 @@ export function pruneNonExternalLocalCache(force = false): number {
 
 function scheduleFlush(): void {
   if (!cloudAvailable || typeof window === 'undefined') return
-  if (activeScope !== 'full' && !('bonbon.accounts.v1' in pendingEntries)) return
+  if (
+    activeScope !== 'full' &&
+    !('bonbon.accounts.v1' in pendingEntries) &&
+    !('bonbon:patrol-reports:v1' in pendingEntries)
+  ) {
+    return
+  }
   if (flushTimer !== null) {
     window.clearTimeout(flushTimer)
   }
@@ -226,7 +236,13 @@ async function flushPending(): Promise<void> {
   }
   const keys = Object.keys(pendingEntries)
   if (!cloudAvailable || keys.length === 0) return
-  if (activeScope !== 'full' && !keys.includes('bonbon.accounts.v1')) return
+  if (
+    activeScope !== 'full' &&
+    !keys.includes('bonbon.accounts.v1') &&
+    !keys.includes('bonbon:patrol-reports:v1')
+  ) {
+    return
+  }
 
   const batch: Record<string, string | null> = {}
   for (const k of keys) {

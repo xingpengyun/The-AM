@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { GroupedChecklistViewer } from '@/components/patrol/GroupedChecklistViewer'
 import {
   OpeningStoreTimelineCard,
   type OpeningStoreGroup
@@ -114,6 +115,12 @@ export function CompliancePatrolBoard({
   const [selectedSupervisorFilter, setSelectedSupervisorFilter] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [resolvedIds, setResolvedIds] = useState<Set<string>>(readResolvedIssueIds)
+  const [currentPage, setCurrentPage] = useState(1)
+  const PAGE_SIZE = 10
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [viewTab, activeCategory, searchQuery, selectedStoreFilter, selectedSupervisorFilter])
 
   /* 1. 按当前登录账号权限裁剪报告（部门主管/稽核部看全部，区域主管看区域，区域督导看自己） */
   const scopedReports = useMemo(
@@ -639,7 +646,9 @@ export function CompliancePatrolBoard({
           <EmptyCard text={`暂无${boardTitle}记录`} />
         ) : (
           <div className="space-y-3">
-            {displayEntries.map((entry) => {
+            {displayEntries
+            .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+            .map((entry) => {
               if (entry.kind === 'opening_group') {
                 return (
                   <OpeningStoreTimelineCard
@@ -798,37 +807,7 @@ export function CompliancePatrolBoard({
                       ) : null}
 
                       {rep.checklist && rep.checklist.length > 0 ? (
-                        <div className="space-y-1.5">
-                          <h4 className="text-[12px] font-bold text-[var(--ink)]">检查明细</h4>
-                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                            {rep.checklist.map((item) => (
-                              <div
-                                key={item.id}
-                                className="rounded-xl bg-[var(--neutral-3)] px-3 py-2 text-[12px]"
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <span className="text-[var(--ink)]">
-                                    [{item.group}] {item.title}
-                                  </span>
-                                  <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                                      item.passed
-                                        ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                                        : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                    }`}
-                                  >
-                                    {item.passed ? '合格' : '异常'}
-                                  </span>
-                                </div>
-                                {item.note ? (
-                                  <p className="mt-1 text-[11.5px] text-[var(--ink-3)]">
-                                    备注：{item.note}
-                                  </p>
-                                ) : null}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        <GroupedChecklistViewer checklist={rep.checklist} />
                       ) : null}
 
                       {rep.opportunities || rep.issues ? (
@@ -877,7 +856,9 @@ export function CompliancePatrolBoard({
           <EmptyCard text="暂无巡检问题点记录" />
         ) : (
           <div className="space-y-2.5">
-            {visibleIssues.map((issue) => {
+            {visibleIssues
+            .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+            .map((issue) => {
               const resolved = resolvedIds.has(issue.id)
               return (
                 <div
@@ -931,7 +912,9 @@ export function CompliancePatrolBoard({
           <EmptyCard text="暂无参与门店汇总" />
         ) : (
           <div className="space-y-2.5">
-            {visibleStores.map((s) => {
+            {visibleStores
+            .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+            .map((s) => {
               const avg = s.scoreCount > 0 ? (s.scoreSum / s.scoreCount).toFixed(1) : '—'
               return (
                 <div
@@ -985,7 +968,9 @@ export function CompliancePatrolBoard({
         <EmptyCard text="暂无参与督导汇总" />
       ) : (
         <div className="space-y-2.5">
-          {visibleSupervisors.map((sup) => {
+          {visibleSupervisors
+            .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+            .map((sup) => {
             const avg = sup.scoreCount > 0 ? (sup.scoreSum / sup.scoreCount).toFixed(1) : '—'
             return (
               <div
@@ -1037,6 +1022,77 @@ export function CompliancePatrolBoard({
           })}
         </div>
       )}
+
+      {/* 统一分页栏（每页 10 条） */}
+      {(() => {
+        const totalItems =
+          viewTab === 'reports'
+            ? displayEntries.length
+            : viewTab === 'issues'
+              ? visibleIssues.length
+              : viewTab === 'stores'
+                ? visibleStores.length
+                : visibleSupervisors.length
+        const totalPages = Math.ceil(totalItems / PAGE_SIZE)
+        if (totalPages <= 1) return null
+        const safePage = Math.min(currentPage, totalPages)
+        const pages: Array<number | 'ellipsis'> = []
+        for (let p = 1; p <= totalPages; p++) {
+          if (p === 1 || p === totalPages || Math.abs(p - safePage) <= 1) {
+            pages.push(p)
+          } else if (pages[pages.length - 1] !== 'ellipsis') {
+            pages.push('ellipsis')
+          }
+        }
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="font-mono text-[12px] tabular-nums text-[var(--ink-3)]">
+              共 {totalItems} 条 · 第 {safePage} / {totalPages} 页
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex h-8 items-center rounded-lg bg-[var(--neutral-2)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-sm)] transition hover:text-[var(--primary)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+              >
+                上一页
+              </button>
+              {pages.map((p, idx) =>
+                p === 'ellipsis' ? (
+                  <span
+                    key={`el-${idx}`}
+                    className="px-1.5 font-mono text-[12px] text-[var(--ink-3)]"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setCurrentPage(p)}
+                    className={`grid h-8 min-w-[32px] place-items-center rounded-lg px-2 font-mono text-[12px] font-semibold tabular-nums transition active:scale-[0.96] ${
+                      p === safePage
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                        : 'bg-[var(--neutral-2)] text-[var(--ink-2)] shadow-[var(--shadow-sm)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                )
+              )}
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex h-8 items-center rounded-lg bg-[var(--neutral-2)] px-3 text-[12px] font-semibold text-[var(--ink)] shadow-[var(--shadow-sm)] transition hover:text-[var(--primary)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+              >
+                下一页
+              </button>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

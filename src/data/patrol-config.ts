@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { QSC_CHECK_ITEMS, type QscCheckItemDef } from '@/data/offline-qsc-items'
+import { CLOUD_STATE_HYDRATED_EVENT, flushCloudSyncNow } from '@/api/cloud-sync'
+import {
+  QSC_CHECK_ITEMS,
+  STANDARD_QSC_42_ITEMS,
+  type QscCheckItemDef
+} from '@/data/offline-qsc-items'
 import {
   DEFAULT_OFFLINE_CHECKLIST,
   DEFAULT_ONLINE_CHECKLIST,
@@ -7,7 +12,9 @@ import {
 } from '@/data/patrol-reports'
 import { DEFAULT_CHECKIN_RADIUS_METERS } from '@/data/mobile-inspection-tasks'
 
-export type PatrolTemplateKey = 'offline' | 'online' | 'self_check'
+export type PatrolTemplateKey = 'offline' | 'online' | 'self_check' | 'self_check_open' | 'self_check_close'
+
+export type SelfCheckShift = 'open' | 'close'
 
 export type OpeningSectionKey =
   | 'pre_basic'
@@ -28,11 +35,19 @@ export interface OpeningCheckTemplateItem {
   defaultText: string
   placeholder?: string
   warning?: boolean
+  requirePhoto?: boolean
+  photoCount?: number
+  scoreOptions?: number[]
+  allowNotApplicable?: boolean
 }
 
 export interface SpecialFocusDishDef {
   id: string
   name: string
+  requirePhoto?: boolean
+  photoCount?: number
+  scoreOptions?: number[]
+  allowNotApplicable?: boolean
 }
 
 export type OfflineOpportunityGroupKey = 'cost' | 'decline' | 'dish' | 'marketing'
@@ -43,6 +58,10 @@ export interface OfflineOpportunityDef {
   group: string
   title: string
   desc: string
+  requirePhoto?: boolean
+  photoCount?: number
+  scoreOptions?: number[]
+  allowNotApplicable?: boolean
 }
 
 export const OFFLINE_OPPORTUNITY_GROUPS: Array<{
@@ -126,6 +145,14 @@ export interface PatrolTemplateItem {
   id: string
   group: string
   title: string
+  /** 是否需要拍摄现场照片 */
+  requirePhoto?: boolean
+  /** 需拍摄照片张数（1-9） */
+  photoCount?: number
+  /** 可选打分按钮（支持正分、0 分与负分，如 [0, -1, -2]） */
+  scoreOptions?: number[]
+  /** 是否允许门店选择「不适用」（免拍照、不计分） */
+  allowNotApplicable?: boolean
 }
 
 export interface PatrolRuleConfig {
@@ -137,14 +164,82 @@ export interface PatrolRuleConfig {
   guideNotice: string
 }
 
+export const DEFAULT_OFFLINE_FOOD_SAFETY: PatrolTemplateItem[] = [
+  { id: 'fs-1', group: '人员卫生-着装及防护用品', title: '员工着装规范，未佩戴任何首饰，不留长指甲、工作服保持干净；员工头套、口罩、手套佩戴规范', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-2', group: '人员卫生-个人物品', title: '个人物品不得出现在食品处理区', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'fs-3', group: '设备维护-洗碗机与餐具消毒', title: '洗碗机设置正确，运转正常；餐具按标准要求清洗消毒', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-4', group: '原材料管理-先进先出与加膜加盖', title: '所有原料须做好先进先出，防护，加膜加盖，冰箱物料随手做好覆盖，高峰期常温部分原料可以揭开', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-5', group: '原材料管理-临期物料优先使用', title: '所有临期物料单独放置，优先使用', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fs-6', group: '原材料管理-原料离地放置', title: '所有原料离地放置，不得落地摆放', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fs-7', group: '原材料管理-煎炸用油更换记录', title: '门店煎炸用油须定期更换并保留记录', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fs-8', group: '化学品管控-单独存放与标签', title: '化学物品单独存放并正确储存使用，标签信息完整', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-9', group: '化学品管控-消毒水配置与消毒桶专用', title: '消毒水正确配置并定期更换，盛器必须单纯使用消毒桶', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-10', group: '交叉污染-操作过程与纸箱泡沫', title: '食品操作过程中无交叉污染现象；纸箱、泡沫不得出现在食品处理区', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-11', group: '交叉污染-刀具砧板与工器具', title: '刀具、砧板区分使用；工器具（如刀具、剪刀、计量勺等）保持干净', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fs-12', group: '虫害管理-控制装置与第三方消杀', title: '虫害控制装置（如灭蝇灯、风幕机）运转正常并定期维护（粘蝇纸更换），门店定期第三方进行消杀服务（消杀记录）', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fs-13', group: '虫害管理-垃圾桶加盖', title: '垃圾桶保持加盖状态，远离加工区域', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'fs-14', group: '消防-灭火器与灭火毯', title: '灭火器压力正确、灭火毯正确存放、悬挂不可在旁堆放物品，且在有效期内', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'fs-15', group: '消防-疏散通道与安全出口', title: '疏散通道、安全出口保持畅通，不得堵塞、上锁、堆放杂物', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'fs-16', group: '效期贴是否执行', title: '门店所有物料（含预包装食材、二次效期食材、开封/分装物料、半成品、酱料等）均执行效期贴；效期贴标注品名及实际到期日，标注效期与物料真实效期一致，并随物料存放位置同步张贴，遵守先进先出', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fs-17', group: '净水器滤芯是否按期更换', title: '净水器滤芯是否按期更换', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true }
+]
+
+export const DEFAULT_OFFLINE_REDLINE: PatrolTemplateItem[] = [
+  { id: 'rl-1', group: '健康证', title: '门店全员必须持有有效健康证（建议老证未到期前一周、新证已经办理好）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-2', group: '食材过期', title: '食品：预包装食材、二次效期食材（过期食材未使用且不超过30分钟不算红线，使用或者超过30分钟算红线）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-3', group: '食材变质', title: '食材变质拆包使用红线，未拆包使用不处罚（蔬菜：毛菜不稽核提醒为主，稽核以清洗、切配过后的蔬菜为主，如台面、冰箱、外场使用中的算红线）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-4', group: '污染：工器具设备、食材、包材被明显污染继续使用', title: '（1）虫害污染后的食材（包材、餐具），裸露食材掉落地上继续使用；（2）化学品污染（禁止私自购买使用杀虫剂或灭鼠药；解冻清洗食材时保持水池卫生、不得出现洗涤液）；（3）与食材直接接触设备、工器具（制冰机、搅拌机、刨肉机）等明显污染继续使用', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-5', group: '三无原料', title: '门店不得出现无标签（品名、生产日期、保质期）等三无原料', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-6', group: '门店食材按照储存标准储存', title: '（1）食材储存方式冷冻、冷藏、常温三种，冷冻、冷藏食材常温储存不得高于30分钟（包浆豆腐、牛小串、春卷、糍粑常温不得超过2小时）（冷藏原料高峰期不得一次性拿取过多、遵守少量多次原则）；（2）冷冻储存期间不得化冻', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-7', group: '所有原料需按标准SOP进行解冻，且解冻后不可复冻', title: '（1）解冻方式只有冷藏（特殊食材：包浆豆腐、牛小串、春卷、糍粑四种可常温解冻）；（2）解冻后的食材不可复冻（特殊食材：牛大脊除外）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-8', group: '食材加热煮开煮沸与熟透标准', title: '按照SOP操作要求食材需加热到煮开煮沸，产品出品不得有未熟透现象，出品食材需完全熟透', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-9', group: '员工伤口不裸露与疾病管控', title: '有发烧腹泻等有碍食品卫生的疾病情况不得加工食品；有伤口需及时创口贴包扎伤口不暴露', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-10', group: '手部伤口接触食材防护', title: '手部有伤口不可直接接触食材（轻微伤口带上两层手套可正常操作）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-11', group: '冷冻原料验收与入库时效', title: '冷冻原料验收、储存期间不得化冻，冷冻、冷藏原料接货到收纳冰箱不得超过1小时；来货边角轻微化冻可以让步接收，来货化冻严重（汤汤水水）不得接收', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-12', group: '生熟（荤素）分开存放', title: '生熟（荤素）要分开存放（生熟制品见包装标签）；肉串、肉酱原料冷藏储存时需单独放置在物料盒内', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-13', group: '食材自采', title: '不得采购除公司订货系统上的食材（蔬菜类除外）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-14', group: '监控设备保持开启状态且正常工作', title: '监控设备24小时保持开启状态，非人为导致当日需报备（设备损坏、停电）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true },
+  { id: 'rl-15', group: '监控角度不得擅自调整、遮挡', title: '监控角度不得擅自调整（如需调整需提前报备、审批）', requirePhoto: true, photoCount: 1, scoreOptions: [0], allowNotApplicable: true }
+]
+
+export const DEFAULT_OFFLINE_STORAGE: PatrolTemplateItem[] = [
+  { id: 'st-1', group: '常温归类-分区明确', title: '按物料类别划分区域：调味品区、干货区、酱料区、清洁用品区、备用耗材区等', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'st-2', group: '常温归类-同类物品集中存放', title: '同类物品集中存放，避免混放（如：所有瓶装酱料放一层，所有袋装调料放另一层）', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'st-3', group: '常温归类-垂直分层', title: '重物在下底层：放置较重、体积大的容器（如5L桶装液体、大袋米线饵丝、整箱整袋包装）；中层：放置常用物品（如每日使用的酱料瓶、小包装调料）；上层：放置轻量、不常用或备用物品（如备用塑料筐、纸箱、季节性物料）', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'st-4', group: '常温归类-标签可视', title: '标签可视，一目了然，每层货架前端或侧面张贴分类标签，字体清晰、防水耐油；透明收纳箱外贴标签，注明内容物及保质期（如“蒜油 - 2025.06.01”）', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'st-5', group: '常温归类-酱料桶复用标签', title: '酱料桶使用完毕储存其他物品时需去原标签，张贴对应储存物品标签', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'st-6', group: '冷藏冰箱归类-分区隔离（上熟下生）', title: '分区隔离（防污染）上熟下生：熟食、即食品放上层；生肉、水产放下层或底层，防止血水滴落污染；怕串味的放门侧，不要放在冷气直吹处', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'st-7', group: '冷藏冰箱归类-密封贴标（防变质）', title: '必须封口：所有东西必须加盖、覆膜或用密封盒装好，禁止裸露；先进先出：盒子外贴标签（品名+日期），旧的在前，新的在后，先产先用', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'st-8', group: '冷藏冰箱归类-温度达标', title: '冷藏0-8℃，冷冻-18℃以下；每天早晚看一眼温度计并记录，坏了马上报修', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'st-9', group: '冷藏冰箱归类-清洁整理（无死角）', title: '每周除霜、擦内壁，不放私人物品和杂物；食品容器离后壁5cm，离地10cm，保证冷气循环', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'st-10', group: '冷冻冰箱归类-分区明确，生熟严格分离', title: '上层：熟食、即食品（卤牛肉、酱料）→ 胶盒密封，贴标签（品名+时间）；中层：半成品（切好的牛肉、蔬菜、调制料）→ 分盒装，标注“品名”+日期；下层/底层：生肉、海鲜、禽类 → 密封袋/盒装，贴“生”+日期，远离熟食；抽屉区：绿叶菜、菌菇 → 保持透气，避免挤压', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true }
+]
+
+export interface SpecialDishDispatchConfig {
+  /** 是否已执行下发 */
+  dispatched: boolean
+  /** 指定下发的门店 ID 列表 */
+  targetStoreIds: string[]
+  /** 指定下发的门店名称列表（用于跨源兼容匹配） */
+  targetStoreNames?: string[]
+  /** 最近一次执行下发的时间 */
+  dispatchedAt?: string
+}
+
 export interface PatrolConfigState {
   openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>>
   offlineOpportunities: OfflineOpportunityDef[]
   offlineQscItems: QscCheckItemDef[]
   offlineSpecialDishes: SpecialFocusDishDef[]
+  specialDishDispatch: SpecialDishDispatchConfig
+  offlineFoodSafety: PatrolTemplateItem[]
+  offlineRedline: PatrolTemplateItem[]
+  offlineStorage: PatrolTemplateItem[]
   offlineChecklist: PatrolTemplateItem[]
   onlineChecklist: PatrolTemplateItem[]
   selfCheckChecklist: PatrolTemplateItem[]
+  selfCheckOpenChecklist: PatrolTemplateItem[]
+  selfCheckCloseChecklist: PatrolTemplateItem[]
   rules: PatrolRuleConfig
   updatedAt: string
 }
@@ -152,13 +247,24 @@ export interface PatrolConfigState {
 const STORAGE_KEY = 'bonbon:patrol-config:v1'
 const listeners = new Set<() => void>()
 
+export const DEFAULT_SELF_CHECK_OPEN_CHECKLIST: PatrolTemplateItem[] = [
+  { id: 'self-open-1', group: '开档备料', title: '当日备料效期标签齐全，鲜度与冷藏冷冻温度符合标准', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-open-2', group: '开档品控', title: '首份/首杯出品克重、温度及口感开档试吃合格', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-open-3', group: '前厅环境', title: '前厅桌椅、收银台、灯箱招牌及地面清洁无积水', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-open-4', group: '后厨设备', title: '核心设备预热正常、水电气开启点检无异常', requirePhoto: false, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-open-5', group: '人员仪容', title: '当班伙伴着装整洁、佩戴工牌及帽罩规范，健康证有效', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true }
+]
+
+export const DEFAULT_SELF_CHECK_CLOSE_CHECKLIST: PatrolTemplateItem[] = [
+  { id: 'self-close-1', group: '食材封存', title: '剩余食材按标准分类加盖封存、张贴效期并归位冷藏', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-close-2', group: '后厨清洁', title: '操作台、灶具、滤网、地沟及地面彻底刷洗无油污残留', requirePhoto: true, photoCount: 2, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-close-3', group: '器具消毒', title: '餐具、刀具、砧板清洗消毒归位，垃圾清运并更换垃圾袋', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
+  { id: 'self-close-4', group: '水电安全', title: '燃气总阀、非必开电源及空调照明全部关闭确认', requirePhoto: true, photoCount: 1, scoreOptions: [0, -2, -5], allowNotApplicable: true },
+  { id: 'self-close-5', group: '门窗收银', title: '收银日结对账完成，门窗锁闭与消防通道检查无异常', requirePhoto: false, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true }
+]
+
 export const DEFAULT_SELF_CHECK_CHECKLIST: PatrolTemplateItem[] = [
-  { id: 'self-q1', group: '出品品质', title: '当日备料效期标签齐全，鲜度与存储温度符合标准' },
-  { id: 'self-q2', group: '出品品质', title: '首杯/首份出品克重、温度及口感自检合格' },
-  { id: 'self-s1', group: '门店服务', title: '当班伙伴着装整洁、佩戴工牌及帽罩规范' },
-  { id: 'self-c1', group: '卫生食安', title: '前厅桌椅、收银台、后厨操作台及地面清洁无积水' },
-  { id: 'self-c2', group: '卫生食安', title: '消毒柜、冷藏冷冻设备运行正常且留有当日温度记录' },
-  { id: 'self-m1', group: '设备安全', title: '水电气阀门与消防通道畅通，营业前设备点检无异常' }
+  ...DEFAULT_SELF_CHECK_OPEN_CHECKLIST
 ]
 
 function nowLabel(): string {
@@ -173,6 +279,14 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
     offlineOpportunities: DEFAULT_OFFLINE_OPPORTUNITIES.map((item) => ({ ...item })),
     offlineQscItems: QSC_CHECK_ITEMS.map((item) => ({ ...item })),
     offlineSpecialDishes: DEFAULT_SPECIAL_FOCUS_DISHES.map((item) => ({ ...item })),
+    specialDishDispatch: {
+      dispatched: false,
+      targetStoreIds: [],
+      targetStoreNames: []
+    },
+    offlineFoodSafety: DEFAULT_OFFLINE_FOOD_SAFETY.map((item) => ({ ...item })),
+    offlineRedline: DEFAULT_OFFLINE_REDLINE.map((item) => ({ ...item })),
+    offlineStorage: DEFAULT_OFFLINE_STORAGE.map((item) => ({ ...item })),
     offlineChecklist: DEFAULT_OFFLINE_CHECKLIST.map(({ id, group, title }) => ({
       id,
       group,
@@ -184,6 +298,8 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
       title
     })),
     selfCheckChecklist: DEFAULT_SELF_CHECK_CHECKLIST.map((item) => ({ ...item })),
+    selfCheckOpenChecklist: DEFAULT_SELF_CHECK_OPEN_CHECKLIST.map((item) => ({ ...item })),
+    selfCheckCloseChecklist: DEFAULT_SELF_CHECK_CLOSE_CHECKLIST.map((item) => ({ ...item })),
     rules: {
       defaultCheckInRadiusMeters: DEFAULT_CHECKIN_RADIUS_METERS,
       passingScore: 80,
@@ -210,10 +326,29 @@ function sanitizeItems(
     const r = row as Partial<PatrolTemplateItem>
     const title = typeof r.title === 'string' ? r.title.trim() : ''
     if (!title) continue
+    const rawScores = Array.isArray(r.scoreOptions)
+      ? Array.from(
+          new Set(
+            r.scoreOptions
+              .map((v) => Number(v))
+              .filter((v) => Number.isFinite(v))
+          )
+        )
+      : undefined
+    const rawPhotoCount =
+      typeof r.photoCount === 'number' && Number.isFinite(r.photoCount)
+        ? Math.min(9, Math.max(1, Math.round(r.photoCount)))
+        : undefined
     cleaned.push({
       id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `tpl-${Date.now()}-${cleaned.length}`,
       group: typeof r.group === 'string' && r.group.trim() ? r.group.trim() : '基础项',
-      title
+      title,
+      ...(typeof r.requirePhoto === 'boolean' ? { requirePhoto: r.requirePhoto } : {}),
+      ...(rawPhotoCount !== undefined ? { photoCount: rawPhotoCount } : {}),
+      ...(rawScores && rawScores.length > 0 ? { scoreOptions: rawScores } : {}),
+      ...(typeof r.allowNotApplicable === 'boolean'
+        ? { allowNotApplicable: r.allowNotApplicable }
+        : {})
     })
   }
   return cleaned.length > 0 ? cleaned : fallback.map((i) => ({ ...i }))
@@ -246,23 +381,74 @@ function readConfig(): PatrolConfigState {
             (x) => x && typeof x.title === 'string' && x.title.trim()
           )
         : def.offlineOpportunities
-    const rawQsc =
+    const stdQscMap = new Map(STANDARD_QSC_42_ITEMS.map((item) => [item.id, item]))
+    const legacyQscIdRe = /^qsc-(r|q|s|c|o)\d+$/
+    const validQscCats = new Set(['brand', 'Q', 'S', 'C'])
+    const parsedQsc =
       Array.isArray(parsed.offlineQscItems) && parsed.offlineQscItems.length > 0
-        ? parsed.offlineQscItems.filter((x) => x && typeof x.title === 'string' && x.title.trim())
+        ? parsed.offlineQscItems
+            .filter(
+              (x) =>
+                x &&
+                typeof x.title === 'string' &&
+                x.title.trim() &&
+                validQscCats.has(x.category) &&
+                !legacyQscIdRe.test(x.id)
+            )
+            .map((x) => {
+              const std = stdQscMap.get(x.id)
+              if (std && !x.standard && x.title.includes('：')) {
+                return { ...x, title: std.title, standard: std.standard }
+              }
+              return x
+            })
         : def.offlineQscItems
+    const existingQscIds = new Set(parsedQsc.map((x) => x.id))
+    const missingStdQsc = STANDARD_QSC_42_ITEMS.filter((x) => !existingQscIds.has(x.id))
+    const rawQsc =
+      missingStdQsc.length > 0
+        ? [...parsedQsc, ...missingStdQsc.map((item) => ({ ...item }))]
+        : parsedQsc
     const rawDishes =
       Array.isArray(parsed.offlineSpecialDishes) && parsed.offlineSpecialDishes.length > 0
         ? parsed.offlineSpecialDishes.filter((x) => x && typeof x.name === 'string' && x.name.trim())
         : def.offlineSpecialDishes
+
+    const rawDispatch = parsed.specialDishDispatch
+    const specialDishDispatch: SpecialDishDispatchConfig =
+      rawDispatch && typeof rawDispatch === 'object'
+        ? {
+            dispatched: Boolean(rawDispatch.dispatched),
+            targetStoreIds: Array.isArray(rawDispatch.targetStoreIds)
+              ? rawDispatch.targetStoreIds.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+              : [],
+            targetStoreNames: Array.isArray(rawDispatch.targetStoreNames)
+              ? rawDispatch.targetStoreNames.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+              : [],
+            dispatchedAt: typeof rawDispatch.dispatchedAt === 'string' ? rawDispatch.dispatchedAt : undefined
+          }
+        : { dispatched: false, targetStoreIds: [], targetStoreNames: [] }
 
     cachedConfig = {
       openingSections: rawOpening,
       offlineOpportunities: rawOpportunities,
       offlineQscItems: rawQsc,
       offlineSpecialDishes: rawDishes,
+      specialDishDispatch,
+      offlineFoodSafety: sanitizeItems(parsed.offlineFoodSafety, def.offlineFoodSafety),
+      offlineRedline: sanitizeItems(parsed.offlineRedline, def.offlineRedline),
+      offlineStorage: sanitizeItems(parsed.offlineStorage, def.offlineStorage),
       offlineChecklist: sanitizeItems(parsed.offlineChecklist, def.offlineChecklist),
       onlineChecklist: sanitizeItems(parsed.onlineChecklist, def.onlineChecklist),
       selfCheckChecklist: sanitizeItems(parsed.selfCheckChecklist, def.selfCheckChecklist),
+      selfCheckOpenChecklist: sanitizeItems(
+        parsed.selfCheckOpenChecklist ?? parsed.selfCheckChecklist,
+        def.selfCheckOpenChecklist
+      ),
+      selfCheckCloseChecklist: sanitizeItems(
+        parsed.selfCheckCloseChecklist,
+        def.selfCheckCloseChecklist
+      ),
       rules: {
         defaultCheckInRadiusMeters:
           typeof rawRules.defaultCheckInRadiusMeters === 'number' &&
@@ -315,13 +501,19 @@ function subscribe(listener: () => void): () => void {
       listener()
     }
   }
+  const onHydrated = () => {
+    cachedRaw = null
+    listener()
+  }
   if (typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage)
+    window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, onHydrated)
   }
   return () => {
     listeners.delete(listener)
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener(CLOUD_STATE_HYDRATED_EVENT, onHydrated)
     }
   }
 }
@@ -345,6 +537,7 @@ export function savePatrolConfig(next: Omit<PatrolConfigState, 'updatedAt'>): Pa
       const raw = JSON.stringify(stamped)
       cachedRaw = raw
       window.localStorage.setItem(STORAGE_KEY, raw)
+      void flushCloudSyncNow()
     } catch {
       /* ignore quota */
     }
@@ -360,9 +553,15 @@ export function resetPatrolConfig(): PatrolConfigState {
     offlineOpportunities: def.offlineOpportunities,
     offlineQscItems: def.offlineQscItems,
     offlineSpecialDishes: def.offlineSpecialDishes,
+    specialDishDispatch: def.specialDishDispatch,
+    offlineFoodSafety: def.offlineFoodSafety,
+    offlineRedline: def.offlineRedline,
+    offlineStorage: def.offlineStorage,
     offlineChecklist: def.offlineChecklist,
     onlineChecklist: def.onlineChecklist,
     selfCheckChecklist: def.selfCheckChecklist,
+    selfCheckOpenChecklist: def.selfCheckOpenChecklist,
+    selfCheckCloseChecklist: def.selfCheckCloseChecklist,
     rules: def.rules
   })
 }
@@ -385,13 +584,41 @@ export function buildChecklistFromConfig(
   const list =
     key === 'online'
       ? cfg.onlineChecklist
-      : key === 'self_check'
-        ? cfg.selfCheckChecklist
-        : cfg.offlineChecklist
+      : key === 'self_check_open'
+        ? cfg.selfCheckOpenChecklist
+        : key === 'self_check_close'
+          ? cfg.selfCheckCloseChecklist
+          : key === 'self_check'
+            ? cfg.selfCheckOpenChecklist
+            : cfg.offlineChecklist
   return list.map((item) => ({
     id: item.id,
     group: item.group,
     title: item.title,
-    passed: true
+    passed: true,
+    ...(item.requirePhoto ? { requirePhoto: true, photoCount: item.photoCount ?? 1 } : {}),
+    ...(item.scoreOptions && item.scoreOptions.length > 0
+      ? { scoreOptions: [...item.scoreOptions] }
+      : {}),
+    ...(item.allowNotApplicable ? { allowNotApplicable: true } : {})
   }))
+}
+
+export function buildSelfCheckChecklistFromConfig(
+  shift: SelfCheckShift
+): PatrolChecklistItem[] {
+  return buildChecklistFromConfig(shift === 'close' ? 'self_check_close' : 'self_check_open')
+}
+
+/** 判断指定门店是否可在线下巡检中看到「专项重点菜品」表（必须已执行下发且命中指定门店） */
+export function isSpecialDishVisibleForStore(
+  cfg: PatrolConfigState,
+  storeId?: string,
+  storeName?: string
+): boolean {
+  const dispatch = cfg.specialDishDispatch
+  if (!dispatch?.dispatched) return false
+  if (storeId && dispatch.targetStoreIds.includes(storeId)) return true
+  if (storeName && dispatch.targetStoreNames?.includes(storeName)) return true
+  return false
 }

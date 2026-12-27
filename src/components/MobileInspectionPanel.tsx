@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import MobileCheckInMap, { wgs84ToGcj02 } from '@/components/MobileCheckInMap'
@@ -9,6 +9,7 @@ import {
 import { useStoresStore } from '@/data/stores'
 import { quyuSupervisorStore } from '@/data/peixun-gantt'
 import { buildSyncedQuyuLanes } from '@/lib/quyu-access'
+import { backendRequest } from '@/services/backendClient'
 import { getSession, resolveQuyuRole } from '@/utils/auth'
 import {
   calcDistanceMeters,
@@ -30,7 +31,8 @@ import {
   usePatrolReports,
   usePatrolVisits,
   type PatrolCategory,
-  type PatrolCheckInRecord
+  type PatrolCheckInRecord,
+  type PatrolReportRecord
 } from '@/data/patrol-reports'
 import {
   BACKDROP_TRANSITION,
@@ -75,6 +77,72 @@ function formatDistance(meters: number): string {
   return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters} m`
 }
 
+function buildPatrolGroupSummary(rep: PatrolReportRecord): string {
+  const catLabel = PATROL_CATEGORY_BY_KEY[rep.category]?.moduleLabel ?? '巡店'
+  const failedItems = (rep.checklist ?? []).filter((c) => !c.passed && !c.notApplicable)
+  const redlineItems = failedItems.filter((c) => c.group.includes('企业红线'))
+
+  const lines: string[] = [
+    `【云阿蛮 · ${catLabel}总结】`,
+    `门店：${rep.storeName}`,
+    `日期：${rep.patrolDate} ｜ 督导：${rep.inspectorName}`
+  ]
+  if (rep.score !== undefined) {
+    lines.push(
+      redlineItems.length > 0
+        ? `综合得分：${rep.score} 分（触发 ${redlineItems.length} 项企业红线，总分归零）`
+        : failedItems.length > 0
+          ? `综合得分：${rep.score} 分（扣分/待整改 ${failedItems.length} 项）`
+          : `综合得分：${rep.score} 分（全项达标）`
+    )
+  }
+
+  if (failedItems.length > 0) {
+    lines.push('', '扣分及待整改明细：')
+    failedItems.forEach((item, idx) => {
+      const scoreTag =
+        item.group.includes('企业红线')
+          ? '红线违规'
+          : item.selectedScore !== undefined
+            ? `${item.selectedScore}分`
+            : '异常'
+      const notePart = item.note?.trim() ? `：${item.note.trim()}` : ''
+      lines.push(`${idx + 1}. [${item.group}] ${item.title}（${scoreTag}）${notePart}`)
+    })
+    lines.push('', '请店长对照以上明细及时整改落实，完成后在群内拍照反馈，辛苦配合！')
+  } else if (rep.issues?.trim()) {
+    lines.push('', '待整改明细：', rep.issues.trim(), '', '请店长及时跟进整改并在群内反馈！')
+  } else {
+    lines.push('', '本次巡检各项标准执行良好，无扣分项，请继续保持！')
+  }
+
+  return lines.join('\n')
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* fallback below */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export default function MobileInspectionPanel({
   accessRole,
   inspectorName,
@@ -98,7 +166,10 @@ export default function MobileInspectionPanel({
 
   const [activeModule, setActiveModule] = useState<PatrolCategory>('opening')
   const [viewMode, setViewMode] = useState<'work' | 'reports'>('work')
+  const [expandedSummaryId, setExpandedSummaryId] = useState<string | null>(null)
   const [searchKeyword, setSearchKeyword] = useState('')
+  const [remoteSearchStores, setRemoteSearchStores] = useState<PatrolStoreCardItem[]>([])
+  const [remoteSearching, setRemoteSearching] = useState(false)
 
   /* 巡检表单弹窗 */
   const [formTarget, setFormTarget] = useState<{
@@ -273,33 +344,106 @@ export default function MobileInspectionPanel({
     online: onlineStores.length
   }
 
+  /* 线下巡检 / 线上巡检：不展开全量门店，仅在用户输入关键字时向后端检索拉取 */
+  useEffect(() => {
+    if (activeModule === 'opening') {
+      setRemoteSearchStores([])
+      setRemoteSearching(false)
+      return
+    }
+    const kw = searchKeyword.trim()
+    if (!kw) {
+      setRemoteSearchStores([])
+      setRemoteSearching(false)
+      return
+    }
+    let cancelled = false
+    setRemoteSearching(true)
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await backendRequest<{
+          items: Array<{
+            id: string
+            name: string
+            status?: string
+            province?: string
+            city?: string
+            address?: string
+            lat?: number
+            lng?: number
+            checkInRadius?: number
+            regionalManager?: string
+          }>
+        }>(`/api/stores?keyword=${encodeURIComponent(kw)}&page=1&pageSize=20`)
+        if (cancelled) return
+        if (res?.ok && Array.isArray(res.data?.items)) {
+          const mapped: PatrolStoreCardItem[] = res.data.items
+            .filter((s) => s.status !== '闭店')
+            .map((s) => {
+              const localMatch = storeById.get(s.id)
+              const region =
+                [s.province, s.city].filter(Boolean).join(' · ') ||
+                [localMatch?.province, localMatch?.city].filter(Boolean).join(' · ') ||
+                '待完善区域'
+              return {
+                id: s.id,
+                name: s.name,
+                region,
+                address:
+                  s.address && s.address !== '-'
+                    ? s.address
+                    : localMatch?.address && localMatch.address !== '-'
+                      ? localMatch.address
+                      : region,
+                lat: s.lat ?? localMatch?.lat,
+                lng: s.lng ?? localMatch?.lng,
+                checkInRadius: s.checkInRadius ?? localMatch?.checkInRadius,
+                scheduledDate: todayIsoDate(),
+                supervisorName: s.regionalManager || localMatch?.regionalManager || undefined,
+                statusTag: s.status || localMatch?.status
+              }
+            })
+          setRemoteSearchStores(mapped)
+        } else {
+          setRemoteSearchStores([])
+        }
+      } catch {
+        if (!cancelled) setRemoteSearchStores([])
+      } finally {
+        if (!cancelled) setRemoteSearching(false)
+      }
+    }, 240)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [activeModule, searchKeyword, storeById])
+
   const currentList = useMemo(() => {
-    const raw =
-      activeModule === 'opening'
-        ? openingStores
-        : activeModule === 'offline'
-          ? offlineStores
-          : onlineStores
+    if (activeModule !== 'opening') {
+      return remoteSearchStores
+    }
     const q = searchKeyword.trim().toLowerCase()
-    if (!q) return raw
-    return raw.filter(
+    if (!q) return openingStores
+    return openingStores.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.region.toLowerCase().includes(q) ||
         s.address.toLowerCase().includes(q)
     )
-  }, [activeModule, openingStores, offlineStores, onlineStores, searchKeyword])
+  }, [activeModule, openingStores, remoteSearchStores, searchKeyword])
 
+  /* 移动端「已提交」仅展示当前账号本人提交的巡检记录 */
   const myReports = useMemo(() => {
-    if (isFullScope) return patrolReports
     const uname = (inspectorUsername ?? '').trim().toLowerCase()
     const dname = inspectorName.trim()
-    return patrolReports.filter(
-      (r) =>
-        (uname && r.inspectorUsername?.trim().toLowerCase() === uname) ||
-        r.inspectorName.trim() === dname
-    )
-  }, [patrolReports, isFullScope, inspectorUsername, inspectorName])
+    return patrolReports.filter((r) => {
+      if (r.inspectorUsername && uname) {
+        return r.inspectorUsername.trim().toLowerCase() === uname
+      }
+      return Boolean(dname && r.inspectorName.trim() === dname)
+    })
+  }, [patrolReports, inspectorUsername, inspectorName])
 
   if (accessRole === 'store_admin') {
     const matchedStore =
@@ -625,7 +769,11 @@ export default function MobileInspectionPanel({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveModule(cat.key)}
+                  onClick={() => {
+                  setActiveModule(cat.key)
+                  setSearchKeyword('')
+                  setRemoteSearchStores([])
+                }}
                   className={`relative flex items-center justify-center gap-1 rounded-[11px] py-2 text-[12.5px] font-semibold transition-colors active:scale-[0.985] ${
                     active ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-3)]'
                   }`}
@@ -650,8 +798,8 @@ export default function MobileInspectionPanel({
             })}
           </div>
 
-          {/* 搜索栏 */}
-          {currentList.length > 3 || searchKeyword ? (
+          {/* 搜索栏（线下巡检与线上巡检常驻搜索框，按需从后端拉取；开店巡检超过3家或搜索时显示） */}
+          {activeModule !== 'opening' || currentList.length > 3 || searchKeyword ? (
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ios-ink-3)]">
                 <Ico name="search" size={14} />
@@ -660,14 +808,27 @@ export default function MobileInspectionPanel({
                 type="search"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="搜索门店名称或城市…"
+                placeholder="输入门店名称或城市搜索…"
                 className="h-10 w-full rounded-2xl bg-[var(--ios-surface)] pr-3 pl-9 text-[13px] text-[var(--ios-ink)] placeholder:text-[var(--ios-ink-3)] focus:outline-none"
               />
             </div>
           ) : null}
 
           {/* 门店任务列表 */}
-          {currentList.length === 0 ? (
+          {activeModule !== 'opening' && !searchKeyword.trim() ? (
+            <div className="ios-card flex min-h-[200px] flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--ios-surface-2)] text-[var(--ios-orange)]">
+                <Ico name="search" size={20} />
+              </div>
+              <p className="text-[14px] font-semibold text-[var(--ios-ink)]">
+                搜索门店开始{activeModule === 'offline' ? '线下巡检' : '线上巡检'}
+              </p>
+            </div>
+          ) : activeModule !== 'opening' && remoteSearching ? (
+            <div className="ios-card flex min-h-[160px] items-center justify-center rounded-[22px] px-6 py-10 text-[13px] text-[var(--ios-ink-3)]">
+              正在检索门店…
+            </div>
+          ) : currentList.length === 0 ? (
             <div className="ios-card flex min-h-[220px] flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--ios-surface-2)] text-[var(--ios-orange)]">
                 <Ico name="store" size={20} />
@@ -675,9 +836,7 @@ export default function MobileInspectionPanel({
               <p className="text-[14px] font-semibold text-[var(--ios-ink)]">
                 {activeModule === 'opening'
                   ? '暂无分配给您的开店巡检门店'
-                  : activeModule === 'offline'
-                    ? '暂无待线下巡检门店'
-                    : '暂无可线上巡检门店'}
+                  : '未找到匹配门店'}
               </p>
             </div>
           ) : (
@@ -879,7 +1038,7 @@ export default function MobileInspectionPanel({
           )}
         </>
       ) : (
-        /* ==================== 已提交报告记录 ==================== */
+        /* ==================== 已提交报告记录（只读状态 + 一键总结复制群发话术） ==================== */
         <div className="space-y-3">
           {myReports.length === 0 ? (
             <div className="ios-card rounded-[22px] px-5 py-10 text-center text-[13px] text-[var(--ios-ink-3)]">
@@ -888,8 +1047,13 @@ export default function MobileInspectionPanel({
           ) : (
             myReports.map((rep) => {
               const cat = PATROL_CATEGORY_BY_KEY[rep.category]
+              const isSummaryOpen = expandedSummaryId === rep.id
+              const failedCount = (rep.checklist ?? []).filter(
+                (c) => !c.passed && !c.notApplicable
+              ).length
+              const summaryScript = isSummaryOpen ? buildPatrolGroupSummary(rep) : ''
               return (
-                <div key={rep.id} className="ios-card rounded-[20px] p-3.5 space-y-2">
+                <div key={rep.id} className="ios-card rounded-[20px] p-3.5 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -901,11 +1065,19 @@ export default function MobileInspectionPanel({
                         </h4>
                       </div>
                       <p className="mt-1 text-[11px] tabular-nums text-[var(--ios-ink-3)]">
-                        {rep.submittedAt} · 已同步至合规管理部 S8
+                        {rep.submittedAt} · 已读只读
                       </p>
                     </div>
                     {rep.score !== undefined ? (
-                      <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[12px] font-bold tabular-nums text-emerald-500">
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-bold tabular-nums ${
+                          rep.score >= 90
+                            ? 'bg-emerald-500/15 text-emerald-500'
+                            : rep.score >= 80
+                              ? 'bg-amber-500/15 text-amber-500'
+                              : 'bg-rose-500/15 text-rose-500'
+                        }`}
+                      >
                         {rep.score} 分
                       </span>
                     ) : null}
@@ -913,6 +1085,49 @@ export default function MobileInspectionPanel({
                   <p className="text-[12px] leading-relaxed text-[var(--ios-ink-2)]">
                     {rep.summary}
                   </p>
+
+                  {/* 底部操作栏：一键总结 */}
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--ios-border)] pt-2.5">
+                    <span className="text-[11px] tabular-nums text-[var(--ios-ink-3)]">
+                      {failedCount > 0 ? `扣分 / 异常 ${failedCount} 项` : '无扣分项'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSummaryId((prev) => (prev === rep.id ? null : rep.id))
+                      }
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold transition active:scale-95 ${
+                        isSummaryOpen
+                          ? 'bg-[var(--ios-surface-2)] text-[var(--ios-ink)]'
+                          : 'bg-[var(--primary,#4f46e5)]/14 text-[var(--primary,#4f46e5)]'
+                      }`}
+                    >
+                      <Ico name="file" size={12} />
+                      <span>{isSummaryOpen ? '收起总结' : '一键总结'}</span>
+                    </button>
+                  </div>
+
+                  {/* 展开的扣分总结与一键复制群发话术区 */}
+                  {isSummaryOpen ? (
+                    <div className="space-y-2.5 rounded-[14px] bg-[var(--ios-surface-2)] p-3">
+                      <pre className="whitespace-pre-wrap break-words font-sans text-[12px] leading-[1.6] text-[var(--ios-ink)] select-text">
+                        {summaryScript}
+                      </pre>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextToClipboard(summaryScript)
+                          onNotice?.(
+                            ok ? '已复制群发话术，可直接粘贴发群' : '复制失败，请长按上方文字手动复制'
+                          )
+                        }}
+                        className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-[11px] bg-[var(--primary,#4f46e5)] text-[12.5px] font-semibold text-white transition active:scale-[0.985]"
+                      >
+                        <Ico name="check" size={13} />
+                        <span>一键复制群发话术</span>
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               )
             })

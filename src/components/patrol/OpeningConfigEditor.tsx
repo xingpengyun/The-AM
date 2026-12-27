@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { GlassDeleteConfirmModal } from '@/components/patrol/GlassDeleteConfirmModal'
+import {
+  ItemPhotoScoreBadges,
+  ItemPhotoScoreControls,
+  type PhotoScoreFields
+} from '@/components/patrol/ItemPhotoScoreControls'
 import {
   DEFAULT_BASIC_ITEMS,
   DEFAULT_MATERIAL_ITEMS,
@@ -69,6 +75,16 @@ export function OpeningConfigEditor({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const [newDefaultText, setNewDefaultText] = useState('')
+  const [newPhotoScore, setNewPhotoScore] = useState<PhotoScoreFields>({
+    requirePhoto: false,
+    photoCount: 1,
+    scoreOptions: [0, -1, -2],
+    allowNotApplicable: true
+  })
+  const [pendingDelete, setPendingDelete] = useState<{
+    idx: number
+    item: OpeningCheckTemplateItem
+  } | null>(null)
 
   const effectiveSection =
     stageSections.find((s) => s.key === activeSectionKey) ?? stageSections[0]
@@ -111,7 +127,14 @@ export function OpeningConfigEditor({
       {
         id: `${effectiveSection.key}-${Date.now()}`,
         title: formattedTitle,
-        defaultText: newDefaultText.trim() || formattedTitle
+        defaultText: newDefaultText.trim() || formattedTitle,
+        requirePhoto: newPhotoScore.requirePhoto,
+        photoCount: newPhotoScore.requirePhoto ? (newPhotoScore.photoCount ?? 1) : 1,
+        scoreOptions:
+          newPhotoScore.scoreOptions && newPhotoScore.scoreOptions.length > 0
+            ? [...newPhotoScore.scoreOptions]
+            : undefined,
+        allowNotApplicable: newPhotoScore.allowNotApplicable
       }
     ])
     setNewTitle('')
@@ -152,7 +175,6 @@ export function OpeningConfigEditor({
         <div className="flex flex-wrap items-center gap-4">
           {stageSections.map((sec) => {
             const active = sec.key === effectiveSection.key
-            const count = openingSections[sec.key]?.length ?? sec.defaults.length
             return (
               <button
                 key={sec.key}
@@ -168,13 +190,6 @@ export function OpeningConfigEditor({
                 }`}
               >
                 <span>{sec.label}</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    active ? 'text-[var(--primary)]' : 'text-[var(--min-ink-3)]/70'
-                  }`}
-                >
-                  {count}
-                </span>
               </button>
             )
           })}
@@ -237,14 +252,14 @@ export function OpeningConfigEditor({
                     <button
                       type="button"
                       disabled={items.length <= 1}
-                      onClick={() => commit(items.filter((_, i) => i !== idx))}
+                      onClick={() => setPendingDelete({ idx, item })}
                       aria-label="删除"
                       className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
                     >
                       <Ico name="trash" size={13} />
                     </button>
                   </div>
-                  <div className="pl-8">
+                  <div className="space-y-2.5 pl-8">
                     <textarea
                       rows={Math.min(8, Math.max(2, item.defaultText.split('\n').length))}
                       value={item.defaultText}
@@ -258,6 +273,36 @@ export function OpeningConfigEditor({
                       placeholder="展开后的默认核查说明或标准内容"
                       className="block w-full resize-none rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 py-2 text-[12px] leading-relaxed text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
                     />
+                    <ItemPhotoScoreControls
+                      value={item}
+                      onChange={(patch) =>
+                        commit(
+                          items.map((row, i) => (i === idx ? { ...row, ...patch } : row))
+                        )
+                      }
+                      onCopyPrevious={
+                        idx > 0
+                          ? () => {
+                              const prev = items[idx - 1]
+                              if (!prev) return
+                              commit(
+                                items.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        scoreOptions: prev.scoreOptions
+                                          ? [...prev.scoreOptions]
+                                          : undefined,
+                                        allowNotApplicable: Boolean(prev.allowNotApplicable)
+                                      }
+                                    : row
+                                )
+                              )
+                              toast('已套用上一项打分设置', 'success')
+                            }
+                          : undefined
+                      }
+                    />
                   </div>
                 </div>
               ) : (
@@ -266,8 +311,16 @@ export function OpeningConfigEditor({
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1 text-left">
-                    <div className="text-[13px] font-semibold text-[var(--min-ink)]">
-                      {item.title}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--min-ink)]">
+                        {item.title}
+                      </span>
+                      <ItemPhotoScoreBadges
+                        requirePhoto={item.requirePhoto}
+                        photoCount={item.photoCount}
+                        scoreOptions={item.scoreOptions}
+                        allowNotApplicable={item.allowNotApplicable}
+                      />
                     </div>
                     <div className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-[var(--min-ink-3)]">
                       {item.defaultText}
@@ -303,7 +356,7 @@ export function OpeningConfigEditor({
                     <button
                       type="button"
                       disabled={items.length <= 1}
-                      onClick={() => commit(items.filter((_, i) => i !== idx))}
+                      onClick={() => setPendingDelete({ idx, item })}
                       aria-label="删除"
                       className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
                     >
@@ -317,15 +370,15 @@ export function OpeningConfigEditor({
         })}
       </div>
 
-      {/* 新增条目：与列表同一平面，顶部分割线区分 */}
-      <div className="space-y-2 border-t border-[var(--line-soft)] pt-3.5">
+      {/* 新增条目：浅灰独立容器 + 拍照与打分配置 */}
+      <div className="space-y-2.5 rounded-[14px] bg-[var(--neutral-1)] p-3.5 dark:bg-[#141416]">
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder={`新增「${effectiveSection.label}」检查项标题`}
-            className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 text-[12.5px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
+            className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
           />
           <button
             type="button"
@@ -347,9 +400,40 @@ export function OpeningConfigEditor({
             }
           }}
           placeholder="可选：填写展开后的默认说明内容"
-          className="h-9 w-full rounded-[9px] border border-[var(--neutral-6)] bg-transparent px-3 text-[12px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
+          className="h-9 w-full rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+        />
+        <ItemPhotoScoreControls
+          value={newPhotoScore}
+          onChange={setNewPhotoScore}
+          onCopyPrevious={
+            items.length > 0
+              ? () => {
+                  const last = items[items.length - 1]
+                  if (!last) return
+                  setNewPhotoScore((prev) => ({
+                    ...prev,
+                    scoreOptions: last.scoreOptions ? [...last.scoreOptions] : [],
+                    allowNotApplicable: Boolean(last.allowNotApplicable)
+                  }))
+                  toast('已套用上一项打分设置', 'success')
+                }
+              : undefined
+          }
         />
       </div>
+
+      <GlassDeleteConfirmModal
+        open={Boolean(pendingDelete)}
+        title="确认删除该检查项？"
+        itemLabel={pendingDelete?.item.title ?? ''}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          const targetIdx = pendingDelete.idx
+          commit(items.filter((_, i) => i !== targetIdx))
+          setPendingDelete(null)
+        }}
+      />
     </div>
   )
 }
