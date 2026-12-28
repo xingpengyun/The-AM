@@ -37,6 +37,7 @@ export default function MobileAdminLayout() {
 
   useEffect(() => {
     document.title = titleForMobileAdmin(location.pathname)
+    if (location.pathname.endsWith('/workbench')) return
     window.scrollTo(0, 0)
   }, [location.pathname])
 
@@ -45,7 +46,7 @@ export default function MobileAdminLayout() {
       vaul-drawer-wrapper=""
       style={{ overscrollBehaviorY: 'contain' }}
       className={cn(
-        'mobile-admin-shell relative min-h-[100dvh] w-full overflow-x-hidden [-webkit-tap-highlight-color:transparent]',
+        'mobile-admin-shell relative min-h-[100dvh] w-full overflow-x-clip [-webkit-tap-highlight-color:transparent]',
         isDark ? 'bg-[#080B14] text-[#F8FAFC]' : 'bg-[#EDF1F8] text-[#0F172A]'
       )}
     >

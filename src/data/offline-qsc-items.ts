@@ -12,6 +12,7 @@ export interface QscCheckItemDef {
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
   severity: QscSeverity
   deadline: string

@@ -1,16 +1,55 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
 import { departmentByKey, departments } from '@/data/org'
 import { usePatrolReports } from '@/data/patrol-reports'
-import { useStoresStore } from '@/data/stores'
+import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { useStores } from '@/services/taskRecordStore'
 import { allowedDepartmentsOf, canAccessModule, canAccessStores, getSession } from '@/utils/auth'
 
+const MobileStoreGeoCard = lazy(() => import('../components/MobileStoreGeoCard'))
+
 const WEEKDAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
+
+function parseStoreYm(raw?: string): string | null {
+  if (!raw) return null
+  const m = raw.trim().match(/^(\d{4})[-/](\d{1,2})/)
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  if (!Number.isFinite(y) || !Number.isFinite(mo) || mo < 1 || mo > 12) return null
+  return `${y}-${String(mo).padStart(2, '0')}`
+}
+
+function buildMobileStoreTrend(stores: StoreRecord[]) {
+  const openedByYm = new Map<string, number>()
+  const closedByYm = new Map<string, number>()
+  const ymSet = new Set<string>()
+  for (const s of stores) {
+    const oy = parseStoreYm(s.openedAt)
+    if (oy) {
+      openedByYm.set(oy, (openedByYm.get(oy) ?? 0) + 1)
+      ymSet.add(oy)
+    }
+    if (s.status === '闭店') {
+      const cy = parseStoreYm(s.openedAt)
+      if (cy) {
+        closedByYm.set(cy, (closedByYm.get(cy) ?? 0) + 1)
+        ymSet.add(cy)
+      }
+    }
+  }
+  const allYms = Array.from(ymSet).sort()
+  const latestYm = allYms[allYms.length - 1]
+  return {
+    latestOpened: latestYm ? (openedByYm.get(latestYm) ?? 0) : 0,
+    latestClosed: latestYm ? (closedByYm.get(latestYm) ?? 0) : 0,
+    latestLabel: latestYm?.slice(5) ? `${Number(latestYm.slice(5))}月` : '本月'
+  }
+}
 
 /**
  * Tab 1 总览（黑白 100% 同构 · Obsidian Glass × Porcelain Frost）
@@ -60,6 +99,8 @@ export default function MobileHomePage() {
       primaryDeptName: departmentByKey[primaryDept]?.short ?? '工作台'
     }
   }, [pipelineStores, storeRecords, patrolReports.length, isFullAccess, scope])
+
+  const trend = useMemo(() => buildMobileStoreTrend(storeRecords), [storeRecords])
 
   const displayName = session?.displayName ?? '伙伴'
 
@@ -314,13 +355,13 @@ export default function MobileHomePage() {
         </div>
       </section>
 
-      {/* 3. 双线发光波浪曲线（深浅双主题同构，精准调校对比度与光晕） */}
+      {/* 3. 双线发光波浪曲线（原版丝滑质感：电光蓝新增开店 + 珊瑚红闭店） */}
       <div className="-mx-4 overflow-hidden">
         <svg
           viewBox="0 0 390 98"
           fill="none"
           className="h-[92px] w-full"
-          aria-hidden="true"
+          aria-label="门店新增与闭店趋势曲线"
         >
           <defs>
             <linearGradient
@@ -377,7 +418,7 @@ export default function MobileHomePage() {
             strokeWidth="1.2"
           />
 
-          {/* 电光蓝主波浪 */}
+          {/* 电光蓝主波浪：新增开店 */}
           <path
             d="M0 64 C32 50, 52 28, 88 50 C122 72, 152 84, 188 44 C216 14, 242 30, 274 44"
             stroke="url(#homeBlueWave)"
@@ -385,7 +426,7 @@ export default function MobileHomePage() {
             strokeLinecap="round"
             filter="url(#waveGlowBlue)"
           />
-          {/* 珊瑚红辅波浪 */}
+          {/* 珊瑚红辅波浪：闭店 */}
           <path
             d="M0 76 C44 60, 76 68, 114 40 C154 14, 186 18, 218 46 C242 66, 256 68, 274 66"
             stroke="url(#homeRedWave)"
@@ -411,6 +452,22 @@ export default function MobileHomePage() {
             strokeWidth="2.2"
           />
         </svg>
+
+        {/* 双线实时数据摘要（新增 / 闭店） */}
+        <div className="mt-0.5 flex items-center justify-center gap-5 px-4 text-[11px] tabular-nums">
+          <span className={isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'}>
+            {trend.latestLabel}新增{' '}
+            <b className={isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]'}>
+              +{trend.latestOpened} 家
+            </b>
+          </span>
+          <span className={isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'}>
+            闭店{' '}
+            <b className={isDark ? 'text-[#FB7185]' : 'text-[#E11D48]'}>
+              {trend.latestClosed} 家
+            </b>
+          </span>
+        </div>
       </div>
 
       {/* 4. 4 格精简毛玻璃数据胶囊（替代卡通大色块） */}
@@ -439,6 +496,23 @@ export default function MobileHomePage() {
           </button>
         ))}
       </section>
+
+      {/* 4.5 移动端专属门店地理分布热力卡片（实时同步全门店数据，位于「我的核心业务」上方） */}
+      <Suspense
+        fallback={
+          <div
+            className={cn(
+              'flex h-[280px] items-center justify-center rounded-[26px] text-[12px]',
+              glassTile,
+              isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'
+            )}
+          >
+            正在加载门店地理分布…
+          </div>
+        }
+      >
+        <MobileStoreGeoCard />
+      </Suspense>
 
       {/* 5. 底部大圆角毛玻璃抽屉面板（黑白同构） */}
       <section

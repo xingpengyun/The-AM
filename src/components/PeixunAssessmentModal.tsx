@@ -415,9 +415,6 @@ export function PeixunAssessmentListSection({
         <div className="dept-rec-head">
           <div>
             <span className="dept-info-kicker">待考核结业提交</span>
-            <div className="dept-rec-sub">
-              培训最后一天到期后展示于此（共 {dueItems.length} 家待提交），提交培训时间、结果与个人成绩后自动归档至「全门店管理 → 培训信息」，原排期在时间线置灰保留（仅删除门店时自动移除）
-            </div>
           </div>
           <div className="dept-rec-tabs shrink-0">
             <span className="inline-flex shrink-0 whitespace-nowrap rounded-full bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)]">

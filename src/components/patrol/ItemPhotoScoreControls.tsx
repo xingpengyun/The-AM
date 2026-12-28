@@ -1,11 +1,13 @@
-import { useState } from 'react'
 import Ico from '@/components/Ico'
 import { toast } from '@/lib/toast'
+
+export type ScoreDisplayMode = 'score' | 'pass_fail'
 
 export interface PhotoScoreFields {
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: ScoreDisplayMode
   allowNotApplicable?: boolean
 }
 
@@ -14,10 +16,8 @@ export function formatScoreChip(v: number): string {
 }
 
 export function scoreChipClass(v: number): string {
-  if (v < 0) return 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-  if (v >= 3) return 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]'
-  if (v >= 2) return 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-  if (v > 0) return 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+  if (v < 0) return 'bg-rose-500/10 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400'
+  if (v > 0) return 'bg-[var(--primary)]/10 text-[var(--primary)]'
   return 'bg-[var(--neutral-3)] text-[var(--min-ink-2)] dark:bg-[#242428]'
 }
 
@@ -29,15 +29,62 @@ function parseScoreInput(raw: string): number | null {
   return Math.round(num * 10) / 10
 }
 
-function isNotApplicableKeyword(raw: string): boolean {
-  const s = raw.trim()
-  return s === '不适用' || s === '不合适' || s === '不适合' || s.toUpperCase() === 'N/A'
+/** 表格「拍照要求」列展示：克制单色质感徽章 + 品牌色相机图标 */
+export function PhotoRequirementBadge({
+  requirePhoto,
+  photoCount = 1
+}: {
+  requirePhoto?: boolean
+  photoCount?: number
+}) {
+  if (!requirePhoto) {
+    return <span className="text-[11.5px] font-medium text-[var(--min-ink-3)]">免拍照</span>
+  }
+  return (
+    <span className="inline-flex h-[26px] items-center gap-1.5 rounded-[8px] bg-[var(--neutral-1)] px-2.5 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)] dark:bg-white/[0.06]">
+      <Ico name="camera" size={11} className="text-[var(--primary)]" />
+      <span>{photoCount} 张</span>
+    </span>
+  )
+}
+
+export interface ScoreButtonBadgesProps {
+  scoreOptions?: number[]
+  scoreMode?: ScoreDisplayMode
+  allowNotApplicable?: boolean
+}
+
+/** 表格「打分按钮」列展示：一体化分段质感胶囊（品牌靛蓝「对」+ 玫瑰红「错」） */
+export function ScoreButtonBadges({ scoreOptions, allowNotApplicable }: ScoreButtonBadgesProps) {
+  const scores = scoreOptions ?? []
+  const hasScores = scores.length >= 2
+  const passVal = hasScores ? scores[0] : null
+  const failVal = hasScores ? scores[scores.length - 1] : null
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div className="inline-flex h-[26px] items-center rounded-[8px] bg-[var(--neutral-1)] p-[2px] font-mono text-[11px] font-semibold tabular-nums dark:bg-[#121215]">
+        <span className="inline-flex h-full items-center rounded-[6px] bg-[var(--surface)] px-2 text-[var(--primary)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:bg-[#25252c] dark:text-[#93A4FF] dark:shadow-none">
+          {passVal !== null ? `对 ${formatScoreChip(passVal)}` : '对'}
+        </span>
+        <span className="inline-flex h-full items-center px-2 text-rose-600/90 dark:text-rose-400">
+          {failVal !== null ? `错 ${formatScoreChip(failVal)}` : '错'}
+        </span>
+      </div>
+      {allowNotApplicable ? (
+        <span className="inline-flex h-[26px] items-center rounded-[8px] bg-[var(--neutral-1)] px-2 text-[11px] font-medium text-[var(--min-ink-3)] dark:bg-white/[0.05]">
+          不适用
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 export interface ItemPhotoScoreBadgesProps {
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: ScoreDisplayMode
   allowNotApplicable?: boolean
 }
 
@@ -48,29 +95,10 @@ export function ItemPhotoScoreBadges({
   scoreOptions,
   allowNotApplicable
 }: ItemPhotoScoreBadgesProps) {
-  const scores = scoreOptions ?? []
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {requirePhoto ? (
-        <span className="inline-flex items-center rounded-full bg-[var(--min-blue-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[var(--min-blue-ink)]">
-          拍照 {photoCount} 张
-        </span>
-      ) : (
-        <span className="text-[11px] text-[var(--min-ink-3)]">免拍照</span>
-      )}
-      {scores.map((s) => (
-        <span
-          key={s}
-          className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${scoreChipClass(s)}`}
-        >
-          {formatScoreChip(s)}
-        </span>
-      ))}
-      {allowNotApplicable ? (
-        <span className="rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-ink-2)] dark:bg-[#242428]">
-          不适用
-        </span>
-      ) : null}
+    <div className="flex flex-wrap items-center gap-2">
+      <PhotoRequirementBadge requirePhoto={requirePhoto} photoCount={photoCount} />
+      <ScoreButtonBadges scoreOptions={scoreOptions} allowNotApplicable={allowNotApplicable} />
     </div>
   )
 }
@@ -81,45 +109,42 @@ export interface ItemPhotoScoreControlsProps {
   onCopyPrevious?: () => void
 }
 
-/** 通用「需拍照 + 张数 + 打分按钮（正/0/负/不适用）+ 一键套用上一个打分」编辑条 */
+/** 极简统一的「需拍照 + 对/错按钮设分值 + 不适用」编辑条 */
 export function ItemPhotoScoreControls({
   value,
   onChange,
   onCopyPrevious
 }: ItemPhotoScoreControlsProps) {
-  const [draft, setDraft] = useState('')
   const needPhoto = Boolean(value.requirePhoto)
   const count = value.photoCount ?? 1
   const scores = value.scoreOptions ?? []
   const allowNA = Boolean(value.allowNotApplicable)
 
-  const handleAddScore = () => {
-    if (isNotApplicableKeyword(draft)) {
-      onChange({ ...value, allowNotApplicable: true })
-      setDraft('')
+  const passVal = scores.length >= 1 ? scores[0] : 1
+  const failVal = scores.length >= 2 ? scores[scores.length - 1] : 0
+
+  const updateScore = (which: 'pass' | 'fail', raw: string) => {
+    const num = parseScoreInput(raw)
+    if (num === null) return
+    const nextPass = which === 'pass' ? num : passVal
+    const nextFail = which === 'fail' ? num : failVal
+    if (nextPass === nextFail) {
+      toast('「对」和「错」的分值不能相同', 'warning')
       return
     }
-    const num = parseScoreInput(draft)
-    if (num === null) {
-      toast('请输入有效分值（如 -2、0、2）或「不适用」', 'warning')
-      return
-    }
-    if (scores.includes(num)) {
-      toast('该分值按钮已存在', 'warning')
-      return
-    }
+    const sorted = [nextPass, nextFail].sort((a, b) => b - a) as [number, number]
     onChange({
       ...value,
-      scoreOptions: [...scores, num].sort((a, b) => b - a)
+      scoreMode: 'pass_fail',
+      scoreOptions: sorted
     })
-    setDraft('')
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      {/* 拍照开关与张数 */}
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+      {/* 拍照设置 */}
       <div className="flex items-center gap-2">
-        <span className="text-[12px] font-semibold text-[var(--min-ink-2)]">需拍照</span>
+        <span className="text-[12px] font-medium text-[var(--min-ink-2)]">需拍照</span>
         <button
           type="button"
           role="switch"
@@ -131,7 +156,7 @@ export function ItemPhotoScoreControls({
               photoCount: !needPhoto ? count : value.photoCount
             })
           }
-          className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+          className={`relative inline-flex h-5.5 w-10 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
             needPhoto ? 'bg-[var(--primary)]' : 'bg-[var(--neutral-5)]'
           }`}
         >
@@ -143,21 +168,21 @@ export function ItemPhotoScoreControls({
         </button>
 
         {needPhoto ? (
-          <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--neutral-7)] bg-[var(--surface)] px-1 py-0.5 dark:bg-[#1f1f23]">
+          <div className="inline-flex h-7 items-center gap-0.5 rounded-[8px] bg-[var(--surface)] px-1 shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-[#1f1f24] dark:shadow-none">
             <button
               type="button"
               onClick={() => onChange({ ...value, photoCount: Math.max(1, count - 1) })}
-              className="grid h-6 w-6 place-items-center rounded-[6px] text-[13px] font-bold text-[var(--min-ink-2)] hover:bg-[var(--neutral-3)]"
+              className="grid h-5.5 w-5.5 cursor-pointer place-items-center rounded-[5px] text-[13px] font-bold text-[var(--min-ink-2)] transition hover:bg-[var(--neutral-3)]"
             >
               −
             </button>
-            <span className="min-w-[38px] text-center font-mono text-[12px] font-semibold tabular-nums text-[var(--min-ink)]">
+            <span className="min-w-[34px] text-center font-mono text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)]">
               {count} 张
             </span>
             <button
               type="button"
               onClick={() => onChange({ ...value, photoCount: Math.min(9, count + 1) })}
-              className="grid h-6 w-6 place-items-center rounded-[6px] text-[13px] font-bold text-[var(--min-ink-2)] hover:bg-[var(--neutral-3)]"
+              className="grid h-5.5 w-5.5 cursor-pointer place-items-center rounded-[5px] text-[13px] font-bold text-[var(--min-ink-2)] transition hover:bg-[var(--neutral-3)]"
             >
               +
             </button>
@@ -165,85 +190,58 @@ export function ItemPhotoScoreControls({
         ) : null}
       </div>
 
-      {/* 打分按钮设置 */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[12px] font-semibold text-[var(--min-ink-2)]">打分按钮</span>
-        {scores.map((s) => (
-          <span
-            key={s}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11.5px] font-bold tabular-nums ${scoreChipClass(s)}`}
-          >
-            <span>{formatScoreChip(s)}</span>
-            <button
-              type="button"
-              aria-label={`移除 ${s} 分`}
-              onClick={() =>
-                onChange({
-                  ...value,
-                  scoreOptions: scores.filter((x) => x !== s)
-                })
-              }
-              className="opacity-70 hover:opacity-100"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {allowNA ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--min-ink-2)] dark:bg-[#242428]">
-            <span>不适用</span>
-            <button
-              type="button"
-              aria-label="移除不适用"
-              onClick={() => onChange({ ...value, allowNotApplicable: false })}
-              className="opacity-70 hover:opacity-100"
-            >
-              ×
-            </button>
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onChange({ ...value, allowNotApplicable: true })}
-            className="inline-flex h-6 items-center gap-0.5 rounded-full border border-dashed border-[var(--neutral-7)] px-2 text-[11px] font-semibold text-[var(--min-ink-3)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
-          >
-            + 不适用
-          </button>
-        )}
+      {/* 对 / 错 按钮分值设置 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[12px] font-medium text-[var(--min-ink-2)]">打分按钮</span>
 
-        <div className="inline-flex items-center gap-1">
+        <label className="inline-flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--primary)]/10 pl-2.5 pr-2 text-[12px] font-semibold text-[var(--primary)]">
+          <span>对</span>
           <input
-            type="text"
-            inputMode="decimal"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                handleAddScore()
-              }
-            }}
-            placeholder="如 -2"
-            className="h-7 w-[64px] rounded-[7px] border border-[var(--neutral-8)] bg-[var(--surface)] px-2 font-mono text-[12px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none dark:bg-[#1f1f23]"
+            type="number"
+            step="0.5"
+            value={passVal}
+            aria-label="对得分"
+            onChange={(e) => updateScore('pass', e.target.value)}
+            className="h-5 w-[46px] rounded-[5px] bg-[var(--surface)] px-1 text-center font-mono text-[11.5px] font-bold tabular-nums text-[var(--min-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)] focus:outline-none dark:bg-[#141416] dark:shadow-none"
           />
+          <span className="text-[11px] opacity-80">分</span>
+        </label>
+
+        <label className="inline-flex h-7 items-center gap-1.5 rounded-[8px] bg-rose-500/10 pl-2.5 pr-2 text-[12px] font-semibold text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
+          <span>错</span>
+          <input
+            type="number"
+            step="0.5"
+            value={failVal}
+            aria-label="错得分"
+            onChange={(e) => updateScore('fail', e.target.value)}
+            className="h-5 w-[46px] rounded-[5px] bg-[var(--surface)] px-1 text-center font-mono text-[11.5px] font-bold tabular-nums text-[var(--min-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.06)] focus:outline-none dark:bg-[#141416] dark:shadow-none"
+          />
+          <span className="text-[11px] opacity-80">分</span>
+        </label>
+
+        <button
+          type="button"
+          onClick={() => onChange({ ...value, allowNotApplicable: !allowNA })}
+          className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-[8px] px-2.5 text-[11.5px] font-semibold transition active:scale-[0.98] ${
+            allowNA
+              ? 'bg-[var(--surface)] text-[var(--primary)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:bg-[#24242a]'
+              : 'bg-[var(--neutral-3)]/70 text-[var(--min-ink-3)] hover:text-[var(--min-ink)] dark:bg-[#242428]'
+          }`}
+        >
+          {allowNA ? <Ico name="check" size={11} /> : null}
+          <span>不适用</span>
+        </button>
+
+        {onCopyPrevious ? (
           <button
             type="button"
-            onClick={handleAddScore}
-            className="inline-flex h-7 items-center gap-0.5 rounded-[7px] bg-[var(--neutral-3)] px-2 text-[11.5px] font-semibold text-[var(--min-ink)] transition hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] dark:bg-[#242428]"
+            onClick={onCopyPrevious}
+            className="inline-flex h-7 cursor-pointer items-center rounded-[8px] px-2 text-[11.5px] font-medium text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--primary)] active:scale-[0.98]"
           >
-            <Ico name="plus" size={11} />
-            <span>打分</span>
+            套用上一项
           </button>
-          {onCopyPrevious ? (
-            <button
-              type="button"
-              onClick={onCopyPrevious}
-              className="inline-flex h-7 items-center rounded-[7px] bg-[var(--primary)]/10 px-2.5 text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] active:scale-[0.98]"
-            >
-              一键套用上一个打分
-            </button>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   )

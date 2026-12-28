@@ -231,7 +231,7 @@ export default function MobileWorkbenchView() {
   return (
     <div
       className={cn(
-        'relative min-h-[100dvh] w-full overflow-x-hidden',
+        'relative min-h-[100dvh] w-full overflow-x-clip',
         isDark ? 'bg-[#09090b] text-white' : 'bg-white text-[#24252C]'
       )}
     >

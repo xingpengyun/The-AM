@@ -4,7 +4,6 @@ import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
-import { canAccessStores, getSession } from '@/utils/auth'
 import { cn } from '@/lib/utils'
 import MobileBottomSheet from './MobileBottomSheet'
 import { setMobileQuickShortcut, useMobileQuickShortcut } from '../shortcut'
@@ -26,8 +25,6 @@ export default function MobileAdminTabBar() {
   const location = useLocation()
   const navigate = useNavigate()
   const isDark = useWorkspaceTheme() === 'dark'
-  const session = getSession()
-  const showStores = canAccessStores(session)
   const { activeKey: shortcutKey, activeOption, options: shortcutOptions } = useMobileQuickShortcut()
 
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -60,10 +57,10 @@ export default function MobileAdminTabBar() {
     },
     {
       key: 'list',
-      label: showStores ? '门店' : '待办',
+      label: '待办',
       to: '/m-admin/list',
-      icon: showStores ? 'store' : 'inbox',
-      match: (p) => p.startsWith('/m-admin/list') || p.startsWith('/stores')
+      icon: 'inbox',
+      match: (p) => p.startsWith('/m-admin/list')
     },
     {
       key: 'profile',

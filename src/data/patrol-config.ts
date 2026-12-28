@@ -38,6 +38,7 @@ export interface OpeningCheckTemplateItem {
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
 }
 
@@ -47,6 +48,7 @@ export interface SpecialFocusDishDef {
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
 }
 
@@ -151,6 +153,8 @@ export interface PatrolTemplateItem {
   photoCount?: number
   /** 可选打分按钮（支持正分、0 分与负分，如 [0, -1, -2]） */
   scoreOptions?: number[]
+  /** 打分方式：纯打分按钮 或 对错按钮（可设分值） */
+  scoreMode?: 'score' | 'pass_fail'
   /** 是否允许门店选择「不适用」（免拍照、不计分） */
   allowNotApplicable?: boolean
 }
@@ -346,6 +350,9 @@ function sanitizeItems(
       ...(typeof r.requirePhoto === 'boolean' ? { requirePhoto: r.requirePhoto } : {}),
       ...(rawPhotoCount !== undefined ? { photoCount: rawPhotoCount } : {}),
       ...(rawScores && rawScores.length > 0 ? { scoreOptions: rawScores } : {}),
+      ...(r.scoreMode === 'score' || r.scoreMode === 'pass_fail'
+        ? { scoreMode: r.scoreMode }
+        : {}),
       ...(typeof r.allowNotApplicable === 'boolean'
         ? { allowNotApplicable: r.allowNotApplicable }
         : {})
@@ -600,6 +607,7 @@ export function buildChecklistFromConfig(
     ...(item.scoreOptions && item.scoreOptions.length > 0
       ? { scoreOptions: [...item.scoreOptions] }
       : {}),
+    ...(item.scoreMode ? { scoreMode: item.scoreMode } : {}),
     ...(item.allowNotApplicable ? { allowNotApplicable: true } : {})
   }))
 }

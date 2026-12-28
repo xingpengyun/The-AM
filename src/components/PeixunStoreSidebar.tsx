@@ -283,6 +283,9 @@ export function PeixunStoreSidebar({
     )
 
     return trainingStores.filter((lane) => {
+      if (lane.id.startsWith('sup-admin-') || lane.managerName === '系统管理员') {
+        return true
+      }
       if (lane.name.trim() === mgr || (lane.managerName ?? '').trim() === mgr) {
         return true
       }

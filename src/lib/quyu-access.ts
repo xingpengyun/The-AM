@@ -11,6 +11,7 @@ import { normalizeProvinceName } from '@/data/china-regions'
 import type { PeixunGanttItem, PeixunGanttTone, PeixunTrainingStore } from '@/data/peixun-gantt'
 import type { StoreRecord } from '@/data/stores'
 import {
+  listAccounts,
   listQuyuAccounts,
   resolveQuyuRole,
   type AccountSummary,
@@ -82,7 +83,15 @@ export function buildSyncedQuyuLanes(
   const activeMembers = quyuAccounts.filter(
     (a) => a.role === 'region_admin' || a.role === 'staff'
   )
-  if (activeMembers.length === 0) return []
+  const activeAdmins = listAccounts().filter(
+    (a) => a.role === 'admin' && a.permission === 'active'
+  )
+  const seenUsernames = new Set(activeMembers.map((a) => a.username.toLowerCase()))
+  const mergedMembers = [
+    ...activeMembers,
+    ...activeAdmins.filter((a) => !seenUsernames.has(a.username.toLowerCase()))
+  ]
+  if (mergedMembers.length === 0) return []
 
   const existingByUsername = new Map<string, PeixunTrainingStore>()
   const existingByName = new Map<string, PeixunTrainingStore>()
@@ -95,6 +104,9 @@ export function buildSyncedQuyuLanes(
   }
 
   const resolveAccManagerName = (acc: AccountSummary): string => {
+    if (acc.role === 'admin') {
+      return ''
+    }
     if (acc.role === 'region_admin' || acc.quyuRole === 'regional_manager') {
       return acc.displayName.trim()
     }
@@ -105,8 +117,11 @@ export function buildSyncedQuyuLanes(
     return ''
   }
 
-  // 区域管理本人优先，再按归属区域管理分组排列下属区域督导
-  const sorted = [...activeMembers].sort((a, b) => {
+  // 区域管理本人优先，再按归属区域管理分组排列下属区域督导，系统管理员置顶/独立可用
+  const sorted = [...mergedMembers].sort((a, b) => {
+    const aIsAdmin = a.role === 'admin' ? 0 : 1
+    const bIsAdmin = b.role === 'admin' ? 0 : 1
+    if (aIsAdmin !== bIsAdmin) return aIsAdmin - bIsAdmin
     const aMgr = resolveAccManagerName(a) || 'zzz'
     const bMgr = resolveAccManagerName(b) || 'zzz'
     const mgrCmp = aMgr.localeCompare(bMgr, 'zh-CN')
@@ -121,15 +136,24 @@ export function buildSyncedQuyuLanes(
     const existing =
       existingByUsername.get(acc.username.toLowerCase()) ??
       existingByName.get(acc.displayName.trim())
+    const isAdmin = acc.role === 'admin'
     const isManager = acc.role === 'region_admin' || acc.quyuRole === 'regional_manager'
     const resolvedMgr = resolveAccManagerName(acc)
-    const managerName = isManager
-      ? acc.displayName.trim()
-      : resolvedMgr || existing?.managerName
+    const managerName = isAdmin
+      ? '系统管理员'
+      : isManager
+        ? acc.displayName.trim()
+        : resolvedMgr || existing?.managerName
     return {
-      id: existing?.id ?? (isManager ? `sup-mgr-${acc.username}` : `sup-${acc.username}`),
+      id:
+        existing?.id ??
+        (isAdmin
+          ? `sup-admin-${acc.username}`
+          : isManager
+            ? `sup-mgr-${acc.username}`
+            : `sup-${acc.username}`),
       name: acc.displayName.trim(),
-      capacity: 2,
+      capacity: isAdmin ? 5 : 2,
       tone: existing?.tone ?? SYNC_LANE_TONES[idx % SYNC_LANE_TONES.length],
       managerName: managerName || undefined,
       supervisorUsername: acc.username
@@ -464,12 +488,14 @@ export function resolveQuyuAccessContext(params: {
     }
   }
 
-  // 默认：部门管理全部权限视图（若左侧选中了某家门店且该门店归属某位区域管理，右侧聚焦展示该区域管理本人及名下成员）
+  // 默认：部门管理全部权限视图（若左侧选中了某家门店且该门店归属某位区域管理，右侧聚焦展示该区域管理本人、名下成员及系统管理员）
   const focusMgr = normalizeName(options?.selectedStoreManagerName)
   const scopedLanes =
     focusMgr && focusMgr !== '-'
       ? orderedLanes.filter(
           (lane) =>
+            lane.id.startsWith('sup-admin-') ||
+            lane.managerName === '系统管理员' ||
             lane.name.trim() === focusMgr ||
             resolveLaneManagerName(lane, accountByUsername, accountByName, managerAccounts) ===
               focusMgr

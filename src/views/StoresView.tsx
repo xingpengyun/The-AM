@@ -331,6 +331,58 @@ function statusPillActiveClass(status: StoreStatus): string {
   return 'border-[var(--candy-sakura-ink)]/35 bg-[var(--candy-sakura)] text-[var(--candy-sakura-ink)]'
 }
 
+function StoreMobilePrepProgress({ store }: { store: StoreRecord }) {
+  const progress = useKefuStoreProgress(store.status === '筹备中' ? store : null)
+  if (!progress) return null
+  const reachedColors = progress.steps
+    .filter((s) => s.done || s.isCurrent)
+    .map((s) => s.color)
+  const gradientBg =
+    reachedColors.length >= 2
+      ? `linear-gradient(90deg, ${reachedColors.join(', ')})`
+      : progress.stageColor
+
+  return (
+    <div className="mt-3.5 rounded-[14px] bg-black/[0.03] px-3 py-2.5 dark:bg-white/[0.045]">
+      <div className="flex items-center justify-between gap-2 text-[11.5px]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="shrink-0 font-semibold tracking-[-0.01em]"
+            style={{ color: progress.stagePillInk }}
+          >
+            {progress.currentStage}
+          </span>
+          {progress.currentTaskTitle ? (
+            <span className="truncate text-[11px] text-[var(--min-ink-3)]">
+              · {progress.currentTaskTitle}
+            </span>
+          ) : null}
+        </div>
+        <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
+          {progress.doneCount}/{progress.totalCount} · {progress.pct}%
+        </span>
+      </div>
+      <div
+        className="mt-2 h-[6px] w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.10]"
+        role="progressbar"
+        aria-valuenow={progress.pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        {progress.pct > 0 ? (
+          <div
+            className="h-full rounded-full transition-all duration-500 ease-out"
+            style={{
+              width: `${progress.pct}%`,
+              background: gradientBg
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 function StoreRowPrepProgress({ store }: { store: StoreRecord }) {
   const progress = useKefuStoreProgress(store.status === '筹备中' ? store : null)
   if (!progress) return null
@@ -1356,6 +1408,9 @@ export default function StoresView() {
                       {store.status}
                     </Badge>
                   </div>
+
+                  {/* 筹备中门店：移动端完整筹备进度条（阶段 + 当前待办 + 渐变进度条 + 完成率） */}
+                  <StoreMobilePrepProgress store={store} />
 
                   {/* 精简核心元信息（最多展示 2 项关键标签，去掉冗余标签墙） */}
                   {store.cooperationMode || store.warehouse ? (

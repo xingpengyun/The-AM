@@ -18,6 +18,8 @@ export interface QuyuRoleBarProps {
   onManagerFilterLaneIdChange: (laneId: string) => void
   allLanesForPicker: Array<{ id: string; name: string; managerName?: string }>
   scheduledStoreCount: number
+  /** schedule: 行程管理模式（显示门店/已排/待排统计）；self_check: 门店自检模式（仅显示视角与切换器） */
+  mode?: 'schedule' | 'self_check'
 }
 
 type OpenMenuKind = 'manager' | 'supervisor' | null
@@ -39,7 +41,8 @@ export function QuyuRoleBar({
   managerFilterLaneId,
   onManagerFilterLaneIdChange,
   allLanesForPicker,
-  scheduledStoreCount
+  scheduledStoreCount,
+  mode = 'schedule'
 }: QuyuRoleBarProps) {
   const totalStores = access.visiblePreparingStores.length
   const pendingCount = Math.max(0, totalStores - scheduledStoreCount)
@@ -177,22 +180,24 @@ export function QuyuRoleBar({
       </div>
 
       <div className="quyu-role-right">
-        <div className="quyu-role-metrics" aria-label="当前可见范围统计">
-          <span className="quyu-metric-chip">
-            门店 <b>{totalStores}</b>
-          </span>
-          <span className="quyu-metric-chip is-mint">
-            已排 <b>{scheduledStoreCount}</b>
-          </span>
-          {!access.readOnly ? (
-            <span className="quyu-metric-chip is-amber">
-              待排 <b>{pendingCount}</b>
+        {mode === 'schedule' ? (
+          <div className="quyu-role-metrics" aria-label="当前可见范围统计">
+            <span className="quyu-metric-chip">
+              门店 <b>{totalStores}</b>
             </span>
-          ) : null}
-          <span className="quyu-metric-chip">
-            成员 <b>{access.visibleLanes.length}</b>
-          </span>
-        </div>
+            <span className="quyu-metric-chip is-mint">
+              已排 <b>{scheduledStoreCount}</b>
+            </span>
+            {!access.readOnly ? (
+              <span className="quyu-metric-chip is-amber">
+                待排 <b>{pendingCount}</b>
+              </span>
+            ) : null}
+            <span className="quyu-metric-chip">
+              成员 <b>{access.visibleLanes.length}</b>
+            </span>
+          </div>
+        ) : null}
 
         {/* 部门管理专属：三级视角切换（下拉弹层浮起，不改变顶栏布局宽度） */}
         {access.canSwitchPerspective ? (

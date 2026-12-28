@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { flushCloudSyncNow } from '@/api/cloud-sync'
 import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import { StaffEditModal } from '@/components/StaffEditModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,7 +71,11 @@ export default function TrainingView() {
   const [staffKeyword, setStaffKeyword] = useState('')
   const [staffStatusFilter, setStaffStatusFilter] = useState<StaffFilterStatus>('all')
   const [staffStoreFilter, setStaffStoreFilter] = useState<string>('all')
-  const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null)
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
+  const editingStaff = useMemo(
+    () => (editingStaffId ? staffAccounts.find((s) => s.id === editingStaffId) ?? null : null),
+    [editingStaffId, staffAccounts]
+  )
 
   const [formStoreId, setFormStoreId] = useState('')
   const [formCompanyUsername, setFormCompanyUsername] = useState('')
@@ -315,7 +320,7 @@ export default function TrainingView() {
       return
     }
     if (deleteStoreStaffAccount(staff.id)) {
-      setConfirmDeleteStaffId(null)
+      setEditingStaffId(null)
       if (selectedStaffId === staff.id) {
         setSelectedStaffId('')
       }
@@ -323,13 +328,18 @@ export default function TrainingView() {
     }
   }
 
-  function goToTrainingForStaff(staff: StoreStaffAccount): void {
-    setSelectedStaffId(staff.id)
-    setNewStoreId(staff.storeId)
-    setNewTrainee(staff.name)
-    setNewRole(staff.role)
-    setSection('training')
-    setTab('courses')
+  function handleChangeStaffRole(
+    staff: StoreStaffAccount,
+    nextRole: StoreStaffAccount['role']
+  ): void {
+    if (!canHqManage) {
+      toast('仅总部管理员可调整门店员工职位', 'warning')
+      return
+    }
+    if (nextRole === staff.role) return
+    setStoreStaffRole(staff.id, nextRole, operatorName)
+    void flushCloudSyncNow()
+    toast(`已将「${staff.name}」职位调整为「${nextRole}」`, 'success')
   }
 
   function handleAssignTask(e: FormEvent<HTMLFormElement>): void {
@@ -596,104 +606,15 @@ export default function TrainingView() {
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            {staff.storeId !== COMPANY_STAFF_STORE_ID ? (
-                              <div className="w-[96px]">
-                                <HandoverSelect
-                                  size="sm"
-                                  ariaLabel={`调整${staff.name}职位`}
-                                  disabled={!canHqManage}
-                                  value={staff.role}
-                                  options={[
-                                    { value: '店员', label: '店员' },
-                                    { value: '店长', label: '店长' },
-                                    { value: '加盟商', label: '加盟商' }
-                                  ]}
-                                  onChange={(val) => {
-                                    if (!canHqManage) {
-                                      toast('仅总部管理员可调整门店员工职位', 'warning')
-                                      return
-                                    }
-                                    const nextRole = val as StoreStaffAccount['role']
-                                    if (nextRole === staff.role) return
-                                    setStoreStaffRole(staff.id, nextRole, operatorName)
-                                    void flushCloudSyncNow()
-                                    toast(
-                                      `已将「${staff.name}」职位调整为「${nextRole}」`,
-                                      'success'
-                                    )
-                                  }}
-                                />
-                              </div>
-                            ) : null}
-
-                            {staff.status !== 'active' ? (
-                              <Button
-                                size="sm"
-                                disabled={!canHqManage}
-                                onClick={() => handleActivateStaff(staff)}
-                              >
-                                <Ico name="check" size={13} />
-                                总部开通并授权 SOP
-                              </Button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={!canHqManage}
-                                  className="min-pill-btn"
-                                  onClick={() => handleToggleSopAccess(staff)}
-                                >
-                                  {staff.canViewSop ? '关闭 SOP 权限' : '开通 SOP 权限'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="min-pill-btn inline-flex items-center gap-1"
-                                  onClick={() => goToTrainingForStaff(staff)}
-                                >
-                                  <Ico name="book" size={12} />
-                                  去加盟商培训
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!canHqManage}
-                                  className="min-pill-btn text-[var(--min-coral-ink)]"
-                                  onClick={() => handleToggleStaffStatus(staff)}
-                                >
-                                  停用
-                                </button>
-                              </>
-                            )}
-
-                            {confirmDeleteStaffId === staff.id ? (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={!canHqManage}
-                                  className="min-pill-btn bg-[var(--min-coral-soft)] font-semibold text-[var(--min-coral-ink)]"
-                                  onClick={() => handleConfirmDeleteStaff(staff)}
-                                >
-                                  确认删除
-                                </button>
-                                <button
-                                  type="button"
-                                  className="min-pill-btn"
-                                  onClick={() => setConfirmDeleteStaffId(null)}
-                                >
-                                  取消
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={!canHqManage}
-                                className="min-pill-btn inline-flex items-center gap-1 text-[var(--min-coral-ink)]"
-                                onClick={() => setConfirmDeleteStaffId(staff.id)}
-                              >
-                                <Ico name="trash" size={12} />
-                                删除
-                              </button>
-                            )}
+                          <div className="flex shrink-0 items-center">
+                            <button
+                              type="button"
+                              className="min-pill-btn inline-flex items-center gap-1.5"
+                              onClick={() => setEditingStaffId(staff.id)}
+                            >
+                              <Ico name="sliders" size={12} />
+                              编辑
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -1488,6 +1409,17 @@ export default function TrainingView() {
           )}
         </>
       )}
+
+      <StaffEditModal
+        staff={editingStaff}
+        canHqManage={canHqManage}
+        onClose={() => setEditingStaffId(null)}
+        onChangeRole={handleChangeStaffRole}
+        onActivate={handleActivateStaff}
+        onToggleSop={handleToggleSopAccess}
+        onToggleStatus={handleToggleStaffStatus}
+        onDelete={handleConfirmDeleteStaff}
+      />
     </div>
   )
 }

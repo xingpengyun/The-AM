@@ -13,11 +13,14 @@ import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTa
 import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
 import { ParticleLoader } from '@/components/ParticleLoader'
 import { ComplianceSelfCheckBoard } from '@/components/patrol/ComplianceSelfCheckBoard'
+import { SelfCheckSubmissionMatrix } from '@/components/patrol/SelfCheckSubmissionMatrix'
 import {
   PATROL_CATEGORIES,
   useScopedPatrolReportCounts,
-  type PatrolCategory
+  type PatrolCategory,
+  type PatrolReportRecord
 } from '@/data/patrol-reports'
+import { normalizeProvinceName } from '@/data/china-regions'
 import { PeixunAssessmentListSection } from '@/components/PeixunAssessmentModal'
 import { QuyuIdleStaffSection } from '@/components/QuyuIdleStaffSection'
 import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
@@ -75,6 +78,7 @@ import {
   getSession,
   isAdminOnlyTask,
   isAnyAdmin,
+  listQuyuAccounts,
   subscribeAccountsChanged
 } from '@/utils/auth'
 import type { StandardTask, TaskStatus } from '@/types/domain'
@@ -619,6 +623,114 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     () => dept?.key === 'quyu' && stageQuery === 'self_check'
   )
   const isQuyuSelfCheckBoard = dept?.key === 'quyu' && quyuSelfCheckActive
+
+  /* 区域运营部「门店自检」联动右上角视角切换（切到区域管理/区域督导时实时过滤对应区域自检数据） */
+  const quyuSelfCheckScopeOverride = useMemo(() => {
+    if (dept?.key !== 'quyu' || !quyuAccess?.isPreviewingSubordinate) return undefined
+    const storeById = new Map(allStores.map((s) => [s.id, s]))
+    const storeByName = new Map(allStores.map((s) => [s.name, s]))
+    const quyuAccounts = listQuyuAccounts()
+
+    const matchesByManagerAndProvinces = (
+      r: PatrolReportRecord,
+      managerNames: Set<string>,
+      provinces: Set<string>
+    ): boolean => {
+      const s =
+        (r.storeId ? storeById.get(r.storeId) : undefined) ??
+        (r.storeName ? storeByName.get(r.storeName) : undefined)
+      if (s) {
+        const rm = s.regionalManager?.trim()
+        if (rm && managerNames.has(rm)) return true
+        if (provinces.size > 0 && s.province && provinces.has(normalizeProvinceName(s.province))) {
+          return true
+        }
+        return false
+      }
+      if (r.region && provinces.size > 0) {
+        const normRegion = normalizeProvinceName(r.region)
+        for (const p of provinces) {
+          if (normRegion.includes(p)) return true
+        }
+      }
+      return false
+    }
+
+    if (quyuPerspective === 'manager') {
+      const targetMgr = (quyuManagerName || quyuAccess.managerOptions[0] || '').trim()
+      const mgrAcc = quyuAccounts.find((a) => a.displayName.trim() === targetMgr)
+      const provs = new Set(
+        (mgrAcc?.managedProvinces ?? []).map(normalizeProvinceName).filter(Boolean)
+      )
+      const mgrNames = new Set(targetMgr ? [targetMgr] : [])
+      return {
+        label: `区域管理 · ${targetMgr || '未指定'}`,
+        matchesSelfCheck: (r: PatrolReportRecord) =>
+          matchesByManagerAndProvinces(r, mgrNames, provs),
+        matchesStore: (s: (typeof allStores)[number]) => {
+          const rm = s.regionalManager?.trim()
+          if (rm && mgrNames.has(rm)) return true
+          return Boolean(
+            provs.size > 0 && s.province && provs.has(normalizeProvinceName(s.province))
+          )
+        }
+      }
+    }
+
+    if (quyuPerspective === 'supervisor') {
+      const targetLane =
+        quyuSupervisors.find((l) => l.id === quyuSupervisorLaneId) ?? quyuSupervisors[0]
+      const supName = targetLane?.name?.trim() || ''
+      const supUser = targetLane?.supervisorUsername?.trim().toLowerCase() || ''
+      const supAcc = quyuAccounts.find(
+        (a) =>
+          (supUser && a.username.trim().toLowerCase() === supUser) ||
+          (supName && a.displayName.trim() === supName)
+      )
+      const mgrAcc = supAcc?.managerUsername
+        ? quyuAccounts.find(
+            (a) => a.username.trim().toLowerCase() === supAcc.managerUsername!.trim().toLowerCase()
+          )
+        : targetLane?.managerName
+          ? quyuAccounts.find((a) => a.displayName.trim() === targetLane.managerName!.trim())
+          : undefined
+      const provs = new Set(
+        [...(supAcc?.managedProvinces ?? []), ...(mgrAcc?.managedProvinces ?? [])]
+          .map(normalizeProvinceName)
+          .filter(Boolean)
+      )
+      const mgrNames = new Set(
+        [mgrAcc?.displayName?.trim(), targetLane?.managerName?.trim(), supName].filter(
+          (v): v is string => Boolean(v)
+        )
+      )
+      return {
+        label: `区域督导 · ${supName || '未指定'}`,
+        matchesSelfCheck: (r: PatrolReportRecord) => {
+          if (supUser && r.inspectorUsername?.trim().toLowerCase() === supUser) return true
+          if (supName && r.inspectorName?.trim() === supName) return true
+          return matchesByManagerAndProvinces(r, mgrNames, provs)
+        },
+        matchesStore: (s: (typeof allStores)[number]) => {
+          const rm = s.regionalManager?.trim()
+          if (rm && mgrNames.has(rm)) return true
+          return Boolean(
+            provs.size > 0 && s.province && provs.has(normalizeProvinceName(s.province))
+          )
+        }
+      }
+    }
+
+    return undefined
+  }, [
+    dept?.key,
+    quyuAccess,
+    quyuPerspective,
+    quyuManagerName,
+    quyuSupervisorLaneId,
+    quyuSupervisors,
+    allStores
+  ])
 
   useEffect(() => {
     setQuyuSelfCheckActive(dept?.key === 'quyu' && stageQuery === 'self_check')
@@ -1190,39 +1302,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               <DeptSnowDrift />
               <div className="min-dept-header-row">
                 <h1 className="min-dept-title">{dept?.name}</h1>
-                {dept?.key === 'quyu' && quyuAccess ? (
-                  <QuyuRoleBar
-                    access={quyuAccess}
-                    perspective={quyuPerspective}
-                    onPerspectiveChange={(next) => {
-                      setQuyuPerspective(next)
-                      setSelectedPeixunStoreId(null)
-                      if (next === 'manager' && !quyuManagerName && quyuAccess.managerOptions[0]) {
-                        setQuyuManagerName(quyuAccess.managerOptions[0])
-                      }
-                      if (next === 'supervisor' && !quyuSupervisorLaneId && quyuSupervisors[0]) {
-                        setQuyuSupervisorLaneId(quyuSupervisors[0].id)
-                      }
-                    }}
-                    selectedManagerName={quyuManagerName}
-                    onSelectManagerName={(name) => {
-                      setQuyuManagerName(name)
-                      setSelectedPeixunStoreId(null)
-                    }}
-                    selectedSupervisorLaneId={quyuSupervisorLaneId}
-                    onSelectSupervisorLaneId={(laneId) => {
-                      setQuyuSupervisorLaneId(laneId)
-                      setSelectedPeixunStoreId(null)
-                    }}
-                    managerFilterLaneId={quyuManagerFilterLaneId}
-                    onManagerFilterLaneIdChange={setQuyuManagerFilterLaneId}
-                    allLanesForPicker={quyuSupervisors}
-                    scheduledStoreCount={quyuScheduledStoreCount}
-                  />
-                ) : null}
               </div>
 
-              <div className="min-dept-tabs" role="tablist" aria-label="部门功能切换">
+              <div className="min-dept-tabs-bar">
+                <div className="min-dept-tabs" role="tablist" aria-label="部门功能切换">
                 {(() => {
                   const selfCheckTab =
                     dept?.key === 'quyu' ? (
@@ -1296,13 +1379,54 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     ...stageTabs.slice(otherIdx)
                   ]
                 })()}
+                </div>
+
+                {dept?.key === 'quyu' &&
+                quyuAccess &&
+                (isQuyuSupervisorView || isQuyuSelfCheckBoard) ? (
+                  <QuyuRoleBar
+                    mode={isQuyuSelfCheckBoard ? 'self_check' : 'schedule'}
+                    access={quyuAccess}
+                    perspective={quyuPerspective}
+                    onPerspectiveChange={(next) => {
+                      setQuyuPerspective(next)
+                      setSelectedPeixunStoreId(null)
+                      if (next === 'manager' && !quyuManagerName && quyuAccess.managerOptions[0]) {
+                        setQuyuManagerName(quyuAccess.managerOptions[0])
+                      }
+                      if (next === 'supervisor' && !quyuSupervisorLaneId && quyuSupervisors[0]) {
+                        setQuyuSupervisorLaneId(quyuSupervisors[0].id)
+                      }
+                    }}
+                    selectedManagerName={quyuManagerName}
+                    onSelectManagerName={(name) => {
+                      setQuyuManagerName(name)
+                      setSelectedPeixunStoreId(null)
+                    }}
+                    selectedSupervisorLaneId={quyuSupervisorLaneId}
+                    onSelectSupervisorLaneId={(laneId) => {
+                      setQuyuSupervisorLaneId(laneId)
+                      setSelectedPeixunStoreId(null)
+                    }}
+                    managerFilterLaneId={quyuManagerFilterLaneId}
+                    onManagerFilterLaneIdChange={setQuyuManagerFilterLaneId}
+                    allLanesForPicker={quyuSupervisors}
+                    scheduledStoreCount={quyuScheduledStoreCount}
+                  />
+                ) : null}
               </div>
             </header>
 
             {/* 下方大卡片主体：区域运营部「门店自检」全宽展示；加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持标准工作台 */}
             {isQuyuSelfCheckBoard ? (
-              <div className="p-5">
-                <ComplianceSelfCheckBoard showStatusFilter />
+              <div className="p-3 sm:p-5">
+                <ComplianceSelfCheckBoard
+                  showStatusFilter
+                  scopeOverride={quyuSelfCheckScopeOverride}
+                  rightPanel={
+                    <SelfCheckSubmissionMatrix scopeOverride={quyuSelfCheckScopeOverride} />
+                  }
+                />
               </div>
             ) : (
             <div

@@ -3675,7 +3675,11 @@ button.min-task-cell.is-selected .min-task-code {
     display: none;
   }
   .min-dept-header {
-    padding-top: 10px;
+    padding: 4px 14px 0 !important;
+    gap: 6px;
+  }
+  .min-dept-header .quyu-role-bar {
+    padding: 4px 4px 6px;
   }
   .min-dept-header-row {
     gap: 6px;

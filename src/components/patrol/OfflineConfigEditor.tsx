@@ -3,8 +3,9 @@ import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { GlassDeleteConfirmModal } from '@/components/patrol/GlassDeleteConfirmModal'
 import {
-  ItemPhotoScoreBadges,
   ItemPhotoScoreControls,
+  PhotoRequirementBadge,
+  ScoreButtonBadges,
   type PhotoScoreFields
 } from '@/components/patrol/ItemPhotoScoreControls'
 import { SelfCheckConfigEditor } from '@/components/patrol/SelfCheckConfigEditor'
@@ -49,8 +50,9 @@ export function OfflineConfigEditor({
   const [newQscPhotoScore, setNewQscPhotoScore] = useState<PhotoScoreFields>({
     requirePhoto: true,
     photoCount: 1,
-    scoreOptions: [0, -1, -2],
-    allowNotApplicable: true
+    scoreOptions: [1, 0],
+    scoreMode: 'pass_fail',
+    allowNotApplicable: false
   })
   const [pendingDelete, setPendingDelete] = useState<{
     label: string
@@ -85,6 +87,7 @@ export function OfflineConfigEditor({
           newQscPhotoScore.scoreOptions && newQscPhotoScore.scoreOptions.length > 0
             ? [...newQscPhotoScore.scoreOptions]
             : undefined,
+        scoreMode: newQscPhotoScore.scoreMode,
         allowNotApplicable: newQscPhotoScore.allowNotApplicable
       }
     ])
@@ -95,8 +98,8 @@ export function OfflineConfigEditor({
   return (
     <div className="space-y-4">
       {/* 二级切换：QSC 检查项 | 食安管理 | 企业红线 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line-soft)] pb-3">
-        <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[11px] bg-[var(--neutral-1)] p-1 dark:bg-[#121215]">
           {(
             [
               { key: 'qsc', label: 'QSC管控' },
@@ -114,17 +117,17 @@ export function OfflineConfigEditor({
                   setSubTab(t.key)
                   setEditingId(null)
                 }}
-                className={`relative z-10 rounded-[8px] px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${
+                className={`relative z-10 cursor-pointer rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                   active
-                    ? 'text-[var(--primary)]'
-                    : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink)]'
+                    ? 'text-[var(--min-ink)]'
+                    : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink-2)]'
                 }`}
               >
                 {active ? (
                   <motion.span
                     layoutId="offline-sub-tab-pill"
                     transition={SPRING_PILL}
-                    className="absolute inset-0 -z-10 rounded-[8px] bg-[var(--primary)]/10"
+                    className="absolute inset-0 -z-10 rounded-[8px] bg-[var(--surface)] shadow-[0_1px_3px_rgba(15,23,42,0.08)] dark:bg-[#24242a] dark:shadow-none"
                   />
                 ) : null}
                 <span>{t.label}</span>
@@ -134,7 +137,7 @@ export function OfflineConfigEditor({
         </div>
 
         {subTab === 'qsc' ? (
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-1.5">
             {QSC_CATEGORIES.map((cat) => {
               const active = activeCategory === cat.key
               return (
@@ -145,10 +148,10 @@ export function OfflineConfigEditor({
                     setActiveCategory(cat.key)
                     setEditingId(null)
                   }}
-                  className={`inline-flex items-center gap-1.5 text-[12px] font-semibold transition-colors active:scale-[0.985] ${
+                  className={`inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-[12px] font-semibold transition active:scale-[0.985] ${
                     active
-                      ? 'text-[var(--min-ink)]'
-                      : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink-2)]'
+                      ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
+                      : 'text-[var(--min-ink-3)] hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink-2)] dark:hover:bg-white/[0.05]'
                   }`}
                 >
                   <span>{cat.label}</span>
@@ -160,26 +163,31 @@ export function OfflineConfigEditor({
       </div>
 
       {subTab === 'qsc' ? (
-        <div className="space-y-3">
-          <div className="hidden items-center gap-2 border-b border-[var(--line-soft)] px-1 pb-2 text-[11px] font-semibold text-[var(--min-ink-3)] sm:grid sm:grid-cols-[26px_176px_minmax(0,1fr)_auto]">
+        <div className="space-y-2.5">
+          <div className="hidden items-center gap-3 rounded-[10px] bg-[var(--neutral-1)]/90 px-3 py-2 text-[11px] font-semibold tracking-[0.02em] text-[var(--min-ink-3)] dark:bg-white/[0.04] lg:grid lg:grid-cols-[26px_176px_minmax(0,1fr)_92px_168px_96px]">
             <span>#</span>
             <span>检查项</span>
             <span>检查标准/细则</span>
-            <span className="w-[96px] text-right">操作</span>
+            <span>拍照要求</span>
+            <span>打分按钮</span>
+            <span className="text-right">操作</span>
           </div>
           <div className="divide-y divide-[var(--line-soft)]">
             {visibleQsc.map((item, idx) => {
               const isEditing = editingId === item.id
-              return (
-                <div
-                  key={item.id}
-                  className="group -mx-2.5 grid items-center gap-2 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-[var(--primary)]/[0.06] sm:grid-cols-[26px_176px_minmax(0,1fr)_auto]"
-                >
-                  <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  {isEditing ? (
-                    <>
+              const needPhoto = Boolean(item.requirePhoto ?? item.needPhoto)
+              const photoCount = item.photoCount ?? 1
+
+              if (isEditing) {
+                return (
+                  <div
+                    key={item.id}
+                    className="my-1.5 space-y-3 rounded-[14px] bg-[var(--neutral-1)] p-3.5 dark:bg-[#141416]"
+                  >
+                    <div className="grid items-center gap-2 sm:grid-cols-[26px_176px_minmax(0,1fr)_auto]">
+                      <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
                       <input
                         type="text"
                         autoFocus
@@ -211,70 +219,42 @@ export function OfflineConfigEditor({
                         }}
                         className="h-9 min-w-0 rounded-[8px] border border-[var(--primary)]/50 bg-[var(--surface)] px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
                       />
-                    </>
-                  ) : (
-                    <>
-                      <span className="min-w-0 text-left text-[12.5px] font-semibold text-[var(--min-ink-2)]">
-                        {item.title}
-                      </span>
-                      <span className="min-w-0 space-y-1 text-left">
-                        <span className="block text-[12.5px] text-[var(--min-ink)]">
-                          {item.standard || '—'}
-                        </span>
-                        <ItemPhotoScoreBadges
-                          requirePhoto={item.requirePhoto ?? item.needPhoto}
-                          photoCount={item.photoCount}
-                          scoreOptions={item.scoreOptions}
-                          allowNotApplicable={item.allowNotApplicable}
-                        />
-                      </span>
-                    </>
-                  )}
-                  <div className="flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
-                    {isEditing ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(null)
-                          onCommitSave?.()
-                        }}
-                        className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11px] font-semibold text-[var(--primary-foreground)]"
-                      >
-                        <Ico name="check" size={11} />
-                        <span>完成</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(item.id)}
-                        className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
-                      >
-                        <Ico name="blueprint-pen" size={11} />
-                        <span>编辑</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={visibleQsc.length <= 1}
-                      onClick={() =>
-                        setPendingDelete({
-                          label: `${categoryMeta.label} · ${item.title}`,
-                          onConfirm: () => onChangeQsc(qscItems.filter((row) => row.id !== item.id))
-                        })
-                      }
-                      aria-label="删除"
-                      className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
-                    >
-                      <Ico name="trash" size={13} />
-                    </button>
-                  </div>
-                  {isEditing ? (
-                    <div className="col-span-full pt-2 pl-0 sm:pl-8">
+                      <div className="flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(null)
+                            onCommitSave?.()
+                          }}
+                          className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11px] font-semibold text-[var(--primary-foreground)]"
+                        >
+                          <Ico name="check" size={11} />
+                          <span>完成</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={visibleQsc.length <= 1}
+                          onClick={() =>
+                            setPendingDelete({
+                              label: `${categoryMeta.label} · ${item.title}`,
+                              onConfirm: () =>
+                                onChangeQsc(qscItems.filter((row) => row.id !== item.id))
+                            })
+                          }
+                          aria-label="删除"
+                          className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
+                        >
+                          <Ico name="trash" size={13} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="pl-0 sm:pl-8">
                       <ItemPhotoScoreControls
                         value={{
                           requirePhoto: item.requirePhoto ?? item.needPhoto,
                           photoCount: item.photoCount,
                           scoreOptions: item.scoreOptions,
+                          scoreMode: item.scoreMode,
                           allowNotApplicable: item.allowNotApplicable
                         }}
                         onChange={(patch) =>
@@ -306,6 +286,7 @@ export function OfflineConfigEditor({
                                           scoreOptions: prev.scoreOptions
                                             ? [...prev.scoreOptions]
                                             : undefined,
+                                          scoreMode: prev.scoreMode,
                                           allowNotApplicable: Boolean(prev.allowNotApplicable)
                                         }
                                       : row
@@ -317,7 +298,57 @@ export function OfflineConfigEditor({
                         }
                       />
                     </div>
-                  ) : null}
+                  </div>
+                )
+              }
+
+              return (
+                <div
+                  key={item.id}
+                  className="group grid items-center gap-3 rounded-[10px] px-3 py-3 transition-colors hover:bg-[var(--neutral-1)]/75 dark:hover:bg-white/[0.03] lg:grid-cols-[26px_176px_minmax(0,1fr)_92px_168px_96px]"
+                >
+                  <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="min-w-0 text-left text-[12.5px] font-semibold text-[var(--min-ink)]">
+                    {item.title}
+                  </span>
+                  <span className="min-w-0 text-left text-[12.5px] leading-[1.55] text-[var(--min-ink-2)]">
+                    {item.standard || '—'}
+                  </span>
+                  <div>
+                    <PhotoRequirementBadge requirePhoto={needPhoto} photoCount={photoCount} />
+                  </div>
+                  <ScoreButtonBadges
+                    scoreOptions={item.scoreOptions}
+                    scoreMode={item.scoreMode}
+                    allowNotApplicable={item.allowNotApplicable}
+                  />
+                  <div className="flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(item.id)}
+                      className="inline-flex h-7 w-[58px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                    >
+                      <Ico name="blueprint-pen" size={11} />
+                      <span>编辑</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={visibleQsc.length <= 1}
+                      onClick={() =>
+                        setPendingDelete({
+                          label: `${categoryMeta.label} · ${item.title}`,
+                          onConfirm: () =>
+                            onChangeQsc(qscItems.filter((row) => row.id !== item.id))
+                        })
+                      }
+                      aria-label="删除"
+                      className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
+                    >
+                      <Ico name="trash" size={13} />
+                    </button>
+                  </div>
                 </div>
               )
             })}
@@ -365,6 +396,7 @@ export function OfflineConfigEditor({
                       setNewQscPhotoScore((prev) => ({
                         ...prev,
                         scoreOptions: last.scoreOptions ? [...last.scoreOptions] : [],
+                        scoreMode: last.scoreMode,
                         allowNotApplicable: Boolean(last.allowNotApplicable)
                       }))
                       toast('已套用上一项打分设置', 'success')

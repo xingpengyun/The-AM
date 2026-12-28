@@ -85,6 +85,8 @@ export interface PatrolChecklistItem {
   photoCount?: number
   /** 可选打分按钮（含负分） */
   scoreOptions?: number[]
+  /** 打分展示方式：纯分值按钮 或 对错按钮（可带分值） */
+  scoreMode?: 'score' | 'pass_fail'
   /** 门店实际选择的分值 */
   selectedScore?: number
   /** 是否允许门店选择「不适用」 */

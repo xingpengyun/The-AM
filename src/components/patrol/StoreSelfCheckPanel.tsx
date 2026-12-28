@@ -535,29 +535,36 @@ export function StoreSelfCheckPanel({ onBack, onNotice }: StoreSelfCheckPanelPro
                     {item.title}
                   </p>
 
-                  {/* 打分按钮组（支持正分 / 0 分 / 负分 + 不适用） */}
+                  {/* 打分按钮组（2 档显示「对 +N分 / 错 N分」，多档显示具体分值 + 不适用） */}
                   {hasScores ? (
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      {item.scoreOptions!.map((val) => {
+                      {item.scoreOptions!.map((val, optIdx) => {
+                        const isPassFailStyled = item.scoreOptions!.length === 2
                         const selected = !item.notApplicable && item.selectedScore === val
-                        const activeCls =
-                          val < 0
+                        const activeCls = isPassFailStyled
+                          ? optIdx === 0
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-rose-500 text-white'
+                          : val < 0
                             ? 'bg-rose-500 text-white'
                             : val > 0
                               ? 'bg-emerald-500 text-white'
                               : 'bg-[var(--primary,#4f46e5)] text-white'
+                        const btnText = isPassFailStyled
+                          ? `${optIdx === 0 ? '对' : '错'} ${formatScoreLabel(val)}`
+                          : formatScoreLabel(val)
                         return (
                           <button
                             key={val}
                             type="button"
                             onClick={() => selectItemScore(item.id, val)}
-                            className={`min-h-[36px] min-w-[56px] rounded-[11px] px-3 font-mono text-[12.5px] font-bold tabular-nums transition active:scale-95 ${
+                            className={`min-h-[36px] min-w-[64px] rounded-[11px] px-3 font-mono text-[12.5px] font-bold tabular-nums transition active:scale-95 ${
                               selected
                                 ? activeCls
                                 : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)]'
                             }`}
                           >
-                            {formatScoreLabel(val)}
+                            {btnText}
                           </button>
                         )
                       })}

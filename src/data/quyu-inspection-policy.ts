@@ -348,9 +348,29 @@ export interface MatchedScheduleVisit {
   checkOutAt?: string
 }
 
-/** 匹配该门店排期的全部到店签到/签离明细（支持开业多天多次、同日多访），按签到时间倒序 */
+function extractIsoDay(raw?: string): string {
+  if (!raw) return ''
+  const m = raw.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)
+  if (!m) return ''
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+}
+
+function isWithinScheduleRange(
+  rawTime: string | undefined,
+  startDate?: string,
+  endDate?: string
+): boolean {
+  const startDay = extractIsoDay(startDate)
+  if (!startDay) return true
+  const recDay = extractIsoDay(rawTime)
+  if (!recDay) return false
+  const endDay = extractIsoDay(endDate) || startDay
+  return recDay >= startDay && recDay <= endDay
+}
+
+/** 匹配该门店排期的全部到店签到/签离明细（支持开业多天多次、同日多访），仅匹配排期时间范围内的记录，按签到时间倒序 */
 export function findMatchedVisitsForSchedule(
-  item: { storeId?: string; storeName: string; startDate: string },
+  item: { storeId?: string; storeName: string; startDate: string; endDate?: string },
   inspections: InspectionRecord[],
   patrolCheckIns?: Record<string, PatrolCheckInRecord>,
   patrolReports?: PatrolReportRecord[],
@@ -368,6 +388,7 @@ export function findMatchedVisitsForSchedule(
   if (patrolVisits && patrolVisits.length > 0) {
     for (const v of patrolVisits) {
       if (!isSameStore(v.storeId, v.storeName)) continue
+      if (!isWithinScheduleRange(v.checkInAt, item.startDate, item.endDate)) continue
       list.push({
         id: v.id,
         inspectorName: v.inspectorName || '区域督导',
@@ -397,7 +418,7 @@ export function findMatchedVisitsForSchedule(
 }
 
 export function findMatchedCheckInForSchedule(
-  item: { storeId?: string; storeName: string; startDate: string },
+  item: { storeId?: string; storeName: string; startDate: string; endDate?: string },
   inspections: InspectionRecord[],
   patrolCheckIns?: Record<string, PatrolCheckInRecord>,
   patrolReports?: PatrolReportRecord[],
@@ -414,9 +435,13 @@ export function findMatchedCheckInForSchedule(
         (storeName && normStoreName && storeName.trim() === normStoreName)
     )
 
-  /* 0. 优先使用新版多次到店签到/签离记录 */
+  /* 0. 优先使用新版多次到店签到/签离记录（限定在排期 startDate ~ endDate 范围内） */
   if (patrolVisits && patrolVisits.length > 0) {
-    const matched = patrolVisits.filter((v) => isSameStore(v.storeId, v.storeName))
+    const matched = patrolVisits.filter(
+      (v) =>
+        isSameStore(v.storeId, v.storeName) &&
+        isWithinScheduleRange(v.checkInAt, item.startDate, item.endDate)
+    )
     if (matched.length > 0) {
       matched.sort((a, b) => (parseDateTimeMs(b.checkInAt) ?? 0) - (parseDateTimeMs(a.checkInAt) ?? 0))
       const latest = matched[0]
@@ -428,7 +453,7 @@ export function findMatchedCheckInForSchedule(
     }
   }
 
-  /* 1. 优先匹配新版现场巡店打卡记录（含已打卡 & 免定位审批通过） */
+  /* 1. 优先匹配新版现场巡店打卡记录（含已打卡 & 免定位审批通过，限定排期时间范围） */
   let bestPatrol: {
     inspectorName: string
     checkInAt: string
@@ -441,11 +466,17 @@ export function findMatchedCheckInForSchedule(
       if (rec.status !== 'checked_in' && rec.status !== 'approved') continue
       if (!isSameStore(rec.storeId, rec.storeName)) continue
       const checkInAt = rec.checkedInAt || rec.reviewedAt || rec.appliedAt || ''
+      if (!isWithinScheduleRange(checkInAt, item.startDate, item.endDate)) continue
       const ms = parseDateTimeMs(checkInAt) ?? 0
       if (!bestPatrol || ms >= bestPatrol.ms) {
         const matchedRep = patrolReports?.find(
           (r) =>
             isSameStore(r.storeId, r.storeName) &&
+            isWithinScheduleRange(
+              r.checkInAt || r.submittedAt || r.patrolDate,
+              item.startDate,
+              item.endDate
+            ) &&
             (!rec.inspectorName || r.inspectorName === rec.inspectorName)
         )
         bestPatrol = {
@@ -458,11 +489,12 @@ export function findMatchedCheckInForSchedule(
     }
   }
 
-  /* 2. 其次匹配新版已提交巡检报告 */
+  /* 2. 其次匹配新版已提交巡检报告（限定排期时间范围） */
   if (!bestPatrol && patrolReports) {
     for (const rep of patrolReports) {
       if (!isSameStore(rep.storeId, rep.storeName)) continue
       const rawTime = rep.checkInAt || rep.submittedAt || rep.patrolDate || ''
+      if (!isWithinScheduleRange(rawTime, item.startDate, item.endDate)) continue
       const ms = parseDateTimeMs(rawTime) ?? 0
       if (!bestPatrol || ms >= bestPatrol.ms) {
         bestPatrol = {
@@ -483,16 +515,14 @@ export function findMatchedCheckInForSchedule(
     }
   }
 
-  /* 3. 兼容旧版 inspections 记录 */
-  const startDay = item.startDate.slice(0, 10)
+  /* 3. 兼容旧版 inspections 记录（限定排期时间范围） */
   let best: { rec: InspectionRecord; ms: number } | null = null
 
   for (const rec of inspections) {
     if (!isSameStore(rec.storeId, rec.storeName)) continue
 
     const rawTime = rec.checkOutAt || rec.inspectedAt || rec.checkInAt || ''
-    const recDay = rawTime.slice(0, 10).replace(/\//g, '-')
-    if (startDay && recDay && recDay < startDay) continue
+    if (!isWithinScheduleRange(rawTime, item.startDate, item.endDate)) continue
 
     const ms = parseDateTimeMs(rawTime) ?? 0
     if (!best || ms > best.ms) {

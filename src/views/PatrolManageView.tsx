@@ -290,7 +290,7 @@ export default function PatrolManageView() {
 
       {/* 主体：左配置区 + 右概览区 */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
-        <section className="space-y-4 rounded-[22px] bg-[var(--surface)] p-5 shadow-[0_6px_20px_-10px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
+        <section className="space-y-4 rounded-[22px] bg-[var(--surface)] p-6 shadow-[0_12px_32px_-12px_rgba(24,24,27,0.08)] dark:bg-[#1a1a1d] dark:shadow-none">
           {/* 视角切换：营运视角 / 门店视角 / 专项视角 */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div

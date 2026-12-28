@@ -1,132 +1,213 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import { departmentByKey, departments, stageByKey, stages } from '@/data/org'
+import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
+import {
+  PATROL_CATEGORY_BY_KEY,
+  isSelfCheckReport,
+  usePatrolAccessScope,
+  usePatrolReports,
+  type PatrolReportRecord
+} from '@/data/patrol-reports'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import type { Store } from '@/services/taskRecordApi'
-import { useStores } from '@/services/taskRecordStore'
-import type { DepartmentKey, StageKey } from '@/types/domain'
-import { allowedDepartmentsOf, canAccessStores, getSession } from '@/utils/auth'
 import MobileBottomSheet from '../components/MobileBottomSheet'
+
+type TodoTabKey = 'all' | 'patrol' | 'self_check'
 
 const PAGE_SIZE = 12
 
+function hasPatrolRectification(rep: PatrolReportRecord): boolean {
+  if (isSelfCheckReport(rep)) return isSelfCheckHasIssue(rep)
+  const failedItems =
+    rep.checklist?.filter(
+      (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+    ).length ?? 0
+  return (
+    failedItems > 0 ||
+    Boolean(rep.issues?.trim()) ||
+    (rep.score !== undefined && rep.score < 85)
+  )
+}
+
+function failedChecklistOf(rep: PatrolReportRecord) {
+  return (
+    rep.checklist?.filter(
+      (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+    ) ?? []
+  )
+}
+
 /**
- * Tab 3：100% 还原 Task Management「Today's Tasks」门店/待办列表页
- * - 纯白大圆角搜索卡 + 主紫/淡紫筛选按钮
- * - 独立纯白大圆角卡片（左上部门编号、右上淡彩阶段标、左下淡紫时间、右下粉彩阶段状态胶囊）
+ * 移动端底栏「待办」：区域整改待跟进列表（巡店异常整改 + 门店自检异常）
+ * - 严格按当前账号的区域权限范围过滤（usePatrolAccessScope）
+ * - 标签与状态同顶行、正文满宽，杜绝窄屏孤字换行
  */
 export default function MobileListPage() {
   const navigate = useNavigate()
   const isDark = useWorkspaceTheme() === 'dark'
-  const session = getSession()
-  const allStores = useStores()
-  const scope = allowedDepartmentsOf(session)
-  const showStoresTitle = canAccessStores(session)
+  const scope = usePatrolAccessScope()
+  const allReports = usePatrolReports()
 
+  const [tab, setTab] = useState<TodoTabKey>('all')
   const [keyword, setKeyword] = useState('')
-  const [selectedDept, setSelectedDept] = useState<DepartmentKey | 'all'>('all')
-  const [selectedStage, setSelectedStage] = useState<StageKey | 'all'>('all')
-  const [filterOpen, setFilterOpen] = useState(false)
-  const [activeStore, setActiveStore] = useState<Store | null>(null)
+  const [activeReport, setActiveReport] = useState<PatrolReportRecord | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
-  const allowedDepts = useMemo(() => {
-    if (!scope || scope.length === 0) return departments
-    return departments.filter((d) => scope.includes(d.key))
-  }, [scope])
+  const scopedTodoItems = useMemo(() => {
+    const list: Array<{
+      report: PatrolReportRecord
+      kind: 'patrol' | 'self_check'
+      failedCount: number
+      categoryLabel: string
+    }> = []
 
-  const filteredStores = useMemo(() => {
+    for (const rep of allReports) {
+      const isSelf = isSelfCheckReport(rep)
+      const allowed = isSelf ? scope.matchesSelfCheck(rep) : scope.matchesReport(rep)
+      if (!allowed) continue
+      if (!hasPatrolRectification(rep)) continue
+      const failedCount = failedChecklistOf(rep).length
+      const categoryLabel = isSelf
+        ? rep.selfCheckShift === 'close'
+          ? '收档自检异常'
+          : '开档自检异常'
+        : `${PATROL_CATEGORY_BY_KEY[rep.category]?.moduleLabel ?? '巡店'}整改`
+      list.push({
+        report: rep,
+        kind: isSelf ? 'self_check' : 'patrol',
+        failedCount,
+        categoryLabel
+      })
+    }
+
+    return list.sort((a, b) =>
+      (b.report.submittedAt || b.report.patrolDate).localeCompare(
+        a.report.submittedAt || a.report.patrolDate
+      )
+    )
+  }, [allReports, scope])
+
+  const counts = useMemo(() => {
+    let patrol = 0
+    let selfCheck = 0
+    for (const item of scopedTodoItems) {
+      if (item.kind === 'self_check') selfCheck += 1
+      else patrol += 1
+    }
+    return { all: scopedTodoItems.length, patrol, self_check: selfCheck }
+  }, [scopedTodoItems])
+
+  const filteredItems = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    return allStores.filter((s) => {
-      if (scope && scope.length > 0 && !scope.includes(s.dept)) return false
-      if (selectedDept !== 'all' && s.dept !== selectedDept) return false
-      if (selectedStage !== 'all' && s.currentStage !== selectedStage) return false
-      if (q) {
-        const hay = `${s.name} ${s.code} ${s.city} ${s.region}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
+    return scopedTodoItems.filter((item) => {
+      if (tab !== 'all' && item.kind !== tab) return false
+      if (!q) return true
+      const r = item.report
+      const hay = `${r.storeName} ${r.region} ${r.inspectorName} ${r.issues ?? ''} ${r.summary}`.toLowerCase()
+      return hay.includes(q)
     })
-  }, [allStores, scope, selectedDept, selectedStage, keyword])
+  }, [scopedTodoItems, tab, keyword])
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [keyword, selectedDept, selectedStage])
+  }, [tab, keyword])
 
-  const hasMore = visibleCount < filteredStores.length
+  const hasMore = visibleCount < filteredItems.length
 
   useEffect(() => {
     if (!hasMore || !sentinelRef.current) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filteredStores.length))
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filteredItems.length))
         }
       },
       { rootMargin: '120px' }
     )
     observer.observe(sentinelRef.current)
     return () => observer.disconnect()
-  }, [hasMore, filteredStores.length])
+  }, [hasMore, filteredItems.length])
 
   const displayList = useMemo(
-    () => filteredStores.slice(0, visibleCount),
-    [filteredStores, visibleCount]
+    () => filteredItems.slice(0, visibleCount),
+    [filteredItems, visibleCount]
   )
 
-  const activeFilterCount = (selectedDept !== 'all' ? 1 : 0) + (selectedStage !== 'all' ? 1 : 0)
-
   const cardSurface = isDark
-    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_38px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_38px_-20px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
+    ? 'bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_34px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
+    : 'bg-white/82 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_14px_32px_-18px_rgba(15,23,42,0.12)] backdrop-blur-2xl'
 
-  const BADGE_THEMES = [
-    isDark ? 'bg-white/[0.07] text-[#60A5FA]' : 'bg-[#EEF2F9] text-[#2563EB]',
-    isDark ? 'bg-white/[0.07] text-[#34D399]' : 'bg-[#EEF2F9] text-[#059669]',
-    isDark ? 'bg-white/[0.07] text-[#FB7185]' : 'bg-[#EEF2F9] text-[#E11D48]',
-    isDark ? 'bg-white/[0.07] text-[#C4B5FD]' : 'bg-[#EEF2F9] text-[#4F46E5]'
-  ] as const
+  const activeFailedItems = useMemo(
+    () => (activeReport ? failedChecklistOf(activeReport) : []),
+    [activeReport]
+  )
 
   return (
     <div className="space-y-4">
-      <header className="flex items-center justify-between gap-3 px-0.5">
+      <header className="flex items-center justify-between gap-2 px-0.5 pt-1">
         <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-bold tracking-[-0.02em]">
-            {showStoresTitle ? '门店台账' : '部门待办'}
-          </h1>
+          <h1 className="text-[22px] font-bold tracking-[-0.02em]">整改待办</h1>
           <span
             className={cn(
-              'grid h-5 min-w-[22px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-              isDark ? 'bg-[#2E7CF6]/20 text-[#60A5FA]' : 'bg-[#2563EB]/10 text-[#2563EB]'
+              'grid h-5 min-w-[22px] place-items-center rounded-full px-1.5 font-mono text-[11px] font-bold tabular-nums',
+              isDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-500/12 text-rose-600'
             )}
           >
-            {filteredStores.length}
+            {filteredItems.length}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setFilterOpen(true)}
+        <span
           className={cn(
-            'flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-transform active:scale-95',
-            activeFilterCount > 0
-              ? 'bg-[#2563EB] text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.52)]'
-              : isDark
-                ? 'border border-white/[0.08] bg-white/[0.06] text-[#CBD5E1] backdrop-blur-xl'
-                : 'border border-white/95 bg-white/76 text-[#334155] shadow-[0_6px_16px_-8px_rgba(15,23,42,0.14)] backdrop-blur-xl'
+            'truncate rounded-full px-2.5 py-1 text-[11px] font-semibold',
+            isDark ? 'bg-white/[0.06] text-[#93C5FD]' : 'bg-[#2563EB]/10 text-[#2563EB]'
           )}
         >
-          <Ico name="filter" size={14} />
-          <span>{activeFilterCount > 0 ? `筛选 · ${activeFilterCount}` : '筛选'}</span>
-        </button>
+          {scope.label}
+        </span>
       </header>
 
-      {/* 大圆角毛玻璃搜索卡 */}
-      <div className={cn('flex items-center gap-2.5 rounded-[18px] px-4 py-2.5', cardSurface)}>
+      {/* 三档类型筛选 */}
+      <div
+        className={cn(
+          'grid grid-cols-3 gap-1 rounded-[14px] p-1',
+          isDark ? 'bg-white/[0.05]' : 'bg-slate-900/[0.05]'
+        )}
+      >
+        {(
+          [
+            { key: 'all', label: `全部 ${counts.all}` },
+            { key: 'patrol', label: `巡店整改 ${counts.patrol}` },
+            { key: 'self_check', label: `自检异常 ${counts.self_check}` }
+          ] as const
+        ).map((item) => {
+          const active = tab === item.key
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={cn(
+                'h-9 cursor-pointer rounded-[11px] text-[12px] font-semibold tabular-nums transition active:scale-95',
+                active
+                  ? isDark
+                    ? 'bg-[#2563EB] text-white'
+                    : 'bg-white text-[#0F172A] shadow-xs'
+                  : isDark
+                    ? 'text-[#94A3B8]'
+                    : 'text-[#64748B]'
+              )}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {/* 搜索条 */}
+      <div className={cn('flex items-center gap-2.5 rounded-[16px] px-3.5 py-2.5', cardSurface)}>
         <Ico
           name="search"
           size={15}
@@ -136,7 +217,7 @@ export default function MobileListPage() {
           type="search"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
-          placeholder="搜索门店名称、编号或城市…"
+          placeholder="搜索门店、区域或待整改问题…"
           className={cn(
             'w-full bg-transparent text-[14px] outline-none placeholder:text-[13px]',
             isDark
@@ -146,234 +227,197 @@ export default function MobileListPage() {
         />
       </div>
 
-      {/* 独立纯白任务卡列表（Today's Tasks 风格） */}
+      {/* 整改待跟进列表 */}
       {displayList.length === 0 ? (
         <div
           className={cn(
-            'rounded-[18px] p-10 text-center text-[13px]',
-            isDark ? 'text-white/50' : 'text-[#6E6A7C]',
+            'rounded-[20px] p-10 text-center text-[13px]',
+            isDark ? 'text-white/50' : 'text-[#64748B]',
             cardSurface
           )}
         >
-          暂无符合条件的记录
+          当前区域暂无待跟进的整改项
         </div>
       ) : (
         <div className="space-y-3">
-          {displayList.map((store, idx) => {
-            const stage = stageByKey[store.currentStage]
-            const dept = departmentByKey[store.dept]
-            const stageNo = Number(store.currentStage.replace('s', '')) || 1
-            const statusPill =
-              stageNo >= 10
-                ? isDark
-                  ? 'bg-[#5F33E1]/22 text-[#c4b5fd]'
-                  : 'bg-[#EDE8FF] text-[#5F33E1]'
-                : stageNo >= 6
-                  ? isDark
-                    ? 'bg-[#FF7D53]/20 text-[#ffb499]'
-                    : 'bg-[#FFE9E1] text-[#FF7D53]'
-                  : isDark
-                    ? 'bg-[#0087FF]/20 text-[#7cc4ff]'
-                    : 'bg-[#E3F2FF] text-[#0087FF]'
+          {displayList.map(({ report, kind, failedCount, categoryLabel }) => (
+            <button
+              key={report.id}
+              type="button"
+              onClick={() => setActiveReport(report)}
+              className={cn(
+                'w-full cursor-pointer rounded-[20px] p-4 text-left transition-transform active:scale-[0.985]',
+                cardSurface
+              )}
+            >
+              {/* 第一行：分类标签 + 得分/异常数胶囊 */}
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                    kind === 'self_check'
+                      ? isDark
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-amber-500/12 text-amber-700'
+                      : isDark
+                        ? 'bg-rose-500/20 text-rose-300'
+                        : 'bg-rose-500/12 text-rose-600'
+                  )}
+                >
+                  {categoryLabel}
+                </span>
+                <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums">
+                  {failedCount > 0 ? (
+                    <span className="text-rose-500 dark:text-rose-400">
+                      {failedCount} 项待改
+                    </span>
+                  ) : null}
+                  {report.score !== undefined ? (
+                    <span className={isDark ? 'text-white/75' : 'text-[#334155]'}>
+                      {report.score} 分
+                    </span>
+                  ) : null}
+                </div>
+              </div>
 
-            return (
-              <button
-                key={store.id}
-                type="button"
-                onClick={() => setActiveStore(store)}
+              {/* 第二行：满宽门店名 */}
+              <div className="mt-2 text-[15.5px] font-semibold tracking-[-0.01em]">
+                {report.storeName}
+              </div>
+
+              {/* 第三行：满宽问题摘要 */}
+              {report.issues?.trim() || report.summary ? (
+                <p
+                  className={cn(
+                    'mt-1.5 line-clamp-2 text-[13px] leading-[1.55]',
+                    isDark ? 'text-white/65' : 'text-[#475569]'
+                  )}
+                >
+                  {report.issues?.trim() || report.summary}
+                </p>
+              ) : null}
+
+              {/* 第四行：区域 + 提交人 + 日期 */}
+              <div
                 className={cn(
-                  'w-full rounded-[18px] p-4 text-left transition-transform duration-150 active:scale-[0.985]',
-                  cardSurface
+                  'mt-3 flex items-center justify-between gap-2 text-[11.5px] tabular-nums',
+                  isDark ? 'text-white/45' : 'text-[#64748B]'
                 )}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span
-                    className={cn(
-                      'truncate text-[11px] font-medium',
-                      isDark ? 'text-white/50' : 'text-[#6E6A7C]'
-                    )}
-                  >
-                    {dept?.short ?? store.dept} · {store.city} · {store.code}
-                  </span>
-                  <span
-                    className={cn(
-                      'grid h-7 shrink-0 place-items-center rounded-[8px] px-2 text-[10.5px] font-bold',
-                      BADGE_THEMES[idx % BADGE_THEMES.length]
-                    )}
-                  >
-                    {stage?.name ?? '推进中'}
-                  </span>
-                </div>
-
-                <div className="mt-1 truncate text-[15px] font-semibold tracking-[-0.01em]">
-                  {store.name}
-                </div>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium tabular-nums text-[#AB94FF]">
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                      <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm.6 3.25a.6.6 0 0 0-1.2 0v3.5c0 .22.12.42.31.53l2.4 1.35a.6.6 0 1 0 .58-1.05L8.6 7.9V4.75Z" />
-                    </svg>
-                    <span>{store.updatedAt || '近期更新'}</span>
-                  </span>
-                  <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold', statusPill)}>
-                    {stage?.name ?? store.currentStage}
-                  </span>
-                </div>
-              </button>
-            )
-          })}
+                <span className="truncate">
+                  {report.region ? `${report.region} · ` : ''}
+                  {report.inspectorName}
+                </span>
+                <span className="shrink-0 font-mono">{report.patrolDate}</span>
+              </div>
+            </button>
+          ))}
 
           {hasMore ? (
-            <div ref={sentinelRef} className="py-2 text-center text-[12px] text-[#6E6A7C] dark:text-white/45">
+            <div
+              ref={sentinelRef}
+              className="py-2 text-center text-[12px] text-[#64748B] dark:text-white/45"
+            >
               加载更多…
             </div>
           ) : (
-            <div className="py-2 text-center text-[11.5px] text-[#6E6A7C] dark:text-white/45">
-              已显示全部 {filteredStores.length} 项
+            <div className="py-2 text-center text-[11.5px] text-[#64748B] dark:text-white/45">
+              已显示全部 {filteredItems.length} 条待跟进
             </div>
           )}
         </div>
       )}
 
-      {/* 底部筛选抽屉 */}
+      {/* 底部整改详情抽屉 */}
       <MobileBottomSheet
-        open={filterOpen}
-        onOpenChange={setFilterOpen}
-        title="筛选条件"
+        open={Boolean(activeReport)}
+        onOpenChange={(open) => {
+          if (!open) setActiveReport(null)
+        }}
+        title={activeReport?.storeName ?? '整改详情'}
         footer={
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDept('all')
-                setSelectedStage('all')
-              }}
-              className="h-12 rounded-[14px] bg-[#EDE8FF] text-[14px] font-semibold text-[#5F33E1] active:scale-[0.98] dark:bg-[#5F33E1]/20 dark:text-[#c4b5fd]"
-            >
-              重置
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterOpen(false)}
-              className="h-12 rounded-[14px] bg-[#5F33E1] text-[14px] font-bold text-white shadow-[0_8px_20px_-6px_rgba(95,51,225,0.6)] active:scale-[0.98]"
-            >
-              确定
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-5 py-1">
-          {allowedDepts.length > 1 ? (
-            <div className="space-y-2.5">
-              <div className="text-[12px] font-medium text-[#6E6A7C] dark:text-white/55">归属部门</div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDept('all')}
-                  className={cn(
-                    'min-h-[36px] rounded-[10px] px-3.5 text-[13px] font-semibold transition-transform active:scale-95',
-                    selectedDept === 'all'
-                      ? 'bg-[#5F33E1] text-white'
-                      : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                  )}
-                >
-                  全部
-                </button>
-                {allowedDepts.map((d) => (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => setSelectedDept(d.key)}
-                    className={cn(
-                      'min-h-[36px] rounded-[10px] px-3.5 text-[13px] font-semibold transition-transform active:scale-95',
-                      selectedDept === d.key
-                        ? 'bg-[#5F33E1] text-white'
-                        : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                    )}
-                  >
-                    {d.short}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="space-y-2.5">
-            <div className="text-[12px] font-medium text-[#6E6A7C] dark:text-white/55">推进阶段</div>
-            <div className="flex flex-wrap gap-2">
+          activeReport ? (
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => setSelectedStage('all')}
+                onClick={() => setActiveReport(null)}
                 className={cn(
-                  'min-h-[36px] rounded-[10px] px-3.5 text-[13px] font-semibold transition-transform active:scale-95',
-                  selectedStage === 'all'
-                    ? 'bg-[#5F33E1] text-white'
-                    : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                  'h-11 rounded-[14px] text-[13.5px] font-semibold active:scale-95',
+                  isDark ? 'bg-white/[0.08] text-white' : 'bg-slate-900/[0.06] text-[#1E293B]'
                 )}
               >
-                全部阶段
+                关闭
               </button>
-              {stages.map((st) => (
-                <button
-                  key={st.key}
-                  type="button"
-                  onClick={() => setSelectedStage(st.key)}
-                  className={cn(
-                    'min-h-[36px] rounded-[10px] px-3.5 text-[13px] font-semibold tabular-nums transition-transform active:scale-95',
-                    selectedStage === st.key
-                      ? 'bg-[#5F33E1] text-white'
-                      : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                  )}
-                >
-                  {st.name}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = isSelfCheckReport(activeReport)
+                    ? '/dept/quyu?stage=self_check'
+                    : '/patrol'
+                  setActiveReport(null)
+                  navigate(target)
+                }}
+                className="h-11 rounded-[14px] bg-[#2563EB] text-[13.5px] font-semibold text-white active:scale-95"
+              >
+                {isSelfCheckReport(activeReport) ? '前往自检看板' : '前往现场巡店'}
+              </button>
             </div>
-          </div>
-        </div>
-      </MobileBottomSheet>
-
-      {/* 门店详情抽屉 */}
-      <MobileBottomSheet
-        open={Boolean(activeStore)}
-        onOpenChange={(open) => {
-          if (!open) setActiveStore(null)
-        }}
-        title={activeStore?.name ?? '门店详情'}
-        description={
-          activeStore ? `${activeStore.code} · ${activeStore.city} ${activeStore.region}` : undefined
-        }
-        footer={
-          activeStore ? (
-            <button
-              type="button"
-              onClick={() => {
-                const { dept, currentStage } = activeStore
-                setActiveStore(null)
-                navigate(`/dept/${dept}/stage/${currentStage}`)
-              }}
-              className="flex h-12 w-full items-center justify-center rounded-[16px] bg-[#5F33E1] text-[14.5px] font-bold text-white shadow-[0_10px_22px_-8px_rgba(95,51,225,0.6)] active:scale-[0.98]"
-            >
-              前往处理任务
-            </button>
           ) : null
         }
       >
-        {activeStore ? (
-          <div className="grid grid-cols-2 gap-2.5 py-1">
-            <div className="rounded-[14px] bg-[var(--bg-surface-subtle)] p-3.5">
-              <div className="text-[11.5px] text-[#6E6A7C] dark:text-white/55">当前阶段</div>
-              <div className="mt-1 text-[14px] font-semibold">
-                {stageByKey[activeStore.currentStage]?.name ?? '推进中'}
-              </div>
+        {activeReport ? (
+          <div className="space-y-3 pb-2 text-[13px]">
+            <div
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-2 rounded-[14px] px-3.5 py-2.5 text-[12px]',
+                isDark ? 'bg-white/[0.05]' : 'bg-slate-900/[0.04]'
+              )}
+            >
+              <span>
+                {activeReport.inspectorName} · {activeReport.patrolDate}
+              </span>
+              {activeReport.score !== undefined ? (
+                <span className="font-mono font-bold text-rose-500">
+                  {activeReport.score} 分
+                </span>
+              ) : null}
             </div>
-            <div className="rounded-[14px] bg-[var(--bg-surface-subtle)] p-3.5">
-              <div className="text-[11.5px] text-[#6E6A7C] dark:text-white/55">主责部门</div>
-              <div className="mt-1 text-[14px] font-semibold">
-                {departmentByKey[activeStore.dept]?.name ?? activeStore.dept}
+
+            {activeReport.issues?.trim() ? (
+              <div className="space-y-1">
+                <div className="text-[12px] font-semibold text-[var(--min-ink-3)]">异常说明</div>
+                <p className="leading-[1.6] text-[var(--min-ink)]">{activeReport.issues}</p>
               </div>
-            </div>
+            ) : null}
+
+            {activeFailedItems.length > 0 ? (
+              <div className="space-y-2">
+                <div className="text-[12px] font-semibold text-[var(--min-ink-3)]">
+                  待整改明细（{activeFailedItems.length} 项）
+                </div>
+                <div className="space-y-2">
+                  {activeFailedItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className={cn(
+                        'rounded-[14px] px-3 py-2.5',
+                        isDark ? 'bg-white/[0.04]' : 'bg-slate-900/[0.035]'
+                      )}
+                    >
+                      <div className="text-[11px] font-semibold text-rose-500">{item.group}</div>
+                      <div className="mt-0.5 text-[13px] font-medium leading-[1.5]">
+                        {item.title}
+                      </div>
+                      {item.note ? (
+                        <div className="mt-1 text-[12px] text-[var(--min-ink-3)]">
+                          备注：{item.note}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </MobileBottomSheet>

@@ -418,17 +418,10 @@ export function PeixunWalletCardStack({
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5 text-[#384252] transition-colors group-hover:text-[#14181F] dark:text-current">
-                      <Ico name="store" size={12} className="shrink-0 opacity-80 dark:opacity-85" />
-                      <span className="truncate text-[12px] font-medium tracking-tight dark:font-semibold">
+                      <Ico name="store" size={12} className="shrink-0 opacity-75 dark:opacity-85" />
+                      <span className="truncate font-sans text-[12.5px] font-medium">
                         {card.name}
                       </span>
-                      {card.isScheduled ? (
-                        <span
-                          className="size-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.65)]"
-                          title="已排期"
-                          aria-label="已排期"
-                        />
-                      ) : null}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[#4B5565] transition-colors group-hover:text-[#14181F] dark:text-current dark:opacity-90">
                       {card.metaRight}

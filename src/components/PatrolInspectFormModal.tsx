@@ -82,7 +82,9 @@ export function PatrolInspectFormModal({
   }, [])
 
   const needsStoreSignature =
-    (category === 'opening' || category === 'offline') && templateMode !== 'self_check'
+    templateMode !== 'self_check' &&
+    (category === 'offline' ||
+      (category === 'opening' && openingDay !== 'pre' && openingDay !== 'day1'))
   const [storeSignerRole, setStoreSignerRole] = useState<'店长' | '老板'>('店长')
   const [storeSignatureDataUrl, setStoreSignatureDataUrl] = useState<string | null>(null)
   const [storeSignedAt, setStoreSignedAt] = useState<string | undefined>(undefined)

@@ -2897,6 +2897,23 @@ body.workspace-active {
   color: var(--ink, #18181b);
 }
 
+.min-dept-tabs-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+.min-dept-tabs-bar .quyu-role-bar {
+  padding: 0 0 6px;
+  border-bottom: 0;
+  gap: 8px 12px;
+}
+
 .min-dept-tabs {
   display: flex;
   align-items: center;
@@ -2904,7 +2921,6 @@ body.workspace-active {
   min-height: 34px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid rgba(24, 24, 27, 0.08);
 }
 .min-dept-tabs::-webkit-scrollbar {
   display: none;
@@ -2959,8 +2975,15 @@ body.workspace-active {
 [data-theme='dark'] .min-dept-title {
   color: rgba(255, 255, 255, 0.94);
 }
-[data-theme='dark'] .min-dept-tabs {
+[data-theme='dark'] .min-dept-tabs-bar {
   border-bottom-color: rgba(255, 255, 255, 0.09);
+}
+[data-theme='dark'] .min-dept-tabs-bar .quyu-role-bar {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 [data-theme='dark'] .min-dept-tab {
   color: rgba(255, 255, 255, 0.56);
@@ -2987,7 +3010,6 @@ body.workspace-active {
 [data-theme='dark'] .min-flow-body,
 [data-theme='dark'] .min-flow-head,
 [data-theme='dark'] .min-kpi-card,
-[data-theme='dark'] .quyu-role-bar,
 [data-theme='dark'] .px-store-card,
 [data-theme='dark'] .pxg-shell,
 [data-theme='dark'] .scope-modal,

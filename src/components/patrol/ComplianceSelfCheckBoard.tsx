@@ -64,13 +64,21 @@ export function useScopedSelfCheckCounts() {
 export function ComplianceSelfCheckBoard({
   filter = 'all',
   showStatusFilter = false,
-  headerRight
+  headerRight,
+  scopeOverride,
+  rightPanel
 }: {
   filter?: SelfCheckFilterKey
   showStatusFilter?: boolean
   headerRight?: ReactNode
+  scopeOverride?: {
+    label: string
+    matchesSelfCheck: (r: PatrolReportRecord) => boolean
+  }
+  rightPanel?: ReactNode
 }) {
   const scope = usePatrolAccessScope()
+  const effectiveScopeLabel = scopeOverride?.label ?? scope.label
   const allReports = usePatrolReports()
   const [searchQuery, setSearchQuery] = useState('')
   const [shiftFilter, setShiftFilter] = useState<SelfCheckShiftFilterKey>('all')
@@ -98,10 +106,10 @@ export function ComplianceSelfCheckBoard({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [viewingReport, lightboxPhoto])
 
-  const selfCheckReports = useMemo(
-    () => allReports.filter((r) => isSelfCheckReport(r) && scope.matchesSelfCheck(r)),
-    [allReports, scope]
-  )
+  const selfCheckReports = useMemo(() => {
+    const matcher = scopeOverride?.matchesSelfCheck ?? scope.matchesSelfCheck
+    return allReports.filter((r) => isSelfCheckReport(r) && matcher(r))
+  }, [allReports, scope, scopeOverride])
 
   const visibleReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -379,15 +387,29 @@ export function ComplianceSelfCheckBoard({
 
   return (
     <>
-      <div className="space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+      <div
+        className={
+          rightPanel
+            ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_520px] xl:items-stretch xl:gap-5'
+            : 'space-y-4'
+        }
+      >
+        <div
+          className={
+            rightPanel
+              ? 'flex min-w-0 flex-col justify-between space-y-4 xl:min-h-[680px]'
+              : 'space-y-4'
+          }
+        >
+          <div className="space-y-4">
+            <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{filterTitle}</h2>
             <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
               {visibleReports.length} 份
             </span>
             <span className="rounded-full bg-[var(--primary)]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
-              {scope.label}
+              {effectiveScopeLabel}
             </span>
           </div>
 
@@ -579,6 +601,7 @@ export function ComplianceSelfCheckBoard({
             })}
           </div>
         )}
+          </div>
 
         {/* 分页栏（每页 10 条） */}
         {(() => {
@@ -642,6 +665,12 @@ export function ComplianceSelfCheckBoard({
             </div>
           )
         })()}
+        </div>
+        {rightPanel ? (
+          <div className="min-w-0 xl:h-[680px]">
+            {rightPanel}
+          </div>
+        ) : null}
       </div>
 
       {typeof document !== 'undefined' && lightboxPhoto

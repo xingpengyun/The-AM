@@ -94,9 +94,10 @@ export default function AppLayout() {
     }
   }, [sidebarCollapsed])
 
-  /* 移动端抽屉展开时锁定背景滚动 */
+  /* 仅桌面窄屏抽屉实际展开时锁定背景滚动，移动端壳层与外部员工视图不锁定 */
   useEffect(() => {
     if (typeof window === 'undefined') return
+    if (isMobileViewport || isExternalUser) return
     const isNarrow = window.innerWidth <= 860
     if (isNarrow && !sidebarCollapsed) {
       const prev = document.body.style.overflow
@@ -106,7 +107,7 @@ export default function AppLayout() {
       }
     }
     return undefined
-  }, [sidebarCollapsed])
+  }, [sidebarCollapsed, isMobileViewport, isExternalUser])
 
   useLayoutEffect(() => {
     activateWorkspaceTheme()
@@ -130,8 +131,9 @@ export default function AppLayout() {
     rememberRoute(location.pathname, location.search)
   }, [location.pathname, location.search, navigate])
 
-  /* 仅在路由路径真正切换时回到顶部，避免同页切换 ?stage= 时页面跳回顶部 */
+  /* 仅在路由路径真正切换时回到顶部（工作台页自行恢复上次滚动位置，避免返回时跳回顶部） */
   useEffect(() => {
+    if (location.pathname.endsWith('/workbench')) return
     window.scrollTo(0, 0)
   }, [location.pathname])
 
@@ -185,7 +187,7 @@ export default function AppLayout() {
     return (
       <div
         style={{ overscrollBehaviorY: 'contain' }}
-        className={`is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-hidden ${
+        className={`is-minimal flex min-h-[100dvh] w-full flex-col overflow-x-clip ${
           isWorkbench
             ? 'bg-[#f4f4f5] text-[#18181b] dark:bg-[#09090b] dark:text-white'
             : 'bg-[var(--paper)] text-[var(--ink)]'
@@ -193,8 +195,8 @@ export default function AppLayout() {
       >
         {!isTabRoot ? (
           <header
-            className="sticky top-0 z-30 flex min-h-12 shrink-0 items-center gap-2 bg-[var(--paper)]/85 px-3 backdrop-blur-md"
-            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            className="sticky top-0 z-30 flex min-h-10 shrink-0 items-center gap-2 bg-[var(--paper)]/85 px-3 py-1 backdrop-blur-md"
+            style={{ paddingTop: 'max(4px, env(safe-area-inset-top, 0px))' }}
           >
             <button
               type="button"
