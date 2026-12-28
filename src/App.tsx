@@ -8,7 +8,6 @@ import StageAxis from '@/components/StageAxis'
 import MobileAdminTabBar from '@/mobile-admin/components/MobileAdminTabBar'
 import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import Ico from '@/components/Ico'
-import AssignmentPushPopup from '@/components/AssignmentPushPopup'
 import ApiTraceMonitor from '@/components/ApiTraceMonitor'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
@@ -239,7 +238,6 @@ export default function AppLayout() {
           </motion.div>
         </main>
         <MobileAdminTabBar />
-        <AssignmentPushPopup />
         <Toaster />
       </div>
     )
@@ -284,7 +282,6 @@ export default function AppLayout() {
           <footer className="foot">云阿蛮 管理后台</footer>
         </main>
       </div>
-      {!isExternalUser ? <AssignmentPushPopup /> : null}
       {!isExternalUser ? <FloatingBotWidget /> : null}
       {!isExternalUser ? <ApiTraceMonitor /> : null}
       <Toaster />

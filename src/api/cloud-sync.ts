@@ -39,6 +39,8 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
   'bonbon:theme',
   INSPECTION_TRAINING_KEY,
   'bonbon.course-manage.v2',
+  'bonbon.course-manage.old-tier.v1',
+  'bonbon:training-exam:v1',
   'bonbon:media-cloud-urls:v1',
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
@@ -57,6 +59,8 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
 
 const EXTERNAL_SYNC_KEYS = new Set([
   'bonbon.course-manage.v2',
+  'bonbon.course-manage.old-tier.v1',
+  'bonbon:training-exam:v1',
   'bonbon:media-cloud-urls:v1',
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',

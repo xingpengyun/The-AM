@@ -13,6 +13,7 @@ import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { syncCloudScope } from '@/api/cloud-sync'
 import { initTaskRecords } from '@/services'
 import {
+  allowedDepartmentsOf,
   ensureSeeded,
   login
 } from '@/utils/auth'
@@ -100,10 +101,20 @@ export default function LoginView() {
         await initTaskRecords().catch(() => undefined)
       }
       toast(`欢迎回来，${session.displayName}`, 'success')
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+      const queryRedirect = new URLSearchParams(location.search).get('redirect')
+      const scope = allowedDepartmentsOf(session)
+      const defaultTarget = isMobile
+        ? '/m-admin/home'
+        : scope && scope.length > 0
+          ? `/dept/${scope[0]}`
+          : '/home'
       const redirect =
         IS_STANDALONE_LEARNER || session.isExternal
           ? '/course-manage'
-          : new URLSearchParams(location.search).get('redirect') || '/home'
+          : isMobile && (!queryRedirect || queryRedirect === '/home' || queryRedirect === '/')
+            ? '/m-admin/home'
+            : queryRedirect || defaultTarget
       navigate(redirect, { replace: true })
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : '登录失败，请稍后重试')

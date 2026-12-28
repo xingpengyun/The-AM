@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 export interface SecureStreamVideoPlayerProps {
   src: string
   className?: string
+  /** 首次观看禁止拖动进度条（看完一遍达标后可传入 false 解除限制） */
+  preventSeek?: boolean
+  onSeekBlocked?: () => void
   onError?: () => void
   onLoadedMetadata?: (video: HTMLVideoElement) => void
   onPlay?: (video: HTMLVideoElement) => void
@@ -64,6 +67,8 @@ async function probeFirstExistingUrl(urls: string[], signal?: AbortSignal): Prom
 export default function SecureStreamVideoPlayer({
   src,
   className = 'aspect-video w-full object-contain',
+  preventSeek = false,
+  onSeekBlocked,
   onError,
   onLoadedMetadata,
   onPlay,
@@ -75,6 +80,8 @@ export default function SecureStreamVideoPlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimerRef = useRef<number | null>(null)
+  const maxWatchedRef = useRef<number>(0)
+  const lastSeekBlockToastRef = useRef<number>(0)
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
 
@@ -110,6 +117,7 @@ export default function SecureStreamVideoPlayer({
     setDuration(0)
     setBufferedPct(0)
     setTranscodingWait(false)
+    maxWatchedRef.current = 0
 
     if (!hasHlsCandidates) {
       setActiveHlsUrl(null)
@@ -263,9 +271,21 @@ export default function SecureStreamVideoPlayer({
     }
   }
 
+  function notifySeekBlocked(): void {
+    const now = Date.now()
+    if (now - lastSeekBlockToastRef.current < 1500) return
+    lastSeekBlockToastRef.current = now
+    onSeekBlocked?.()
+  }
+
   function handleSeek(nextSec: number): void {
     const el = videoRef.current
     if (!el || !Number.isFinite(nextSec)) return
+    if (preventSeek) {
+      notifySeekBlocked()
+      revealControls(true)
+      return
+    }
     el.currentTime = Math.max(0, Math.min(duration || 0, nextSec))
     setCurrentTime(el.currentTime)
     revealControls(true)
@@ -385,8 +405,20 @@ export default function SecureStreamVideoPlayer({
           if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current)
           onPause?.()
         }}
+        onSeeking={(e) => {
+          if (!preventSeek) return
+          const el = e.currentTarget
+          if (Math.abs(el.currentTime - maxWatchedRef.current) > 1.5) {
+            el.currentTime = maxWatchedRef.current
+            setCurrentTime(maxWatchedRef.current)
+            notifySeekBlocked()
+          }
+        }}
         onTimeUpdate={(e) => {
           const el = e.currentTarget
+          if (!preventSeek || el.currentTime <= maxWatchedRef.current + 1.5) {
+            maxWatchedRef.current = Math.max(maxWatchedRef.current, el.currentTime)
+          }
           setCurrentTime(el.currentTime)
           if (el.duration > 0 && duration === 0) setDuration(el.duration)
           syncBuffered(el)
@@ -461,13 +493,15 @@ export default function SecureStreamVideoPlayer({
           </div>
           <input
             type="range"
-            aria-label="播放进度"
+            aria-label={preventSeek ? '首次观看暂不可拖动' : '播放进度'}
             min={0}
             max={duration || 100}
             step={0.1}
             value={Math.min(currentTime, duration || 100)}
             onChange={(e) => handleSeek(Number(e.target.value))}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            className={`absolute inset-0 h-full w-full opacity-0 ${
+              preventSeek ? 'cursor-not-allowed' : 'cursor-pointer'
+            }`}
           />
         </div>
 

@@ -8,6 +8,10 @@ import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
 import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
+import MobileInboxView, { useMobileInboxUnreadCount } from '@/components/MobileInboxView'
+import MobileExamTabView from '@/components/training/MobileExamTabView'
+import MobileVideoQuizModal from '@/components/training/MobileVideoQuizModal'
+import { useTrainingExamStore } from '@/data/training-exam'
 import { StoreSelfCheckPanel } from '@/components/patrol/StoreSelfCheckPanel'
 import type { MobileInspectionRole } from '@/components/MobileInspectionPanel'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
@@ -118,13 +122,20 @@ function formatStudyTime(sec: number): string {
   return rem > 0 ? `${m}m${rem}s` : `${m}m`
 }
 
+function formatCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec))
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
+}
+
 function readDefaultStudySeconds(): number {
   try {
     const raw = window.localStorage.getItem(STUDY_SECONDS_KEY)
-    const n = raw ? Number(raw) : 60
-    return Number.isFinite(n) && n >= 10 ? Math.round(n) : 60
+    const n = raw ? Number(raw) : 180
+    return Number.isFinite(n) && n >= 10 ? Math.round(n) : 180
   } catch {
-    return 60
+    return 180
   }
 }
 
@@ -271,21 +282,6 @@ function WatermarkOverlay({ text, lightSurface = false }: { text: string; lightS
   )
 }
 
-const EXAM_MODULES = [
-  { key: 'm1', tag: 'S6', label: '开业', score: '96', active: true },
-  { key: 'm2', tag: 'QSC', label: '清洁', score: '88', active: false },
-  { key: 'm3', tag: '食安', label: '效期', score: '92', active: false },
-  { key: 'm4', tag: '饮品', label: '萃取', score: '85', active: false },
-  { key: 'm5', tag: '服务', label: '话术', score: '90', active: false },
-  { key: 'm6', tag: '总测', label: '认证', score: '—', active: false }
-] as const
-
-const DEMO_QUIZ = {
-  prompt: '开封后的常温牛奶转入冷藏柜保存，最长效期不得超过多少小时？',
-  options: ['12 小时', '24 小时', '48 小时', '72 小时'],
-  correctIndex: 2
-}
-
 export interface MobileCoursePreviewProps {
   categories: CourseCategory[]
   courses: CoursewareItem[]
@@ -317,6 +313,7 @@ export default function MobileCoursePreview({
   const effectiveItemStudyMap = itemStudySecondsMapProp ?? readItemStudySecondsMap()
   const getTargetSeconds = (itemId: string) =>
     effectiveItemStudyMap[itemId] ?? effectiveStudySeconds
+  const getDocRequiredSeconds = (itemId: string) => getTargetSeconds(itemId)
   const session = getSession()
   const inspectionRole = useMemo(() => resolveMobileInspectionRole(session), [session])
   const watermarkText = `云阿蛮 · ${session?.displayName ?? '门店学员'} · ${todayDateLabel()}`
@@ -336,10 +333,12 @@ export default function MobileCoursePreview({
   const [simPlaying, setSimPlaying] = useState(false)
   const [simPage, setSimPage] = useState(1)
 
-  /* 考试 Tab 状态 */
-  const [examSegment, setExamSegment] = useState<'todo' | 'passed' | 'wrong'>('todo')
-  const [selectedExamKey, setSelectedExamKey] = useState<string>('m1')
-  const [quizAnswer, setQuizAnswer] = useState<number | null>(null)
+  /* 考试与视频随堂 5 题状态 */
+  const examStore = useTrainingExamStore()
+  const [pendingVideoQuiz, setPendingVideoQuiz] = useState<{
+    itemId: string
+    title: string
+  } | null>(null)
 
   const [pwdModalOpen, setPwdModalOpen] = useState(false)
   const [pwdCurrent, setPwdCurrent] = useState('')
@@ -397,6 +396,9 @@ export default function MobileCoursePreview({
   const [addCourseOpen, setAddCourseOpen] = useState(false)
   const [addCourseCatId, setAddCourseCatId] = useState<string>('all')
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [, setInboxReadTick] = useState(0)
+  const inboxUnreadCount = useMobileInboxUnreadCount(session?.storeName)
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
   const checkedDaysOwner = session?.username ?? 'guest'
@@ -545,9 +547,10 @@ export default function MobileCoursePreview({
       ? resolveCourseMediaUrl(openedCourse)
       : undefined
 
-  /* 严格计时：只有「文件已打开（showPureFileDoc）」或「视频正在播放（simPlaying / videoPlaying）」才计入学习时长，关掉或暂停立即停止 */
-  const activeStudyItemId = useMemo(() => {
-    if (dockTab !== 'home' || !openedCatId || addCourseOpen || historyOpen || openedCourseId) {
+  /* 严格计时：只有「全屏/内联文件已打开」或「视频正在播放」才计入学习时长，关掉或暂停立即停止 */
+  const activeStudyItemId = useMemo<string | null>(() => {
+    if (fullscreenDocItem) return fullscreenDocItem.id
+    if (dockTab !== 'home' || !openedCatId || addCourseOpen || historyOpen || inboxOpen || openedCourseId) {
       return null
     }
     const folderCourse = courses.find((c) => c.id === openedCatId) ?? null
@@ -579,10 +582,12 @@ export default function MobileCoursePreview({
     }
     return showPureFileDoc ? active.id : null
   }, [
+    fullscreenDocItem,
     dockTab,
     openedCatId,
     addCourseOpen,
     historyOpen,
+    inboxOpen,
     openedCourseId,
     courses,
     typeFilter,
@@ -591,6 +596,25 @@ export default function MobileCoursePreview({
     videoPlaying,
     showPureFileDoc
   ])
+
+  const getDocRemainingSeconds = (itemId: string): number => {
+    if ((progressMap[itemId] ?? 0) >= 100) return 0
+    const required = getDocRequiredSeconds(itemId)
+    const elapsed = elapsedMap[itemId] ?? 0
+    return Math.max(0, required - elapsed)
+  }
+
+  const getActiveLockedDoc = (): { id: string; remaining: number } | null => {
+    if (fullscreenDocItem) {
+      const remaining = getDocRemainingSeconds(fullscreenDocItem.id)
+      if (remaining > 0) return { id: fullscreenDocItem.id, remaining }
+    }
+    if (showPureFileDoc && activeStudyItemId) {
+      const remaining = getDocRemainingSeconds(activeStudyItemId)
+      if (remaining > 0) return { id: activeStudyItemId, remaining }
+    }
+    return null
+  }
 
   useEffect(() => {
     if (mode !== 'responsive' || typeof document === 'undefined') return
@@ -629,7 +653,10 @@ export default function MobileCoursePreview({
 
   useEffect(() => {
     if (!activeStudyItemId) return
-    const targetSec = getTargetSeconds(activeStudyItemId)
+    const targetSec =
+      fullscreenDocItem || showPureFileDoc
+        ? getDocRequiredSeconds(activeStudyItemId)
+        : getTargetSeconds(activeStudyItemId)
     const timer = window.setInterval(() => {
       setElapsedMap((prev) => {
         const nextSec = (prev[activeStudyItemId] ?? 0) + 1
@@ -645,7 +672,7 @@ export default function MobileCoursePreview({
       })
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [activeStudyItemId, effectiveStudySeconds, effectiveItemStudyMap])
+  }, [activeStudyItemId, fullscreenDocItem, showPureFileDoc, effectiveStudySeconds, effectiveItemStudyMap])
 
   const learnerRanking = useMemo(() => {
     const itemIds: string[] = []
@@ -776,7 +803,7 @@ export default function MobileCoursePreview({
 
       {/* 主体内容容器：首页顶部为纯净同色固定顶栏，与 iOS 灵动岛和 Android 状态栏零色差衔接 */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        {!openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId ? (
+        {!openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId ? (
           <header
             className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#09090b] ${
               mode === 'responsive'
@@ -845,23 +872,22 @@ export default function MobileCoursePreview({
                   <button
                     type="button"
                     onClick={() => {
-                      setAddCourseOpen(true)
+                      setInboxOpen(true)
+                      setAddCourseOpen(false)
                       setCalendarOpen(false)
                       setHistoryOpen(false)
                     }}
-                    aria-label="添加课程到主页"
-                    title="添加课程"
-                    className="grid h-9 w-9 place-items-center rounded-full text-[#6E6A7C] transition-colors hover:bg-[#EDE8FF] hover:text-[#5F33E1] active:scale-90 dark:text-white/70 dark:hover:bg-white/[0.08] dark:hover:text-white"
+                    aria-label="门店收件箱"
+                    title="巡检报告与整改通知"
+                    className="relative grid h-9 w-9 place-items-center rounded-full text-[#6E6A7C] transition-colors hover:bg-[#EDE8FF] hover:text-[#5F33E1] active:scale-90 dark:text-white/70 dark:hover:bg-white/[0.08] dark:hover:text-white"
                   >
-                    <Ico name="plus" size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDockTab('settings')}
-                    aria-label="个人中心"
-                    className="ml-0.5 grid h-8 w-8 place-items-center rounded-full bg-[#EDE8FF] text-[11.5px] font-bold text-[#5F33E1] transition active:scale-90 dark:bg-[#5F33E1]/25 dark:text-[#c4b5fd]"
-                  >
-                    {(session?.displayName ?? '阿').slice(0, 1)}
+                    <Ico name="inbox" size={17} />
+                    {inboxUnreadCount > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#F43F5E] ring-2 ring-white dark:ring-[#09090b]"
+                      />
+                    ) : null}
                   </button>
                 </div>
               </div>
@@ -900,14 +926,14 @@ export default function MobileCoursePreview({
         className={`relative z-10 flex-1 overflow-x-hidden overflow-y-auto no-scrollbar ${
           mode === 'responsive'
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
-                !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
+                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
                     ? 'pt-[calc(122px+env(safe-area-inset-top,0px))]'
                     : 'pt-[calc(72px+env(safe-area-inset-top,0px))]'
                   : 'pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
               }`
             : `px-4 pb-24 space-y-3.5 ${
-                !openedCourse && dockTab === 'home' && !historyOpen && !addCourseOpen && !openedCatId
+                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
                     ? 'pt-[118px]'
                     : 'pt-[68px]'
@@ -954,6 +980,19 @@ export default function MobileCoursePreview({
                 {openedMediaUrl ? (
                   <SecureStreamVideoPlayer
                     src={openedMediaUrl}
+                    preventSeek={(progressMap[openedAttachment?.id ?? openedCourse.id] ?? 0) < 100}
+                    onSeekBlocked={() => toast('首次观看视频不支持拖动进度', 'info')}
+                    onEnded={() => {
+                      const vidId = openedAttachment?.id ?? openedCourse.id
+                      if (!examStore.passedVideoQuizIds.includes(vidId)) {
+                        setPendingVideoQuiz({
+                          itemId: vidId,
+                          title: openedAttachment?.videoName || openedAttachment?.name || openedCourse.title
+                        })
+                      } else {
+                        updateItemProgress(vidId, 100)
+                      }
+                    }}
                     className="aspect-video w-full object-contain"
                   />
                 ) : (
@@ -1033,6 +1072,12 @@ export default function MobileCoursePreview({
               </p>
             </div>
           </div>
+        ) : dockTab === 'home' && inboxOpen ? (
+          <MobileInboxView
+            storeName={session?.storeName}
+            onBack={() => setInboxOpen(false)}
+            onReadChange={() => setInboxReadTick((n) => n + 1)}
+          />
         ) : dockTab === 'home' && historyOpen ? (
           /* ==================== 整页视图：学习历史记录 ==================== */
           <div className="space-y-3.5 pt-1">
@@ -1386,6 +1431,11 @@ export default function MobileCoursePreview({
                   <button
                     type="button"
                     onClick={() => {
+                      const locked = getActiveLockedDoc()
+                      if (locked) {
+                        toast(`请继续浏览文件，还需 ${formatCountdown(locked.remaining)} 后可返回`, 'info')
+                        return
+                      }
                       setOpenedCatId(null)
                       setActiveFolderItemId(null)
                       setTypeFilter('all')
@@ -1447,6 +1497,8 @@ export default function MobileCoursePreview({
                               <SecureStreamVideoPlayer
                                 key={`${selectedItem.id}-${videoSrc}`}
                                 src={videoSrc}
+                                preventSeek={(progressMap[selectedItem.id] ?? 0) < 100}
+                                onSeekBlocked={() => toast('首次观看视频不支持拖动进度', 'info')}
                                 onError={() => setVideoErrorSrc(videoSrc)}
                                 onPlay={() => {
                                   setVideoPlaying(true)
@@ -1454,12 +1506,24 @@ export default function MobileCoursePreview({
                                 onPause={() => setVideoPlaying(false)}
                                 onTimeUpdate={(el) => {
                                   if (el.duration > 0) {
-                                    updateItemProgress(selectedItem.id, (el.currentTime / el.duration) * 100)
+                                    const rawPct = (el.currentTime / el.duration) * 100
+                                    const needQuiz = !examStore.passedVideoQuizIds.includes(selectedItem.id)
+                                    updateItemProgress(
+                                      selectedItem.id,
+                                      needQuiz ? Math.min(99, rawPct) : rawPct
+                                    )
                                   }
                                 }}
                                 onEnded={() => {
                                   setVideoPlaying(false)
-                                  updateItemProgress(selectedItem.id, 100)
+                                  if (!examStore.passedVideoQuizIds.includes(selectedItem.id)) {
+                                    setPendingVideoQuiz({
+                                      itemId: selectedItem.id,
+                                      title: selectedItem.videoName || selectedItem.name
+                                    })
+                                  } else {
+                                    updateItemProgress(selectedItem.id, 100)
+                                  }
                                 }}
                                 className="aspect-video w-full object-contain"
                               />
@@ -1485,7 +1549,8 @@ export default function MobileCoursePreview({
                           })
                         : undefined
                       const elapsed = elapsedMap[selectedItem.id] ?? 0
-                      const targetSec = getTargetSeconds(selectedItem.id)
+                      const targetSec = getDocRequiredSeconds(selectedItem.id)
+                      const remainingSec = getDocRemainingSeconds(selectedItem.id)
                       const pct = progressMap[selectedItem.id] ?? 0
                       return (
                         <div className="space-y-2">
@@ -1528,10 +1593,27 @@ export default function MobileCoursePreview({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => setShowPureFileDoc((v) => !v)}
-                                className="bg-[var(--primary,#4f46e5)] text-white shrink-0 rounded-full px-3 py-1 text-[10.5px] font-bold"
+                                onClick={() => {
+                                  if (showPureFileDoc && remainingSec > 0) {
+                                    toast(
+                                      `文件需浏览满 3 分钟后方可关闭（剩余 ${formatCountdown(remainingSec)}）`,
+                                      'info'
+                                    )
+                                    return
+                                  }
+                                  setShowPureFileDoc((v) => !v)
+                                }}
+                                className={`shrink-0 rounded-full px-3 py-1 text-[10.5px] font-bold transition ${
+                                  showPureFileDoc && remainingSec > 0
+                                    ? 'bg-white/20 text-white/80 backdrop-blur-sm'
+                                    : 'bg-[var(--primary,#4f46e5)] text-white'
+                                }`}
                               >
-                                {showPureFileDoc ? '收起文档' : '查看文档'}
+                                {showPureFileDoc
+                                  ? remainingSec > 0
+                                    ? `剩余 ${formatCountdown(remainingSec)}`
+                                    : '收起文档'
+                                  : '查看文档'}
                               </button>
                             </div>
                           </div>
@@ -1588,13 +1670,13 @@ export default function MobileCoursePreview({
                   />
                 </div>
 
-                {/* 淡紫筛选胶囊条（100% 还原 Today's Tasks 的 All / To do / In Progress 胶囊） */}
+                {/* 淡紫筛选胶囊条 */}
                 <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 no-scrollbar">
                   {(
                     [
                       { key: 'all', label: '全部' },
-                      { key: 'video', label: '实操视频' },
-                      { key: 'doc', label: '课件文档' }
+                      { key: 'video', label: '只看视频' },
+                      { key: 'doc', label: '只看文档' }
                     ] as const
                   ).map((f) => {
                     const active = typeFilter === f.key
@@ -1620,10 +1702,14 @@ export default function MobileCoursePreview({
                   })}
                 </div>
 
-                {/* 独立纯白任务卡列表（100% 还原 Today's Tasks 卡片结构与粉彩状态标签） */}
+                {/* 独立纯白任务卡列表 */}
                 {visibleItems.length === 0 ? (
                   <div className="rounded-[18px] bg-white p-8 text-center text-[12.5px] text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:text-white/55">
-                    该课件分类下暂未上传视频或资料
+                    {typeFilter === 'video'
+                      ? '本分类暂无视频'
+                      : typeFilter === 'doc'
+                        ? '本分类暂无文档'
+                        : '该课件分类下暂未上传视频或资料'}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1653,41 +1739,140 @@ export default function MobileCoursePreview({
                                 cls: 'bg-[#E3F2FF] text-[#0087FF] dark:bg-[#0087FF]/20 dark:text-[#7cc4ff]'
                               }
 
+                      const isDocItem = item.type === 'pdf' || item.type === 'doc'
+                      const hasBoundVideo = isDocItem && Boolean(item.videoName || item.videoUrl)
+
+                      const openVideo = () => {
+                        setSimPlaying(false)
+                        setSimPage(1)
+                        setShowPureFileDoc(false)
+                        setActiveFolderItemId(item.id)
+                        scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+                        recordHistory({
+                          id: `${item.course.id}:${item.attId ?? item.id}`,
+                          courseId: item.course.id,
+                          attId: item.attId,
+                          title: item.videoName || item.name,
+                          catTitle: item.course.title,
+                          type: 'video',
+                          progressLabel: '实操视频'
+                        })
+                      }
+
+                      const openDoc = () => {
+                        setSimPlaying(false)
+                        setSimPage(1)
+                        setVideoPlaying(false)
+                        setFullscreenDocItem({
+                          id: item.id,
+                          name: item.name,
+                          type: item.type,
+                          mediaUrl: item.mediaUrl,
+                          summary: item.course.summary
+                        })
+                        recordHistory({
+                          id: `${item.course.id}:${item.attId ?? item.id}`,
+                          courseId: item.course.id,
+                          attId: item.attId,
+                          title: item.name,
+                          catTitle: item.course.title,
+                          type: item.type,
+                          progressLabel: TYPE_META[item.type].label
+                        })
+                      }
+
+                      /* 「全部」视图下，绑定了视频的文档以「视频在上 + 配套文档内嵌子槽在下」成组卡片呈现 */
+                      if (hasBoundVideo && typeFilter === 'all') {
+                        return (
+                          <div
+                            key={item.id}
+                            className="overflow-hidden rounded-[20px] bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.09)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]"
+                          >
+                            {/* 上半区：实操视频主行（圆形播放按钮 + 标题时长 + 状态胶囊） */}
+                            <button
+                              type="button"
+                              onClick={openVideo}
+                              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-black/[0.015] active:scale-[0.99] dark:hover:bg-white/[0.02]"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#5F33E1] text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    className="ml-0.5 h-4 w-4 fill-current"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M8 5.14v14l11-7-11-7z" />
+                                  </svg>
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
+                                    {item.videoName || item.name}
+                                  </p>
+                                  <p className="mt-0.5 truncate text-[11.5px] tabular-nums text-[#6E6A7C] dark:text-white/55">
+                                    实操视频 ·{' '}
+                                    {item.videoDuration ||
+                                      ((elapsedMap[item.id] ?? 0) > 0
+                                        ? `已学 ${formatStudyTime(elapsedMap[item.id] ?? 0)}`
+                                        : '点击播放')}
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${statusPill.cls}`}
+                              >
+                                {statusPill.label}
+                              </span>
+                            </button>
+
+                            {/* 下半区：内嵌圆角配套文档子槽 */}
+                            <div className="px-3 pb-3">
+                              <button
+                                type="button"
+                                onClick={openDoc}
+                                className="flex w-full items-center justify-between gap-2.5 rounded-[14px] bg-[#F5F4FA] px-3 py-2.5 text-left transition-colors hover:bg-[#EEEBF8] active:scale-[0.99] dark:bg-white/[0.05] dark:hover:bg-white/[0.08]"
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[9px] bg-white text-[#5F33E1] shadow-[0_2px_6px_rgba(36,37,44,0.06)] dark:bg-white/10 dark:text-[#C4B5FD]">
+                                    <Ico name={TYPE_META[item.type].icon} size={13} />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="truncate text-[12.5px] font-semibold text-[#24252C] dark:text-white/90">
+                                      {item.name}
+                                    </p>
+                                    <p className="truncate text-[10.5px] text-[#6E6A7C] dark:text-white/50">
+                                      配套文档 · {item.durationOrPages || item.sizeLabel}
+                                    </p>
+                                  </div>
+                                </div>
+                                <Ico
+                                  name="chevron-right"
+                                  size={14}
+                                  className="shrink-0 text-[#9B96AA] dark:text-white/40"
+                                />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      }
+
+                      /* 「实操视频」筛选下，绑定视频的条目以视频身份展示并直接播视频 */
+                      const showAsVideo = item.type === 'video' || (hasBoundVideo && typeFilter === 'video')
+                      const cardTitle = showAsVideo && item.videoName ? item.videoName : item.name
+                      const cardTypeLabel = showAsVideo ? '实操视频' : TYPE_META[item.type].label
+                      const cardIcon = showAsVideo ? 'video' : TYPE_META[item.type].icon
+
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => {
-                            setSimPlaying(false)
-                            setSimPage(1)
-                            const isDocItem = item.type === 'pdf' || item.type === 'doc'
-                            const switchVideoOnly =
-                              item.type === 'video' ||
-                              (typeFilter === 'video' && Boolean(item.videoUrl || item.videoName))
-                            if (switchVideoOnly) {
-                              setActiveFolderItemId(item.id)
+                            if (showAsVideo) {
+                              openVideo()
                             } else if (isDocItem) {
-                              /* 点击文档直接全屏打开，不替换上方正在展示的视频 */
-                              setVideoPlaying(false)
-                              setFullscreenDocItem({
-                                id: item.id,
-                                name: item.name,
-                                type: item.type,
-                                mediaUrl: item.mediaUrl,
-                                summary: item.course.summary
-                              })
+                              openDoc()
                             } else {
-                              setActiveFolderItemId(item.id)
+                              openVideo()
                             }
-                            recordHistory({
-                              id: `${item.course.id}:${item.attId ?? item.id}`,
-                              courseId: item.course.id,
-                              attId: item.attId,
-                              title: item.name,
-                              catTitle: item.course.title,
-                              type: item.type,
-                              progressLabel: item.videoName ? `实操视频：${item.videoName}` : TYPE_META[item.type].label
-                            })
                           }}
                           className={`w-full rounded-[18px] bg-white p-4 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)] ${
                             isCurrent ? 'ring-2 ring-[#5F33E1]/35' : ''
@@ -1695,18 +1880,24 @@ export default function MobileCoursePreview({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <span className="truncate text-[11px] font-medium text-[#6E6A7C] dark:text-white/50">
-                              {item.course.title} · {TYPE_META[item.type].label}
+                              {item.course.title} · {cardTypeLabel}
                             </span>
                             <span
                               className={`grid h-7 w-7 shrink-0 place-items-center rounded-[8px] ${iconTheme.bg} ${iconTheme.text}`}
                             >
-                              <Ico name={TYPE_META[item.type].icon} size={13} />
+                              <Ico name={cardIcon} size={13} />
                             </span>
                           </div>
 
                           <p className="mt-1 line-clamp-1 text-[15px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
-                            {item.name}
+                            {cardTitle}
                           </p>
+
+                          {showAsVideo && hasBoundVideo ? (
+                            <p className="mt-0.5 truncate text-[11px] text-[#6E6A7C] dark:text-white/50">
+                              配套文档：{item.name}
+                            </p>
+                          ) : null}
 
                           <div className="mt-2.5 flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium tabular-nums text-[#AB94FF]">
@@ -1722,7 +1913,9 @@ export default function MobileCoursePreview({
                               <span>
                                 {(elapsedMap[item.id] ?? 0) > 0
                                   ? `已学 ${formatStudyTime(elapsedMap[item.id] ?? 0)}`
-                                  : item.durationOrPages || item.sizeLabel}
+                                  : (showAsVideo && item.videoDuration) ||
+                                    item.durationOrPages ||
+                                    item.sizeLabel}
                               </span>
                             </span>
                             <span
@@ -1886,39 +2079,6 @@ export default function MobileCoursePreview({
                 slide ??
                 visibleCourseCards[0] ??
                 null
-              const inProgressCourses = visibleCourseCards.slice(0, 6)
-
-              /* 100% 还原 Figma Home 的 In Progress 淡彩卡片配色（冰蓝 / 暖桃橙 / 淡紫 / 薄荷绿） */
-              const IN_PROGRESS_THEMES = [
-                {
-                  cardBg: 'bg-[#E7F3FF] dark:bg-[#0087FF]/14',
-                  iconBg: 'bg-[#FFE4F2] dark:bg-[#F478B8]/22',
-                  iconText: 'text-[#F478B8]',
-                  barTrack: 'bg-white dark:bg-white/12',
-                  barFill: 'bg-[#0087FF]'
-                },
-                {
-                  cardBg: 'bg-[#FFE9E1] dark:bg-[#FF7D53]/14',
-                  iconBg: 'bg-[#FFE0D1] dark:bg-[#FF7D53]/24',
-                  iconText: 'text-[#FF7D53]',
-                  barTrack: 'bg-white dark:bg-white/12',
-                  barFill: 'bg-[#FF7D53]'
-                },
-                {
-                  cardBg: 'bg-[#EFEAFF] dark:bg-[#9260F4]/14',
-                  iconBg: 'bg-[#E4D9FF] dark:bg-[#9260F4]/24',
-                  iconText: 'text-[#9260F4]',
-                  barTrack: 'bg-white dark:bg-white/12',
-                  barFill: 'bg-[#5F33E1]'
-                },
-                {
-                  cardBg: 'bg-[#E5F7F0] dark:bg-[#10B981]/14',
-                  iconBg: 'bg-[#D0F2E4] dark:bg-[#10B981]/24',
-                  iconText: 'text-[#10B981]',
-                  barTrack: 'bg-white dark:bg-white/12',
-                  barFill: 'bg-[#10B981]'
-                }
-              ] as const
 
               /* 100% 还原 Figma Home 的 Task Groups 粉彩圆角图标 + 对应彩色进度环 */
               const TASK_GROUP_THEMES = [
@@ -2023,106 +2183,7 @@ export default function MobileCoursePreview({
                     </div>
                   </div>
 
-                  {/* In Progress 学习中横向淡彩卡片区（100% 还原 Figma Home In Progress） */}
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 px-0.5">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
-                          学习中
-                        </h2>
-                        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#EDE8FF] px-1.5 text-[11px] font-bold tabular-nums text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]">
-                          {inProgressCourses.length}
-                        </span>
-                      </div>
-
-                      {/* 轻量排序筛选（已移除重复的「已订阅」） */}
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setCourseSortMode('default')}
-                          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
-                            courseSortMode === 'default'
-                              ? 'bg-[#5F33E1] text-white'
-                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                          }`}
-                        >
-                          全部
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCourseSortMode('in_progress')}
-                          className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
-                            courseSortMode === 'in_progress'
-                              ? 'bg-[#5F33E1] text-white'
-                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                          }`}
-                        >
-                          未学完
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (courseSortMode === 'progress') {
-                              setProgressSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-                            } else {
-                              setCourseSortMode('progress')
-                            }
-                          }}
-                          className={`inline-flex items-center gap-0.5 rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
-                            courseSortMode === 'progress'
-                              ? 'bg-[#5F33E1] text-white'
-                              : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
-                          }`}
-                        >
-                          <span>进度</span>
-                          <span aria-hidden="true" className="text-[10px]">
-                            {progressSortDir === 'asc' ? '↑' : '↓'}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar">
-                      {inProgressCourses.map((course, idx) => {
-                        const fileCount = getFileCount(course)
-                        const pct = Math.max(8, Math.round(getCourseAvgProgress(course)))
-                        const catName = catMap.get(course.categoryId)?.name ?? TYPE_META[course.type].label
-                        const theme = IN_PROGRESS_THEMES[idx % IN_PROGRESS_THEMES.length]
-                        return (
-                          <button
-                            key={`prog-${course.id}`}
-                            type="button"
-                            onClick={() => openCourseCard(course, fileCount)}
-                            className={`flex min-h-[126px] w-[204px] shrink-0 flex-col justify-between rounded-[20px] p-4 text-left transition-transform duration-150 active:scale-[0.98] ${theme.cardBg}`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-[11.5px] font-medium text-[#6E6A7C] dark:text-white/60">
-                                {catName}
-                              </span>
-                              <span
-                                className={`grid h-7 w-7 shrink-0 place-items-center rounded-[9px] ${theme.iconBg} ${theme.iconText}`}
-                              >
-                                <Ico name={TYPE_META[course.type].icon} size={14} />
-                              </span>
-                            </div>
-
-                            <h3 className="mt-2 line-clamp-2 text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-[#24252C] dark:text-white">
-                              {course.title}
-                            </h3>
-
-                            <div className={`mt-3.5 h-[6px] w-full overflow-hidden rounded-full ${theme.barTrack}`}>
-                              <div
-                                style={{ width: `${pct}%` }}
-                                className={`h-full rounded-full transition-all duration-300 ${theme.barFill}`}
-                              />
-                            </div>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </section>
-
-                  {/* Task Groups 课程分组纯白独立圆角列表（100% 还原 Figma Home Task Groups） */}
+                  {/* 我的课程列表（紧接主进度卡，移除重复的「学习中」横向区） */}
                   <section className="space-y-3">
                     <div className="flex items-center justify-between gap-2 px-0.5">
                       <div className="flex items-center gap-2">
@@ -2145,42 +2206,146 @@ export default function MobileCoursePreview({
                       </button>
                     </div>
 
+                    <div className="flex items-center gap-1.5 px-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCourseSortMode('default')}
+                        className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                          courseSortMode === 'default'
+                            ? 'bg-[#5F33E1] text-white'
+                            : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                        }`}
+                      >
+                        全部
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCourseSortMode('in_progress')}
+                        className={`rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                          courseSortMode === 'in_progress'
+                            ? 'bg-[#5F33E1] text-white'
+                            : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                        }`}
+                      >
+                        未学完
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (courseSortMode === 'progress') {
+                            setProgressSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                          } else {
+                            setCourseSortMode('progress')
+                          }
+                        }}
+                        className={`inline-flex items-center gap-0.5 rounded-[9px] px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+                          courseSortMode === 'progress'
+                            ? 'bg-[#5F33E1] text-white'
+                            : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                        }`}
+                      >
+                        <span>进度</span>
+                        <span aria-hidden="true" className="text-[10px]">
+                          {progressSortDir === 'asc' ? '↑' : '↓'}
+                        </span>
+                      </button>
+                    </div>
+
                     <div className="space-y-3">
                       {visibleCourseCards.map((course, idx) => {
                         const fileCount = getFileCount(course)
                         const pct = Math.round(getCourseAvgProgress(course))
                         const catName = catMap.get(course.categoryId)?.name ?? TYPE_META[course.type].label
                         const theme = TASK_GROUP_THEMES[idx % TASK_GROUP_THEMES.length]
+                        const demoPostersByCat: Record<string, string> = {
+                          'cat-store-skills': '/demo-posters/store-skills.jpg',
+                          'cat-online-ops': '/demo-posters/online-ops.svg',
+                          'cat-front-sop': '/demo-posters/front-sop.jpg',
+                          'cat-product-sop': '/demo-posters/product-sop.svg'
+                        }
+                        const fallbackDemoPosters = [
+                          '/demo-posters/store-skills.jpg',
+                          '/demo-posters/online-ops.svg',
+                          '/demo-posters/front-sop.jpg',
+                          '/demo-posters/product-sop.svg'
+                        ]
+                        const posterSrc =
+                          (course.posterUrl
+                            ? resolveCourseMediaUrl({
+                                id: `${course.id}-poster`,
+                                mediaUrl: course.posterUrl
+                              })
+                            : undefined) ??
+                          demoPostersByCat[course.categoryId] ??
+                          fallbackDemoPosters[idx]
                         return (
                           <button
                             key={`group-${course.id}`}
                             type="button"
                             onClick={() => openCourseCard(course, fileCount)}
-                            className="flex min-h-[70px] w-full items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3.5 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]"
+                            style={
+                              posterSrc
+                                ? {
+                                    backgroundImage: `url(${posterSrc})`,
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center'
+                                  }
+                                : undefined
+                            }
+                            className={`relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-[18px] px-4 py-3.5 text-left transition-transform duration-150 active:scale-[0.985] ${
+                              posterSrc
+                                ? 'min-h-[84px] shadow-[0_12px_28px_-14px_rgba(15,18,32,0.38)]'
+                                : 'min-h-[70px] bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
+                            }`}
                           >
-                            <div className="flex min-w-0 items-center gap-3.5">
+                            {posterSrc ? (
                               <span
-                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${theme.iconBg} ${theme.iconText}`}
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/72 via-black/48 to-black/30"
+                              />
+                            ) : null}
+                            <div className="relative z-10 flex min-w-0 items-center gap-3.5">
+                              <span
+                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${
+                                  posterSrc
+                                    ? 'bg-white/18 text-white backdrop-blur-md'
+                                    : `${theme.iconBg} ${theme.iconText}`
+                                }`}
                               >
                                 <Ico name={theme.icon} size={18} />
                               </span>
                               <div className="min-w-0">
-                                <p className="truncate text-[14.5px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
+                                <p
+                                  className={`truncate text-[14.5px] font-semibold tracking-[-0.01em] ${
+                                    posterSrc
+                                      ? 'text-white drop-shadow-sm'
+                                      : 'text-[#24252C] dark:text-white'
+                                  }`}
+                                >
                                   {course.title}
                                 </p>
-                                <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/55">
+                                <p
+                                  className={`mt-0.5 truncate text-[11.5px] ${
+                                    posterSrc
+                                      ? 'text-white/82'
+                                      : 'text-[#6E6A7C] dark:text-white/55'
+                                  }`}
+                                >
                                   <span className="tabular-nums">{fileCount}</span> 份课件 · {catName}
                                 </p>
                               </div>
                             </div>
-                            <ProgressRing
-                              pct={pct}
-                              active={pct > 0}
-                              size={44}
-                              strokeWidth={4}
-                              strokeColor={theme.ringColor}
-                              trackColor={theme.ringTrack}
-                            />
+                            <div className="relative z-10 shrink-0">
+                              <ProgressRing
+                                pct={pct}
+                                active={pct > 0}
+                                size={44}
+                                strokeWidth={4}
+                                strokeColor={posterSrc ? '#FFFFFF' : theme.ringColor}
+                                trackColor={posterSrc ? 'rgba(255,255,255,0.28)' : theme.ringTrack}
+                                textColor={posterSrc ? '#FFFFFF' : undefined}
+                              />
+                            </div>
                           </button>
                         )
                       })}
@@ -2191,146 +2356,10 @@ export default function MobileCoursePreview({
             })()}
           </>
         ) : dockTab === 'exam' ? (
-          /* ==================== Tab 2：考试（静奢极简考核中心） ==================== */
-          <div className="space-y-4 pt-1">
-            <div className="flex items-center justify-between px-0.5">
-              <div>
-                <h2 className="text-[19px] font-semibold tracking-tight text-[var(--ios-ink)]">
-                  考核认证
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setQuizAnswer(null)}
-                className="ios-card grid h-9 w-9 place-items-center rounded-full text-[var(--ios-ink-2)] transition active:scale-90"
-                title="重置测验"
-                aria-label="重置测验"
-              >
-                <Ico name="refresh" size={14} />
-              </button>
-            </div>
-
-            {/* 分段切换 */}
-            <div className="ios-segment grid grid-cols-3 rounded-full p-1 text-[11.5px] font-medium">
-              {(
-                [
-                  { key: 'todo', label: '待考核' },
-                  { key: 'passed', label: '已认证' },
-                  { key: 'wrong', label: '错题本' }
-                ] as const
-              ).map((seg) => (
-                <button
-                  key={seg.key}
-                  type="button"
-                  onClick={() => setExamSegment(seg.key)}
-                  className={`rounded-full py-1.5 transition-all ${
-                    examSegment === seg.key
-                      ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
-                      : 'text-[var(--ios-ink-3)]'
-                  }`}
-                >
-                  {seg.label}
-                </button>
-              ))}
-            </div>
-
-            {/* 模块切换条 */}
-            <div className="grid grid-cols-6 gap-1.5">
-              {EXAM_MODULES.map((mod) => {
-                const selected = selectedExamKey === mod.key
-                return (
-                  <button
-                    key={mod.key}
-                    type="button"
-                    onClick={() => {
-                      setSelectedExamKey(mod.key)
-                      setQuizAnswer(null)
-                    }}
-                    className={`flex flex-col items-center justify-between rounded-2xl py-2.5 text-center transition-all active:scale-95 ${
-                      selected
-                        ? 'bg-[var(--primary,#4f46e5)] text-white shadow-[0_10px_24px_-12px_rgba(0,0,0,0.45)]'
-                        : 'ios-card text-[var(--ios-ink-2)]'
-                    }`}
-                  >
-                    <span className="text-[9.5px] opacity-75">{mod.tag}</span>
-                    <span
-                      className={`my-1.5 h-3 w-0.5 rounded-full ${
-                        selected ? 'bg-[#F5E6C8]' : 'bg-black/15 dark:bg-white/20'
-                      }`}
-                    />
-                    <span className="text-[11px] font-semibold tabular-nums">{mod.score}</span>
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* 随堂自测卡 */}
-            <div className="ios-card space-y-3.5 rounded-[24px] p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium tracking-wide text-[var(--ios-ink-3)]">
-                  单题快测 · 80 分及格
-                </span>
-                {quizAnswer !== null ? (
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                      quizAnswer === DEMO_QUIZ.correctIndex
-                        ? 'bg-emerald-500/12 text-emerald-700'
-                        : 'bg-amber-500/14 text-amber-700'
-                    }`}
-                  >
-                    {quizAnswer === DEMO_QUIZ.correctIndex ? '回答正确' : '建议复习'}
-                  </span>
-                ) : null}
-              </div>
-
-              <p className="text-[14px] font-medium leading-relaxed text-[var(--ios-ink)]">
-                {DEMO_QUIZ.prompt}
-              </p>
-
-              <div className="space-y-2">
-                {DEMO_QUIZ.options.map((opt, idx) => {
-                  const chosen = quizAnswer === idx
-                  const isCorrect = idx === DEMO_QUIZ.correctIndex
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setQuizAnswer(idx)}
-                      className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-[12.5px] transition-all active:scale-[0.99] ${
-                        chosen
-                          ? isCorrect
-                            ? 'bg-[var(--primary,#4f46e5)] font-medium text-[var(--primary,#4f46e5)]'
-                            : 'bg-rose-500/14 font-medium text-rose-700'
-                          : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-2)] hover:text-[var(--ios-ink)]'
-                      }`}
-                    >
-                      <span>{opt}</span>
-                      {chosen ? (
-                        <span className="text-[12px] font-semibold">{isCorrect ? '✓' : '×'}</span>
-                      ) : null}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* 历史考试记录 */}
-            <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[24px] px-4">
-              {[
-                { date: '食安合规 · S6', val: '96 分', color: 'text-[var(--ios-ink)]' },
-                { date: '现制茶底萃取', val: '88 分', color: 'text-[var(--ios-ink-2)]' },
-                { date: '高峰客诉话术', val: '待考', color: 'text-[var(--ios-ink-3)]' }
-              ].map((row) => (
-                <div key={row.date} className="flex items-center justify-between py-3.5 text-[12.5px]">
-                  <span className="font-medium text-[var(--ios-ink)]">{row.date}</span>
-                  <span className={`inline-flex items-center gap-1 font-medium tabular-nums ${row.color}`}>
-                    {row.val}
-                    <Ico name="chevron-right" size={13} className="opacity-45" />
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <MobileExamTabView
+            storeName={session?.storeName}
+            learnerName={session?.displayName ?? '门店学员'}
+          />
         ) : dockTab === 'explore' ? (
           /* ==================== Tab 3：探索（可撕开 3D 荣誉通行证 + 学习数据与榜单） ==================== */
           <div className="space-y-5 pt-2">
@@ -2805,17 +2834,36 @@ export default function MobileCoursePreview({
             { key: 'settings', icon: 'user', label: '我的' }
           ]}
           onSelect={(key) => {
+            const locked = getActiveLockedDoc()
+            if (locked) {
+              toast(`请继续浏览文件，还需 ${formatCountdown(locked.remaining)} 后可切换`, 'info')
+              return
+            }
             setOpenedCourseId(null)
             setAddCourseOpen(false)
             setHistoryOpen(false)
+            setInboxOpen(false)
             setDockTab(key as DockTab)
           }}
         />
       </div>
 
+      {pendingVideoQuiz ? (
+        <MobileVideoQuizModal
+          key={pendingVideoQuiz.itemId}
+          itemId={pendingVideoQuiz.itemId}
+          videoTitle={pendingVideoQuiz.title}
+          mode={mode}
+          onPassed={() => updateItemProgress(pendingVideoQuiz.itemId, 100)}
+          onClose={() => setPendingVideoQuiz(null)}
+        />
+      ) : null}
+
       {/* 全屏文档浏览浮层（桌面预览内使用 absolute，真实手机端通过 Portal 挂载到 body，避免被任何容器或刘海遮挡） */}
       {fullscreenDocItem
         ? (() => {
+            const fsRemaining = getDocRemainingSeconds(fullscreenDocItem.id)
+            const fsLocked = fsRemaining > 0
             const overlay = (
               <div
                 onContextMenu={(e) => e.preventDefault()}
@@ -2839,16 +2887,30 @@ export default function MobileCoursePreview({
                 >
                   <button
                     type="button"
-                    onClick={() => setFullscreenDocItem(null)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-[13px] font-semibold text-white shadow-sm transition active:scale-95"
+                    aria-label={fsLocked ? `剩余 ${formatCountdown(fsRemaining)} 后可返回` : '返回'}
+                    onClick={() => {
+                      if (fsLocked) {
+                        toast(
+                          `文件需浏览满 3 分钟后方可返回（剩余 ${formatCountdown(fsRemaining)}）`,
+                          'info'
+                        )
+                        return
+                      }
+                      setFullscreenDocItem(null)
+                    }}
+                    className={`inline-flex shrink-0 items-center justify-center rounded-full transition ${
+                      fsLocked
+                        ? 'h-9 cursor-not-allowed gap-1 bg-slate-100 px-3 text-[12px] font-semibold text-slate-500 tabular-nums'
+                        : 'h-9 w-9 bg-slate-100 text-slate-800 hover:bg-slate-200/80 active:scale-90'
+                    }`}
                   >
-                    <Ico name="chevron-left" size={15} />
-                    返回
+                    <Ico name="chevron-left" size={18} />
+                    {fsLocked ? <span>{formatCountdown(fsRemaining)}</span> : null}
                   </button>
-                  <span className="min-w-0 flex-1 truncate text-center text-[13.5px] font-bold text-slate-900">
+                  <span className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-slate-900">
                     {fullscreenDocItem.name}
                   </span>
-                  <span className="w-16 shrink-0" />
+                  <span className={fsLocked ? 'w-16 shrink-0' : 'w-9 shrink-0'} />
                 </div>
                 <div className="relative flex min-h-0 flex-1 overflow-hidden">
                   <MobileDocumentViewer

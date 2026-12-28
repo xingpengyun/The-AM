@@ -138,10 +138,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       )
     }
 
-    const user = await prisma.sysUser.findFirst({
+    let user = await prisma.sysUser.findFirst({
       where: { username: normalized, deletedAt: null },
       include: { scopes: true }
     })
+    if (!user && /^\d{6,20}$/.test(username.trim())) {
+      const candidates = await prisma.sysUser.findMany({
+        where: { deletedAt: null },
+        include: { scopes: true }
+      })
+      user =
+        candidates.find((u) => {
+          const extra = u.extraJson as { phone?: string } | null
+          return extra?.phone?.trim() === username.trim()
+        }) ?? null
+    }
 
     const matched = user ? await bcrypt.compare(password, user.passwordHash) : false
     if (!user || !matched) {

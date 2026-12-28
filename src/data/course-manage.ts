@@ -13,7 +13,42 @@ import { uploadCloudFile } from '@/api/cloud-upload'
 import { toast } from '@/lib/toast'
 import type { CourseCategory, CourseTone, CoursewareItem, CoursewareType } from '@/types/domain'
 
-const STORAGE_KEY = 'bonbon.course-manage.v2'
+export type CourseEditionKey = 'new_tier' | 'old_tier'
+
+export interface CourseEditionMeta {
+  key: CourseEditionKey
+  label: string
+  shortLabel: string
+  tiersLabel: string
+}
+
+export const COURSE_EDITIONS: CourseEditionMeta[] = [
+  {
+    key: 'new_tier',
+    label: '新版菜单组',
+    shortLabel: '新一线/二/三线',
+    tiersLabel: '新一线 · 新二线 · 新三线'
+  },
+  {
+    key: 'old_tier',
+    label: '旧版菜单组',
+    shortLabel: '旧一线/二/三线',
+    tiersLabel: '旧一线 · 旧二线 · 旧三线'
+  }
+]
+
+export function resolveCourseEditionByMenuPricing(menuPricing?: string): CourseEditionKey {
+  const val = (menuPricing ?? '').trim()
+  if (val === '旧一线' || val === '旧二线' || val === '旧三线' || val.startsWith('旧')) {
+    return 'old_tier'
+  }
+  return 'new_tier'
+}
+
+const EDITION_STORAGE_KEYS: Record<CourseEditionKey, string> = {
+  new_tier: 'bonbon.course-manage.v2',
+  old_tier: 'bonbon.course-manage.old-tier.v1'
+}
 const MEDIA_DB_NAME = 'bonbon.course-media.v1'
 const MEDIA_STORE_NAME = 'blobs'
 const CLOUD_MEDIA_URLS_KEY = 'bonbon:media-cloud-urls:v1'
@@ -116,7 +151,7 @@ async function deletePersistedMediaBlob(key: string): Promise<void> {
 }
 
 function isRemoteUrl(url: string | undefined): url is string {
-  return Boolean(url && /^https?:\/\//i.test(url))
+  return Boolean(url && /^(https?:\/\/|\/api\/uploads\/)/i.test(url))
 }
 
 function getKnownCloudUrl(mediaKey: string): string | undefined {
@@ -202,7 +237,7 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
             ? '主题海报'
             : '文档'
     mediaUploadStatuses.set(courseId, { status: 'uploading', percent: 0 })
-    cachedState = { ...cachedState }
+    refreshCachedRefs()
     emitChange()
     toast(
       isVideo
@@ -218,7 +253,7 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         const current = mediaUploadStatuses.get(courseId)
         if (!current || current.status !== 'uploading' || current.percent !== percent) {
           mediaUploadStatuses.set(courseId, { status: 'uploading', percent })
-          cachedState = { ...cachedState }
+          refreshCachedRefs()
           emitChange()
         }
       },
@@ -231,7 +266,7 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
           status: 'error',
           error: lastError || '云端上传未成功'
         })
-        cachedState = { ...cachedState }
+        refreshCachedRefs()
         emitChange()
         toast(
           lastError
@@ -252,14 +287,19 @@ export function registerSessionMediaUrl(courseId: string, url: string, file?: Bl
         }
       }
       sessionMediaUrls.set(courseId, uploaded.url)
-      const patched = patchCoursesWithCloudUrl(cachedState.courses, courseId, uploaded.url)
-      if (patched.changed) {
-        commitState({
-          ...cachedState,
-          courses: patched.courses
-        })
-      } else {
-        cachedState = { ...cachedState }
+      let patchedAny = false
+      for (const ed of ['new_tier', 'old_tier'] as const) {
+        const patched = patchCoursesWithCloudUrl(cachedStates[ed].courses, courseId, uploaded.url)
+        if (patched.changed) {
+          patchedAny = true
+          commitState(ed, {
+            ...cachedStates[ed],
+            courses: patched.courses
+          })
+        }
+      }
+      if (!patchedAny) {
+        refreshCachedRefs()
         emitChange()
       }
       toast(
@@ -340,9 +380,9 @@ function defaultState(): CourseManageState {
   }
 }
 
-function loadState(): CourseManageState {
+function loadState(edition: CourseEditionKey): CourseManageState {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(EDITION_STORAGE_KEYS[edition])
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as Partial<CourseManageState>
     if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.courses)) {
@@ -358,8 +398,16 @@ function loadState(): CourseManageState {
   }
 }
 
-let cachedState: CourseManageState = loadState()
+const cachedStates: Record<CourseEditionKey, CourseManageState> = {
+  new_tier: loadState('new_tier'),
+  old_tier: loadState('old_tier')
+}
 const listeners = new Set<() => void>()
+
+function refreshCachedRefs(): void {
+  cachedStates.new_tier = { ...cachedStates.new_tier }
+  cachedStates.old_tier = { ...cachedStates.old_tier }
+}
 
 function emitChange(): void {
   listeners.forEach((fn) => fn())
@@ -394,7 +442,7 @@ async function hydrateMediaFromIndexedDB(): Promise<void> {
     }
   })
   if (restoredAny) {
-    cachedState = { ...cachedState }
+    refreshCachedRefs()
     emitChange()
   }
 }
@@ -406,7 +454,8 @@ if (typeof window !== 'undefined') {
     for (const [id, cloudUrl] of Object.entries(readCloudMediaUrls())) {
       if (cloudUrl) sessionMediaUrls.set(id, cloudUrl)
     }
-    cachedState = loadState()
+    cachedStates.new_tier = loadState('new_tier')
+    cachedStates.old_tier = loadState('old_tier')
     emitChange()
   })
 }
@@ -416,7 +465,7 @@ function resolveSerializableUrl(mediaKey: string, currentUrl: string | undefined
   return getKnownCloudUrl(mediaKey)
 }
 
-function commitState(next: CourseManageState): void {
+function commitState(edition: CourseEditionKey, next: CourseManageState): void {
   const serializableCourses = next.courses.map((c) => ({
     ...c,
     mediaUrl: resolveSerializableUrl(c.id, c.mediaUrl),
@@ -431,41 +480,42 @@ function commitState(next: CourseManageState): void {
     ...next,
     courses: serializableCourses
   }
-  cachedState = normalizedState
+  cachedStates[edition] = normalizedState
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedState))
+    window.localStorage.setItem(EDITION_STORAGE_KEYS[edition], JSON.stringify(normalizedState))
   } catch {
     /* ignore storage quota errors */
   }
   emitChange()
 }
 
-export function useCourseManageStore(): CourseManageState {
+export function useCourseManageStore(edition: CourseEditionKey = 'new_tier'): CourseManageState {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => cachedState,
-    () => cachedState
+    () => cachedStates[edition],
+    () => cachedStates[edition]
   )
 }
 
 export function saveCourseManageLayout(
   categories: CourseCategory[],
-  courses: CoursewareItem[]
+  courses: CoursewareItem[],
+  edition: CourseEditionKey = 'new_tier'
 ): CourseManageState {
   const next: CourseManageState = {
     categories: categories.map((c) => ({ ...c })),
     courses: courses.map((c) => ({ ...c })),
     lastSavedAt: formatNow()
   }
-  commitState(next)
+  commitState(edition, next)
   return next
 }
 
-export function resetCourseManageDemo(): void {
-  commitState(defaultState())
+export function resetCourseManageDemo(edition: CourseEditionKey = 'new_tier'): void {
+  commitState(edition, defaultState())
 }
 
 export function inferCourseTypeFromFile(fileName: string, mimeType = ''): CoursewareType {

@@ -13,7 +13,6 @@ const PermissionsView = lazy(() => import('@/views/PermissionsView'))
 const DeptOverview = lazy(() => import('@/views/DeptOverview'))
 const OverviewView = lazy(() => import('@/views/OverviewView'))
 const DeptTodo = lazy(() => import('@/views/DeptTodo'))
-const StageBoard = lazy(() => import('@/views/StageBoard'))
 const TaskFormView = lazy(() => import('@/views/TaskFormView'))
 const StoresView = lazy(() => import('@/views/StoresView'))
 const TrainingView = lazy(() => import('@/views/TrainingView'))
@@ -197,6 +196,12 @@ function RestoreRoute() {
   return <Navigate to={saved ?? '/home'} replace />
 }
 
+function RedirectLegacyStage() {
+  const { dept, stage } = useParams<{ dept?: string; stage?: string }>()
+  const safeDept = dept || 'zhaoshang'
+  return <Navigate to={stage ? `/dept/${safeDept}?stage=${encodeURIComponent(stage)}` : `/dept/${safeDept}`} replace />
+}
+
 export default function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
@@ -226,7 +231,7 @@ export default function AppRoutes() {
           <Route path="/overview" element={<GlobalGuard><OverviewView /></GlobalGuard>} />
           <Route path="/stores" element={<StoresGuard><StoresView /></StoresGuard>} />
           <Route path="/dept/:dept" element={<DeptGuard><DeptOverview /></DeptGuard>} />
-          <Route path="/dept/:dept/stage/:stage" element={<DeptGuard><StageBoard /></DeptGuard>} />
+          <Route path="/dept/:dept/stage/:stage" element={<DeptGuard><RedirectLegacyStage /></DeptGuard>} />
           <Route
             path="/dept/:dept/stage/:stage/task/:code"
             element={<DeptGuard><TaskFormView /></DeptGuard>}

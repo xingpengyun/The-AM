@@ -129,6 +129,10 @@ export interface PatrolReportRecord {
   storeSignerRole?: '店长' | '老板'
   /** 签字确认时间 */
   storeSignedAt?: string
+  /** 督导当日确认时间（督导点确认后才算该班次自检闭环结束） */
+  supervisorConfirmedAt?: string
+  /** 确认该条自检的督导姓名 */
+  supervisorConfirmedBy?: string
   photos: string[]
 }
 
@@ -309,6 +313,27 @@ export function submitPatrolReport(
 
 export function deletePatrolReport(id: string): void {
   writeReports(getReportsSnapshot().filter((r) => r.id !== id))
+}
+
+export function confirmSelfCheckReport(
+  id: string,
+  supervisorName: string
+): PatrolReportRecord | null {
+  const list = getReportsSnapshot()
+  let updatedRecord: PatrolReportRecord | null = null
+  const next = list.map((r) => {
+    if (r.id !== id) return r
+    updatedRecord = {
+      ...r,
+      supervisorConfirmedAt: patrolNowTimestamp(true),
+      supervisorConfirmedBy: supervisorName.trim() || '区域督导'
+    }
+    return updatedRecord
+  })
+  if (updatedRecord) {
+    writeReports(next)
+  }
+  return updatedRecord
 }
 
 /* ==================== 打卡 & 免打卡上级审批记录 ==================== */

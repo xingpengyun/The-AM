@@ -114,7 +114,7 @@ export default function GlobalSearchModal({ open, onClose, anchorRef }: GlobalSe
     }
     if (canAccessModule('course_manage', session)) {
       items.push({ id: 'page-course', group: '页面', label: '阿蛮学院后台', icon: 'book', to: '/course-manage' })
-    items.push({ id: 'page-patrol', group: '页面', label: '巡店后台', icon: 'clipboard', to: '/patrol' })
+    items.push({ id: 'page-patrol', group: '页面', label: '巡检设置', icon: 'clipboard', to: '/patrol' })
     }
     items.push({ id: 'page-settings', group: '页面', label: '系统设置', icon: 'settings', to: '/settings' })
     if (isAnyAdmin(session)) {

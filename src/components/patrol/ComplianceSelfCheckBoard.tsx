@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { buildSelfCheckChecklistFromConfig } from '@/data/patrol-config'
 import {
+  confirmSelfCheckReport,
   deletePatrolReport,
   isSelfCheckReport,
   usePatrolAccessScope,
@@ -11,6 +12,7 @@ import {
   type PatrolChecklistItem,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
+import { getSession } from '@/utils/auth'
 import {
   BACKDROP_TRANSITION,
   BACKDROP_VARIANTS,
@@ -371,13 +373,38 @@ export function ComplianceSelfCheckBoard({
                   </button>
                 ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingReport(null)}
-                className="inline-flex h-8 items-center rounded-full bg-[var(--neutral-3)] px-4 text-[12px] font-semibold text-[var(--min-ink)] transition hover:opacity-90"
-              >
-                关闭
-              </button>
+              <div className="flex items-center gap-2">
+                {viewingReport.supervisorConfirmedAt ? (
+                  <span className="inline-flex h-8 items-center rounded-full bg-[var(--min-mint-soft)] px-3 text-[11.5px] font-semibold text-[var(--min-mint-ink)]">
+                    已由 {viewingReport.supervisorConfirmedBy ?? '督导'} 确认
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const s = getSession()
+                      const updated = confirmSelfCheckReport(
+                        viewingReport.id,
+                        s?.displayName || s?.username || '区域督导'
+                      )
+                      if (updated) {
+                        setViewingReport(updated)
+                        toast('已确认本次门店自检', 'success')
+                      }
+                    }}
+                    className="inline-flex h-8 items-center rounded-full bg-[var(--primary)] px-4 text-[12px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-95"
+                  >
+                    督导确认
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingReport(null)}
+                  className="inline-flex h-8 items-center rounded-full bg-[var(--neutral-3)] px-4 text-[12px] font-semibold text-[var(--min-ink)] transition hover:opacity-90"
+                >
+                  关闭
+                </button>
+              </div>
             </footer>
           </motion.div>
         </motion.div>
@@ -553,6 +580,27 @@ export function ComplianceSelfCheckBoard({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2.5">
+                      {rep.supervisorConfirmedAt ? (
+                        <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
+                          督导已确认
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            const s = getSession()
+                            confirmSelfCheckReport(
+                              rep.id,
+                              s?.displayName || s?.username || '区域督导'
+                            )
+                            toast(`已确认「${rep.storeName}」本次自检`, 'success')
+                          }}
+                          className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-95"
+                        >
+                          督导确认
+                        </button>
+                      )}
                       {rep.score !== undefined ? (
                         <span
                           className={`font-mono text-[14px] font-bold tabular-nums ${

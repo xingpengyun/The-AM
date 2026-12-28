@@ -375,8 +375,11 @@ function writeAccounts(accounts: StoredAccount[]): void {
 }
 
 function findAccount(username: string): StoredAccount | undefined {
-  const name = username.trim().toLowerCase()
-  return readAccounts().find((a) => a.username.toLowerCase() === name)
+  const raw = username.trim()
+  const name = raw.toLowerCase()
+  return readAccounts().find(
+    (a) => a.username.toLowerCase() === name || (a.phone && a.phone.trim() === raw)
+  )
 }
 
 function permissionOf(account: StoredAccount): AccountPermission {

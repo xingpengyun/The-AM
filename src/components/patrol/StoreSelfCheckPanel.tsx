@@ -20,7 +20,7 @@ import { SPRING_PILL } from '@/lib/motion'
 import { getSession } from '@/utils/auth'
 
 export interface StoreSelfCheckPanelProps {
-  onBack: () => void
+  onBack?: () => void
   onNotice?: (message: string) => void
 }
 
@@ -49,7 +49,7 @@ function initChecklistForShift(shift: SelfCheckShift): PatrolChecklistItem[] {
   }))
 }
 
-export function StoreSelfCheckPanel({ onBack, onNotice }: StoreSelfCheckPanelProps) {
+export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
   const session = getSession()
   const stores = useStoresStore()
   const patrolConfig = usePatrolConfig()
@@ -278,22 +278,13 @@ export function StoreSelfCheckPanel({ onBack, onNotice }: StoreSelfCheckPanelPro
       <div className="space-y-3.5 pt-1 pb-4">
         {/* 门店头卡 */}
         <div className="ios-card rounded-[20px] p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-[16px] font-bold text-[var(--ios-ink)]">
-                {targetStore.name}
-              </p>
-              <p className="mt-0.5 truncate text-[11.5px] tabular-nums text-[var(--ios-ink-3)]">
-                {targetStore.region} · {today}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onBack}
-              className="shrink-0 rounded-full bg-[var(--ios-surface-2)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ios-ink-2)] active:scale-95"
-            >
-              我的
-            </button>
+          <div className="min-w-0">
+            <p className="truncate text-[16px] font-bold text-[var(--ios-ink)]">
+              {targetStore.name}
+            </p>
+            <p className="mt-0.5 truncate text-[11.5px] tabular-nums text-[var(--ios-ink-3)]">
+              {targetStore.region} · {today}
+            </p>
           </div>
         </div>
 

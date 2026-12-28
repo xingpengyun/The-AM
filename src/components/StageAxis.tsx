@@ -7,7 +7,9 @@ function parseDeptParam(pathname: string): string | undefined {
   return pathname.match(/^\/dept\/([^/]+)/)?.[1]
 }
 
-function parseStageParam(pathname: string): string | undefined {
+function parseStageParam(pathname: string, search: string): string | undefined {
+  const fromQuery = new URLSearchParams(search).get('stage')
+  if (fromQuery) return fromQuery
   return pathname.match(/^\/dept\/[^/]+\/stage\/([^/]+)/)?.[1]
 }
 
@@ -16,7 +18,7 @@ export default function StageAxis({ inline = false }: { inline?: boolean }) {
   const navigate = useNavigate()
 
   const dept = departmentOfParam(parseDeptParam(location.pathname))
-  const stage = stageOfParam(parseStageParam(location.pathname))
+  const stage = stageOfParam(parseStageParam(location.pathname, location.search))
 
   const deptStageKeys = new Set<string>([
     ...processesOfDepartment(dept.key).map((p) => p.stage),
@@ -24,7 +26,7 @@ export default function StageAxis({ inline = false }: { inline?: boolean }) {
   ])
 
   function goStage(target: Stage): void {
-    navigate(`/dept/${dept.key}/stage/${target.key}`)
+    navigate(`/dept/${dept.key}?stage=${target.key}`)
   }
 
   const tabs = (

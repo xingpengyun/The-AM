@@ -3,17 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import GlobalSearchModal from '@/components/GlobalSearchModal'
 import TopBarCalendarPopover from '@/components/TopBarCalendarPopover'
+import TopBarMailPopover from '@/components/TopBarMailPopover'
 import PixelThemeToggle from '@/components/PixelThemeToggle'
-import { DropdownMenu, type MenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/lib/toast'
 import { toggleWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { departmentOfParam, stageOfParam } from '@/data/org'
-import {
-  markAllNotificationsReadForSession,
-  notificationTargetUrl,
-  useNotificationsFor
-} from '@/data/notifications'
 import { taskOf } from '@/data/tasks'
 import { allowedDepartmentsOf, getSession, isExternalSession } from '@/utils/auth'
 
@@ -86,7 +81,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       return [{ label: isExternal ? '课程预览' : '阿蛮学院后台' }]
     }
     if (pathname.startsWith('/patrol')) {
-      return [{ label: '巡店后台' }]
+      return [{ label: '巡检设置' }]
     }
     if (pathname === '/settings/permissions') {
       return [
@@ -127,64 +122,8 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     return [{ label: '工作台' }]
   })()
 
-  const { all: myNotices, unread: unreadNotices } = useNotificationsFor(session)
-
-  const noticeOptions: MenuItem[] =
-    unreadNotices.length > 0
-      ? [
-          {
-            key: 'summary',
-            label: `有 ${unreadNotices.length} 条待处理客户通知`,
-            icon: 'bell'
-          },
-          { key: 'd-top', separator: true },
-          ...unreadNotices.slice(0, 6).map((item) => ({
-            key: `ntf:${item.id}`,
-            label: item.note
-              ? `${item.customerTitle} · ${item.note.slice(0, 14)}`
-              : item.customerTitle,
-            icon: 'user' as const
-          })),
-          { key: 'd-end', separator: true },
-          { key: 'read-all', label: '已阅读（全部标为已读）', icon: 'check' }
-        ]
-      : myNotices.length > 0
-        ? [
-            { key: 'empty', label: '暂无未读分配通知', icon: 'check' },
-            { key: 'd-hist', separator: true },
-            ...myNotices.slice(0, 4).map((item) => ({
-              key: `hist:${item.id}`,
-              label: `已读 · ${item.customerTitle}`,
-              icon: 'file' as const
-            }))
-          ]
-        : [{ key: 'empty', label: '暂无新通知', icon: 'bell' }]
-
   function notify(text: string): void {
     toast(text)
-  }
-
-  function onNotice(key: string): void {
-    if (key === 'read-all') {
-      markAllNotificationsReadForSession(session)
-      toast('已标记全部通知为已阅读', 'success')
-      return
-    }
-    if (key === 'summary') {
-      navigate(notificationTargetUrl(unreadNotices[0]))
-      return
-    }
-    if (key.startsWith('ntf:')) {
-      const id = key.slice(4)
-      const target = unreadNotices.find((n) => n.id === id)
-      navigate(notificationTargetUrl(target))
-      return
-    }
-    if (key.startsWith('hist:')) {
-      const id = key.slice(5)
-      const target = myNotices.find((n) => n.id === id)
-      navigate(notificationTargetUrl(target))
-    }
   }
 
   const parentCrumbTarget = crumbs.length >= 2 ? crumbs[crumbs.length - 2]?.to : undefined
@@ -289,15 +228,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
           </button>
         </Tooltip>
 
-        <DropdownMenu items={noticeOptions} onSelect={onNotice}>
-          <button
-            className="top-icon"
-            aria-label={unreadNotices.length > 0 ? `通知（${unreadNotices.length} 条未读）` : '通知'}
-          >
-            <Ico name="bell" size={16} />
-            {unreadNotices.length > 0 ? <span className="dot"></span> : null}
-          </button>
-        </DropdownMenu>
+        <TopBarMailPopover session={session} />
 
         <Tooltip content={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'} side="bottom">
           <PixelThemeToggle theme={theme} onToggle={toggleWorkspaceTheme} />

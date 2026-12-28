@@ -37,3 +37,4 @@ server/node_modules/
 server/dist/
 server/.env
 server/data/
+server/uploads/

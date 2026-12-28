@@ -542,7 +542,7 @@ export default function PermissionsView() {
       updateAccountModules(row.username, next)
       toast(
         `${has ? '已关闭' : '已开通'} ${row.displayName} 的「${
-          mod === 'training' ? '加盟商管理' : mod === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+          mod === 'training' ? '加盟商管理' : mod === 'patrol' ? '巡检设置' : '阿蛮学院后台'
         }」权限`,
         'success'
       )
@@ -903,7 +903,7 @@ export default function PermissionsView() {
                           [
                             { key: 'training', label: '加盟商' },
                             { key: 'course_manage', label: '阿蛮学院后台' },
-                            { key: 'patrol', label: '巡店后台' }
+                            { key: 'patrol', label: '巡检设置' }
                           ] as const
                         ).map((mod) => (
                           <button
@@ -923,7 +923,7 @@ export default function PermissionsView() {
                         {row.modules.length > 0
                           ? row.modules
                               .map((m) =>
-                                m === 'training' ? '加盟商' : m === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+                                m === 'training' ? '加盟商' : m === 'patrol' ? '巡检设置' : '阿蛮学院后台'
                               )
                               .join(' / ')
                           : '未开通'}
@@ -1100,10 +1100,10 @@ export default function PermissionsView() {
                             type="button"
                             className={`scope-pill-btn ${row.modules.includes('patrol') ? 'is-module-on' : 'is-module-off'}`}
                             onClick={() => toggleModuleAccess(row, 'patrol')}
-                            title="点击切换「巡店后台」模块权限"
+                            title="点击切换「巡检设置」模块权限"
                           >
                             <span className="scope-text">
-                              {row.modules.includes('patrol') ? '✓ 巡店后台' : '+ 巡店后台'}
+                              {row.modules.includes('patrol') ? '✓ 巡检设置' : '+ 巡检设置'}
                             </span>
                           </button>
                         </div>
@@ -1112,7 +1112,7 @@ export default function PermissionsView() {
                           {row.modules.length > 0
                             ? row.modules
                                 .map((m) =>
-                                  m === 'training' ? '加盟商' : m === 'patrol' ? '巡店后台' : '阿蛮学院后台'
+                                  m === 'training' ? '加盟商' : m === 'patrol' ? '巡检设置' : '阿蛮学院后台'
                                 )
                                 .join(' / ')
                             : '未开通'}

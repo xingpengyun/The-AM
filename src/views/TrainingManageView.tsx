@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import MobileCoursePreview from '@/components/MobileCoursePreview'
 import PdfPosterPickerModal, { type PdfDocOption } from '@/components/PdfPosterPickerModal'
+import ExamBankManagePanel from '@/components/training/ExamBankManagePanel'
+import VideoQuizEditorModal from '@/components/training/VideoQuizEditorModal'
 import { Button } from '@/components/ui/button'
 import {
+  COURSE_EDITIONS,
   courseToneOrder,
   formatFileSizeLabel,
   getCourseMediaUploadStatus,
   registerSessionMediaUrl,
   removeSessionMediaUrl,
+  resolveCourseEditionByMenuPricing,
   resolveCourseMediaUrl,
   saveCourseManageLayout,
   useCourseManageStore,
+  type CourseEditionKey,
   type MediaUploadProgress
 } from '@/data/course-manage'
+import { useStoresStore } from '@/data/stores'
+import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 import { useIsMobileViewport } from '@/lib/viewport'
 import { getSession, isExternalSession, logout } from '@/utils/auth'
@@ -54,26 +62,14 @@ const TYPE_LABEL: Record<CoursewareType, string> = {
 }
 
 const STUDY_SECONDS_KEY = 'bonbon:course-study-seconds'
-const ITEM_STUDY_SECONDS_KEY = 'bonbon:item-study-seconds'
 
 function readStudySeconds(): number {
   try {
     const raw = window.localStorage.getItem(STUDY_SECONDS_KEY)
-    const n = raw ? Number(raw) : 60
-    return Number.isFinite(n) && n >= 10 ? Math.round(n) : 60
+    const n = raw ? Number(raw) : 180
+    return Number.isFinite(n) && n >= 10 ? Math.round(n) : 180
   } catch {
-    return 60
-  }
-}
-
-function readItemStudySecondsMap(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem(ITEM_STUDY_SECONDS_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
-  } catch {
-    return {}
+    return 180
   }
 }
 
@@ -91,49 +87,64 @@ function buildCategoriesFromCourses(courses: CoursewareItem[]): CourseCategory[]
   }))
 }
 
+function hydrateEditionCourses(state: {
+  categories: CourseCategory[]
+  courses: CoursewareItem[]
+}): { courses: CoursewareItem[]; hasOrphans: boolean } {
+  const existingCatIds = new Set(state.courses.map((c) => c.categoryId))
+  const orphanCats = state.categories.filter((cat) => !existingCatIds.has(cat.id))
+  if (orphanCats.length === 0) return { courses: state.courses, hasOrphans: false }
+  const now = formatNow()
+  const base = Date.now()
+  const converted: CoursewareItem[] = orphanCats.map((cat, idx) => ({
+    id: `cw-${base}-${idx}`,
+    title: cat.name,
+    categoryId: cat.id,
+    type: 'video',
+    fileName: '待上传课件',
+    fileSizeLabel: '待上传',
+    durationOrPages: '10:00',
+    summary: `${cat.name}相关学习资料与视频。`,
+    tone: cat.tone,
+    pinned: state.courses.length === 0 && idx === 0,
+    updatedAt: now
+  }))
+  return { courses: [...state.courses, ...converted], hasOrphans: true }
+}
+
 export default function TrainingManageView() {
   const navigate = useNavigate()
   const session = getSession()
   const isExternal = isExternalSession(session)
+  const stores = useStoresStore()
 
-  const saved = useCourseManageStore()
+  /* 外部员工按所属门店的「菜单定价」自动分流到新版/旧版课程组 */
+  const externalEdition = useMemo<CourseEditionKey>(() => {
+    if (!session?.storeName) return 'new_tier'
+    const matched = stores.find((s) => s.name === session.storeName)
+    return resolveCourseEditionByMenuPricing(matched?.menuPricing)
+  }, [stores, session?.storeName])
+
+  const [selectedEdition, setSelectedEdition] = useState<CourseEditionKey>('new_tier')
+  const activeEdition: CourseEditionKey = isExternal ? externalEdition : selectedEdition
+
+  const saved = useCourseManageStore(activeEdition)
 
   /* ---------------- 单层「课件分类」卡片草稿状态 ---------------- */
-  const [draftCourses, setDraftCourses] = useState<CoursewareItem[]>(() => {
-    /* 若之前在旧分类栏建过分类但还没生成卡片，自动合并保留为卡片 */
-    const existingCatIds = new Set(saved.courses.map((c) => c.categoryId))
-    const orphanCats = saved.categories.filter((cat) => !existingCatIds.has(cat.id))
-    if (orphanCats.length === 0) return saved.courses
-    const now = formatNow()
-    const base = Date.now()
-    const converted: CoursewareItem[] = orphanCats.map((cat, idx) => ({
-      id: `cw-${base}-${idx}`,
-      title: cat.name,
-      categoryId: cat.id,
-      type: 'video',
-      fileName: '待上传课件',
-      fileSizeLabel: '待上传',
-      durationOrPages: '10:00',
-      summary: `${cat.name}相关学习资料与视频。`,
-      tone: cat.tone,
-      pinned: saved.courses.length === 0 && idx === 0,
-      updatedAt: now
-    }))
-    return [...saved.courses, ...converted]
-  })
-  const [dirty, setDirty] = useState(() => {
-    const existingCatIds = new Set(saved.courses.map((c) => c.categoryId))
-    return saved.categories.some((cat) => !existingCatIds.has(cat.id))
-  })
+  const [draftCourses, setDraftCourses] = useState<CoursewareItem[]>(
+    () => hydrateEditionCourses(saved).courses
+  )
+  const [dirty, setDirty] = useState(() => hydrateEditionCourses(saved).hasOrphans)
   const [justSynced, setJustSynced] = useState(false)
 
   /* 右侧课程设置交互状态 */
+  const [manageTab, setManageTab] = useState<'courses' | 'exam'>('courses')
+  const [quizModalTarget, setQuizModalTarget] = useState<{ itemId: string; title: string } | null>(
+    null
+  )
   const [expandedId, setExpandedId] = useState<string | null>(saved.courses[0]?.id ?? null)
   const [posterPickerCourseId, setPosterPickerCourseId] = useState<string | null>(null)
   const [studySeconds, setStudySeconds] = useState<number>(readStudySeconds)
-  const [itemStudySecondsMap, setItemStudySecondsMap] = useState<Record<string, number>>(
-    readItemStudySecondsMap
-  )
   const [studyTimeOpen, setStudyTimeOpen] = useState(false)
 
   const updateStudySeconds = (next: number) => {
@@ -146,23 +157,6 @@ export default function TrainingManageView() {
     }
   }
 
-  const updateItemStudySeconds = (itemId: string, next: number | null) => {
-    setItemStudySecondsMap((prev) => {
-      const updated = { ...prev }
-      if (next === null) {
-        delete updated[itemId]
-      } else {
-        updated[itemId] = Math.max(10, Math.min(3600, Math.round(next)))
-      }
-      try {
-        window.localStorage.setItem(ITEM_STUDY_SECONDS_KEY, JSON.stringify(updated))
-      } catch {
-        /* 忽略 */
-      }
-      return updated
-    })
-  }
-
   /* 弹性卡片拖拽排序状态 */
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
@@ -171,9 +165,20 @@ export default function TrainingManageView() {
 
   useEffect(() => {
     if (!dirty) {
-      setDraftCourses(saved.courses)
+      const hydrated = hydrateEditionCourses(saved)
+      setDraftCourses(hydrated.courses)
     }
   }, [saved, dirty])
+
+  function handleSwitchEdition(nextEdition: CourseEditionKey): void {
+    if (nextEdition === selectedEdition) return
+    if (dirty) {
+      saveCourseManageLayout(buildCategoriesFromCourses(draftCourses), draftCourses, selectedEdition)
+    }
+    setSelectedEdition(nextEdition)
+    setDirty(false)
+    setExpandedId(null)
+  }
 
   const draftCategories = useMemo(
     () => buildCategoriesFromCourses(draftCourses),
@@ -210,7 +215,7 @@ export default function TrainingManageView() {
   /* ---------------- 内部管理员：单层「课件分类」卡片 + 资料上传 ---------------- */
 
   function handleSaveAndSync(): void {
-    saveCourseManageLayout(buildCategoriesFromCourses(draftCourses), draftCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(draftCourses), draftCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -247,7 +252,7 @@ export default function TrainingManageView() {
     }
     const nextCourses = [created, ...draftCourses]
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setExpandedId(id)
     toast(`已新建「${title}」，可在卡片内直接修改名称与简介`, 'success')
@@ -294,7 +299,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -315,7 +320,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
   }
 
@@ -357,7 +362,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -379,7 +384,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -411,7 +416,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -439,7 +444,7 @@ export default function TrainingManageView() {
       }
     })
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     toast('已解除视频绑定', 'info')
   }
@@ -451,7 +456,7 @@ export default function TrainingManageView() {
       item.id === courseId ? { ...item, posterUrl: objectUrl, updatedAt: formatNow() } : item
     )
     setDraftCourses(nextCourses)
-    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses)
+    saveCourseManageLayout(buildCategoriesFromCourses(nextCourses), nextCourses, activeEdition)
     setDirty(false)
     setJustSynced(true)
     window.setTimeout(() => setJustSynced(false), 900)
@@ -591,49 +596,119 @@ export default function TrainingManageView() {
             mode="phone"
             justSynced={justSynced}
             studySeconds={studySeconds}
-            itemStudySecondsMap={itemStudySecondsMap}
           />
         </section>
 
-        {/* ==================== 右侧：课程设置（直接在卡片内修改名称、简介与上传绑定） ==================== */}
+        {/* ==================== 右侧：课程设置 & 题库考试 ==================== */}
         <section className="min-frosted-card space-y-4 p-5 sm:p-6 xl:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">
-                课程设置
-                <span className="ml-1.5 text-[13px] font-medium tabular-nums text-[var(--min-ink-3)]">
-                  {draftCourses.length}
-                </span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => setStudyTimeOpen((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                  studyTimeOpen
-                    ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                    : 'bg-[var(--neutral-3)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                }`}
-                title="设置纯文件课程达到 100% 进度所需的学习时长"
-              >
-                <Ico name="history" size={12} />
-                时长 {studySeconds >= 60 && studySeconds % 60 === 0 ? `${studySeconds / 60}m` : `${studySeconds}s`}
-              </button>
+              <div className="inline-flex rounded-full bg-[var(--neutral-3)]/70 p-1">
+                {(
+                  [
+                    { key: 'courses', label: `课程设置 (${draftCourses.length})` },
+                    { key: 'exam', label: '题库与下发考试' }
+                  ] as const
+                ).map((tab) => {
+                  const active = manageTab === tab.key
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setManageTab(tab.key)}
+                      className={`relative rounded-full px-3.5 py-1 text-[12.5px] font-semibold transition-colors ${
+                        active
+                          ? 'text-[var(--primary-foreground)]'
+                          : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="training-manage-main-tab"
+                          transition={SPRING_PILL}
+                          className="absolute inset-0 rounded-full bg-[var(--primary)] shadow-xs"
+                        />
+                      ) : null}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {manageTab === 'courses' ? (
+                <button
+                  type="button"
+                  onClick={() => setStudyTimeOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                    studyTimeOpen
+                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                      : 'bg-[var(--neutral-3)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                  title="设置纯文件课程达到 100% 进度所需的学习时长"
+                >
+                  <Ico name="history" size={12} />
+                  时长 {studySeconds >= 60 && studySeconds % 60 === 0 ? `${studySeconds / 60}m` : `${studySeconds}s`}
+                </button>
+              ) : null}
             </div>
-            <Button type="button" size="sm" onClick={handleAddCategoryCard}>
-              <Ico name="plus" size={13} />
-              新建课件分类
-            </Button>
+            {manageTab === 'courses' ? (
+              <Button type="button" size="sm" onClick={handleAddCategoryCard}>
+                <Ico name="plus" size={13} />
+                新建课件分类
+              </Button>
+            ) : null}
+          </div>
+
+          {manageTab === 'exam' ? (
+            <ExamBankManagePanel />
+          ) : (
+            <>
+
+          {/* 菜单定价版本课程组切换：新版（新一线/二/三线） vs 旧版（旧一线/二/三线） */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[var(--neutral-3)]/55 p-1.5">
+            {COURSE_EDITIONS.map((ed) => {
+              const active = activeEdition === ed.key
+              return (
+                <button
+                  key={ed.key}
+                  type="button"
+                  onClick={() => handleSwitchEdition(ed.key)}
+                  className={`relative rounded-xl px-4 py-2.5 text-center transition-colors active:scale-[0.985] ${
+                    active
+                      ? 'text-[var(--primary-foreground)]'
+                      : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="training-course-edition-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-xs"
+                    />
+                  ) : null}
+                  <span className="relative z-10 flex flex-col items-center">
+                    <span className="text-[13px] font-semibold leading-tight">{ed.label}</span>
+                    <span
+                      className={`mt-0.5 text-[11px] leading-tight ${
+                        active ? 'text-white/80' : 'text-[var(--min-ink-3)]'
+                      }`}
+                    >
+                      {ed.tiersLabel}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
 
           {studyTimeOpen ? (
             <div className="min-pod space-y-3 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <p className="text-[12px] font-semibold text-[var(--min-ink)]">
-                    默认学习达标时长设置
+                  <p className="text-[12.5px] font-semibold text-[var(--min-ink)]">
+                    文档达标浏览时长
                   </p>
                   <p className="text-[11px] text-[var(--min-ink-3)]">
-                    仅在打开文件或播放视频时计时，关闭/暂停即停止；未单独设置时默认使用此时长
+                    首次浏览文件需满此时长方可返回关闭
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -649,7 +724,7 @@ export default function TrainingManageView() {
                       onClick={() => updateStudySeconds(opt.val)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         studySeconds === opt.val
-                          ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                           : 'bg-[var(--min-flow-surface,var(--surface))] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
                       }`}
                     >
@@ -666,97 +741,26 @@ export default function TrainingManageView() {
                         const v = Number(e.target.value)
                         if (Number.isFinite(v) && v >= 10) updateStudySeconds(v)
                       }}
-                      className="w-16 rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] px-2 py-1 text-center text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
+                      className="w-16 rounded-lg bg-[var(--min-flow-surface,var(--surface))] px-2 py-1 text-center text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)] outline-none focus:ring-2 focus:ring-[var(--primary)]/25"
                     />
                     <span className="text-[11px] text-[var(--min-ink-3)]">秒</span>
                   </div>
                 </div>
               </div>
 
-              {(() => {
-                const configurableItems = draftCourses.flatMap((c) => {
-                  if (c.attachments && c.attachments.length > 0) {
-                    return c.attachments.map((att) => ({
-                      id: att.id,
-                      courseTitle: c.title,
-                      name: att.videoName ? `${att.name} · ${att.videoName}` : att.name,
-                      isVideo: Boolean(att.videoName || att.videoUrl || att.type === 'video')
-                    }))
-                  }
-                  if (c.fileSizeLabel !== '待上传') {
-                    return [
-                      {
-                        id: c.id,
-                        courseTitle: c.title,
-                        name: c.title,
-                        isVideo: c.type === 'video'
-                      }
-                    ]
-                  }
-                  return []
-                })
-                if (configurableItems.length === 0) return null
-                return (
-                  <div className="border-t border-[var(--line-soft)] pt-3 space-y-2">
-                    <p className="text-[11.5px] font-semibold text-[var(--min-ink)]">
-                      每一个视频 / 课件单独达标时长（秒）
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {configurableItems.map((item) => {
-                        const customSec = itemStudySecondsMap[item.id]
-                        return (
-                          <div
-                            key={item.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
-                                    item.isVideo
-                                      ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                                      : 'bg-[var(--min-pod)] text-[var(--min-ink-2)]'
-                                  }`}
-                                >
-                                  {item.isVideo ? '视频' : '文件'}
-                                </span>
-                                <span className="truncate text-[11.5px] font-medium text-[var(--min-ink)]">
-                                  {item.name}
-                                </span>
-                              </div>
-                              <p className="mt-0.5 truncate text-[10px] text-[var(--min-ink-3)]">
-                                {item.courseTitle}
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              <input
-                                type="number"
-                                min={10}
-                                max={3600}
-                                placeholder={String(studySeconds)}
-                                value={customSec ?? ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value.trim()
-                                  if (!raw) {
-                                    updateItemStudySeconds(item.id, null)
-                                    return
-                                  }
-                                  const v = Number(raw)
-                                  if (Number.isFinite(v) && v >= 10) {
-                                    updateItemStudySeconds(item.id, v)
-                                  }
-                                }}
-                                className="w-14 rounded-lg border border-[var(--line-soft)] bg-[var(--surface)] px-1.5 py-1 text-center text-[11px] font-semibold tabular-nums text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
-                              />
-                              <span className="text-[10.5px] text-[var(--min-ink-3)]">秒</span>
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )
-              })()}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line-soft)] pt-3">
+                <div className="space-y-0.5">
+                  <p className="text-[12.5px] font-semibold text-[var(--min-ink)]">
+                    视频达标规则
+                  </p>
+                  <p className="text-[11px] text-[var(--min-ink-3)]">
+                    按视频实际时长完整播放，首次观看不可拖动进度条
+                  </p>
+                </div>
+                <span className="rounded-full bg-[var(--min-flow-surface,var(--surface))] px-3 py-1 text-[11px] font-semibold text-[var(--min-ink-2)]">
+                  自动按视频时长计算
+                </span>
+              </div>
             </div>
           ) : null}
 
@@ -903,299 +907,355 @@ export default function TrainingManageView() {
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="space-y-3 rounded-2xl bg-[var(--neutral-3)]/55 p-4">
-                          <div className="flex flex-wrap items-end justify-between gap-3">
-                            <label className="min-w-[200px] flex-1 space-y-1">
-                              <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
-                                课件分类名称
-                              </span>
-                              <input
-                                type="text"
-                                value={course.title}
-                                onChange={(e) => updateCourse(course.id, { title: e.target.value })}
-                                className="w-full rounded-xl bg-[var(--min-flow-surface,var(--surface))] px-3 py-2 text-[12.5px] text-[var(--min-ink)] outline-none focus:ring-2 focus:ring-[var(--primary)]/25"
-                              />
-                            </label>
-
-                            <button
-                              type="button"
-                              onClick={() => updateCourse(course.id, { pinned: !course.pinned })}
-                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-semibold transition active:scale-95 ${
-                                course.pinned
-                                  ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-                                  : 'bg-[var(--surface)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                              }`}
-                            >
-                              <span
-                                aria-hidden="true"
-                                className={`grid h-4 w-4 place-items-center rounded-md text-[10px] font-bold transition ${
-                                  course.pinned
-                                    ? 'bg-[var(--min-amber-ink)] text-white'
-                                    : 'bg-[var(--neutral-3)] text-transparent'
-                                }`}
-                              >
-                                ✓
-                              </span>
-                              置顶
-                            </button>
-                          </div>
-
-                          <label className="block space-y-1">
-                            <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
-                              分类简介
-                            </span>
-                            <textarea
-                              rows={2}
-                              value={course.summary}
-                              onChange={(e) => updateCourse(course.id, { summary: e.target.value })}
-                              className="w-full rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] px-2.5 py-1.5 text-[12px] text-[var(--min-ink)] outline-none focus:border-[var(--min-blue)]"
-                            />
-                          </label>
-
-                          {/* 主题海报上传 */}
-                          <div className="rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
-                                主题海报
-                              </span>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {course.posterUrl ? (
-                                  <img
-                                    src={course.posterUrl}
-                                    alt={`${course.title}海报`}
-                                    className="h-9 w-14 rounded-md border border-[var(--line-soft)] object-cover"
-                                  />
-                                ) : null}
-                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-lavender-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-lavender-ink)] transition-opacity hover:opacity-85">
-                                  <Ico name="camera" size={12} />
-                                  {course.posterUrl ? '更换海报' : '上传主题海报'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      handleUploadPoster(course.id, e.target.files)
-                                      e.target.value = ''
-                                    }}
-                                  />
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => setPosterPickerCourseId(course.id)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85 active:scale-95"
-                                >
-                                  <Ico name="file" size={12} />
-                                  从文档选取
-                                </button>
-                                {course.posterUrl ? (
-                                  <>
-                                    {renderCloudUploadBadge(
-                                      getCourseMediaUploadStatus(`${course.id}-poster`, course.posterUrl),
-                                      '海报'
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemovePoster(course.id)}
-                                      className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
-                                    >
-                                      移除
-                                    </button>
-                                  </>
-                                ) : null}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* 本课件分类下的多个视频与文档（支持独立批量上传，文档也可绑定对应实操视频） */}
-                          <div className="space-y-2 rounded-lg border border-[var(--line-soft)] bg-[var(--min-flow-surface,var(--surface))] p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-[var(--min-ink-2)]">
-                                本分类下资料列表（{fileCount} 份 · 支持上传多个视频与文档）
-                              </span>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)] transition-opacity hover:opacity-85">
-                                  <Ico name="video" size={12} />
-                                  + 上传视频
-                                  <input
-                                    type="file"
-                                    multiple
-                                    accept="video/*,.mp4,.webm,.mov"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      handleAddAttachments(course.id, e.target.files, 'video')
-                                      e.target.value = ''
-                                    }}
-                                  />
-                                </label>
-                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)] transition-opacity hover:opacity-85">
-                                  <Ico name="file" size={12} />
-                                  + 上传文档
-                                  <input
-                                    type="file"
-                                    multiple
-                                    accept=".pdf,.ppt,.pptx,.doc,.docx"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      handleAddAttachments(course.id, e.target.files, 'file')
-                                      e.target.value = ''
-                                    }}
-                                  />
-                                </label>
-                              </div>
-                            </div>
-
-                            {(course.attachments ?? []).length > 0 ? (
-                              <div className="space-y-1.5 pt-1">
-                                {(course.attachments ?? []).map((att, attIdx, attArr) => {
-                                  const isVideoAtt = att.type === 'video'
-                                  return (
-                                  <div
-                                    key={att.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--min-pod)] px-2.5 py-2 text-[11.5px]"
-                                  >
-                                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                                      <div className="flex shrink-0 items-center gap-0.5">
+                        {(() => {
+                          const posterPreviewUrl = course.posterUrl
+                            ? resolveCourseMediaUrl({
+                                id: `${course.id}-poster`,
+                                mediaUrl: course.posterUrl
+                              })
+                            : undefined
+                          return (
+                            <div className="space-y-4 rounded-2xl bg-[var(--neutral-3)]/55 p-4">
+                              {/* 区块 1：左侧海报封面 + 右侧基础信息 */}
+                              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[232px_1fr]">
+                                {/* 左栏：主题海报可视化槽 */}
+                                <div className="flex flex-col justify-between gap-2.5 rounded-2xl bg-[var(--surface)] p-3">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11.5px] font-semibold text-[var(--min-ink)]">
+                                      主题海报
+                                    </span>
+                                    {posterPreviewUrl ? (
+                                      <div className="flex items-center gap-1.5">
+                                        {renderCloudUploadBadge(
+                                          getCourseMediaUploadStatus(`${course.id}-poster`, course.posterUrl),
+                                          '海报'
+                                        )}
                                         <button
                                           type="button"
-                                          aria-label="上移资料"
-                                          title="上移一位"
-                                          disabled={attIdx === 0}
-                                          onClick={() => handleMoveAttachment(course.id, attIdx, -1)}
-                                          className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--min-flow-surface,var(--surface))] hover:text-[var(--min-ink)] disabled:opacity-25"
+                                          onClick={() => handleRemovePoster(course.id)}
+                                          className="text-[11px] text-[var(--min-ink-3)] transition-colors hover:text-[var(--min-coral-ink)]"
                                         >
-                                          ↑
-                                        </button>
-                                        <button
-                                          type="button"
-                                          aria-label="下移资料"
-                                          title="下移一位"
-                                          disabled={attIdx === attArr.length - 1}
-                                          onClick={() => handleMoveAttachment(course.id, attIdx, 1)}
-                                          className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--min-flow-surface,var(--surface))] hover:text-[var(--min-ink)] disabled:opacity-25"
-                                        >
-                                          ↓
+                                          移除
                                         </button>
                                       </div>
-                                      <span
-                                        className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                                          isVideoAtt
-                                            ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                                            : att.type === 'pdf'
-                                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                              : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                                        }`}
-                                      >
-                                        {TYPE_LABEL[att.type]}
-                                      </span>
-                                      <span className="truncate font-medium text-[var(--min-ink)]">
-                                        {att.name}
-                                      </span>
-                                      <span className="shrink-0 text-[10.5px] text-[var(--min-ink-3)]">
-                                        {att.sizeLabel}
-                                      </span>
-                                      {!resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }) ? (
-                                        <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
-                                          {isVideoAtt ? '视频需重传' : '文档需重传'}
-                                        </span>
-                                      ) : (
-                                        renderCloudUploadBadge(
-                                          getCourseMediaUploadStatus(att.id, att.mediaUrl),
-                                          isVideoAtt ? '视频' : '文档'
-                                        )
-                                      )}
-                                      {!isVideoAtt && att.videoName ? (
-                                        <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
-                                          <Ico name="video" size={10} />
-                                          <span className="truncate">{att.videoName}</span>
-                                        </span>
-                                      ) : null}
-                                      {!isVideoAtt &&
-                                      att.videoName &&
-                                      !resolveCourseMediaUrl({
-                                        id: `${att.id}-video`,
-                                        mediaUrl: att.videoUrl
-                                      }) ? (
-                                        <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
-                                          视频需重传
-                                        </span>
-                                      ) : !isVideoAtt && att.videoName ? (
-                                        renderCloudUploadBadge(
-                                          getCourseMediaUploadStatus(`${att.id}-video`, att.videoUrl),
-                                          '视频'
-                                        )
-                                      ) : null}
-                                    </div>
-                                    <div className="flex shrink-0 items-center gap-2">
-                                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)] hover:opacity-85">
-                                        {isVideoAtt ? '替换视频' : '替换文档'}
-                                        <input
-                                          type="file"
-                                          accept={
-                                            isVideoAtt
-                                              ? 'video/*,.mp4,.webm,.mov'
-                                              : '.pdf,.ppt,.pptx,.doc,.docx'
-                                          }
-                                          className="hidden"
-                                          onChange={(e) => {
-                                            handleReplaceAttachment(
-                                              course.id,
-                                              att.id,
-                                              e.target.files,
-                                              isVideoAtt ? 'video' : 'file'
-                                            )
-                                            e.target.value = ''
-                                          }}
+                                    ) : null}
+                                  </div>
+
+                                  <label className="group relative flex aspect-video w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-[var(--neutral-3)]/70 transition-colors hover:bg-[var(--neutral-3)]">
+                                    {posterPreviewUrl ? (
+                                      <>
+                                        <img
+                                          src={posterPreviewUrl}
+                                          alt={`${course.title}海报`}
+                                          className="h-full w-full object-cover"
                                         />
-                                      </label>
-                                      {!isVideoAtt ? (
-                                        <>
-                                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-blue-ink)] hover:opacity-85">
-                                            <Ico name="video" size={11} />
-                                            {att.videoName ? '更换视频' : '绑定视频'}
-                                            <input
-                                              type="file"
-                                              accept="video/*,.mp4,.webm,.mov"
-                                              className="hidden"
-                                              onChange={(e) => {
-                                                handleBindVideo(course.id, att.id, e.target.files)
-                                                e.target.value = ''
-                                              }}
-                                            />
-                                          </label>
-                                          {att.videoName ? (
+                                        <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-[11.5px] font-semibold text-white opacity-0 transition-all group-hover:bg-black/45 group-hover:opacity-100">
+                                          更换海报
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <div className="flex flex-col items-center gap-1.5 text-[var(--min-ink-3)] group-hover:text-[var(--min-ink)]">
+                                        <Ico name="camera" size={18} />
+                                        <span className="text-[11.5px] font-medium">上传主题海报</span>
+                                      </div>
+                                    )}
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        handleUploadPoster(course.id, e.target.files)
+                                        e.target.value = ''
+                                      }}
+                                    />
+                                  </label>
+
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    <label className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-[var(--neutral-3)]/75 px-2 py-1.5 text-[11px] font-semibold text-[var(--min-ink)] transition-colors hover:bg-[var(--neutral-4)] active:scale-[0.985]">
+                                      <Ico name="camera" size={11} />
+                                      {posterPreviewUrl ? '更换' : '上传图片'}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          handleUploadPoster(course.id, e.target.files)
+                                          e.target.value = ''
+                                        }}
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPosterPickerCourseId(course.id)}
+                                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-[var(--neutral-3)]/75 px-2 py-1.5 text-[11px] font-semibold text-[var(--min-ink)] transition-colors hover:bg-[var(--neutral-4)] active:scale-[0.985]"
+                                    >
+                                      <Ico name="file" size={11} />
+                                      文档截取
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* 右栏：基础信息 */}
+                                <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[var(--surface)] p-4">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[11.5px] font-semibold text-[var(--min-ink)]">
+                                      基础信息
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCourse(course.id, { pinned: !course.pinned })}
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-semibold transition active:scale-[0.985] ${
+                                        course.pinned
+                                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                          : 'bg-[var(--neutral-3)]/80 text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                                      }`}
+                                    >
+                                      <span aria-hidden="true" className="text-[10px] leading-none">
+                                        {course.pinned ? '✓' : '+'}
+                                      </span>
+                                      {course.pinned ? '已置顶' : '置顶'}
+                                    </button>
+                                  </div>
+
+                                  <div className="space-y-3">
+                                    <label className="block space-y-1.5">
+                                      <span className="text-[11px] font-medium text-[var(--min-ink-3)]">
+                                        课件分类名称
+                                      </span>
+                                      <input
+                                        type="text"
+                                        value={course.title}
+                                        onChange={(e) => updateCourse(course.id, { title: e.target.value })}
+                                        className="w-full rounded-xl bg-[var(--neutral-3)]/55 px-3 py-2 text-[13px] font-medium text-[var(--min-ink)] outline-none transition focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--primary)]/25"
+                                      />
+                                    </label>
+
+                                    <label className="block space-y-1.5">
+                                      <span className="text-[11px] font-medium text-[var(--min-ink-3)]">
+                                        分类简介
+                                      </span>
+                                      <textarea
+                                        rows={3}
+                                        value={course.summary}
+                                        onChange={(e) => updateCourse(course.id, { summary: e.target.value })}
+                                        className="w-full resize-none rounded-xl bg-[var(--neutral-3)]/55 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--min-ink)] outline-none transition focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--primary)]/25"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* 区块 2：课件资料列表 */}
+                              <div className="space-y-3 rounded-2xl bg-[var(--surface)] p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[12px] font-semibold text-[var(--min-ink)]">
+                                      课件资料
+                                    </span>
+                                    <span className="rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-ink-2)]">
+                                      {fileCount}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90 active:scale-[0.985]">
+                                      <Ico name="video" size={12} />
+                                      上传视频
+                                      <input
+                                        type="file"
+                                        multiple
+                                        accept="video/*,.mp4,.webm,.mov"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          handleAddAttachments(course.id, e.target.files, 'video')
+                                          e.target.value = ''
+                                        }}
+                                      />
+                                    </label>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--neutral-3)]/85 px-3 py-1.5 text-[11.5px] font-semibold text-[var(--min-ink)] transition-colors hover:bg-[var(--neutral-4)] active:scale-[0.985]">
+                                      <Ico name="file" size={12} />
+                                      上传文档
+                                      <input
+                                        type="file"
+                                        multiple
+                                        accept=".pdf,.ppt,.pptx,.doc,.docx"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          handleAddAttachments(course.id, e.target.files, 'file')
+                                          e.target.value = ''
+                                        }}
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+
+                                {(course.attachments ?? []).length > 0 ? (
+                                  <div className="space-y-1.5">
+                                    {(course.attachments ?? []).map((att, attIdx, attArr) => {
+                                      const isVideoAtt = att.type === 'video'
+                                      return (
+                                        <div
+                                          key={att.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--neutral-3)]/55 px-3 py-2 text-[11.5px]"
+                                        >
+                                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                                            <div className="flex shrink-0 items-center gap-0.5">
+                                              <button
+                                                type="button"
+                                                aria-label="上移资料"
+                                                title="上移一位"
+                                                disabled={attIdx === 0}
+                                                onClick={() => handleMoveAttachment(course.id, attIdx, -1)}
+                                                className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--surface)] hover:text-[var(--min-ink)] disabled:opacity-25"
+                                              >
+                                                ↑
+                                              </button>
+                                              <button
+                                                type="button"
+                                                aria-label="下移资料"
+                                                title="下移一位"
+                                                disabled={attIdx === attArr.length - 1}
+                                                onClick={() => handleMoveAttachment(course.id, attIdx, 1)}
+                                                className="grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold text-[var(--min-ink-3)] transition hover:bg-[var(--surface)] hover:text-[var(--min-ink)] disabled:opacity-25"
+                                              >
+                                                ↓
+                                              </button>
+                                            </div>
+                                            <span
+                                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                                                isVideoAtt
+                                                  ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                                                  : att.type === 'pdf'
+                                                    ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                                    : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                              }`}
+                                            >
+                                              {TYPE_LABEL[att.type]}
+                                            </span>
+                                            <span className="truncate font-medium text-[var(--min-ink)]">
+                                              {att.name}
+                                            </span>
+                                            <span className="shrink-0 text-[10.5px] text-[var(--min-ink-3)]">
+                                              {att.sizeLabel}
+                                            </span>
+                                            {!resolveCourseMediaUrl({ id: att.id, mediaUrl: att.mediaUrl }) ? (
+                                              <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
+                                                {isVideoAtt ? '视频需重传' : '文档需重传'}
+                                              </span>
+                                            ) : (
+                                              renderCloudUploadBadge(
+                                                getCourseMediaUploadStatus(att.id, att.mediaUrl),
+                                                isVideoAtt ? '视频' : '文档'
+                                              )
+                                            )}
+                                            {!isVideoAtt && att.videoName ? (
+                                              <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--min-blue-ink)]">
+                                                <Ico name="video" size={10} />
+                                                <span className="truncate">{att.videoName}</span>
+                                              </span>
+                                            ) : null}
+                                            {!isVideoAtt &&
+                                            att.videoName &&
+                                            !resolveCourseMediaUrl({
+                                              id: `${att.id}-video`,
+                                              mediaUrl: att.videoUrl
+                                            }) ? (
+                                              <span className="shrink-0 rounded bg-[var(--min-amber-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--min-amber-ink)]">
+                                                视频需重传
+                                              </span>
+                                            ) : !isVideoAtt && att.videoName ? (
+                                              renderCloudUploadBadge(
+                                                getCourseMediaUploadStatus(`${att.id}-video`, att.videoUrl),
+                                                '视频'
+                                              )
+                                            ) : null}
+                                          </div>
+                                          <div className="flex shrink-0 items-center gap-2">
+                                            <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface)] px-2 py-1 text-[10.5px] font-semibold text-[var(--min-ink-2)] transition-colors hover:text-[var(--min-ink)]">
+                                              {isVideoAtt ? '替换视频' : '替换文档'}
+                                              <input
+                                                type="file"
+                                                accept={
+                                                  isVideoAtt
+                                                    ? 'video/*,.mp4,.webm,.mov'
+                                                    : '.pdf,.ppt,.pptx,.doc,.docx'
+                                                }
+                                                className="hidden"
+                                                onChange={(e) => {
+                                                  handleReplaceAttachment(
+                                                    course.id,
+                                                    att.id,
+                                                    e.target.files,
+                                                    isVideoAtt ? 'video' : 'file'
+                                                  )
+                                                  e.target.value = ''
+                                                }}
+                                              />
+                                            </label>
+                                            {!isVideoAtt ? (
+                                              <>
+                                                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[var(--surface)] px-2 py-1 text-[10.5px] font-semibold text-[var(--min-ink-2)] transition-colors hover:text-[var(--min-ink)]">
+                                                  <Ico name="video" size={11} />
+                                                  {att.videoName ? '更换视频' : '绑定视频'}
+                                                  <input
+                                                    type="file"
+                                                    accept="video/*,.mp4,.webm,.mov"
+                                                    className="hidden"
+                                                    onChange={(e) => {
+                                                      handleBindVideo(course.id, att.id, e.target.files)
+                                                      e.target.value = ''
+                                                    }}
+                                                  />
+                                                </label>
+                                                {att.videoName ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleUnbindVideo(course.id, att.id)}
+                                                    className="text-[10.5px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
+                                                  >
+                                                    解绑
+                                                  </button>
+                                                ) : null}
+                                              </>
+                                            ) : null}
+                                            {isVideoAtt || att.videoName ? (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setQuizModalTarget({
+                                                    itemId: att.id,
+                                                    title: att.videoName || att.name
+                                                  })
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-md bg-[var(--primary)]/10 px-2 py-1 text-[10.5px] font-semibold text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/18"
+                                              >
+                                                随堂5题
+                                              </button>
+                                            ) : null}
                                             <button
                                               type="button"
-                                              onClick={() => handleUnbindVideo(course.id, att.id)}
-                                              className="text-[10.5px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
+                                              onClick={() => handleRemoveAttachment(course.id, att.id)}
+                                              className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
                                             >
-                                              解绑
+                                              移除
                                             </button>
-                                          ) : null}
-                                        </>
-                                      ) : null}
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveAttachment(course.id, att.id)}
-                                        className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
-                                      >
-                                        移除
-                                      </button>
-                                    </div>
+                                          </div>
+                                        </div>
+                                      )
+                                    })}
                                   </div>
-                                  )
-                                })}
+                                ) : fileCount > 0 ? (
+                                  <p className="rounded-xl bg-[var(--neutral-3)]/45 px-3 py-2.5 text-[11.5px] text-[var(--min-ink-2)]">
+                                    已绑定：{course.fileName}
+                                  </p>
+                                ) : (
+                                  <div className="flex items-center justify-center rounded-xl bg-[var(--neutral-3)]/40 py-6 text-[12px] text-[var(--min-ink-3)]">
+                                    暂无课件资料
+                                  </div>
+                                )}
                               </div>
-                            ) : fileCount > 0 ? (
-                              <p className="text-[11px] text-[var(--min-ink-3)]">
-                                已绑定：{course.fileName}（可继续点击右侧按钮添加更多视频或文档）
-                              </p>
-                            ) : (
-                              <p className="text-[11px] text-[var(--min-ink-3)]">
-                                暂未上传资料，可点击「+ 上传视频」或「+ 上传文档」批量添加多个学习视频与 SOP 文档
-                              </p>
-                            )}
-                          </div>
-                        </div>
+                            </div>
+                          )
+                        })()}
                       </div>
                     </div>
                   </div>
@@ -1203,8 +1263,20 @@ export default function TrainingManageView() {
               })
             )}
           </div>
+            </>
+          )}
         </section>
       </div>
+
+      {quizModalTarget ? (
+        <VideoQuizEditorModal
+          key={quizModalTarget.itemId}
+          open
+          itemId={quizModalTarget.itemId}
+          videoTitle={quizModalTarget.title}
+          onClose={() => setQuizModalTarget(null)}
+        />
+      ) : null}
 
       {(() => {
         const pickerCourse = posterPickerCourseId

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="48%" stop-color="#3730A3"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="78%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.72"/>
+      <stop offset="60%" stop-color="#6366F1" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g2" cx="24%" cy="82%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <rect width="960" height="540" fill="url(#g1)"/>
+  <rect width="960" height="540" fill="url(#g2)"/>
+  <g opacity="0.22" fill="none" stroke="#E0E7FF" stroke-width="1.5">
+    <circle cx="760" cy="180" r="145"/>
+    <circle cx="760" cy="180" r="220"/>
+    <path d="M520 420 Q 640 270 760 310 T 940 160" stroke-width="2.5"/>
+  </g>
+  <g opacity="0.34" fill="#FFFFFF">
+    <rect x="650" y="290" width="24" height="96" rx="12"/>
+    <rect x="692" y="246" width="24" height="140" rx="12"/>
+    <rect x="734" y="206" width="24" height="180" rx="12"/>
+    <rect x="776" y="158" width="24" height="228" rx="12"/>
+  </g>
+</svg>

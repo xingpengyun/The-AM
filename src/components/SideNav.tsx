@@ -310,7 +310,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
               <button
                 type="button"
                 disabled={!canPatrol}
-                title={!canPatrol ? '未开通「巡店后台」权限，请联系管理员' : '巡店后台'}
+                title={!canPatrol ? '未开通「巡检设置」权限，请联系管理员' : '巡检设置'}
                 className={`side-item${isPatrol ? ' active' : ''}${!canPatrol ? ' is-disabled' : ''}`}
                 aria-current={isPatrol ? 'page' : undefined}
                 onMouseEnter={() => canPatrol && setHoveredApp('patrol')}
@@ -319,7 +319,7 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                 {hoveredApp === 'patrol' && !isPatrol ? <HoverPill scope="apps" /> : null}
                 {isPatrol ? <ActivePill /> : null}
                 <Ico name="clipboard" size={16} weight={isPatrol ? 'bold' : 'regular'} />
-                <span className="side-item-label">巡店后台</span>
+                <span className="side-item-label">巡检设置</span>
                 {!canPatrol ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
             ) : null}
