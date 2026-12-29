@@ -32,6 +32,7 @@ import {
   type StoreTrainingResult
 } from '@/data/stores'
 import { openOrDownloadDrawingFile, saveDrawingFile } from '@/data/drawing-files'
+import { normalizeProvinceName } from '@/data/china-regions'
 import { toast } from '@/lib/toast'
 import { useIsMobileViewport } from '@/lib/viewport'
 import {
@@ -39,6 +40,7 @@ import {
   getSession,
   listAccounts,
   listRegionAdminAccounts,
+  managedProvincesOfSession,
   roleLabel,
   subscribeAccountsChanged,
   type Session
@@ -430,7 +432,7 @@ function StoreRowPrepProgress({ store }: { store: StoreRecord }) {
 }
 
 export default function StoresView() {
-  const stores = useStoresStore()
+  const allStores = useStoresStore()
   const [searchParams, setSearchParams] = useSearchParams()
   const session = getSession()
   const isRootAdmin = session?.role === 'admin'
@@ -452,6 +454,24 @@ export default function StoresView() {
   const [accountsVersion, setAccountsVersion] = useState(0)
 
   useEffect(() => subscribeAccountsChanged(() => setAccountsVersion((v) => v + 1)), [])
+
+  /* 按当前账号负责的地区（省份）自动隔离可见门店：总管/部门主管/未绑定省份者看全国，区域管理/督导仅看所辖省份 */
+  const scopedProvinces = useMemo(
+    () => managedProvincesOfSession(session),
+    [session, accountsVersion]
+  )
+  const stores = useMemo(() => {
+    if (!scopedProvinces) return allStores
+    if (scopedProvinces.length === 0) return []
+    const provSet = new Set(scopedProvinces)
+    const myName = session?.displayName?.trim() ?? ''
+    return allStores.filter((s) => {
+      const p = normalizeProvinceName(s.province || '')
+      if (p && provSet.has(p)) return true
+      if (myName && s.regionalManager?.trim() === myName) return true
+      return false
+    })
+  }, [allStores, scopedProvinces, session?.displayName])
 
   const regionAdminAccounts = useMemo(() => listRegionAdminAccounts(), [accountsVersion])
 

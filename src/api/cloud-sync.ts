@@ -216,7 +216,7 @@ export function pruneNonExternalLocalCache(force = false): number {
 }
 
 function scheduleFlush(): void {
-  if (!cloudAvailable || typeof window === 'undefined') return
+  if (typeof window === 'undefined') return
   if (
     activeScope !== 'full' &&
     !('bonbon.accounts.v1' in pendingEntries) &&
@@ -239,7 +239,7 @@ async function flushPending(): Promise<void> {
     flushTimer = null
   }
   const keys = Object.keys(pendingEntries)
-  if (!cloudAvailable || keys.length === 0) return
+  if (keys.length === 0) return
   if (
     activeScope !== 'full' &&
     !keys.includes('bonbon.accounts.v1') &&
@@ -257,12 +257,14 @@ async function flushPending(): Promise<void> {
   setStatus({ mode: 'syncing' })
   const ok = await pushCloudState(batch)
   if (ok) {
+    cloudAvailable = true
     setStatus({
       mode: 'cloud',
       configured: true,
       lastSyncedAt: new Date().toISOString()
     })
   } else {
+    cloudAvailable = false
     /* 写回失败时放回待同步队列，待下次操作重试 */
     for (const [k, v] of Object.entries(batch)) {
       if (!(k in pendingEntries)) pendingEntries[k] = v
@@ -379,6 +381,7 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   const remoteKeys = Object.keys(remoteEntries)
 
   if (remoteKeys.length > 0) {
+    let accountsMergedDiff: string | null = null
     suppressHook = true
     try {
       for (const [key, value] of Object.entries(remoteEntries)) {
@@ -386,6 +389,9 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
           if (key === 'bonbon.accounts.v1') {
             const merged = mergeAccountsJson(window.localStorage.getItem(key), value)
             window.localStorage.setItem(key, merged)
+            if (merged !== value) {
+              accountsMergedDiff = merged
+            }
           } else {
             window.localStorage.setItem(key, value)
           }
@@ -393,6 +399,10 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
       }
     } finally {
       suppressHook = false
+    }
+    if (accountsMergedDiff !== null) {
+      pendingEntries['bonbon.accounts.v1'] = accountsMergedDiff
+      scheduleFlush()
     }
     if (scope === 'external') {
       pruneNonExternalLocalCache()

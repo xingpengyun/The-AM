@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import Ico from '@/components/Ico'
 import { addLocationComment, type LocationReviewItem } from '@/data/location-reviews'
-import { pushLeadAssignNotification } from '@/data/notifications'
+import { markCaseNotificationsRead, pushLeadAssignNotification } from '@/data/notifications'
 import { toast } from '@/lib/toast'
 import { getSession, isAnyAdmin, roleLabel } from '@/utils/auth'
 
@@ -54,32 +54,84 @@ export default function LocationReviewModal({ item, onClose }: LocationReviewMod
     }
     const author = (session?.displayName || session?.username || '区域督导').trim()
     const roleText =
-      session?.department === 'quyu'
-        ? '区域督导'
-        : session?.department === 'zhaoshang'
-          ? '招商中心'
-          : isAnyAdmin(session)
-            ? roleLabel(session?.role)
-            : '团队成员'
+      session?.role === 'dept_admin' || session?.quyuRole === 'gm'
+        ? '部门主管'
+        : session?.department === 'quyu'
+          ? session.role === 'region_admin' || session.quyuRole === 'regional_manager'
+            ? '区域主管'
+            : '区域督导'
+          : session?.department === 'zhaoshang'
+            ? '招商中心'
+            : isAnyAdmin(session)
+              ? roleLabel(session?.role)
+              : '团队成员'
 
-    const updated = addLocationComment(item.id, {
-      author,
-      roleLabel: roleText,
-      content
-    })
+    const submitterName = item.submitter.trim()
+    const supervisorName = item.supervisor.trim()
+    const isSubmitterReply = Boolean(submitterName && author === submitterName)
+    /* 招商再次追问/回复时重新置为 pending（待主管回复），主管回复后置为 reviewed */
+    const nextStatus: 'pending' | 'reviewed' = isSubmitterReply ? 'pending' : 'reviewed'
+
+    const updated = addLocationComment(
+      item.id,
+      {
+        author,
+        roleLabel: roleText,
+        content
+      },
+      item,
+      nextStatus
+    )
     setCommentText('')
 
-    if (updated && item.submitter && item.submitter !== author) {
-      pushLeadAssignNotification({
-        recipientName: item.submitter,
-        kind: 'lead_assign',
-        targetPath: `/dept/zhaoshang?stage=tab1&locationId=${encodeURIComponent(item.id)}`,
-        caseId: item.id,
-        customerTitle: item.mallName,
-        note: `${author}（${roleText}）对点位留言：${content}`,
-        assignedBy: author,
-        dept: 'zhaoshang'
-      })
+    if (updated) {
+      /* 任意一端（PC/移动）或任意一方（部门主管/区域主管/招商）回复后，先把本轮旧消息统一转为已处理，再推新一轮通知 */
+      markCaseNotificationsRead(item.id)
+
+      const notified = new Set<string>()
+      /* 双向闭环：主管回复推给招商；招商追问推给主管，直到双方不再继续回复 */
+      if (isSubmitterReply) {
+        if (supervisorName && supervisorName !== author) {
+          notified.add(supervisorName)
+          pushLeadAssignNotification({
+            recipientName: supervisorName,
+            kind: 'lead_assign',
+            targetPath: `/dept/quyu?locationId=${encodeURIComponent(item.id)}`,
+            caseId: item.id,
+            customerTitle: item.mallName,
+            note: `${author}（${roleText}）回复了点位留言：${content}`,
+            assignedBy: author,
+            dept: 'quyu'
+          })
+        }
+      } else {
+        if (submitterName && submitterName !== author) {
+          notified.add(submitterName)
+          pushLeadAssignNotification({
+            recipientName: submitterName,
+            kind: 'lead_assign',
+            targetPath: `/dept/zhaoshang?stage=tab1&locationId=${encodeURIComponent(item.id)}`,
+            caseId: item.id,
+            customerTitle: item.mallName,
+            note: `${author}（${roleText}）对点位留言：${content}`,
+            assignedBy: author,
+            dept: 'zhaoshang'
+          })
+        }
+        /* 若第三方管理员介入回复，同时通知指派区域主管 */
+        if (supervisorName && supervisorName !== author && !notified.has(supervisorName)) {
+          pushLeadAssignNotification({
+            recipientName: supervisorName,
+            kind: 'lead_assign',
+            targetPath: `/dept/quyu?locationId=${encodeURIComponent(item.id)}`,
+            caseId: item.id,
+            customerTitle: item.mallName,
+            note: `${author}（${roleText}）对点位留言：${content}`,
+            assignedBy: author,
+            dept: 'quyu'
+          })
+        }
+      }
     }
 
     toast('留言已提交', 'success')
@@ -87,7 +139,7 @@ export default function LocationReviewModal({ item, onClose }: LocationReviewMod
 
   return createPortal(
     <div
-      className="min-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="min-modal-overlay fixed inset-0 z-[70] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`点位详情：${item.mallName}`}

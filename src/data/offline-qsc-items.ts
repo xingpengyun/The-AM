@@ -1,5 +1,10 @@
-export type QscCategoryKey = 'redline' | 'brand' | 'Q' | 'S' | 'C' | 'other'
+export type QscCategoryKey = string
 export type QscSeverity = '紧急' | '重要' | '一般'
+
+export interface QscCategoryDef {
+  key: QscCategoryKey
+  label: string
+}
 
 export interface QscCheckItemDef {
   id: string
@@ -14,12 +19,14 @@ export interface QscCheckItemDef {
   scoreOptions?: number[]
   scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
+  /** 整改时效（小时），默认 48 小时 */
+  rectifyHours?: number
   severity: QscSeverity
   deadline: string
   specialAction?: 'expiry' | 'self_purchase'
 }
 
-export const QSC_CATEGORIES: Array<{ key: QscCategoryKey; label: string }> = [
+export const QSC_CATEGORIES: QscCategoryDef[] = [
   { key: 'brand', label: '品牌形象' },
   { key: 'Q', label: '菜品制作标准' },
   { key: 'S', label: '服务规范' },

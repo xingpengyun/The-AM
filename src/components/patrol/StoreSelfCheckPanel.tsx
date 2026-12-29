@@ -116,9 +116,29 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
     [mySelfCheckReports, today]
   )
 
+  const currentWeekRange = useMemo(() => {
+    const [y, m, d] = today.split('-').map(Number)
+    const base = new Date(y || 2026, (m || 1) - 1, d || 1)
+    const dow = base.getDay()
+    const diffToMon = dow === 0 ? -6 : 1 - dow
+    const mon = new Date(base)
+    mon.setDate(base.getDate() + diffToMon)
+    const sun = new Date(mon)
+    sun.setDate(mon.getDate() + 6)
+    const fmt = (dt: Date) =>
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    return { startIso: fmt(mon), endIso: fmt(sun) }
+  }, [today])
+
   const todayCloseDone = useMemo(
-    () => mySelfCheckReports.some((r) => r.patrolDate === today && r.selfCheckShift === 'close'),
-    [mySelfCheckReports, today]
+    () =>
+      mySelfCheckReports.some(
+        (r) =>
+          r.selfCheckShift === 'close' &&
+          r.patrolDate >= currentWeekRange.startIso &&
+          r.patrolDate <= currentWeekRange.endIso
+      ),
+    [mySelfCheckReports, currentWeekRange]
   )
 
   /* 督导线下巡检提交给本门店的只读报告（超级管理员预览时若未绑定门店则展示最近线下巡检报告） */
@@ -235,7 +255,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
     const allPhotos = checklist.flatMap((i) => i.photos ?? [])
     const total = checklist.length
     const passedCount = checklist.filter((i) => i.passed).length
-    const shiftLabel = shift === 'open' ? '开档自检' : '收档自检'
+    const shiftLabel = shift === 'open' ? '每日自检' : '周清'
     const roleLabel = session?.externalRole || '店长'
     const inspectorLabel = `${session?.displayName || roleLabel} · ${roleLabel}`
 
@@ -288,7 +308,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
           </div>
         </div>
 
-        {/* 入口一：开收档自检 */}
+        {/* 入口一：门店自检（每日自检表 + 周清） */}
         <button
           type="button"
           onClick={() => setHubView('self_check')}
@@ -299,7 +319,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
               <Ico name="clipboard" size={20} />
             </span>
             <div className="min-w-0">
-              <p className="text-[15px] font-bold text-[var(--ios-ink)]">开收档自检</p>
+              <p className="text-[15px] font-bold text-[var(--ios-ink)]">门店自检</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
@@ -308,7 +328,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
                       : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
                   }`}
                 >
-                  开档{todayOpenDone ? '已交' : '未交'}
+                  今日自检{todayOpenDone ? '已交' : '未交'}
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
@@ -317,7 +337,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
                       : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
                   }`}
                 >
-                  收档{todayCloseDone ? '已交' : '未交'}
+                  本周周清{todayCloseDone ? '已交' : '未交'}
                 </span>
               </div>
             </div>
@@ -362,7 +382,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
           <Ico name="chevron-left" size={14} />
           <span>返回</span>
         </button>
-        <span className="truncate text-[14.5px] font-bold text-[var(--ios-ink)]">开收档自检</span>
+        <span className="truncate text-[14.5px] font-bold text-[var(--ios-ink)]">门店自检</span>
         <button
           type="button"
           onClick={() => setSubTab((t) => (t === 'form' ? 'history' : 'form'))}
@@ -388,40 +408,40 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                todayOpenDone
-                  ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
-              }`}
-            >
-              开档{todayOpenDone ? '已交' : '未交'}
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                todayCloseDone
-                  ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
-              }`}
-            >
-              收档{todayCloseDone ? '已交' : '未交'}
-            </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                  todayOpenDone
+                    ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
+                }`}
+              >
+                自检{todayOpenDone ? '已交' : '未交'}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                  todayCloseDone
+                    ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink-3)]'
+                }`}
+              >
+                周清{todayCloseDone ? '已交' : '未交'}
+              </span>
           </div>
         </div>
       </div>
 
       {subTab === 'form' ? (
         <>
-          {/* 开档 / 收档分段器 */}
+          {/* 自检表（每日） / 周清（每周日截止）分段器 */}
           <div
             role="tablist"
-            aria-label="开收档切换"
+            aria-label="自检类型切换"
             className="grid grid-cols-2 gap-1 rounded-[15px] bg-[var(--ios-surface-2)] p-1"
           >
             {(
               [
-                { key: 'open', label: '开档自检' },
-                { key: 'close', label: '收档自检' }
+                { key: 'open', label: '自检表 · 每日' },
+                { key: 'close', label: '周清 · 周日截止' }
               ] as const
             ).map((opt) => {
               const active = shift === opt.key
@@ -639,12 +659,14 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
 
           {/* 备注说明 */}
           <div className="ios-card space-y-2 rounded-[20px] p-4">
-            <span className="text-[13px] font-semibold text-[var(--ios-ink)]">开收档备注</span>
+            <span className="text-[13px] font-semibold text-[var(--ios-ink)]">
+              {shift === 'open' ? '自检备注' : '周清备注'}
+            </span>
             <textarea
               rows={2}
               value={issues}
               onChange={(e) => setIssues(e.target.value)}
-              placeholder="补充当日备料、设备或卫生异常说明（选填）"
+              placeholder="补充备料、设备或卫生异常说明（选填）"
               className="w-full resize-none rounded-[12px] border border-[var(--ios-border)] bg-[var(--ios-surface-2)]/60 p-3 text-[13px] text-[var(--ios-ink)] focus:border-[var(--primary,#4f46e5)] focus:outline-none"
             />
           </div>
@@ -657,7 +679,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
           >
             <Ico name="check" size={15} />
             <span className="tabular-nums">
-              提交{shift === 'open' ? '开档' : '收档'}自检 ·{' '}
+              提交{shift === 'open' ? '每日自检' : '本周周清'} ·{' '}
               {hasCustomScores && totalScore > 0 ? `+${totalScore}` : totalScore} 分
             </span>
           </button>
@@ -672,7 +694,7 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
           ) : (
             mySelfCheckReports.map((rep: PatrolReportRecord) => {
               const expanded = expandedReportId === rep.id
-              const shiftLabel = rep.selfCheckShift === 'close' ? '收档自检' : '开档自检'
+              const shiftLabel = rep.selfCheckShift === 'close' ? '周清' : '自检表'
               const issueCount = rep.checklist?.filter((c) => !c.passed).length ?? 0
               return (
                 <div key={rep.id} className="ios-card rounded-[18px] p-3.5">

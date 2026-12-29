@@ -1735,33 +1735,38 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 >
                   <div className="min-flow-track">
                   {isComplianceS8Board ? (
-                    PATROL_CATEGORIES.map((cat, idx) => {
-                      const isSelected = compliancePatrolCategory === cat.key
-                      const count = compliancePatrolCounts[cat.key]
-                      const showNextConnector = idx < PATROL_CATEGORIES.length - 1
-                      return (
-                        <div key={cat.key} className="min-stage-group">
-                          <div className="min-single-pod-wrap">
-                            <div
-                              className={`min-pod min-stage-pod min-single-pod is-tone-${cat.tone}${isSelected ? ' is-selected' : ''}`}
-                              onClick={() => setCompliancePatrolCategory(cat.key)}
-                            >
-                              {count > 0 ? (
-                                <div className="min-single-head">
-                                  <div className="min-node-icons">
-                                    <span className="min-card-count-pill">{count} 份报告</span>
+                    <>
+                      <FlowTrackBeamOverlay
+                        depsKey={`compliance-s8-${PATROL_CATEGORIES.length}-${compliancePatrolCategory}`}
+                      />
+                      {PATROL_CATEGORIES.map((cat, idx) => {
+                        const isSelected = compliancePatrolCategory === cat.key
+                        const count = compliancePatrolCounts[cat.key]
+                        const showNextConnector = idx < PATROL_CATEGORIES.length - 1
+                        return (
+                          <div key={cat.key} className="min-stage-group">
+                            <div className="min-single-pod-wrap">
+                              <div
+                                className={`min-pod min-stage-pod min-single-pod is-tone-${cat.tone}${isSelected ? ' is-selected' : ''}`}
+                                onClick={() => setCompliancePatrolCategory(cat.key)}
+                              >
+                                {count > 0 ? (
+                                  <div className="min-single-head">
+                                    <div className="min-node-icons">
+                                      <span className="min-card-count-pill">{count} 份报告</span>
+                                    </div>
                                   </div>
-                                </div>
-                              ) : null}
-                              <div className="min-single-title">{cat.stageName}</div>
+                                ) : null}
+                                <div className="min-single-title">{cat.stageName}</div>
+                              </div>
                             </div>
+                            {showNextConnector ? (
+                              <div className="min-flow-connector is-down" aria-hidden="true" />
+                            ) : null}
                           </div>
-                          {showNextConnector ? (
-                            <div className="min-flow-connector is-down" aria-hidden="true" />
-                          ) : null}
-                        </div>
-                      )
-                    })
+                        )
+                      })}
+                    </>
                   ) : (
                   <>
                   {flowSteps.length > 0 ? (

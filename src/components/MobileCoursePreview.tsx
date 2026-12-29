@@ -9,6 +9,7 @@ import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
 import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import MobileInboxView, { useMobileInboxUnreadCount } from '@/components/MobileInboxView'
+import MobileStoreRectifyView from '@/components/patrol/MobileStoreRectifyView'
 import MobileExamTabView from '@/components/training/MobileExamTabView'
 import MobileVideoQuizModal from '@/components/training/MobileVideoQuizModal'
 import { useTrainingExamStore } from '@/data/training-exam'
@@ -339,6 +340,7 @@ export default function MobileCoursePreview({
     itemId: string
     title: string
   } | null>(null)
+  const [videoReplayNonce, setVideoReplayNonce] = useState(0)
 
   const [pwdModalOpen, setPwdModalOpen] = useState(false)
   const [pwdCurrent, setPwdCurrent] = useState('')
@@ -397,6 +399,8 @@ export default function MobileCoursePreview({
   const [addCourseCatId, setAddCourseCatId] = useState<string>('all')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
+  const [rectifyOpen, setRectifyOpen] = useState(false)
+  const [activeRectifyTaskId, setActiveRectifyTaskId] = useState<string | null>(null)
   const [, setInboxReadTick] = useState(0)
   const inboxUnreadCount = useMobileInboxUnreadCount(session?.storeName)
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
@@ -803,7 +807,7 @@ export default function MobileCoursePreview({
 
       {/* 主体内容容器：首页顶部为纯净同色固定顶栏，与 iOS 灵动岛和 Android 状态栏零色差衔接 */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        {!openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId ? (
+        {!openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !rectifyOpen && !addCourseOpen && !openedCatId ? (
           <header
             className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#09090b] ${
               mode === 'responsive'
@@ -926,14 +930,14 @@ export default function MobileCoursePreview({
         className={`relative z-10 flex-1 overflow-x-hidden overflow-y-auto no-scrollbar ${
           mode === 'responsive'
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
-                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId
+                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !rectifyOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
                     ? 'pt-[calc(122px+env(safe-area-inset-top,0px))]'
                     : 'pt-[calc(72px+env(safe-area-inset-top,0px))]'
                   : 'pt-[calc(0.75rem+env(safe-area-inset-top,0px))]'
               }`
             : `px-4 pb-24 space-y-3.5 ${
-                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !addCourseOpen && !openedCatId
+                !openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !rectifyOpen && !addCourseOpen && !openedCatId
                   ? searchOpen
                     ? 'pt-[118px]'
                     : 'pt-[68px]'
@@ -979,6 +983,7 @@ export default function MobileCoursePreview({
               >
                 {openedMediaUrl ? (
                   <SecureStreamVideoPlayer
+                    key={`${openedAttachment?.id ?? openedCourse.id}-${videoReplayNonce}`}
                     src={openedMediaUrl}
                     preventSeek={(progressMap[openedAttachment?.id ?? openedCourse.id] ?? 0) < 100}
                     onSeekBlocked={() => toast('首次观看视频不支持拖动进度', 'info')}
@@ -1076,7 +1081,27 @@ export default function MobileCoursePreview({
           <MobileInboxView
             storeName={session?.storeName}
             onBack={() => setInboxOpen(false)}
+            onJumpToExam={() => {
+              setInboxOpen(false)
+              setRectifyOpen(false)
+              setDockTab('exam')
+            }}
+            onJumpToRectify={(taskId) => {
+              setInboxOpen(false)
+              setActiveRectifyTaskId(taskId)
+              setRectifyOpen(true)
+            }}
             onReadChange={() => setInboxReadTick((n) => n + 1)}
+          />
+        ) : dockTab === 'home' && rectifyOpen ? (
+          <MobileStoreRectifyView
+            storeName={session?.storeName}
+            operatorName={session?.displayName ?? '门店店长'}
+            initialTaskId={activeRectifyTaskId}
+            onBack={() => {
+              setRectifyOpen(false)
+              setActiveRectifyTaskId(null)
+            }}
           />
         ) : dockTab === 'home' && historyOpen ? (
           /* ==================== 整页视图：学习历史记录 ==================== */
@@ -1495,7 +1520,7 @@ export default function MobileCoursePreview({
                               </div>
                             ) : (
                               <SecureStreamVideoPlayer
-                                key={`${selectedItem.id}-${videoSrc}`}
+                                key={`${selectedItem.id}-${videoSrc}-${videoReplayNonce}`}
                                 src={videoSrc}
                                 preventSeek={(progressMap[selectedItem.id] ?? 0) < 100}
                                 onSeekBlocked={() => toast('首次观看视频不支持拖动进度', 'info')}
@@ -2357,6 +2382,7 @@ export default function MobileCoursePreview({
           </>
         ) : dockTab === 'exam' ? (
           <MobileExamTabView
+            mode={mode}
             storeName={session?.storeName}
             learnerName={session?.displayName ?? '门店学员'}
           />
@@ -2812,6 +2838,17 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
+      {/* 底部安全区渐隐底罩：在安卓虚拟按键/手势条区域自然融合页面底色，避免出现无色断层 */}
+      {mode === 'responsive' ? (
+        <div
+          aria-hidden="true"
+          style={{
+            height: 'calc(5.2rem + env(safe-area-inset-bottom, 0px))'
+          }}
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-[#F5F5F7] via-[#F5F5F7]/85 to-transparent dark:from-[#09090b] dark:via-[#09090b]/85"
+        />
+      ) : null}
+
       {/* 底部悬浮胶囊导航栏 */}
       <div
         className={`pointer-events-none inset-x-0 z-30 flex justify-center px-4 ${
@@ -2843,6 +2880,8 @@ export default function MobileCoursePreview({
             setAddCourseOpen(false)
             setHistoryOpen(false)
             setInboxOpen(false)
+            setRectifyOpen(false)
+            setActiveRectifyTaskId(null)
             setDockTab(key as DockTab)
           }}
         />
@@ -2850,11 +2889,17 @@ export default function MobileCoursePreview({
 
       {pendingVideoQuiz ? (
         <MobileVideoQuizModal
-          key={pendingVideoQuiz.itemId}
+          key={`${pendingVideoQuiz.itemId}-${videoReplayNonce}`}
           itemId={pendingVideoQuiz.itemId}
           videoTitle={pendingVideoQuiz.title}
           mode={mode}
           onPassed={() => updateItemProgress(pendingVideoQuiz.itemId, 100)}
+          onRewatchVideo={() => {
+            updateItemProgress(pendingVideoQuiz.itemId, 0)
+            setVideoReplayNonce((n) => n + 1)
+            setPendingVideoQuiz(null)
+            toast('请重新观看本节视频，播完后再次完成 5 道测验', 'info')
+          }}
           onClose={() => setPendingVideoQuiz(null)}
         />
       ) : null}

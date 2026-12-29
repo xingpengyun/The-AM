@@ -1,23 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { flushCloudSyncNow } from '@/api/cloud-sync'
-import { HandoverDatePicker, HandoverSelect } from '@/components/HandoverPickers'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { StaffEditModal } from '@/components/StaffEditModal'
+import ExamBankManagePanel from '@/components/training/ExamBankManagePanel'
 import VideoQuizEditorModal from '@/components/training/VideoQuizEditorModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useCourseManageStore } from '@/data/course-manage'
+import { formatDateISO, usePeixunGanttStore } from '@/data/peixun-gantt'
 import { getVideoQuizQuestions, useTrainingExamStore } from '@/data/training-exam'
 import {
   COMPANY_STAFF_STORE_ID,
-  assignTrainingTask,
   deleteStoreStaffAccount,
   getDefaultStaffPassword,
   openStoreStaffAccount,
   setStoreStaffRole,
   setStoreStaffSopAccess,
   setStoreStaffStatus,
-  trainingCourses,
   useInspectionTrainingStore
 } from '@/data/inspection-training'
 import { departmentName } from '@/data/org'
@@ -32,21 +32,11 @@ import {
   subscribeAccountsChanged,
   type AccountSummary
 } from '@/utils/auth'
-import type { StoreStaffAccount, TrainingAssignment } from '@/types/domain'
+import type { StoreStaffAccount } from '@/types/domain'
 
 type MainSection = 'roles' | 'training'
-type TrainingTab = 'courses' | 'tasks'
+type TrainingTab = 'courses' | 'exam'
 type StaffFilterStatus = 'all' | StoreStaffAccount['status']
-
-function taskStatusBadge(status: TrainingAssignment['status']): {
-  label: string
-  variant: 'default' | 'sky' | 'mint' | 'sakura'
-} {
-  if (status === 'passed') return { label: '已考核认证', variant: 'mint' }
-  if (status === 'learning') return { label: '学习中', variant: 'sky' }
-  if (status === 'failed') return { label: '未及格待补考', variant: 'sakura' }
-  return { label: '未开始', variant: 'default' }
-}
 
 function staffStatusBadge(status: StoreStaffAccount['status']): {
   label: string
@@ -62,8 +52,9 @@ export default function TrainingView() {
   const canHqManage = isAnyAdmin(session)
   const operatorName = session?.displayName ? `${session.displayName}（总部管理员）` : '总部管理员'
 
-  const { assignments, staffAccounts } = useInspectionTrainingStore()
+  const { staffAccounts } = useInspectionTrainingStore()
   const stores = useStoresStore()
+  const ganttItems = usePeixunGanttStore()
 
   const [section, setSection] = useState<MainSection>('roles')
 
@@ -93,13 +84,6 @@ export default function TrainingView() {
 
   /* ---------------- 加盟商培训状态 ---------------- */
   const [tab, setTab] = useState<TrainingTab>('courses')
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'plan' | 'inspection_retrain'>('all')
-
-  const [newStoreId, setNewStoreId] = useState('')
-  const [newTrainee, setNewTrainee] = useState('')
-  const [newRole, setNewRole] = useState<TrainingAssignment['traineeRole']>('店员')
-  const [newCourseId, setNewCourseId] = useState(trainingCourses[0]?.id ?? 'crs-food-safety')
-  const [newDueDate, setNewDueDate] = useState('2026-12-10')
 
   const roleStats = useMemo(() => {
     const active = staffAccounts.filter((a) => a.status === 'active').length
@@ -128,10 +112,16 @@ export default function TrainingView() {
     })
   }, [staffAccounts, staffKeyword, staffStatusFilter, staffStoreFilter])
 
-  const filteredAssignments = useMemo(() => {
-    if (sourceFilter === 'all') return assignments
-    return assignments.filter((a) => a.source === sourceFilter)
-  }, [assignments, sourceFilter])
+  const todayIso = useMemo(() => formatDateISO(new Date()), [])
+  const lastDayStoreCount = useMemo(() => {
+    const names = new Set<string>()
+    for (const item of ganttItems) {
+      if (!item.completed && item.endDate === todayIso && item.storeName.trim()) {
+        names.add(item.storeName.trim())
+      }
+    }
+    return names.size
+  }, [ganttItems, todayIso])
 
   const newTierCourses = useCourseManageStore('new_tier')
   const oldTierCourses = useCourseManageStore('old_tier')
@@ -189,19 +179,21 @@ export default function TrainingView() {
   }, [newTierCourses.courses, oldTierCourses.courses, examStore.videoQuizMap])
 
   const trainingStats = useMemo(() => {
-    const passed = assignments.filter((a) => a.status === 'passed').length
-    const retrain = assignments.filter((a) => a.source === 'inspection_retrain').length
-    const pending = assignments.filter((a) => a.status !== 'passed').length
-    const passRate = assignments.length > 0 ? Math.round((passed / assignments.length) * 100) : 0
+    const totalVideos = videoGroups.length
+    const courseCount = new Set(videoGroups.map((v) => v.courseTitle)).size
+    const passedSubs = examStore.submissions.filter((s) => s.passed).length
+    const cheatedSubs = examStore.submissions.filter((s) => s.status === 'cheated').length
     return {
-      totalTasks: assignments.length,
-      passed,
-      retrain,
-      pending,
-      passRate,
-      courseCount: videoGroups.length
+      courseCount,
+      totalVideos,
+      questionCount: examStore.questions.length,
+      examCount: examStore.assignments.length,
+      totalSubs: examStore.submissions.length,
+      passedSubs,
+      cheatedSubs,
+      lastDayStoreCount
     }
-  }, [assignments, videoGroups.length])
+  }, [videoGroups, examStore.questions.length, examStore.assignments.length, examStore.submissions, lastDayStoreCount])
 
   const effectiveFormStoreId =
     formStoreId === COMPANY_STAFF_STORE_ID
@@ -214,9 +206,6 @@ export default function TrainingView() {
     () => companyAccounts.find((a) => a.username === formCompanyUsername) ?? null,
     [companyAccounts, formCompanyUsername]
   )
-  const effectiveNewStoreId = stores.some((s) => s.id === newStoreId)
-    ? newStoreId
-    : (stores[0]?.id ?? '')
 
   function getAccountDeptText(account: AccountSummary): string {
     if (account.department) return departmentName(account.department)
@@ -355,27 +344,6 @@ export default function TrainingView() {
     setStoreStaffRole(staff.id, nextRole, operatorName)
     void flushCloudSyncNow()
     toast(`已将「${staff.name}」职位调整为「${nextRole}」`, 'success')
-  }
-
-  function handleAssignTask(e: FormEvent<HTMLFormElement>): void {
-    e.preventDefault()
-    if (!effectiveNewStoreId) {
-      toast('请先在「全门店管理」新增门店', 'warning')
-      return
-    }
-    try {
-      const created = assignTrainingTask({
-        storeId: effectiveNewStoreId,
-        traineeName: newTrainee,
-        traineeRole: newRole,
-        courseId: newCourseId,
-        dueDate: newDueDate
-      })
-      toast(`已下发培训任务给「${created.storeName} · ${created.traineeName}」`, 'success')
-      setNewTrainee('')
-    } catch (err) {
-      toast(err instanceof Error ? err.message : '任务下发失败', 'warning')
-    }
   }
 
   return (
@@ -798,62 +766,60 @@ export default function TrainingView() {
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="min-pod p-5">
               <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
-                标准 SOP 课程库
+                随堂测验视频课
               </span>
-              <div className="mt-2.5 flex items-baseline gap-2.5">
+              <div className="mt-2.5 flex items-baseline gap-2">
                 <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
-                  {trainingStats.courseCount}
+                  {trainingStats.totalVideos}
                 </b>
+                <span className="text-[12px] tabular-nums text-[var(--min-ink-3)]">
+                  节 · {trainingStats.courseCount} 组课程
+                </span>
               </div>
             </div>
 
             <div className="min-pod p-5">
               <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
-                累计培训任务
+                今日培训最后一天
               </span>
               <div className="mt-2.5 flex items-baseline gap-2.5">
                 <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
-                  {trainingStats.totalTasks}
+                  {trainingStats.lastDayStoreCount}
                 </b>
+                <span className="text-[12px] text-[var(--min-ink-3)]">家门店待考</span>
+              </div>
+            </div>
+
+            <div className="min-pod p-5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
+                公共题库题目
+              </span>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
+                  {trainingStats.questionCount}
+                </b>
+                <span className="text-[12px] text-[var(--min-ink-3)]">道日常/考试题</span>
               </div>
             </div>
 
             <div className="min-pod p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
-                  已考核拿证
+                  已下发结业考试
                 </span>
-                <span className="rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-mint-ink)]">
-                  {trainingStats.passRate}%
-                </span>
+                {trainingStats.cheatedSubs > 0 ? (
+                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                    切屏失败 {trainingStats.cheatedSubs}
+                  </span>
+                ) : null}
               </div>
               <div className="mt-2.5 flex items-baseline gap-2">
                 <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
-                  {trainingStats.passed}
+                  {trainingStats.examCount}
                 </b>
-                <span className="text-[12px] tabular-nums text-[var(--min-ink-3)]">/ {trainingStats.totalTasks} 人次</span>
-              </div>
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
-                <div
-                  className="h-full rounded-full bg-[var(--min-mint)] transition-all duration-300"
-                  style={{ width: `${trainingStats.passRate}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="min-pod p-5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--min-ink-3)]">
-                巡店触发补训
-              </span>
-              <div className="mt-2.5 flex items-baseline gap-2.5">
-                <b className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[var(--min-ink)]">
-                  {trainingStats.retrain}
-                </b>
-                {trainingStats.retrain > 0 ? (
-                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
-                    需跟进
-                  </span>
-                ) : null}
+                <span className="text-[12px] tabular-nums text-[var(--min-ink-3)]">
+                  场 · 通过 {trainingStats.passedSubs}/{trainingStats.totalSubs}
+                </span>
               </div>
             </div>
           </section>
@@ -861,8 +827,8 @@ export default function TrainingView() {
           <div className="flex flex-wrap items-center gap-1.5 px-1">
             {(
               [
-                { key: 'courses', label: `SOP 课程与题库 (${trainingStats.courseCount})`, icon: 'book' },
-                { key: 'tasks', label: `培训任务与认证 (${trainingStats.pending})`, icon: 'users' }
+                { key: 'courses', label: `视频随堂 5 题 (${trainingStats.totalVideos})`, icon: 'book' },
+                { key: 'exam', label: `下发结业考试与题库 (${trainingStats.examCount})`, icon: 'shield' }
               ] as const
             ).map((item) => {
               const active = tab === item.key
@@ -969,165 +935,11 @@ export default function TrainingView() {
                 )
               ) : null}
 
-              {/* Tab 2: 培训任务与认证追踪 */}
-              {tab === 'tasks' ? (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-                  <section className="min-frosted-card p-6 xl:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">门店学习与认证进度</h2>
-                        <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                          点击右侧「进入学习 / 考试」可直接以学员身份体验 SOP 打卡与答题
-                        </p>
-                      </div>
-                      <div className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-frosted)] p-1">
-                        {(
-                          [
-                            { key: 'all', label: '全部任务' },
-                            { key: 'plan', label: '常规培训' },
-                            { key: 'inspection_retrain', label: '巡店补训' }
-                          ] as const
-                        ).map((f) => (
-                          <button
-                            key={f.key}
-                            type="button"
-                            onClick={() => setSourceFilter(f.key)}
-                            className={`rounded-[6px] px-3 py-1 text-[11.5px] font-semibold transition-all ${
-                              sourceFilter === f.key
-                                ? 'bg-[var(--min-black)] text-[var(--min-black-ink)]'
-                                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-4 space-y-3">
-                      {filteredAssignments.map((task) => {
-                        const stBadge = taskStatusBadge(task.status)
-                        return (
-                          <div key={task.id} className="min-pod p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Badge variant={stBadge.variant}>{stBadge.label}</Badge>
-                                  {task.source === 'inspection_retrain' ? (
-                                    <Badge variant="lemon">巡店联动补训</Badge>
-                                  ) : (
-                                    <Badge variant="default">计划指派</Badge>
-                                  )}
-                                  <span className="text-[13.5px] font-semibold text-[var(--min-ink)]">
-                                    {task.courseTitle}
-                                  </span>
-                                </div>
-                                <div className="text-[11.5px] text-[var(--min-ink-2)]">
-                                  门店：{task.storeName} · 学员：{task.traineeName}（{task.traineeRole}） ·
-                                  截止：{task.dueDate}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap items-center gap-4 text-[11.5px]">
-                              <div className="flex flex-1 items-center gap-2">
-                                <span className="text-[var(--min-ink-3)]">学习进度</span>
-                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--min-pod-soft)]">
-                                  <div
-                                    className="h-full rounded-full bg-[var(--min-black)] transition-all"
-                                    style={{ width: `${task.progressPct}%` }}
-                                  />
-                                </div>
-                                <span className="font-semibold tabular-nums text-[var(--min-ink)]">
-                                  {task.progressPct}%
-                                </span>
-                              </div>
-                              {task.examScore !== undefined ? (
-                                <span className="font-semibold text-[var(--min-ink)]">
-                                  考核成绩：{task.examScore} 分
-                                  {task.certifiedAt ? `（${task.certifiedAt} 取证）` : ''}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </section>
-
-                  <section className="min-frosted-card p-6">
-                    <h2 className="text-[15.5px] font-bold text-[var(--min-ink)]">下发新培训任务</h2>
-                    <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
-                      为指定门店店长、店员或加盟商指派 SOP 课程与考核期限
-                    </p>
-                    <form onSubmit={handleAssignTask} className="mt-4 space-y-3 text-[13px]">
-                      <div className="block space-y-1">
-                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">目标门店</span>
-                        <HandoverSelect
-                          value={effectiveNewStoreId}
-                          options={
-                            stores.length > 0
-                              ? stores.map((s) => ({
-                                  value: s.id,
-                                  label: `${s.name}（${s.franchiseeName ? `加盟商：${s.franchiseeName}` : s.city || '门店'}）`
-                                }))
-                              : [{ value: '', label: '请先在全门店管理新增门店' }]
-                          }
-                          onChange={setNewStoreId}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <label className="block space-y-1">
-                          <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">学员姓名</span>
-                          <input
-                            type="text"
-                            value={newTrainee}
-                            onChange={(e) => setNewTrainee(e.target.value)}
-                            placeholder="默认门店店长"
-                            className="w-full rounded-lg border border-[var(--min-frosted-border)] bg-[var(--min-pod)] px-3 py-2 text-[12.5px] text-[var(--min-ink)]"
-                          />
-                        </label>
-                        <div className="block space-y-1">
-                          <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">岗位角色</span>
-                          <HandoverSelect
-                            value={newRole}
-                            options={['店长', '店员', '加盟商']}
-                            onChange={(val) =>
-                              setNewRole(val as TrainingAssignment['traineeRole'])
-                            }
-                          />
-                        </div>
-                      </div>
-
-                      <div className="block space-y-1">
-                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">指派课程</span>
-                        <HandoverSelect
-                          value={newCourseId}
-                          options={trainingCourses.map((c) => ({
-                            value: c.id,
-                            label: `[${c.stageTag}] ${c.title}`
-                          }))}
-                          onChange={setNewCourseId}
-                        />
-                      </div>
-
-                      <div className="block space-y-1">
-                        <span className="text-[11.5px] font-semibold text-[var(--min-ink-2)]">要求完成日期</span>
-                        <HandoverDatePicker
-                          format="iso"
-                          placeholder="选择要求完成日期"
-                          value={newDueDate}
-                          onChange={setNewDueDate}
-                        />
-                      </div>
-
-                      <Button type="submit" className="w-full">
-                        确认下发培训任务
-                      </Button>
-                    </form>
-                  </section>
-                </div>
+              {/* Tab 2: 结业考试下发与题库管理 */}
+              {tab === 'exam' ? (
+                <section className="min-frosted-card p-6">
+                  <ExamBankManagePanel />
+                </section>
               ) : null}
 
             </>

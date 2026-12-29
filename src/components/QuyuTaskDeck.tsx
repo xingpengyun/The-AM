@@ -59,6 +59,11 @@ export function QuyuTaskDeck({
   const [order, setOrder] = useState<QuyuTaskCardKey[]>(readSavedOrder)
   const [selectedKey, setSelectedKey] = useState<QuyuTaskCardKey | null>(null)
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null)
+  const [jumpState, setJumpState] = useState<{
+    key: QuyuTaskCardKey
+    fromSlot: number
+    tick: number
+  } | null>(null)
 
   /* 切换到简洁模式（点亮「简」）时自动收起恢复叠放 */
   useEffect(() => {
@@ -66,6 +71,14 @@ export function QuyuTaskDeck({
       setSelectedKey(null)
     }
   }, [compactMode])
+
+  useEffect(() => {
+    if (!jumpState) return
+    const timer = window.setTimeout(() => {
+      setJumpState((prev) => (prev?.tick === jumpState.tick ? null : prev))
+    }, 480)
+    return () => window.clearTimeout(timer)
+  }, [jumpState])
 
   const cardMap = new Map(cards.map((c) => [c.key, c]))
   const orderedCards = order
@@ -98,7 +111,15 @@ export function QuyuTaskDeck({
     })
   }
 
-  const handleCardClick = (key: QuyuTaskCardKey) => {
+  const handleCardClick = (key: QuyuTaskCardKey, slotIndex: number) => {
+    if (slotIndex > 0) {
+      setHoveredSlot(null)
+      setJumpState((prev) => ({
+        key,
+        fromSlot: slotIndex,
+        tick: (prev?.tick ?? 0) + 1
+      }))
+    }
     if (compactMode) {
       setSelectedKey((prev) => (prev === key ? null : key))
     } else {
@@ -127,12 +148,12 @@ export function QuyuTaskDeck({
 
   return (
     <div
-      className={`quyu-task-deck relative isolate z-0${isStacked ? ' is-stacked' : ' is-expanded'}`}
+      className={`quyu-task-deck relative z-30 overflow-visible pt-2.5${isStacked ? ' is-stacked' : ' is-expanded'}`}
       aria-label="任务卡片堆叠区"
     >
       {/* 等宽绝对定位 + 50% 透视毛玻璃弹起叠层 */}
       <div
-        className="relative h-[78px] w-full select-none"
+        className="relative h-[78px] w-full overflow-visible select-none"
         role="tablist"
         aria-label="任务类型卡片"
         onMouseLeave={() => setHoveredSlot(null)}
@@ -147,9 +168,13 @@ export function QuyuTaskDeck({
           const isFirstPinned = orderedCards[0]?.key === card.key
           const baseScale = 1 - slotIndex * 0.04
           const isHoveredBack = hoveredSlot !== null && hoveredSlot > 0 && slotIndex === hoveredSlot
+          const isJumping = Boolean(jumpState && jumpState.key === card.key && isActive)
           const targetX = slotIndex * 24
-          const targetScale = isHoveredBack ? Math.min(1, baseScale + 0.03) : baseScale
-          const targetY = isHoveredBack ? -8 : 0
+          const targetScale = baseScale
+          const targetY = isHoveredBack ? -10 : 0
+          const jumpFromX = jumpState ? `${jumpState.fromSlot * 24}%` : '24%'
+          const jumpMidX = jumpState ? `${Math.max(8, jumpState.fromSlot * 14)}%` : '12%'
+          const jumpFromScale = jumpState ? 1 - jumpState.fromSlot * 0.04 : 0.96
 
           return (
             <motion.button
@@ -158,26 +183,44 @@ export function QuyuTaskDeck({
               role="tab"
               aria-selected={isOpen}
               initial={false}
-              animate={{
-                x: `${targetX}%`,
-                scale: targetScale,
-                y: targetY
-              }}
+              animate={
+                isJumping
+                  ? {
+                      x: [jumpFromX, jumpMidX, '0%'],
+                      y: [-10, -58, 0],
+                      scale: [jumpFromScale, 1.04, 1],
+                      rotate: [0, -2.5, 0]
+                    }
+                  : {
+                      x: `${targetX}%`,
+                      scale: targetScale,
+                      y: targetY,
+                      rotate: 0
+                    }
+              }
               whileTap={{ scale: isActive ? 0.985 : Math.max(0.84, targetScale - 0.025) }}
-              transition={{
-                type: 'spring',
-                stiffness: 320,
-                damping: 24,
-                mass: 0.8
-              }}
+              transition={
+                isJumping
+                  ? {
+                      duration: 0.46,
+                      times: [0, 0.44, 1],
+                      ease: [0.22, 1, 0.36, 1]
+                    }
+                  : {
+                      type: 'spring',
+                      stiffness: 320,
+                      damping: 24,
+                      mass: 0.8
+                    }
+              }
               onMouseEnter={() => {
                 if (!isActive) setHoveredSlot(slotIndex)
                 else setHoveredSlot(null)
               }}
-              onClick={() => handleCardClick(card.key)}
+              onClick={() => handleCardClick(card.key, slotIndex)}
               style={{
                 transformOrigin: 'right center',
-                zIndex: 40 - slotIndex * 10
+                zIndex: isJumping ? 60 : 40 - slotIndex * 10
               }}
               className={`absolute bottom-0 left-0 top-0 w-[58%] cursor-pointer overflow-hidden rounded-xl border bg-gradient-to-br text-left backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/50 dark:focus-visible:ring-white/50 ${
                 GLASS_TONE[card.tone]

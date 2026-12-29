@@ -22,7 +22,7 @@ export interface QuyuRoleBarProps {
   mode?: 'schedule' | 'self_check'
 }
 
-type OpenMenuKind = 'manager' | 'supervisor' | null
+type OpenMenuKind = 'manager' | 'supervisor' | 'member_filter' | null
 
 interface PickerItem {
   value: string
@@ -53,6 +53,7 @@ export function QuyuRoleBar({
 
   const managerBtnRef = useRef<HTMLButtonElement | null>(null)
   const supervisorBtnRef = useRef<HTMLButtonElement | null>(null)
+  const memberFilterBtnRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   const activeItems = useMemo<PickerItem[]>(() => {
@@ -69,8 +70,17 @@ export function QuyuRoleBar({
         hint: lane.managerName ? `${lane.managerName}组` : undefined
       }))
     }
+    if (openMenu === 'member_filter') {
+      return [
+        { value: '', label: '全部成员' },
+        ...access.supervisorLanes.map((lane) => ({
+          value: lane.id,
+          label: lane.name
+        }))
+      ]
+    }
     return []
-  }, [access.managerOptions, allLanesForPicker, openMenu])
+  }, [access.managerOptions, access.supervisorLanes, allLanesForPicker, openMenu])
 
   const enableSearch = activeItems.length >= 8
 
@@ -90,7 +100,9 @@ export function QuyuRoleBar({
         ? managerBtnRef.current
         : openMenu === 'supervisor'
           ? supervisorBtnRef.current
-          : null
+          : openMenu === 'member_filter'
+            ? memberFilterBtnRef.current
+            : null
     if (!anchor) return
     const rect = anchor.getBoundingClientRect()
     const width = 200
@@ -125,7 +137,8 @@ export function QuyuRoleBar({
       if (
         menuRef.current?.contains(target) ||
         managerBtnRef.current?.contains(target) ||
-        supervisorBtnRef.current?.contains(target)
+        supervisorBtnRef.current?.contains(target) ||
+        memberFilterBtnRef.current?.contains(target)
       ) {
         return
       }
@@ -166,7 +179,16 @@ export function QuyuRoleBar({
       ? selectedManagerName || access.managerOptions[0] || ''
       : openMenu === 'supervisor'
         ? selectedSupervisorLaneId || allLanesForPicker[0]?.id || ''
-        : ''
+        : openMenu === 'member_filter'
+          ? managerFilterLaneId
+          : ''
+
+  const activeMemberLabel = useMemo(() => {
+    if (!managerFilterLaneId) return '全部成员'
+    return (
+      access.supervisorLanes.find((lane) => lane.id === managerFilterLaneId)?.name ?? '全部成员'
+    )
+  }, [access.supervisorLanes, managerFilterLaneId])
 
   return (
     <div className="quyu-role-bar" role="region" aria-label="区域运营三级权限控制栏">
@@ -272,30 +294,37 @@ export function QuyuRoleBar({
           </div>
         ) : null}
 
-        {/* 区域管理专属：快速按自己名下督导筛选 */}
+        {/* 区域管理专属：下拉筛选名下督导，避免人多时撑爆顶栏 */}
         {!access.canSwitchPerspective &&
         access.effectiveRole === 'regional_manager' &&
         access.supervisorLanes.length > 0 ? (
           <div className="quyu-sup-filter" role="group" aria-label="筛选下属区域督导">
             <button
+              ref={memberFilterBtnRef}
               type="button"
-              className={`quyu-sup-chip${managerFilterLaneId === '' ? ' is-active' : ''}`}
-              onClick={() => onManagerFilterLaneIdChange('')}
+              aria-haspopup="listbox"
+              aria-expanded={openMenu === 'member_filter'}
+              className="quyu-sup-chip is-active inline-flex items-center gap-1.5"
+              onClick={() =>
+                setOpenMenu((prev) => (prev === 'member_filter' ? null : 'member_filter'))
+              }
             >
-              全部成员
-            </button>
-            {access.supervisorLanes.map((lane) => (
-              <button
-                key={lane.id}
-                type="button"
-                className={`quyu-sup-chip${managerFilterLaneId === lane.id ? ' is-active' : ''}`}
-                onClick={() =>
-                  onManagerFilterLaneIdChange(managerFilterLaneId === lane.id ? '' : lane.id)
-                }
+              <span>{activeMemberLabel}</span>
+              <svg
+                className={`h-3 w-3 opacity-85 transition-transform duration-150${
+                  openMenu === 'member_filter' ? ' rotate-180' : ''
+                }`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                {lane.name}
-              </button>
-            ))}
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
           </div>
         ) : null}
 
@@ -315,7 +344,13 @@ export function QuyuRoleBar({
             <motion.div
               ref={menuRef}
               role="listbox"
-              aria-label={openMenu === 'manager' ? '选择区域管理' : '选择区域督导'}
+              aria-label={
+                openMenu === 'manager'
+                  ? '选择区域管理'
+                  : openMenu === 'member_filter'
+                    ? '筛选团队成员'
+                    : '选择区域督导'
+              }
               initial={{ opacity: 0, scale: 0.97, y: -4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: -3 }}
@@ -371,6 +406,8 @@ export function QuyuRoleBar({
                         onClick={() => {
                           if (openMenu === 'manager') {
                             onSelectManagerName(item.value)
+                          } else if (openMenu === 'member_filter') {
+                            onManagerFilterLaneIdChange(item.value)
                           } else {
                             onSelectSupervisorLaneId(item.value)
                           }

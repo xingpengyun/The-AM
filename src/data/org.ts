@@ -68,14 +68,6 @@ export const departments: Department[] = [
     handoff: '门店建档 + 证照齐全 → 线上平台上线 → 投放执行 → 效果追踪'
   },
   {
-    key: 'yunnan-sysops',
-    name: '云南系统运维部',
-    short: '运维',
-    icon: 'server-ops',
-    duty: '收银 / 订货账号开通、闭店全平台下线解绑',
-    handoff: '客服三项核对 → 系统建档 → 账号开通 → 闭店账号清除'
-  },
-  {
     key: 'compliance',
     name: '运营中心合规管理部',
     short: '合规',
@@ -117,26 +109,23 @@ export const processes: Process[] = [
 
   { id: 'p-s5-1', stage: 's5', name: '施工图审', owner: 'yingjian', co: [] },
   { id: 'p-s5-2', stage: 's5', name: '工程验收', owner: 'yingjian', co: ['quyu'] },
-  { id: 'p-s5-3', stage: 's5', name: '物料交付', owner: 'yunnan-sysops', co: ['quyu'] },
 
   { id: 'p-s6-1', stage: 's6', name: '课程排期', owner: 'peixun', co: [] },
   { id: 'p-s6-2', stage: 's6', name: '店长认证', owner: 'peixun', co: ['quyu'] },
   { id: 'p-s6-3', stage: 's6', name: '开业考核', owner: 'peixun', co: ['quyu'] },
 
   { id: 'p-s7-1', stage: 's7', name: '开业筹备', owner: 'quyu', co: ['peixun'] },
-  { id: 'p-s7-2', stage: 's7', name: '首日运营保障', owner: 'quyu', co: ['yunnan-sysops'] },
+  { id: 'p-s7-2', stage: 's7', name: '首日运营保障', owner: 'quyu', co: [] },
   { id: 'p-s7-3', stage: 's7', name: '客诉工单响应', owner: 'kefu', co: [] },
 
   { id: 'p-s8-1', stage: 's8', name: '经营诊断', owner: 'quyu', co: [] },
   { id: 'p-s8-2', stage: 's8', name: '巡检评分', owner: 'compliance', co: ['quyu'] },
-  { id: 'p-s8-4', stage: 's8', name: '设备巡检', owner: 'yunnan-sysops', co: [] },
 
   { id: 'p-s9-1', stage: 's9', name: '活动策划', owner: 'shichang', co: [] },
   { id: 'p-s9-3', stage: 's9', name: '策略下发', owner: 'quyu', co: ['shichang'] },
 
   { id: 'p-s10-1', stage: 's10', name: '续约评估', owner: 'zhaoshang', co: ['quyu'] },
-  { id: 'p-s10-2', stage: 's10', name: '合同续签', owner: 'compliance', co: [] },
-  { id: 'p-s10-3', stage: 's10', name: '退出交接', owner: 'yunnan-sysops', co: ['quyu'] }
+  { id: 'p-s10-2', stage: 's10', name: '合同续签', owner: 'compliance', co: [] }
 ]
 
 export const departmentByKey = Object.fromEntries(departments.map((d) => [d.key, d])) as Record<DepartmentKey, Department>

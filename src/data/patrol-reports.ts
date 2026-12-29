@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { normalizeProvinceName } from '@/data/china-regions'
+import { createRectifyTaskForReport } from '@/data/patrol-rectify'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { getSession, listQuyuAccounts, resolveQuyuRole } from '@/utils/auth'
 
@@ -83,6 +84,10 @@ export interface PatrolChecklistItem {
   requirePhoto?: boolean
   /** 要求拍照张数 */
   photoCount?: number
+  /** 整改时效（小时） */
+  rectifyHours?: number
+  /** 整改拍照指引（企业红线专用） */
+  rectifyPhotoGuide?: string
   /** 可选打分按钮（含负分） */
   scoreOptions?: number[]
   /** 打分展示方式：纯分值按钮 或 对错按钮（可带分值） */
@@ -308,6 +313,8 @@ export function submitPatrolReport(
     submittedAt: patrolNowTimestamp(true)
   }
   writeReports([record, ...getReportsSnapshot()])
+  /* 督导提交巡检报告后，有问题自动按配置的整改时效下发门店整改任务 */
+  createRectifyTaskForReport(record)
   return record
 }
 

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 
 export type ExamQuestionType = 'judge' | 'single'
+export type WrongQuestionSource = 'video' | 'exam' | 'daily'
 
 export interface ExamQuestion {
   id: string
@@ -13,6 +14,15 @@ export interface ExamQuestion {
   category?: string
 }
 
+export interface WrongQuestionEntry {
+  id: string
+  source: WrongQuestionSource
+  sourceTitle: string
+  question: ExamQuestion
+  pickedIndex: number
+  recordedAt: string
+}
+
 export interface ExamAssignment {
   id: string
   title: string
@@ -20,6 +30,12 @@ export interface ExamAssignment {
   targetStores: string[]
   questionIds: string[]
   passScore: number
+  /** 考试限时（分钟） */
+  durationMinutes: number
+  /** 防切屏/禁止返回（正式下发考试默认开启） */
+  strictAntiCheat: boolean
+  /** 是否允许重考（默认 false：不允许重考） */
+  allowRetake: boolean
   deadline: string
   createdAt: string
   createdBy: string
@@ -32,6 +48,10 @@ export interface ExamSubmission {
   learnerName: string
   score: number
   passed: boolean
+  status: 'passed' | 'failed' | 'cheated'
+  cheated?: boolean
+  failReason?: string
+  usedSeconds?: number
   wrongQuestionIds: string[]
   answers: Record<string, number>
   submittedAt: string
@@ -45,66 +65,11 @@ export interface TrainingExamState {
   submissions: ExamSubmission[]
   /** 已通过随堂 5 题的视频 itemId 集合 */
   passedVideoQuizIds: string[]
+  /** 统一错题本（汇聚视频随堂测验、正式考试、日常刷题的错题） */
+  wrongBook: WrongQuestionEntry[]
 }
 
 export const TRAINING_EXAM_STORAGE_KEY = 'bonbon:training-exam:v1'
-
-const SEED_QUESTIONS: ExamQuestion[] = [
-  {
-    id: 'q-seed-1',
-    type: 'judge',
-    prompt: '冷冻牛肉片解冻后必须在效期标签上清晰标注解冻开始时间与废弃截止时间。',
-    options: ['正确', '错误'],
-    correctIndex: 0,
-    explanation: '所有半成品解冻后均须双时间标注，确保先进先出与食品安全。',
-    category: '食品安全'
-  },
-  {
-    id: 'q-seed-2',
-    type: 'judge',
-    prompt: '午市高峰期出餐繁忙时，可以先把抹布统一混用，收档后再分类消毒。',
-    options: ['正确', '错误'],
-    correctIndex: 1,
-    explanation: '不同色标抹布必须严格分区使用，禁止跨区域混用。',
-    category: '前厅标准'
-  },
-  {
-    id: 'q-seed-3',
-    type: 'single',
-    prompt: '门店收档清洁记录表完成后，必须由谁进行复核签字确认？',
-    options: ['当班值班经理或店长', '任意一名收银员', '次日早班兼职', '无需签字'],
-    correctIndex: 0,
-    explanation: '收档清洁须由值班经理或店长逐项检查并签字闭环。',
-    category: '门店管理'
-  },
-  {
-    id: 'q-seed-4',
-    type: 'single',
-    prompt: '顾客进店后，前厅迎宾标准响应时间应控制在多少秒内？',
-    options: ['3 秒内微笑问候', '15 秒内', '30 秒内', '等顾客落座后再问候'],
-    correctIndex: 0,
-    explanation: '3 秒响应、微笑问候并主动引导落座是前厅基础礼仪标准。',
-    category: '前厅标准'
-  },
-  {
-    id: 'q-seed-5',
-    type: 'judge',
-    prompt: '外卖打包时，热食主餐与冷饮/凉菜必须分袋包装并贴好食安封签。',
-    options: ['正确', '错误'],
-    correctIndex: 0,
-    explanation: '冷热分装保证出品温度与口感，食安封签防止配送途中污染。',
-    category: '外卖打包'
-  },
-  {
-    id: 'q-seed-6',
-    type: 'single',
-    prompt: '门店发现即将临期（距废弃不足 2 小时）的备料时，正确处理方式是？',
-    options: ['优先提醒厨师核查并到点即报废', '撕掉旧标签重贴新效期', '留到次日早班继续使用', '直接降价售卖'],
-    correctIndex: 0,
-    explanation: '严禁篡改效期标签，到点必须按报废流程处理并登记。',
-    category: '食品安全'
-  }
-]
 
 function formatNow(): string {
   const d = new Date()
@@ -120,22 +85,12 @@ function defaultDeadline(): string {
 
 function defaultState(): TrainingExamState {
   return {
-    questions: SEED_QUESTIONS,
-    assignments: [
-      {
-        id: 'exam-seed-1',
-        title: '门店 QSC 与出品基础认证考核',
-        targetStores: [],
-        questionIds: SEED_QUESTIONS.map((q) => q.id),
-        passScore: 80,
-        deadline: defaultDeadline(),
-        createdAt: formatNow(),
-        createdBy: '总部培训部'
-      }
-    ],
+    questions: [],
+    assignments: [],
     videoQuizMap: {},
     submissions: [],
-    passedVideoQuizIds: []
+    passedVideoQuizIds: [],
+    wrongBook: []
   }
 }
 
@@ -185,23 +140,68 @@ export function buildDefaultVideoQuiz(videoTitle: string): ExamQuestion[] {
   ]
 }
 
+function normalizeAssignment(raw: Partial<ExamAssignment>): ExamAssignment {
+  return {
+    id: raw.id ?? `exam-${Date.now()}`,
+    title: raw.title ?? '门店结业考核',
+    targetStores: Array.isArray(raw.targetStores) ? raw.targetStores : [],
+    questionIds: Array.isArray(raw.questionIds) ? raw.questionIds : [],
+    passScore: typeof raw.passScore === 'number' && raw.passScore > 0 ? raw.passScore : 80,
+    durationMinutes:
+      typeof raw.durationMinutes === 'number' && raw.durationMinutes > 0 ? raw.durationMinutes : 30,
+    strictAntiCheat: raw.strictAntiCheat ?? true,
+    allowRetake: raw.allowRetake ?? false,
+    deadline: raw.deadline ?? defaultDeadline(),
+    createdAt: raw.createdAt ?? formatNow(),
+    createdBy: raw.createdBy ?? '总部培训部'
+  }
+}
+
+function normalizeSubmission(raw: Partial<ExamSubmission>): ExamSubmission {
+  const cheated = Boolean(raw.cheated)
+  const passed = cheated ? false : Boolean(raw.passed)
+  const status: ExamSubmission['status'] =
+    raw.status ?? (cheated ? 'cheated' : passed ? 'passed' : 'failed')
+  return {
+    id: raw.id ?? `sub-${Date.now()}`,
+    assignmentId: raw.assignmentId ?? '',
+    storeName: raw.storeName ?? '',
+    learnerName: raw.learnerName ?? '',
+    score: typeof raw.score === 'number' ? raw.score : 0,
+    passed,
+    status,
+    cheated,
+    failReason: raw.failReason,
+    usedSeconds: raw.usedSeconds,
+    wrongQuestionIds: Array.isArray(raw.wrongQuestionIds) ? raw.wrongQuestionIds : [],
+    answers: raw.answers && typeof raw.answers === 'object' ? raw.answers : {},
+    submittedAt: raw.submittedAt ?? formatNow()
+  }
+}
+
 function loadState(): TrainingExamState {
   try {
     const raw = window.localStorage.getItem(TRAINING_EXAM_STORAGE_KEY)
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as Partial<TrainingExamState>
+    const questions = Array.isArray(parsed.questions) ? parsed.questions : []
+    const assignments = Array.isArray(parsed.assignments)
+      ? parsed.assignments.map((a) => normalizeAssignment(a))
+      : []
+    const submissions = Array.isArray(parsed.submissions)
+      ? parsed.submissions.map((s) => normalizeSubmission(s))
+      : []
+    const wrongBook = Array.isArray(parsed.wrongBook) ? parsed.wrongBook : []
     return {
-      questions:
-        Array.isArray(parsed.questions) && parsed.questions.length > 0
-          ? parsed.questions
-          : SEED_QUESTIONS,
-      assignments: Array.isArray(parsed.assignments) ? parsed.assignments : defaultState().assignments,
+      questions,
+      assignments,
       videoQuizMap:
         parsed.videoQuizMap && typeof parsed.videoQuizMap === 'object' ? parsed.videoQuizMap : {},
-      submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
+      submissions,
       passedVideoQuizIds: Array.isArray(parsed.passedVideoQuizIds)
         ? parsed.passedVideoQuizIds
-        : []
+        : [],
+      wrongBook
     }
   } catch {
     return defaultState()
@@ -267,6 +267,7 @@ export function createExamAssignment(input: {
   targetStores: string[]
   questionIds: string[]
   passScore: number
+  durationMinutes?: number
   deadline: string
   createdBy: string
 }): ExamAssignment {
@@ -276,6 +277,9 @@ export function createExamAssignment(input: {
     targetStores: input.targetStores,
     questionIds: input.questionIds,
     passScore: input.passScore,
+    durationMinutes: input.durationMinutes && input.durationMinutes > 0 ? input.durationMinutes : 30,
+    strictAntiCheat: true,
+    allowRetake: false,
     deadline: input.deadline,
     createdAt: formatNow(),
     createdBy: input.createdBy
@@ -318,11 +322,54 @@ export function markVideoQuizPassed(itemId: string): void {
   })
 }
 
+export function recordWrongQuestions(
+  entries: Array<{
+    source: WrongQuestionSource
+    sourceTitle: string
+    question: ExamQuestion
+    pickedIndex: number
+  }>
+): void {
+  if (entries.length === 0) return
+  const now = formatNow()
+  const next = [...cachedState.wrongBook]
+  for (const item of entries) {
+    const entryId = `${item.source}:${item.question.id}`
+    const idx = next.findIndex((e) => e.id === entryId)
+    const record: WrongQuestionEntry = {
+      id: entryId,
+      source: item.source,
+      sourceTitle: item.sourceTitle,
+      question: item.question,
+      pickedIndex: item.pickedIndex,
+      recordedAt: now
+    }
+    if (idx >= 0) {
+      next.splice(idx, 1)
+    }
+    next.unshift(record)
+  }
+  commitState({
+    ...cachedState,
+    wrongBook: next
+  })
+}
+
+export function removeWrongQuestion(entryId: string): void {
+  commitState({
+    ...cachedState,
+    wrongBook: cachedState.wrongBook.filter((e) => e.id !== entryId)
+  })
+}
+
 export function submitExamAttempt(input: {
   assignmentId: string
   storeName: string
   learnerName: string
   answers: Record<string, number>
+  cheated?: boolean
+  failReason?: string
+  usedSeconds?: number
 }): ExamSubmission {
   const assignment = cachedState.assignments.find((a) => a.id === input.assignmentId)
   const qMap = new Map(cachedState.questions.map((q) => [q.id, q]))
@@ -332,15 +379,36 @@ export function submitExamAttempt(input: {
 
   let correct = 0
   const wrongQuestionIds: string[] = []
+  const wrongEntries: Array<{
+    source: WrongQuestionSource
+    sourceTitle: string
+    question: ExamQuestion
+    pickedIndex: number
+  }> = []
+
   for (const q of qList) {
-    if (input.answers[q.id] === q.correctIndex) {
+    const picked = input.answers[q.id]
+    if (picked === q.correctIndex) {
       correct += 1
     } else {
       wrongQuestionIds.push(q.id)
+      if (picked !== undefined) {
+        wrongEntries.push({
+          source: 'exam',
+          sourceTitle: assignment?.title ?? '正式考试',
+          question: q,
+          pickedIndex: picked
+        })
+      }
     }
   }
-  const score = qList.length > 0 ? Math.round((correct / qList.length) * 100) : 100
+
+  const cheated = Boolean(input.cheated)
+  const rawScore = qList.length > 0 ? Math.round((correct / qList.length) * 100) : 100
+  const score = cheated ? 0 : rawScore
   const passScore = assignment?.passScore ?? 80
+  const passed = cheated ? false : score >= passScore
+  const status: ExamSubmission['status'] = cheated ? 'cheated' : passed ? 'passed' : 'failed'
 
   const submission: ExamSubmission = {
     id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -348,15 +416,39 @@ export function submitExamAttempt(input: {
     storeName: input.storeName,
     learnerName: input.learnerName,
     score,
-    passed: score >= passScore,
+    passed,
+    status,
+    cheated,
+    failReason: cheated
+      ? input.failReason ?? '考试期间检测到切屏或离开页面，判定考试失败'
+      : input.failReason,
+    usedSeconds: input.usedSeconds,
     wrongQuestionIds,
     answers: input.answers,
     submittedAt: formatNow()
   }
 
+  const nextWrongBook = [...cachedState.wrongBook]
+  const now = formatNow()
+  for (const item of wrongEntries) {
+    const entryId = `${item.source}:${item.question.id}`
+    const idx = nextWrongBook.findIndex((e) => e.id === entryId)
+    const record: WrongQuestionEntry = {
+      id: entryId,
+      source: item.source,
+      sourceTitle: item.sourceTitle,
+      question: item.question,
+      pickedIndex: item.pickedIndex,
+      recordedAt: now
+    }
+    if (idx >= 0) nextWrongBook.splice(idx, 1)
+    nextWrongBook.unshift(record)
+  }
+
   commitState({
     ...cachedState,
-    submissions: [submission, ...cachedState.submissions]
+    submissions: [submission, ...cachedState.submissions],
+    wrongBook: nextWrongBook
   })
   return submission
 }

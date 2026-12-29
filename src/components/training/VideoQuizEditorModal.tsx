@@ -38,6 +38,31 @@ export default function VideoQuizEditorModal({
     setQuestions((prev) => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)))
   }
 
+  function handleSwitchType(idx: number, nextType: 'judge' | 'single'): void {
+    const target = questions[idx]
+    if (!target || target.type === nextType) return
+    if (nextType === 'judge') {
+      updateItem(idx, {
+        type: 'judge',
+        options: ['正确', '错误'],
+        correctIndex: 0
+      })
+    } else {
+      updateItem(idx, {
+        type: 'single',
+        options: target.options.length >= 4 ? target.options : ['', '', '', ''],
+        correctIndex: 0
+      })
+    }
+  }
+
+  function handleOptionChange(idx: number, optIdx: number, val: string): void {
+    const target = questions[idx]
+    if (!target) return
+    const nextOpts = target.options.map((o, i) => (i === optIdx ? val : o))
+    updateItem(idx, { options: nextOpts })
+  }
+
   function handleResetTemplate(): void {
     setQuestions(
       buildDefaultVideoQuiz(videoTitle).map((q, idx) => ({
@@ -49,12 +74,48 @@ export default function VideoQuizEditorModal({
   }
 
   function handleSave(): void {
-    const valid = questions.filter((q) => q.prompt.trim().length > 0)
-    if (valid.length < 5) {
+    const normalized: ExamQuestion[] = []
+    for (let i = 0; i < questions.length; i += 1) {
+      const q = questions[i]
+      if (!q.prompt.trim()) {
+        toast(`请填写第 ${i + 1} 题的题干内容`, 'error')
+        setActiveIdx(i)
+        return
+      }
+      if (q.type === 'single') {
+        const cleaned = q.options.map((o) => o.trim()).filter(Boolean)
+        if (cleaned.length < 2) {
+          toast(`第 ${i + 1} 题为单选题，至少填写 2 个选项`, 'error')
+          setActiveIdx(i)
+          return
+        }
+        const safeCorrect =
+          q.options[q.correctIndex]?.trim()
+            ? cleaned.indexOf(q.options[q.correctIndex].trim())
+            : 0
+        normalized.push({
+          ...q,
+          prompt: q.prompt.trim(),
+          options: cleaned,
+          correctIndex: safeCorrect >= 0 ? safeCorrect : 0,
+          explanation: q.explanation?.trim() || undefined
+        })
+      } else {
+        normalized.push({
+          ...q,
+          type: 'judge',
+          prompt: q.prompt.trim(),
+          options: ['正确', '错误'],
+          correctIndex: q.correctIndex === 1 ? 1 : 0,
+          explanation: q.explanation?.trim() || undefined
+        })
+      }
+    }
+    if (normalized.length < 5) {
       toast('请将 5 道随堂测验题干填写完整', 'error')
       return
     }
-    saveVideoQuiz(itemId, valid.slice(0, 5))
+    saveVideoQuiz(itemId, normalized.slice(0, 5))
     toast('随堂 5 题已保存', 'success')
     onClose()
   }
@@ -133,32 +194,28 @@ export default function VideoQuizEditorModal({
                 <div className="space-y-4 rounded-[22px] bg-[var(--surface)] p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.08)]">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[13px] font-bold text-[var(--min-ink)]">
-                      第 {activeIdx + 1} 题 · 判断题
+                      第 {activeIdx + 1} 题 · {current.type === 'judge' ? '判断题' : '单选题'}
                     </span>
                     <div className="inline-flex rounded-full bg-[var(--neutral-3)]/75 p-0.5">
-                      {(['正确', '错误'] as const).map((label, optIdx) => {
-                        const selected = current.correctIndex === optIdx
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() =>
-                              updateItem(activeIdx, {
-                                type: 'judge',
-                                options: ['正确', '错误'],
-                                correctIndex: optIdx
-                              })
-                            }
-                            className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
-                              selected
-                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                                : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        )
-                      })}
+                      {(
+                        [
+                          { key: 'judge', label: '判断题' },
+                          { key: 'single', label: '单选题' }
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => handleSwitchType(activeIdx, t.key)}
+                          className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                            current.type === t.key
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                              : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
@@ -170,10 +227,78 @@ export default function VideoQuizEditorModal({
                       rows={3}
                       value={current.prompt}
                       onChange={(e) => updateItem(activeIdx, { prompt: e.target.value })}
-                      placeholder={`请输入第 ${activeIdx + 1} 道对错题题干...`}
+                      placeholder={`请输入第 ${activeIdx + 1} 道${current.type === 'judge' ? '判断' : '单选'}题题干...`}
                       className="w-full resize-none rounded-2xl bg-[var(--neutral-3)]/55 px-3.5 py-2.5 text-[13px] leading-relaxed text-[var(--min-ink)] outline-none transition focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--primary)]/25"
                     />
                   </label>
+
+                  {current.type === 'judge' ? (
+                    <div className="flex items-center justify-between rounded-2xl bg-[var(--neutral-3)]/45 px-3.5 py-2.5">
+                      <span className="text-[12px] font-medium text-[var(--min-ink-2)]">
+                        正确答案
+                      </span>
+                      <div className="inline-flex rounded-full bg-[var(--neutral-3)] p-0.5">
+                        {(['正确', '错误'] as const).map((label, optIdx) => {
+                          const selected = current.correctIndex === optIdx
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              onClick={() =>
+                                updateItem(activeIdx, {
+                                  type: 'judge',
+                                  options: ['正确', '错误'],
+                                  correctIndex: optIdx
+                                })
+                              }
+                              className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                                selected
+                                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                  : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <span className="text-[11.5px] font-medium text-[var(--min-ink-3)]">
+                        选项内容（点击字母设为正确答案）
+                      </span>
+                      {(current.options.length >= 4
+                        ? current.options
+                        : [...current.options, '', '', '', ''].slice(0, 4)
+                      ).map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx)
+                        const isRight = current.correctIndex === optIdx
+                        return (
+                          <div key={optIdx} className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updateItem(activeIdx, { correctIndex: optIdx })}
+                              className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[12px] font-bold transition ${
+                                isRight
+                                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                  : 'bg-[var(--neutral-3)] text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                              }`}
+                            >
+                              {letter}
+                            </button>
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => handleOptionChange(activeIdx, optIdx, e.target.value)}
+                              placeholder={`选项 ${letter}`}
+                              className="flex-1 rounded-xl bg-[var(--neutral-3)]/55 px-3 py-2 text-[12.5px] text-[var(--min-ink)] outline-none transition focus:bg-[var(--surface)] focus:ring-2 focus:ring-[var(--primary)]/25"
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
 
                   <label className="block space-y-1.5">
                     <span className="text-[11.5px] font-medium text-[var(--min-ink-3)]">
@@ -217,12 +342,18 @@ export default function VideoQuizEditorModal({
                         </span>
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            q.correctIndex === 0
-                              ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                              : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                            q.type === 'single'
+                              ? 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                              : q.correctIndex === 0
+                                ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
                           }`}
                         >
-                          {q.correctIndex === 0 ? '正确' : '错误'}
+                          {q.type === 'single'
+                            ? `单选 · ${String.fromCharCode(65 + q.correctIndex)}`
+                            : q.correctIndex === 0
+                              ? '判断 · 正确'
+                              : '判断 · 错误'}
                         </span>
                       </button>
                     )

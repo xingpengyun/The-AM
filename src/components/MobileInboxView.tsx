@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react'
 import Ico from '@/components/Ico'
+import { useStoreRectifyMap } from '@/components/patrol/MobileStoreRectifyView'
 import {
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
   usePatrolReports,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
+import { useTrainingExamStore, type ExamAssignment } from '@/data/training-exam'
 import { toast } from '@/lib/toast'
 
 const INBOX_READ_KEY = 'aman:mobile-inbox-read:v1'
-const INBOX_ACK_KEY = 'aman:mobile-inbox-ack:v1'
 
 export interface InboxMessageItem {
   id: string
-  kind: 'rectify' | 'report'
+  kind: 'exam' | 'rectify' | 'report'
   categoryLabel: string
   title: string
   storeName: string
@@ -24,6 +25,7 @@ export interface InboxMessageItem {
   issues: string[]
   opportunities?: string
   deadline?: string
+  examAssignmentId?: string
 }
 
 function readIdSet(key: string): string[] {
@@ -44,95 +46,83 @@ function writeIdSet(key: string, ids: string[]): void {
   }
 }
 
-const DEMO_INBOX_MESSAGES: InboxMessageItem[] = [
-  {
-    id: 'demo-inbox-rectify-1',
-    kind: 'rectify',
-    categoryLabel: '限期整改',
-    title: '线下 QSC 巡检整改通知（3 项待复查）',
-    storeName: '直营示范店',
-    sender: '区域督导 · 陈明',
-    timeLabel: '今天 14:20',
-    score: 84,
-    summary: '本次线下巡检整体出餐效率良好，但后厨效期标签与冻品解冻记录存在 3 处扣分项，需门店老板在 48 小时内完成整改。',
-    issues: [
-      '冰柜内半成品牛肉效期标签未写明解冻截止时间',
-      '收档清洁记录表缺少近两日店长复核签字',
-      '前厅备餐台抹布未按色标分区摆放'
-    ],
-    opportunities: '建议早晚班交接时由值班经理统一核对效期标签，避免高峰期遗漏。',
-    deadline: '48 小时内'
-  },
-  {
-    id: 'demo-inbox-report-2',
-    kind: 'report',
-    categoryLabel: '线下巡检',
-    title: '本月线下运营巡检综合报告已生成',
-    storeName: '直营示范店',
-    sender: '区域督导 · 陈明',
-    timeLabel: '昨天 18:05',
-    score: 92,
-    summary: '前厅迎宾动线、产品出品温度与外卖打包规范均达到优秀标准，建议继续保持并在店内晨会同步表扬。',
-    issues: [],
-    opportunities: '午市高峰堂食翻台节奏良好，可结合线上团购套餐进一步拉升晚市客流。'
-  }
-]
-
-function buildMessagesFromReports(
+function buildMessages(
   reports: PatrolReportRecord[],
+  assignments: ExamAssignment[],
   storeFilter?: string
 ): InboxMessageItem[] {
+  const examMessages: InboxMessageItem[] = assignments
+    .filter((a) => {
+      if (a.targetStores.length === 0) return true
+      if (!storeFilter) return true
+      return a.targetStores.includes(storeFilter)
+    })
+    .map((a) => ({
+      id: `exam-push-${a.id}`,
+      kind: 'exam',
+      categoryLabel: '结业考试',
+      title: `结业考核通知：${a.title}`,
+      storeName: storeFilter || (a.targetStores.length > 0 ? a.targetStores.join('、') : '全部门店'),
+      sender: a.createdBy || '总部培训部',
+      timeLabel: a.createdAt,
+      summary: `共 ${a.questionIds.length} 道题，限时 ${a.durationMinutes} 分钟，${a.passScore} 分及格。开考后禁止返回或切屏，请前往「待考核」区域完成考试。`,
+      issues: [],
+      deadline: a.deadline,
+      examAssignmentId: a.id
+    }))
+
   const nonSelfCheck = reports.filter((rep) => !isSelfCheckReport(rep))
   const scoped = storeFilter
     ? nonSelfCheck.filter((rep) => rep.storeName === storeFilter)
     : nonSelfCheck
 
-  if (scoped.length === 0) {
-    return DEMO_INBOX_MESSAGES
-  }
+  const patrolMessages: InboxMessageItem[] =
+    scoped.length === 0
+      ? []
+      : scoped.slice(0, 30).map((rep) => {
+          const failedItems = (rep.checklist ?? [])
+            .filter((item) => !item.passed && !item.notApplicable)
+            .map((item) => (item.note ? `${item.title}（${item.note}）` : item.title))
+          const issueLines = [
+            ...(rep.issues
+              ? rep.issues
+                  .split(/[\n；;]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : []),
+            ...failedItems
+          ]
+          const needsRectify =
+            issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85)
+          const catMeta = PATROL_CATEGORY_BY_KEY[rep.category]
 
-  return scoped.slice(0, 30).map((rep) => {
-    const failedItems = (rep.checklist ?? [])
-      .filter((item) => !item.passed && !item.notApplicable)
-      .map((item) =>
-        item.note ? `${item.title}（${item.note}）` : item.title
-      )
-    const issueLines = [
-      ...(rep.issues
-        ? rep.issues
-            .split(/[\n；;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : []),
-      ...failedItems
-    ]
-    const needsRectify = issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85)
-    const catMeta = PATROL_CATEGORY_BY_KEY[rep.category]
+          return {
+            id: `patrol-${rep.id}`,
+            kind: needsRectify ? 'rectify' : 'report',
+            categoryLabel: needsRectify ? '待整改' : catMeta?.moduleLabel ?? '线下巡检',
+            title: needsRectify
+              ? `${catMeta?.moduleLabel ?? '线下巡检'}整改通知（${Math.max(issueLines.length, 1)} 项）`
+              : `${catMeta?.moduleLabel ?? '线下巡检'}报告 · ${rep.patrolDate}`,
+            storeName: rep.storeName,
+            sender: `督导 · ${rep.inspectorName}`,
+            timeLabel: rep.submittedAt || rep.patrolDate,
+            score: rep.score,
+            summary: rep.summary || '督导已完成本次巡检，请查看详情并前往整改区落实。',
+            issues: issueLines,
+            opportunities: rep.opportunities || undefined,
+            deadline: needsRectify ? '48 小时内' : undefined
+          }
+        })
 
-    return {
-      id: `patrol-${rep.id}`,
-      kind: needsRectify ? 'rectify' : 'report',
-      categoryLabel: needsRectify ? '待整改' : catMeta?.moduleLabel ?? '线下巡检',
-      title: needsRectify
-        ? `${catMeta?.moduleLabel ?? '线下巡检'}整改通知（${Math.max(issueLines.length, 1)} 项）`
-        : `${catMeta?.moduleLabel ?? '线下巡检'}报告 · ${rep.patrolDate}`,
-      storeName: rep.storeName,
-      sender: `督导 · ${rep.inspectorName}`,
-      timeLabel: rep.submittedAt || rep.patrolDate,
-      score: rep.score,
-      summary: rep.summary || '督导已完成本次巡检，请查看详情并跟进落实。',
-      issues: issueLines,
-      opportunities: rep.opportunities || undefined,
-      deadline: needsRectify ? '48 小时内' : undefined
-    }
-  })
+  return [...examMessages, ...patrolMessages]
 }
 
 export function useMobileInboxUnreadCount(storeName?: string): number {
   const reports = usePatrolReports()
+  const examState = useTrainingExamStore()
   const messages = useMemo(
-    () => buildMessagesFromReports(reports, storeName),
-    [reports, storeName]
+    () => buildMessages(reports, examState.assignments, storeName),
+    [reports, examState.assignments, storeName]
   )
   const readIds = readIdSet(INBOX_READ_KEY)
   return messages.filter((m) => !readIds.includes(m.id)).length
@@ -141,22 +131,28 @@ export function useMobileInboxUnreadCount(storeName?: string): number {
 interface MobileInboxViewProps {
   storeName?: string
   onBack: () => void
+  onJumpToExam: () => void
+  onJumpToRectify: (taskId: string) => void
   onReadChange?: () => void
 }
 
 export default function MobileInboxView({
   storeName,
   onBack,
+  onJumpToExam,
+  onJumpToRectify,
   onReadChange
 }: MobileInboxViewProps) {
   const reports = usePatrolReports()
+  const examState = useTrainingExamStore()
+  const rectifyMap = useStoreRectifyMap()
+
   const messages = useMemo(
-    () => buildMessagesFromReports(reports, storeName),
-    [reports, storeName]
+    () => buildMessages(reports, examState.assignments, storeName),
+    [reports, examState.assignments, storeName]
   )
-  const [filter, setFilter] = useState<'all' | 'rectify' | 'report'>('all')
+  const [filter, setFilter] = useState<'all' | 'exam' | 'rectify' | 'report'>('all')
   const [readIds, setReadIds] = useState<string[]>(() => readIdSet(INBOX_READ_KEY))
-  const [ackIds, setAckIds] = useState<string[]>(() => readIdSet(INBOX_ACK_KEY))
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const filtered = useMemo(() => {
@@ -187,21 +183,17 @@ export default function MobileInboxView({
     toast('已全部标为已读', 'success')
   }
 
-  function toggleAck(id: string): void {
-    const exists = ackIds.includes(id)
-    const next = exists ? ackIds.filter((x) => x !== id) : [...ackIds, id]
-    setAckIds(next)
-    writeIdSet(INBOX_ACK_KEY, next)
-    if (!exists) {
-      markRead(id)
-      toast('已确认收到整改通知', 'success')
-    }
+  function getExamSubmission(assignmentId?: string) {
+    if (!assignmentId) return null
+    return examState.submissions.find((s) => s.assignmentId === assignmentId) ?? null
   }
 
   if (selected) {
-    const isAcked = ackIds.includes(selected.id)
+    const examSub = selected.kind === 'exam' ? getExamSubmission(selected.examAssignmentId) : null
+    const rectifySub = selected.kind === 'rectify' ? rectifyMap[selected.id] : null
+
     return (
-      <div className="space-y-4 pt-1">
+      <div className="space-y-4 pt-1 pb-4">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -255,7 +247,7 @@ export default function MobileInboxView({
 
           <div className="space-y-1">
             <p className="text-[11.5px] font-semibold text-[#6E6A7C] dark:text-white/55">
-              巡检总结
+              通知内容
             </p>
             <p className="text-[13px] leading-relaxed text-[#24252C] dark:text-white/90">
               {selected.summary}
@@ -274,7 +266,7 @@ export default function MobileInboxView({
                   </span>
                 ) : null}
               </div>
-              <ol className="space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-[#24252C] list-decimal dark:text-white/90">
+              <ol className="list-decimal space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-[#24252C] dark:text-white/90">
                 {selected.issues.map((issue, idx) => (
                   <li key={`${selected.id}-issue-${idx}`}>{issue}</li>
                 ))}
@@ -293,17 +285,22 @@ export default function MobileInboxView({
             </div>
           ) : null}
 
-          {selected.kind === 'rectify' ? (
+          {/* 邮箱内禁止直接操作，仅提供跳转至对应业务操作区的入口 */}
+          {selected.kind === 'exam' ? (
             <button
               type="button"
-              onClick={() => toggleAck(selected.id)}
-              className={`w-full rounded-[14px] py-2.5 text-[13px] font-bold transition active:scale-[0.985] ${
-                isAcked
-                  ? 'bg-[#E5F7F0] text-[#059669] dark:bg-[#10B981]/18 dark:text-[#6EE7B7]'
-                  : 'bg-[#5F33E1] text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.55)]'
-              }`}
+              onClick={onJumpToExam}
+              className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.45)] transition active:scale-[0.985]"
             >
-              {isAcked ? '已确认收到整改通知' : '确认收到并安排整改'}
+              {examSub ? '前往待考核查看结果' : '前往待考核参加考试'}
+            </button>
+          ) : selected.kind === 'rectify' ? (
+            <button
+              type="button"
+              onClick={() => onJumpToRectify(selected.id)}
+              className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.45)] transition active:scale-[0.985]"
+            >
+              {rectifySub ? '前往整改区查看提交记录' : '前往门店整改区处理'}
             </button>
           ) : null}
         </div>
@@ -312,7 +309,7 @@ export default function MobileInboxView({
   }
 
   return (
-    <div className="space-y-4 pt-1">
+    <div className="space-y-4 pt-1 pb-4">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -335,13 +332,17 @@ export default function MobileInboxView({
         </button>
       </div>
 
-      <div className="flex items-center gap-1.5 px-0.5">
+      <div className="flex flex-wrap items-center gap-1.5 px-0.5">
         {(
           [
             { key: 'all', label: `全部 (${messages.length})` },
             {
+              key: 'exam',
+              label: `结业考试 (${messages.filter((m) => m.kind === 'exam').length})`
+            },
+            {
               key: 'rectify',
-              label: `待整改 (${messages.filter((m) => m.kind === 'rectify').length})`
+              label: `巡检整改 (${messages.filter((m) => m.kind === 'rectify').length})`
             },
             {
               key: 'report',
@@ -355,7 +356,7 @@ export default function MobileInboxView({
               key={tab.key}
               type="button"
               onClick={() => setFilter(tab.key)}
-              className={`rounded-[10px] px-3 py-1.5 text-[11.5px] font-semibold transition-all active:scale-95 ${
+              className={`rounded-[10px] px-2.5 py-1.5 text-[11.5px] font-semibold transition-all active:scale-95 ${
                 active
                   ? 'bg-[#5F33E1] text-white'
                   : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#C4B5FD]'
@@ -375,7 +376,8 @@ export default function MobileInboxView({
         <div className="space-y-3">
           {filtered.map((item) => {
             const isUnread = !readIds.includes(item.id)
-            const isAcked = ackIds.includes(item.id)
+            const examSub = item.kind === 'exam' ? getExamSubmission(item.examAssignmentId) : null
+            const rectifySub = item.kind === 'rectify' ? rectifyMap[item.id] : null
             return (
               <button
                 key={item.id}
@@ -402,9 +404,24 @@ export default function MobileInboxView({
                         未读
                       </span>
                     ) : null}
-                    {item.kind === 'rectify' && isAcked ? (
+                    {examSub ? (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          examSub.passed
+                            ? 'bg-[#E5F7F0] text-[#059669]'
+                            : 'bg-[#FFE4E6] text-[#E11D48]'
+                        }`}
+                      >
+                        {examSub.status === 'cheated'
+                          ? '切屏失败'
+                          : examSub.passed
+                            ? '已通过'
+                            : '未及格'}
+                      </span>
+                    ) : null}
+                    {rectifySub ? (
                       <span className="rounded-full bg-[#E5F7F0] px-2 py-0.5 text-[10px] font-semibold text-[#059669] dark:bg-[#10B981]/18 dark:text-[#6EE7B7]">
-                        已确认
+                        已整改
                       </span>
                     ) : null}
                   </div>

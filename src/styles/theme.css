@@ -4297,7 +4297,7 @@ body.workspace-active .px-store-assign-btn:active:not(:disabled) {
 .quyu-task-deck {
   display: flex;
   flex-direction: column;
-  padding-top: 2px;
+  padding-top: 14px;
 }
 
 .quyu-deck-row {

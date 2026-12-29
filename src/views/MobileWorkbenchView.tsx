@@ -53,11 +53,6 @@ const DEPT_STYLE_MAP: Record<
     lightTile: 'bg-violet-500/[0.11] text-violet-600',
     darkTile: 'bg-violet-500/[0.18] text-violet-300'
   },
-  'yunnan-sysops': {
-    icon: 'cpu',
-    lightTile: 'bg-cyan-500/[0.12] text-cyan-600',
-    darkTile: 'bg-cyan-500/[0.18] text-cyan-300'
-  },
   quyu: {
     icon: 'map',
     lightTile: 'bg-emerald-500/[0.12] text-emerald-600',
@@ -81,7 +76,7 @@ const DEPT_GROUPS: Array<{
   keys: DepartmentKey[]
 }> = [
   { id: 'build', label: '拓店筹建', keys: ['zhaoshang', 'yingjian', 'shichang'] },
-  { id: 'delivery', label: '交付上线', keys: ['kefu', 'peixun', 'yunnan-sysops'] },
+  { id: 'delivery', label: '交付上线', keys: ['kefu', 'peixun'] },
   { id: 'ops', label: '经营风控', keys: ['quyu', 'yunnan-online', 'compliance'] }
 ]
 

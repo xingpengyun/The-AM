@@ -16,7 +16,6 @@ export type DepartmentKey =
   | 'peixun'
   | 'quyu'
   | 'yunnan-online'
-  | 'yunnan-sysops'
   | 'compliance'
 
 export interface Department {

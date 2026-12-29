@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { Button } from '@/components/ui/button'
+import { formatDateISO, usePeixunGanttStore } from '@/data/peixun-gantt'
 import { useStoresStore } from '@/data/stores'
 import {
   createExamAssignment,
@@ -25,6 +26,7 @@ function addDaysIso(days: number): string {
 export default function ExamBankManagePanel() {
   const examState = useTrainingExamStore()
   const stores = useStoresStore()
+  const ganttItems = usePeixunGanttStore()
   const session = getSession()
 
   const [subTab, setSubTab] = useState<'assign' | 'bank'>('assign')
@@ -38,7 +40,26 @@ export default function ExamBankManagePanel() {
     examState.questions.map((q) => q.id)
   )
   const [passScore, setPassScore] = useState(80)
+  const [durationMinutes, setDurationMinutes] = useState(30)
   const [deadlineDays, setDeadlineDays] = useState(7)
+
+  /* 今日为培训最后一天（endDate === today）的门店集合，自动置顶 */
+  const todayIso = useMemo(() => formatDateISO(new Date()), [])
+  const lastDayStoreNameSet = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of ganttItems) {
+      if (item.completed) continue
+      if (item.endDate === todayIso && item.storeName.trim()) {
+        set.add(item.storeName.trim())
+      }
+    }
+    return set
+  }, [ganttItems, todayIso])
+
+  const lastDayStores = useMemo(
+    () => Array.from(lastDayStoreNameSet),
+    [lastDayStoreNameSet]
+  )
 
   /* ---------- 题库新建/编辑表单 ---------- */
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -51,14 +72,30 @@ export default function ExamBankManagePanel() {
 
   const filteredStores = useMemo(() => {
     const kw = storeKeyword.trim().toLowerCase()
-    if (!kw) return stores
-    return stores.filter(
-      (s) =>
-        s.name.toLowerCase().includes(kw) ||
-        s.city.toLowerCase().includes(kw) ||
-        s.province.toLowerCase().includes(kw)
-    )
-  }, [stores, storeKeyword])
+    const base = kw
+      ? stores.filter(
+          (s) =>
+            s.name.toLowerCase().includes(kw) ||
+            s.city.toLowerCase().includes(kw) ||
+            s.province.toLowerCase().includes(kw)
+        )
+      : stores
+    /* 将今日最后一天培训门店置顶排序 */
+    return [...base].sort((a, b) => {
+      const aPin = lastDayStoreNameSet.has(a.name) ? 0 : 1
+      const bPin = lastDayStoreNameSet.has(b.name) ? 0 : 1
+      return aPin - bPin
+    })
+  }, [stores, storeKeyword, lastDayStoreNameSet])
+
+  function selectAllLastDayStores(): void {
+    if (lastDayStores.length === 0) {
+      toast('今日暂无培训最后一天的门店', 'info')
+      return
+    }
+    setAllStoresMode(false)
+    setSelectedStoreNames(lastDayStores)
+  }
 
   function toggleStore(name: string): void {
     setAllStoresMode(false)
@@ -95,13 +132,14 @@ export default function ExamBankManagePanel() {
       targetStores: allStoresMode ? [] : selectedStoreNames,
       questionIds: validIds,
       passScore,
+      durationMinutes,
       deadline: addDaysIso(deadlineDays),
       createdBy: session?.displayName ?? '总部培训部'
     })
     setAssignTitle('')
     setSelectedStoreNames([])
     setAllStoresMode(false)
-    toast('考试已下发至目标门店的「考核认证」', 'success')
+    toast('防切屏考试已下发至目标门店「待考核」', 'success')
   }
 
   function handleSwitchQType(next: ExamQuestionType): void {
@@ -213,17 +251,37 @@ export default function ExamBankManagePanel() {
         <div className="space-y-4">
           {/* 下发考试卡片 */}
           <div className="space-y-4 rounded-2xl bg-[var(--neutral-3)]/55 p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto]">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_auto_auto]">
               <label className="block space-y-1">
                 <span className="text-[11px] font-medium text-[var(--min-ink-3)]">考试名称</span>
                 <input
                   type="text"
-                  placeholder="例如：12月食品安全与出品复训考核"
+                  placeholder="例如：结业综合考核"
                   value={assignTitle}
                   onChange={(e) => setAssignTitle(e.target.value)}
                   className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[12.5px] text-[var(--min-ink)] outline-none focus:ring-2 focus:ring-[var(--primary)]/25"
                 />
               </label>
+
+              <div className="space-y-1">
+                <span className="block text-[11px] font-medium text-[var(--min-ink-3)]">考试限时</span>
+                <div className="flex items-center gap-1 rounded-xl bg-[var(--surface)] p-1">
+                  {[15, 30, 45, 60].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDurationMinutes(m)}
+                      className={`rounded-lg px-2 py-1 text-[11.5px] font-semibold tabular-nums transition ${
+                        durationMinutes === m
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                      }`}
+                    >
+                      {m}分
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="space-y-1">
                 <span className="block text-[11px] font-medium text-[var(--min-ink-3)]">及格线</span>
@@ -266,8 +324,8 @@ export default function ExamBankManagePanel() {
               </div>
             </div>
 
-            {/* 选择目标门店 */}
-            <div className="space-y-2 rounded-2xl bg-[var(--surface)] p-3.5">
+            {/* 选择目标门店（今日最后一天培训门店置顶） */}
+            <div className="space-y-2.5 rounded-2xl bg-[var(--surface)] p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[var(--min-ink)]">
                   下发门店
@@ -275,7 +333,14 @@ export default function ExamBankManagePanel() {
                     {allStoresMode ? '全部门店' : `已选 ${selectedStoreNames.length} 家`}
                   </span>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={selectAllLastDayStores}
+                    className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-coral-ink)] transition hover:opacity-90 active:scale-95"
+                  >
+                    置顶：今日最后一天门店 ({lastDayStores.length})
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -300,9 +365,37 @@ export default function ExamBankManagePanel() {
                 </div>
               </div>
 
+              {lastDayStores.length > 0 ? (
+                <div className="space-y-1.5 rounded-xl bg-[var(--min-coral-soft)]/45 p-2.5">
+                  <span className="text-[11px] font-semibold text-[var(--min-coral-ink)]">
+                    今日培训最后一天（已置顶）
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {lastDayStores.map((name) => {
+                      const picked = allStoresMode || selectedStoreNames.includes(name)
+                      return (
+                        <button
+                          key={`pin-${name}`}
+                          type="button"
+                          onClick={() => toggleStore(name)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition active:scale-95 ${
+                            picked
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                              : 'bg-[var(--surface)] text-[var(--min-ink)] hover:bg-[var(--neutral-3)]'
+                          }`}
+                        >
+                          {name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="flex max-h-[120px] flex-wrap gap-1.5 overflow-y-auto pt-0.5">
                 {filteredStores.slice(0, 40).map((store) => {
                   const picked = allStoresMode || selectedStoreNames.includes(store.name)
+                  const isPinned = lastDayStoreNameSet.has(store.name)
                   return (
                     <button
                       key={store.id}
@@ -311,7 +404,9 @@ export default function ExamBankManagePanel() {
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition active:scale-95 ${
                         picked
                           ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                          : 'bg-[var(--neutral-3)]/65 text-[var(--min-ink-2)] hover:bg-[var(--neutral-4)]'
+                          : isPinned
+                            ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                            : 'bg-[var(--neutral-3)]/65 text-[var(--min-ink-2)] hover:bg-[var(--neutral-4)]'
                       }`}
                     >
                       {store.name}
@@ -377,9 +472,17 @@ export default function ExamBankManagePanel() {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[var(--min-ink-2)]">
+                <span className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-0.5 text-[var(--min-coral-ink)]">
+                  防切屏 · 首次切屏判失败
+                </span>
+                <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-[var(--min-ink-2)]">
+                  限时 {durationMinutes} 分钟 · 不可重考
+                </span>
+              </div>
               <Button type="button" size="sm" onClick={handleDispatchExam}>
-                下发至门店考核认证
+                下发至门店待考核
               </Button>
             </div>
           </div>
@@ -395,38 +498,66 @@ export default function ExamBankManagePanel() {
               examState.assignments.map((a) => {
                 const subs = examState.submissions.filter((s) => s.assignmentId === a.id)
                 const passCount = subs.filter((s) => s.passed).length
+                const cheatCount = subs.filter((s) => s.status === 'cheated').length
                 return (
                   <div
                     key={a.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-[0_6px_18px_-12px_rgba(15,23,42,0.12)]"
+                    className="space-y-2 rounded-2xl bg-[var(--surface)] px-4 py-3.5 shadow-[0_6px_18px_-12px_rgba(15,23,42,0.12)]"
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="truncate text-[13px] font-semibold text-[var(--min-ink)]">
-                        {a.title}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--min-ink-3)]">
-                        {a.targetStores.length === 0
-                          ? '全部门店'
-                          : a.targetStores.slice(0, 3).join('、') +
-                            (a.targetStores.length > 3 ? ` 等 ${a.targetStores.length} 店` : '')}{' '}
-                        · {a.questionIds.length} 题 · {a.passScore} 分及格 · 截止 {a.deadline}
-                      </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="truncate text-[13px] font-semibold text-[var(--min-ink)]">
+                          {a.title}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--min-ink-3)]">
+                          {a.targetStores.length === 0
+                            ? '全部门店'
+                            : a.targetStores.slice(0, 3).join('、') +
+                              (a.targetStores.length > 3 ? ` 等 ${a.targetStores.length} 店` : '')}{' '}
+                          · {a.questionIds.length} 题 · 限时 {a.durationMinutes} 分钟 · {a.passScore}{' '}
+                          分及格 · 截止 {a.deadline}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
+                          通过 {passCount} / 提交 {subs.length}
+                        </span>
+                        {cheatCount > 0 ? (
+                          <span className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                            切屏失败 {cheatCount}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteExamAssignment(a.id)
+                            toast('已撤回该考试任务', 'info')
+                          }}
+                          className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
+                        >
+                          删除
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
-                        通过 {passCount} / 提交 {subs.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          deleteExamAssignment(a.id)
-                          toast('已撤回该考试任务', 'info')
-                        }}
-                        className="text-[11px] text-[var(--min-ink-3)] hover:text-[var(--min-coral-ink)]"
-                      >
-                        删除
-                      </button>
-                    </div>
+                    {subs.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {subs.slice(0, 8).map((sub) => (
+                          <span
+                            key={sub.id}
+                            className={`rounded-lg px-2 py-0.5 text-[11px] font-medium ${
+                              sub.status === 'passed'
+                                ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                            }`}
+                          >
+                            {sub.storeName} · {sub.learnerName}：
+                            {sub.status === 'cheated'
+                              ? '切屏失败'
+                              : `${sub.score}分${sub.passed ? '（通过）' : '（未及格）'}`}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 )
               })

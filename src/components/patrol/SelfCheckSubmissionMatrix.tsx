@@ -64,11 +64,11 @@ function statusSummaryOf(cell: CellState): string {
   const openConfirmed = Boolean(cell.openReport?.supervisorConfirmedAt)
   const closeConfirmed = Boolean(cell.closeReport?.supervisorConfirmedAt)
   const openText = cell.hasOpen
-    ? `开档${openConfirmed ? '已确认' : '待督导确认'}`
-    : '开档未交'
+    ? `自检${openConfirmed ? '已确认' : '待督导确认'}`
+    : '自检未交'
   const closeText = cell.hasClose
-    ? `收档${closeConfirmed ? '已确认' : '待督导确认'}`
-    : '收档未交'
+    ? `周清${closeConfirmed ? '已确认' : '待督导确认'}`
+    : '周清未交'
   return `${openText} · ${closeText}`
 }
 
@@ -273,8 +273,8 @@ export function SelfCheckSubmissionMatrix({
           {(
             [
               { key: 'all', label: `全部 ${rows.length}` },
-              { key: 'missing_open', label: `开档未交 ${missingOpenCount}` },
-              { key: 'missing_close', label: `收档未交 ${missingCloseCount}` },
+              { key: 'missing_open', label: `自检未交 ${missingOpenCount}` },
+              { key: 'missing_close', label: `周清未交 ${missingCloseCount}` },
               { key: 'done_today', label: `全交 ${doneTodayCount}` }
             ] as const
           ).map((item) => {
@@ -297,7 +297,7 @@ export function SelfCheckSubmissionMatrix({
         </div>
 
         <span className="text-[11px] font-medium text-[var(--min-ink-3)]">
-          左开 · 右收
+          左自检 · 右周清
         </span>
       </div>
 
@@ -327,11 +327,11 @@ export function SelfCheckSubmissionMatrix({
         {visibleRows.length === 0 ? (
           <div className="flex h-40 items-center justify-center rounded-[14px] bg-[var(--neutral-1)]/70 text-[12.5px] text-[var(--min-ink-3)] dark:bg-white/[0.03]">
             {filter === 'missing_open'
-              ? '今日全部门店已提交开档自检'
+              ? '今日全部门店已提交每日自检'
               : filter === 'missing_close'
-                ? '今日全部门店已提交收档自检'
+                ? '全部门店已提交周清'
                 : filter === 'done_today'
-                  ? '今日暂无开收档全交门店'
+                  ? '今日暂无全交门店'
                   : '当前范围暂无在营门店'}
           </div>
         ) : (
@@ -408,7 +408,7 @@ export function SelfCheckSubmissionMatrix({
                         >
                           {cell.hasOpen && openConfirmed ? (
                             <span
-                              title={`开档已由 ${cell.openReport?.supervisorConfirmedBy ?? '督导'} 确认`}
+                              title={`自检已由 ${cell.openReport?.supervisorConfirmedBy ?? '督导'} 确认`}
                               className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-white"
                             />
                           ) : null}
@@ -427,7 +427,7 @@ export function SelfCheckSubmissionMatrix({
                         >
                           {cell.hasClose && closeConfirmed ? (
                             <span
-                              title={`收档已由 ${cell.closeReport?.supervisorConfirmedBy ?? '督导'} 确认`}
+                              title={`周清已由 ${cell.closeReport?.supervisorConfirmedBy ?? '督导'} 确认`}
                               className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-white"
                             />
                           ) : null}
@@ -475,11 +475,11 @@ export function SelfCheckSubmissionMatrix({
                       type="button"
                       onClick={() => {
                         confirmSelfCheckReport(activeInfo.cell.openReport!.id, supervisorName)
-                        toast(`已确认「${activeInfo.storeName}」开档自检`, 'success')
+                        toast(`已确认「${activeInfo.storeName}」每日自检`, 'success')
                       }}
                       className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-foreground)] transition active:scale-95"
                     >
-                      确认开档
+                      确认自检
                     </button>
                   ) : null}
                   {activeInfo.cell.closeReport && !activeInfo.cell.closeReport.supervisorConfirmedAt ? (
@@ -487,18 +487,18 @@ export function SelfCheckSubmissionMatrix({
                       type="button"
                       onClick={() => {
                         confirmSelfCheckReport(activeInfo.cell.closeReport!.id, supervisorName)
-                        toast(`已确认「${activeInfo.storeName}」收档自检`, 'success')
+                        toast(`已确认「${activeInfo.storeName}」周清`, 'success')
                       }}
                       className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-foreground)] transition active:scale-95"
                     >
-                      确认收档
+                      确认周清
                     </button>
                   ) : null}
                 </div>
               </>
             ) : (
               <>
-                <span className="text-[var(--min-ink-3)]">点击色块查看或确认开档/收档自检</span>
+                <span className="text-[var(--min-ink-3)]">点击色块查看或确认每日自检/周清</span>
                 <span className="shrink-0 font-mono font-semibold tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
                   今日全交 {doneTodayCount}/{rows.length}
                 </span>

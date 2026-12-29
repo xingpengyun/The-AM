@@ -208,7 +208,7 @@ export function ComplianceSelfCheckBoard({
               {(() => {
                 const detailChecklist = resolveDisplayChecklist(viewingReport)
                 const shiftLabel =
-                  resolveReportShift(viewingReport) === 'close' ? '收档自检' : '开档自检'
+                  resolveReportShift(viewingReport) === 'close' ? '周清' : '自检表'
                 const passedCnt = detailChecklist.filter((c) => c.passed).length
                 return (
                   <>
@@ -441,13 +441,13 @@ export function ComplianceSelfCheckBoard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 开档 / 收档筛选 */}
+            {/* 自检表 / 周清筛选 */}
             <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
               {(
                 [
                   { key: 'all', label: '全部' },
-                  { key: 'open', label: '开档' },
-                  { key: 'close', label: '收档' }
+                  { key: 'open', label: '自检表' },
+                  { key: 'close', label: '周清' }
                 ] as const
               ).map((opt) => (
                 <button
@@ -529,7 +529,7 @@ export function ComplianceSelfCheckBoard({
               const passed = rep.checklist?.filter((c) => c.passed).length ?? 0
               const total = rep.checklist?.length ?? 0
               const hasIssue = isSelfCheckHasIssue(rep)
-              const shiftLabel = rep.selfCheckShift === 'close' ? '收档自检' : '开档自检'
+              const shiftLabel = rep.selfCheckShift === 'close' ? '周清' : '自检表'
 
               return (
                 <article

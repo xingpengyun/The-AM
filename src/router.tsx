@@ -1,12 +1,20 @@
-import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  type ErrorInfo,
+  type ReactNode
+} from 'react'
 import { Navigate, Outlet, Routes, Route, useLocation, useParams } from 'react-router-dom'
 import AppLayout from '@/App'
 import { ParticleLoader } from '@/components/ParticleLoader'
 import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { useIsMobileViewport } from '@/lib/viewport'
 import { toast } from '@/lib/toast'
+import LoginView from '@/views/LoginView'
 
-const LoginView = lazy(() => import('@/views/LoginView'))
 const RegisterView = lazy(() => import('@/views/RegisterView'))
 const SettingsView = lazy(() => import('@/views/SettingsView'))
 const PermissionsView = lazy(() => import('@/views/PermissionsView'))
@@ -37,6 +45,7 @@ import { lastRoute } from '@/lib/route-memory'
 import {
   allowedDepartmentsOf,
   canAccessModule,
+  canAccessOverview,
   canAccessStores,
   getSession,
   isAnyAdmin,
@@ -79,38 +88,31 @@ function InternalOnly({ children }: { children: ReactNode }) {
   if (isExternalSession(getSession())) return <Navigate to="/course-manage" replace />
   return <>{children}</>
 }
-/* 全局视图（首页 / 总览）：仅原始管理员可见，部门管理员与普通成员直接进入各自所属部门，外部员工进入课程预览 */
+/* 全周期总览：仅总管理员与部门主管可见，普通成员回落首页 */
 function GlobalGuard({ children }: { children: ReactNode }) {
   const session = getSession()
   if (isExternalSession(session)) return <Navigate to="/course-manage" replace />
-  const scope = allowedDepartmentsOf(session)
-  if (scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
+  if (!canAccessOverview(session)) return <Navigate to="/home" replace />
   return <>{children}</>
 }
 
-/* 全门店管理：原始管理员与客服中心（kefu）账号均可访问 */
+/* 全门店管理：所有内部员工均可进入（页面内按地区自动隔离） */
 function StoresGuard({ children }: { children: ReactNode }) {
   const session = getSession()
   if (isExternalSession(session)) return <Navigate to="/course-manage" replace />
-  if (!canAccessStores(session)) {
-    const scope = allowedDepartmentsOf(session)
-    if (scope && scope.length > 0) return <Navigate to={`/dept/${scope[0]}`} replace />
-    return <Navigate to="/home" replace />
-  }
+  if (!canAccessStores(session)) return <Navigate to="/home" replace />
   return <>{children}</>
 }
 
-/* 首页：移动端统一跳转至 /m-admin/home；PC 端受限账号直接进入授权部门 */
+/* 首页：所有内部员工均可进入；移动端统一跳转至 /m-admin/home */
 function HomeGuard() {
+  const session = getSession()
   const isMobileViewport = useIsMobileViewport()
+  if (isExternalSession(session)) return <Navigate to="/course-manage" replace />
   if (isMobileViewport) {
     return <Navigate to="/m-admin/home" replace />
   }
-  return (
-    <GlobalGuard>
-      <DeptOverview global />
-    </GlobalGuard>
-  )
+  return <DeptOverview global />
 }
 
 /* 人员权限：原始管理员与部门管理员均可进入（页面内按管辖范围过滤） */
@@ -202,10 +204,62 @@ function RedirectLegacyStage() {
   return <Navigate to={stage ? `/dept/${safeDept}?stage=${encodeURIComponent(stage)}` : `/dept/${safeDept}`} replace />
 }
 
+class RouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props)
+    this.state = { error: null }
+  }
+
+  static getDerivedStateFromError(error: Error): { error: Error } {
+    return { error }
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('[RouteErrorBoundary]', error, info)
+  }
+
+  override render(): ReactNode {
+    if (!this.state.error) return this.props.children
+    const message = this.state.error.message || '页面加载异常'
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[var(--neutral-1,#f4f4f5)] px-6 text-center text-[var(--ink,#18181b)]">
+        <div className="w-full max-w-sm rounded-2xl bg-[var(--neutral-2,#ffffff)] p-6 shadow-lg">
+          <h2 className="text-[16px] font-semibold">页面加载中断</h2>
+          <p className="mt-2 break-words text-[12.5px] leading-relaxed text-[var(--ink-3,#71717a)]">
+            {message}
+          </p>
+          <div className="mt-5 flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = '/login'
+              }}
+              className="flex-1 rounded-xl bg-[var(--neutral-3,#ebecef)] py-2.5 text-[13px] font-medium"
+            >
+              返回登录
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="flex-1 rounded-xl bg-[var(--primary,#4f46e5)] py-2.5 text-[13px] font-medium text-white"
+            >
+              重新加载
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+}
+
 export default function AppRoutes() {
   return (
-    <Suspense fallback={<RouteFallback />}>
-      <Routes>
+    <RouteErrorBoundary>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
       <Route path="/login" element={<PublicOnly><LoginView /></PublicOnly>} />
       <Route path="/register" element={<PublicOnly><RegisterView /></PublicOnly>} />
       <Route element={<RequireAuth />}>
@@ -257,7 +311,8 @@ export default function AppRoutes() {
           <Route path="*" element={<RestoreRoute />} />
         </Route>
       </Route>
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </RouteErrorBoundary>
   )
 }

@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getVideoQuizQuestions, markVideoQuizPassed } from '@/data/training-exam'
+import {
+  getVideoQuizQuestions,
+  markVideoQuizPassed,
+  recordWrongQuestions
+} from '@/data/training-exam'
 import { toast } from '@/lib/toast'
 
 interface MobileVideoQuizModalProps {
@@ -8,6 +12,7 @@ interface MobileVideoQuizModalProps {
   videoTitle: string
   mode: 'phone' | 'responsive'
   onPassed: () => void
+  onRewatchVideo: () => void
   onClose: () => void
 }
 
@@ -16,6 +21,7 @@ export default function MobileVideoQuizModal({
   videoTitle,
   mode,
   onPassed,
+  onRewatchVideo,
   onClose
 }: MobileVideoQuizModalProps) {
   const questions = getVideoQuizQuestions(itemId, videoTitle)
@@ -26,7 +32,8 @@ export default function MobileVideoQuizModal({
     (sum, q) => sum + (answers[q.id] === q.correctIndex ? 1 : 0),
     0
   )
-  const passed = submitted && correctCount >= Math.min(4, questions.length)
+  const passThreshold = Math.min(4, questions.length)
+  const passed = submitted && correctCount >= passThreshold
 
   function handleSubmit(): void {
     if (Object.keys(answers).length < questions.length) {
@@ -34,18 +41,35 @@ export default function MobileVideoQuizModal({
       return
     }
     setSubmitted(true)
-    if (correctCount >= Math.min(4, questions.length)) {
+
+    const wrongEntries = questions
+      .filter((q) => answers[q.id] !== q.correctIndex)
+      .map((q) => ({
+        source: 'video' as const,
+        sourceTitle: videoTitle,
+        question: q,
+        pickedIndex: answers[q.id] ?? -1
+      }))
+
+    if (wrongEntries.length > 0) {
+      recordWrongQuestions(wrongEntries)
+    }
+
+    if (correctCount >= passThreshold) {
       markVideoQuizPassed(itemId)
-      toast(`随堂测验通过（${correctCount}/${questions.length}），已解锁本节视频`, 'success')
+      toast(
+        wrongEntries.length > 0
+          ? `随堂测验通过（${correctCount}/${questions.length}），${wrongEntries.length} 道错题已记入错题本`
+          : `随堂测验全对通过（${correctCount}/${questions.length}）`,
+        'success'
+      )
       onPassed()
     } else {
-      toast(`答对 ${correctCount}/${questions.length} 题，需答对 4 题以上方可过关`, 'error')
+      toast(
+        `答对 ${correctCount}/${questions.length} 题未达标（需 ≥ ${passThreshold} 题），错题已记入错题本，请重新观看视频学习`,
+        'error'
+      )
     }
-  }
-
-  function handleRetry(): void {
-    setAnswers({})
-    setSubmitted(false)
   }
 
   const content = (
@@ -86,7 +110,7 @@ export default function MobileVideoQuizModal({
               <p className="text-[13px] font-semibold leading-snug text-[#24252C] dark:text-white">
                 {idx + 1}. {q.prompt}
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className={q.type === 'judge' ? 'grid grid-cols-2 gap-2' : 'space-y-2'}>
                 {q.options.map((opt, optIdx) => {
                   const isPicked = picked === optIdx
                   const isRight = q.correctIndex === optIdx
@@ -107,8 +131,11 @@ export default function MobileVideoQuizModal({
                       type="button"
                       disabled={submitted}
                       onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
-                      className={`rounded-[12px] py-2 text-[12.5px] font-semibold transition active:scale-[0.98] ${cls}`}
+                      className={`w-full rounded-[12px] px-3 py-2 text-[12.5px] font-semibold transition active:scale-[0.98] ${
+                        q.type === 'judge' ? 'text-center' : 'text-left'
+                      } ${cls}`}
                     >
+                      {q.type === 'single' ? `${String.fromCharCode(65 + optIdx)}. ` : ''}
                       {opt}
                     </button>
                   )
@@ -151,10 +178,10 @@ export default function MobileVideoQuizModal({
         ) : (
           <button
             type="button"
-            onClick={handleRetry}
-            className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13.5px] font-bold text-white active:scale-[0.985]"
+            onClick={onRewatchVideo}
+            className="w-full rounded-[14px] bg-[#E11D48] py-2.5 text-[13.5px] font-bold text-white active:scale-[0.985]"
           >
-            未达标（{correctCount}/{questions.length}），重新作答
+            未达标（{correctCount}/{questions.length}），重新看视频学习
           </button>
         )}
       </div>

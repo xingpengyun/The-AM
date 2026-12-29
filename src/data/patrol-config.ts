@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT, flushCloudSyncNow } from '@/api/cloud-sync'
 import {
+  QSC_CATEGORIES,
   QSC_CHECK_ITEMS,
   STANDARD_QSC_42_ITEMS,
+  type QscCategoryDef,
   type QscCheckItemDef
 } from '@/data/offline-qsc-items'
 import {
@@ -157,6 +159,61 @@ export interface PatrolTemplateItem {
   scoreMode?: 'score' | 'pass_fail'
   /** 是否允许门店选择「不适用」（免拍照、不计分） */
   allowNotApplicable?: boolean
+  /** 整改时效（小时），默认 48 小时 */
+  rectifyHours?: number
+  /** 整改拍照指引（仅企业红线配置，整改时展示给门店如何拍摄整改照片） */
+  rectifyPhotoGuide?: string
+  /** 所属二级副标题 key（可选） */
+  subCategory?: string
+}
+
+export type NonQscOfflineTabKey =
+  | 'storage'
+  | 'food_safety'
+  | 'redline'
+  | 'ledger'
+  | 'food_safety_risk'
+
+export const DEFAULT_OFFLINE_SUB_CATEGORIES: Record<NonQscOfflineTabKey, QscCategoryDef[]> = {
+  storage: [
+    { key: 'st-ambient', label: '常温归类' },
+    { key: 'st-chilled', label: '冷藏归类' },
+    { key: 'st-frozen', label: '冷冻归类' }
+  ],
+  food_safety: [
+    { key: 'fs-material', label: '原材料管理' },
+    { key: 'fs-process', label: '加工与效期' }
+  ],
+  redline: [
+    { key: 'rl-food', label: '食安红线' },
+    { key: 'rl-ops', label: '运营与监控' }
+  ],
+  ledger: [
+    { key: 'lg-license', label: '证照台账' },
+    { key: 'lg-daily', label: '日常记录' }
+  ],
+  food_safety_risk: [
+    { key: 'fsr-expiry', label: '效期与污染' },
+    { key: 'fsr-env', label: '虫害与冷链' }
+  ]
+}
+
+export type SelfCheckTabKey = 'self_open' | 'self_close'
+export type StoreMajorTabKey = 'qsc' | 'food_safety' | 'redline' | 'hygiene' | 'equipment'
+
+export const DEFAULT_SELF_CHECK_SUB_CATEGORIES: Record<
+  SelfCheckTabKey,
+  Record<string, QscCategoryDef[]>
+> = {
+  self_open: {
+    qsc: [{ key: 'sc-open-qsc-base', label: '常规项' }],
+    food_safety: [{ key: 'sc-open-fs-base', label: '常规项' }],
+    redline: [{ key: 'sc-open-rl-base', label: '常规项' }]
+  },
+  self_close: {
+    hygiene: [{ key: 'sc-close-hygiene-base', label: '常规项' }],
+    equipment: [{ key: 'sc-close-equip-base', label: '常规项' }]
+  }
 }
 
 export interface PatrolRuleConfig {
@@ -219,6 +276,20 @@ export const DEFAULT_OFFLINE_STORAGE: PatrolTemplateItem[] = [
   { id: 'st-10', group: '冷冻冰箱归类-分区明确，生熟严格分离', title: '上层：熟食、即食品（卤牛肉、酱料）→ 胶盒密封，贴标签（品名+时间）；中层：半成品（切好的牛肉、蔬菜、调制料）→ 分盒装，标注“品名”+日期；下层/底层：生肉、海鲜、禽类 → 密封袋/盒装，贴“生”+日期，远离熟食；抽屉区：绿叶菜、菌菇 → 保持透气，避免挤压', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true }
 ]
 
+export const DEFAULT_OFFLINE_LEDGER: PatrolTemplateItem[] = [
+  { id: 'lg-1', group: '证照与健康证台账', title: '营业执照、食品经营许可证及全员健康证在有效期内，台账登记齐全且现场公示', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'lg-2', group: '进货查验与索证索票', title: '原料进货台账、供应商资质及批次检验报告归档完整，可追溯', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'lg-3', group: '晨检与消毒记录台账', title: '每日员工晨检、餐具消毒、冰箱测温及废油处置台账记录规范无漏填', requirePhoto: true, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true },
+  { id: 'lg-4', group: '耗材与报损台账', title: '食材损耗、退换货及物料领用台账登记清晰准确', requirePhoto: false, photoCount: 1, scoreOptions: [1, 0], allowNotApplicable: true }
+]
+
+export const DEFAULT_OFFLINE_FOOD_SAFETY_RISK: PatrolTemplateItem[] = [
+  { id: 'fsr-1', group: '临期/过期原料风险', title: '严查库房、冰箱及操作台临期与过期原料，无涂改效期标签或超期使用风险', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fsr-2', group: '生熟交叉污染风险', title: '砧板、刀具、抹布及容器色标清晰、生熟严格分开，无交叉污染隐患', requirePhoto: true, photoCount: 1, scoreOptions: [3, 0], allowNotApplicable: true },
+  { id: 'fsr-3', group: '虫害与异物混入风险', title: '灭蝇灯、挡鼠板、防虫帘完好，无虫害踪迹及钢丝球/碎屑等异物落入风险', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true },
+  { id: 'fsr-4', group: '冷链断链与复温风险', title: '冷藏冷冻设备温度稳定达标，食材无长时间常温暴露或反复解冻风险', requirePhoto: true, photoCount: 1, scoreOptions: [2, 0], allowNotApplicable: true }
+]
+
 export interface SpecialDishDispatchConfig {
   /** 是否已执行下发 */
   dispatched: boolean
@@ -233,17 +304,22 @@ export interface SpecialDishDispatchConfig {
 export interface PatrolConfigState {
   openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>>
   offlineOpportunities: OfflineOpportunityDef[]
+  offlineQscCategories: QscCategoryDef[]
+  offlineSubCategories: Record<NonQscOfflineTabKey, QscCategoryDef[]>
   offlineQscItems: QscCheckItemDef[]
   offlineSpecialDishes: SpecialFocusDishDef[]
   specialDishDispatch: SpecialDishDispatchConfig
   offlineFoodSafety: PatrolTemplateItem[]
   offlineRedline: PatrolTemplateItem[]
   offlineStorage: PatrolTemplateItem[]
+  offlineLedger: PatrolTemplateItem[]
+  offlineFoodSafetyRisk: PatrolTemplateItem[]
   offlineChecklist: PatrolTemplateItem[]
   onlineChecklist: PatrolTemplateItem[]
   selfCheckChecklist: PatrolTemplateItem[]
   selfCheckOpenChecklist: PatrolTemplateItem[]
   selfCheckCloseChecklist: PatrolTemplateItem[]
+  selfCheckSubCategories: Record<SelfCheckTabKey, Record<string, QscCategoryDef[]>>
   rules: PatrolRuleConfig
   updatedAt: string
 }
@@ -281,6 +357,14 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
   return {
     openingSections: {},
     offlineOpportunities: DEFAULT_OFFLINE_OPPORTUNITIES.map((item) => ({ ...item })),
+    offlineQscCategories: QSC_CATEGORIES.map((cat) => ({ ...cat })),
+    offlineSubCategories: {
+      storage: DEFAULT_OFFLINE_SUB_CATEGORIES.storage.map((c) => ({ ...c })),
+      food_safety: DEFAULT_OFFLINE_SUB_CATEGORIES.food_safety.map((c) => ({ ...c })),
+      redline: DEFAULT_OFFLINE_SUB_CATEGORIES.redline.map((c) => ({ ...c })),
+      ledger: DEFAULT_OFFLINE_SUB_CATEGORIES.ledger.map((c) => ({ ...c })),
+      food_safety_risk: DEFAULT_OFFLINE_SUB_CATEGORIES.food_safety_risk.map((c) => ({ ...c }))
+    },
     offlineQscItems: QSC_CHECK_ITEMS.map((item) => ({ ...item })),
     offlineSpecialDishes: DEFAULT_SPECIAL_FOCUS_DISHES.map((item) => ({ ...item })),
     specialDishDispatch: {
@@ -291,6 +375,8 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
     offlineFoodSafety: DEFAULT_OFFLINE_FOOD_SAFETY.map((item) => ({ ...item })),
     offlineRedline: DEFAULT_OFFLINE_REDLINE.map((item) => ({ ...item })),
     offlineStorage: DEFAULT_OFFLINE_STORAGE.map((item) => ({ ...item })),
+    offlineLedger: DEFAULT_OFFLINE_LEDGER.map((item) => ({ ...item })),
+    offlineFoodSafetyRisk: DEFAULT_OFFLINE_FOOD_SAFETY_RISK.map((item) => ({ ...item })),
     offlineChecklist: DEFAULT_OFFLINE_CHECKLIST.map(({ id, group, title }) => ({
       id,
       group,
@@ -304,6 +390,17 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
     selfCheckChecklist: DEFAULT_SELF_CHECK_CHECKLIST.map((item) => ({ ...item })),
     selfCheckOpenChecklist: DEFAULT_SELF_CHECK_OPEN_CHECKLIST.map((item) => ({ ...item })),
     selfCheckCloseChecklist: DEFAULT_SELF_CHECK_CLOSE_CHECKLIST.map((item) => ({ ...item })),
+    selfCheckSubCategories: {
+      self_open: {
+        qsc: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.qsc.map((c) => ({ ...c })),
+        food_safety: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.food_safety.map((c) => ({ ...c })),
+        redline: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.redline.map((c) => ({ ...c }))
+      },
+      self_close: {
+        hygiene: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.hygiene.map((c) => ({ ...c })),
+        equipment: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.equipment.map((c) => ({ ...c }))
+      }
+    },
     rules: {
       defaultCheckInRadiusMeters: DEFAULT_CHECKIN_RADIUS_METERS,
       passingScore: 80,
@@ -330,14 +427,13 @@ function sanitizeItems(
     const r = row as Partial<PatrolTemplateItem>
     const title = typeof r.title === 'string' ? r.title.trim() : ''
     if (!title) continue
-    const rawScores = Array.isArray(r.scoreOptions)
-      ? Array.from(
-          new Set(
-            r.scoreOptions
-              .map((v) => Number(v))
-              .filter((v) => Number.isFinite(v))
-          )
-        )
+    const finiteScores = Array.isArray(r.scoreOptions)
+      ? r.scoreOptions.map((v) => Number(v)).filter((v) => Number.isFinite(v))
+      : undefined
+    const rawScores = finiteScores
+      ? finiteScores.length >= 2 && finiteScores.every((v) => v === 0)
+        ? [0, 0]
+        : Array.from(new Set(finiteScores))
       : undefined
     const rawPhotoCount =
       typeof r.photoCount === 'number' && Number.isFinite(r.photoCount)
@@ -355,6 +451,17 @@ function sanitizeItems(
         : {}),
       ...(typeof r.allowNotApplicable === 'boolean'
         ? { allowNotApplicable: r.allowNotApplicable }
+        : {}),
+      ...(typeof r.rectifyHours === 'number' &&
+      Number.isFinite(r.rectifyHours) &&
+      r.rectifyHours >= 0
+        ? { rectifyHours: Math.round(r.rectifyHours) }
+        : {}),
+      ...(typeof r.rectifyPhotoGuide === 'string' && r.rectifyPhotoGuide.trim()
+        ? { rectifyPhotoGuide: r.rectifyPhotoGuide.trim() }
+        : {}),
+      ...(typeof r.subCategory === 'string' && r.subCategory.trim()
+        ? { subCategory: r.subCategory.trim() }
         : {})
     })
   }
@@ -388,34 +495,46 @@ function readConfig(): PatrolConfigState {
             (x) => x && typeof x.title === 'string' && x.title.trim()
           )
         : def.offlineOpportunities
+    const rawQscCategories: QscCategoryDef[] =
+      Array.isArray(parsed.offlineQscCategories) && parsed.offlineQscCategories.length > 0
+        ? parsed.offlineQscCategories
+            .filter(
+              (c): c is QscCategoryDef =>
+                Boolean(c) &&
+                typeof c.key === 'string' &&
+                Boolean(c.key.trim()) &&
+                typeof c.label === 'string' &&
+                Boolean(c.label.trim())
+            )
+            .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
+        : def.offlineQscCategories
     const stdQscMap = new Map(STANDARD_QSC_42_ITEMS.map((item) => [item.id, item]))
     const legacyQscIdRe = /^qsc-(r|q|s|c|o)\d+$/
-    const validQscCats = new Set(['brand', 'Q', 'S', 'C'])
-    const parsedQsc =
-      Array.isArray(parsed.offlineQscItems) && parsed.offlineQscItems.length > 0
-        ? parsed.offlineQscItems
-            .filter(
-              (x) =>
-                x &&
-                typeof x.title === 'string' &&
-                x.title.trim() &&
-                validQscCats.has(x.category) &&
-                !legacyQscIdRe.test(x.id)
-            )
-            .map((x) => {
-              const std = stdQscMap.get(x.id)
-              if (std && !x.standard && x.title.includes('：')) {
-                return { ...x, title: std.title, standard: std.standard }
-              }
-              return x
-            })
-        : def.offlineQscItems
-    const existingQscIds = new Set(parsedQsc.map((x) => x.id))
-    const missingStdQsc = STANDARD_QSC_42_ITEMS.filter((x) => !existingQscIds.has(x.id))
-    const rawQsc =
-      missingStdQsc.length > 0
-        ? [...parsedQsc, ...missingStdQsc.map((item) => ({ ...item }))]
-        : parsedQsc
+    const validQscCats = new Set(rawQscCategories.map((c) => c.key))
+    const hasSavedQscArray = Array.isArray(parsed.offlineQscItems)
+    const rawQsc = hasSavedQscArray
+      ? (() => {
+          const validRows = parsed.offlineQscItems!.filter(
+            (x) =>
+              x &&
+              typeof x.title === 'string' &&
+              x.title.trim() &&
+              validQscCats.has(x.category) &&
+              !legacyQscIdRe.test(x.id)
+          )
+          /* 仅当旧缓存里全部是已废弃的 legacy id（过滤后为空且原数组非空）时才回落默认 42 项；其余情况严格尊重用户的删除与编辑 */
+          if (validRows.length === 0 && parsed.offlineQscItems!.length > 0) {
+            return def.offlineQscItems
+          }
+          return validRows.map((x) => {
+            const std = stdQscMap.get(x.id)
+            if (std && !x.standard && x.title.includes('：')) {
+              return { ...x, title: std.title, standard: std.standard }
+            }
+            return x
+          })
+        })()
+      : def.offlineQscItems
     const rawDishes =
       Array.isArray(parsed.offlineSpecialDishes) && parsed.offlineSpecialDishes.length > 0
         ? parsed.offlineSpecialDishes.filter((x) => x && typeof x.name === 'string' && x.name.trim())
@@ -436,15 +555,104 @@ function readConfig(): PatrolConfigState {
           }
         : { dispatched: false, targetStoreIds: [], targetStoreNames: [] }
 
+    const rawSubCategories: Record<NonQscOfflineTabKey, QscCategoryDef[]> = {
+      storage: def.offlineSubCategories.storage,
+      food_safety: def.offlineSubCategories.food_safety,
+      redline: def.offlineSubCategories.redline,
+      ledger: def.offlineSubCategories.ledger,
+      food_safety_risk: def.offlineSubCategories.food_safety_risk
+    }
+    if (parsed.offlineSubCategories && typeof parsed.offlineSubCategories === 'object') {
+      const keys: NonQscOfflineTabKey[] = [
+        'storage',
+        'food_safety',
+        'redline',
+        'ledger',
+        'food_safety_risk'
+      ]
+      for (const k of keys) {
+        const arr = parsed.offlineSubCategories[k]
+        if (Array.isArray(arr) && arr.length > 0) {
+          const valid = arr
+            .filter(
+              (c): c is QscCategoryDef =>
+                Boolean(c) &&
+                typeof c.key === 'string' &&
+                Boolean(c.key.trim()) &&
+                typeof c.label === 'string' &&
+                Boolean(c.label.trim())
+            )
+            .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
+          if (valid.length > 0) rawSubCategories[k] = valid
+        }
+      }
+    }
+
+    const rawSelfCheckSubCategories: Record<SelfCheckTabKey, Record<string, QscCategoryDef[]>> = {
+      self_open: {
+        qsc: def.selfCheckSubCategories.self_open.qsc,
+        food_safety: def.selfCheckSubCategories.self_open.food_safety,
+        redline: def.selfCheckSubCategories.self_open.redline
+      },
+      self_close: {
+        hygiene: def.selfCheckSubCategories.self_close.hygiene,
+        equipment: def.selfCheckSubCategories.self_close.equipment
+      }
+    }
+    if (parsed.selfCheckSubCategories && typeof parsed.selfCheckSubCategories === 'object') {
+      const sanitizeCatList = (arr: unknown): QscCategoryDef[] =>
+        Array.isArray(arr)
+          ? arr
+              .filter(
+                (c): c is QscCategoryDef =>
+                  Boolean(c) &&
+                  typeof c.key === 'string' &&
+                  Boolean(c.key.trim()) &&
+                  typeof c.label === 'string' &&
+                  Boolean(c.label.trim())
+              )
+              .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
+          : []
+      const tabMajorDefaults: Record<SelfCheckTabKey, StoreMajorTabKey[]> = {
+        self_open: ['qsc', 'food_safety', 'redline'],
+        self_close: ['hygiene', 'equipment']
+      }
+      for (const k of ['self_open', 'self_close'] as SelfCheckTabKey[]) {
+        const entry = (parsed.selfCheckSubCategories as Record<string, unknown>)[k]
+        if (Array.isArray(entry)) {
+          const valid = sanitizeCatList(entry)
+          const firstKey = tabMajorDefaults[k][0]
+          if (valid.length > 0 && firstKey) rawSelfCheckSubCategories[k][firstKey] = valid
+        } else if (entry && typeof entry === 'object') {
+          for (const mk of tabMajorDefaults[k]) {
+            const valid = sanitizeCatList((entry as Record<string, unknown>)[mk])
+            if (valid.length > 0) rawSelfCheckSubCategories[k][mk] = valid
+          }
+          for (const [ek, ev] of Object.entries(entry as Record<string, unknown>)) {
+            if (ek in rawSelfCheckSubCategories[k]) continue
+            const valid = sanitizeCatList(ev)
+            if (valid.length > 0) rawSelfCheckSubCategories[k][ek] = valid
+          }
+        }
+      }
+    }
+
     cachedConfig = {
       openingSections: rawOpening,
       offlineOpportunities: rawOpportunities,
+      offlineQscCategories: rawQscCategories,
+      offlineSubCategories: rawSubCategories,
       offlineQscItems: rawQsc,
       offlineSpecialDishes: rawDishes,
       specialDishDispatch,
       offlineFoodSafety: sanitizeItems(parsed.offlineFoodSafety, def.offlineFoodSafety),
       offlineRedline: sanitizeItems(parsed.offlineRedline, def.offlineRedline),
       offlineStorage: sanitizeItems(parsed.offlineStorage, def.offlineStorage),
+      offlineLedger: sanitizeItems(parsed.offlineLedger, def.offlineLedger),
+      offlineFoodSafetyRisk: sanitizeItems(
+        parsed.offlineFoodSafetyRisk,
+        def.offlineFoodSafetyRisk
+      ),
       offlineChecklist: sanitizeItems(parsed.offlineChecklist, def.offlineChecklist),
       onlineChecklist: sanitizeItems(parsed.onlineChecklist, def.onlineChecklist),
       selfCheckChecklist: sanitizeItems(parsed.selfCheckChecklist, def.selfCheckChecklist),
@@ -456,6 +664,7 @@ function readConfig(): PatrolConfigState {
         parsed.selfCheckCloseChecklist,
         def.selfCheckCloseChecklist
       ),
+      selfCheckSubCategories: rawSelfCheckSubCategories,
       rules: {
         defaultCheckInRadiusMeters:
           typeof rawRules.defaultCheckInRadiusMeters === 'number' &&
@@ -558,17 +767,22 @@ export function resetPatrolConfig(): PatrolConfigState {
   return savePatrolConfig({
     openingSections: {},
     offlineOpportunities: def.offlineOpportunities,
+    offlineQscCategories: def.offlineQscCategories,
+    offlineSubCategories: def.offlineSubCategories,
     offlineQscItems: def.offlineQscItems,
     offlineSpecialDishes: def.offlineSpecialDishes,
     specialDishDispatch: def.specialDishDispatch,
     offlineFoodSafety: def.offlineFoodSafety,
     offlineRedline: def.offlineRedline,
     offlineStorage: def.offlineStorage,
+    offlineLedger: def.offlineLedger,
+    offlineFoodSafetyRisk: def.offlineFoodSafetyRisk,
     offlineChecklist: def.offlineChecklist,
     onlineChecklist: def.onlineChecklist,
     selfCheckChecklist: def.selfCheckChecklist,
     selfCheckOpenChecklist: def.selfCheckOpenChecklist,
     selfCheckCloseChecklist: def.selfCheckCloseChecklist,
+    selfCheckSubCategories: def.selfCheckSubCategories,
     rules: def.rules
   })
 }

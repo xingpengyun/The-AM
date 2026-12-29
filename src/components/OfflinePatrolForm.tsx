@@ -10,7 +10,14 @@ import { isSpecialDishVisibleForStore, usePatrolConfig } from '@/data/patrol-con
 import type { PatrolChecklistItem } from '@/data/patrol-reports'
 import { SPRING_PILL } from '@/lib/motion'
 
-export type OfflinePatrolTab = 'qsc' | 'storage' | 'food_safety' | 'redline' | 'special'
+export type OfflinePatrolTab =
+  | 'qsc'
+  | 'storage'
+  | 'food_safety'
+  | 'redline'
+  | 'ledger'
+  | 'food_safety_risk'
+  | 'special'
 
 export interface OfflinePatrolSnapshot {
   selectedOppIds: string[]
@@ -43,6 +50,8 @@ interface UnifiedCheckItem {
   photoCount: number
   scoreOptions: number[]
   allowNotApplicable: boolean
+  rectifyHours: number
+  rectifyPhotoGuide?: string
 }
 
 interface ItemEntryState {
@@ -50,6 +59,8 @@ interface ItemEntryState {
   notApplicable?: boolean
   /** 企业红线专用：是否触发违规（任意一项违规整份巡检总分归零） */
   redlineViolated?: boolean
+  /** 纯对错不计分项（scoreOptions 全为 0）专用：是否判定为错 */
+  pureFailed?: boolean
   note: string
   photos: string[]
 }
@@ -152,12 +163,28 @@ export function OfflinePatrolForm({
     }
   }, [showSpecialTab, activeTab])
 
+  const qscCategories = useMemo(
+    () =>
+      patrolConfig.offlineQscCategories.length > 0
+        ? patrolConfig.offlineQscCategories
+        : QSC_CATEGORIES,
+    [patrolConfig.offlineQscCategories]
+  )
+
+  useEffect(() => {
+    if (!qscCategories.some((c) => c.key === qscCategory) && qscCategories[0]) {
+      setQscCategory(qscCategories[0].key)
+    }
+  }, [qscCategories, qscCategory])
+
   const tabs = useMemo<Array<{ key: OfflinePatrolTab; label: string }>>(() => {
     const base: Array<{ key: OfflinePatrolTab; label: string }> = [
       { key: 'qsc', label: 'QSC管控' },
       { key: 'storage', label: '储存规范' },
       { key: 'food_safety', label: '食安管理' },
-      { key: 'redline', label: '企业红线' }
+      { key: 'redline', label: '企业红线' },
+      { key: 'ledger', label: '台账' },
+      { key: 'food_safety_risk', label: '食安风险' }
     ]
     if (showSpecialTab) {
       base.push({ key: 'special', label: '专项重点' })
@@ -168,6 +195,7 @@ export function OfflinePatrolForm({
   /* 统一汇总所有板块检查项（与巡店后台配置实时同步） */
   const allItems = useMemo<UnifiedCheckItem[]>(() => {
     const list: UnifiedCheckItem[] = []
+    const catLabelMap = new Map(qscCategories.map((c) => [c.key, c.label]))
 
     for (const item of patrolConfig.offlineQscItems) {
       const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
@@ -176,13 +204,14 @@ export function OfflinePatrolForm({
         section: 'qsc',
         sectionLabel: 'QSC管控',
         subCategory: item.category,
-        subCategoryLabel: item.categoryLabel,
+        subCategoryLabel: catLabelMap.get(item.category) ?? item.categoryLabel,
         name: item.title,
         standard: item.standard || item.title,
         requirePhoto: Boolean(item.requirePhoto ?? item.needPhoto),
         photoCount: item.photoCount ?? 1,
         scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 48
       })
     }
 
@@ -197,7 +226,8 @@ export function OfflinePatrolForm({
         requirePhoto: Boolean(item.requirePhoto),
         photoCount: item.photoCount ?? 1,
         scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 48
       })
     }
 
@@ -212,7 +242,8 @@ export function OfflinePatrolForm({
         requirePhoto: Boolean(item.requirePhoto),
         photoCount: item.photoCount ?? 1,
         scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 48
       })
     }
 
@@ -227,7 +258,41 @@ export function OfflinePatrolForm({
         requirePhoto: Boolean(item.requirePhoto),
         photoCount: item.photoCount ?? 1,
         scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 24,
+        rectifyPhotoGuide: item.rectifyPhotoGuide
+      })
+    }
+
+    for (const item of patrolConfig.offlineLedger) {
+      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
+      list.push({
+        id: item.id,
+        section: 'ledger',
+        sectionLabel: '台账',
+        name: item.group,
+        standard: item.title,
+        requirePhoto: Boolean(item.requirePhoto),
+        photoCount: item.photoCount ?? 1,
+        scoreOptions: scores,
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 48
+      })
+    }
+
+    for (const item of patrolConfig.offlineFoodSafetyRisk) {
+      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
+      list.push({
+        id: item.id,
+        section: 'food_safety_risk',
+        sectionLabel: '食安风险',
+        name: item.group,
+        standard: item.title,
+        requirePhoto: Boolean(item.requirePhoto),
+        photoCount: item.photoCount ?? 1,
+        scoreOptions: scores,
+        allowNotApplicable: item.allowNotApplicable ?? true,
+        rectifyHours: item.rectifyHours ?? 24
       })
     }
 
@@ -244,7 +309,8 @@ export function OfflinePatrolForm({
           requirePhoto: Boolean(dish.requirePhoto ?? true),
           photoCount: dish.photoCount ?? 1,
           scoreOptions: scores,
-          allowNotApplicable: dish.allowNotApplicable ?? true
+          allowNotApplicable: dish.allowNotApplicable ?? true,
+          rectifyHours: 48
         })
       }
     }
@@ -255,7 +321,10 @@ export function OfflinePatrolForm({
     patrolConfig.offlineStorage,
     patrolConfig.offlineFoodSafety,
     patrolConfig.offlineRedline,
+    patrolConfig.offlineLedger,
+    patrolConfig.offlineFoodSafetyRisk,
     patrolConfig.offlineSpecialDishes,
+    qscCategories,
     showSpecialTab
   ])
 
@@ -393,11 +462,18 @@ export function OfflinePatrolForm({
         violatedRedlineCount += 1
       }
 
+      const isPurePassFail =
+        item.section !== 'redline' &&
+        item.scoreOptions.length > 0 &&
+        item.scoreOptions.every((v) => v === 0)
+
       const isFailed =
         isRedlineHit ||
         (!st.notApplicable &&
           item.section !== 'redline' &&
-          ((maxPos > 0 && scoreVal < maxPos) || scoreVal < 0))
+          (isPurePassFail
+            ? Boolean(st.pureFailed)
+            : (maxPos > 0 && scoreVal < maxPos) || scoreVal < 0))
 
       if (isRedlineHit) {
         issueLines.push(
@@ -425,6 +501,8 @@ export function OfflinePatrolForm({
         note: st.note.trim() || (isRedlineHit ? '触发企业红线违规' : undefined),
         requirePhoto: item.requirePhoto,
         photoCount: item.photoCount,
+        rectifyHours: item.rectifyHours,
+        ...(item.rectifyPhotoGuide ? { rectifyPhotoGuide: item.rectifyPhotoGuide } : {}),
         scoreOptions: item.scoreOptions,
         selectedScore: st.notApplicable ? undefined : scoreVal,
         allowNotApplicable: item.allowNotApplicable,
@@ -526,17 +604,17 @@ export function OfflinePatrolForm({
         })}
       </div>
 
-      {/* 子分类切换（当该板块下有子分类时展示，例如 QSC管控 下的 4 个子类别） */}
+      {/* 子分类切换（与巡检后台配置的 QSC 二级分类实时同步） */}
       {activeTab === 'qsc' ? (
-        <div className="grid grid-cols-4 gap-1.5">
-          {QSC_CATEGORIES.map((cat) => {
+        <div className="flex flex-wrap gap-1.5">
+          {qscCategories.map((cat) => {
             const active = qscCategory === cat.key
             return (
               <button
                 key={cat.key}
                 type="button"
                 onClick={() => setQscCategory(cat.key)}
-                className={`rounded-[12px] px-2 py-2 text-center text-[12px] font-semibold transition active:scale-95 ${
+                className={`rounded-[12px] px-3 py-2 text-center text-[12px] font-semibold transition active:scale-95 ${
                   active
                     ? 'bg-[var(--primary,#4f46e5)]/14 text-[var(--primary,#4f46e5)]'
                     : 'bg-[var(--ios-surface,var(--surface))] text-[var(--ios-ink-2,var(--min-ink-2))]'
@@ -658,6 +736,43 @@ export function OfflinePatrolForm({
                         }`}
                       >
                         违规归零
+                      </button>
+                    </>
+                  ) : item.scoreOptions.length > 0 && item.scoreOptions.every((v) => v === 0) ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateEntry(item, {
+                            pureFailed: false,
+                            notApplicable: false,
+                            selectedScore: 0
+                          })
+                        }
+                        className={`min-h-[34px] min-w-[54px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && !st.pureFailed
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
+                        }`}
+                      >
+                        对
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateEntry(item, {
+                            pureFailed: true,
+                            notApplicable: false,
+                            selectedScore: 0
+                          })
+                        }
+                        className={`min-h-[34px] min-w-[54px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && st.pureFailed
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
+                        }`}
+                      >
+                        错
                       </button>
                     </>
                   ) : (

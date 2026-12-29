@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import Ico from '@/components/Ico'
 import {
   CHINA_GEO_AREAS,
   normalizeProvinceName,
@@ -36,12 +37,32 @@ export function ProvinceScopePicker({
   onChange,
   label = '负责区域 / 省份'
 }: ProvinceScopePickerProps) {
-  const [expandedAreaKey, setExpandedAreaKey] = useState<string>('huanan')
+  const [activeAreaKey, setActiveAreaKey] = useState<string>(CHINA_GEO_AREAS[0]?.key ?? 'huadong')
 
   const selectedSet = useMemo(
     () => new Set(value.map(normalizeProvinceName).filter(Boolean)),
     [value]
   )
+
+  const orderedSelected = useMemo(() => {
+    const list: string[] = []
+    const added = new Set<string>()
+    for (const area of CHINA_GEO_AREAS) {
+      for (const p of area.provinces) {
+        if (selectedSet.has(p) && !added.has(p)) {
+          added.add(p)
+          list.push(p)
+        }
+      }
+    }
+    for (const p of selectedSet) {
+      if (!added.has(p)) {
+        added.add(p)
+        list.push(p)
+      }
+    }
+    return list
+  }, [selectedSet])
 
   function toggleGeoArea(areaProvinces: string[]): void {
     const allSelected = areaProvinces.every((p) => selectedSet.has(p))
@@ -65,19 +86,22 @@ export function ProvinceScopePicker({
   }
 
   const activeArea =
-    CHINA_GEO_AREAS.find((a) => a.key === expandedAreaKey) ?? CHINA_GEO_AREAS[0]
+    CHINA_GEO_AREAS.find((a) => a.key === activeAreaKey) ?? CHINA_GEO_AREAS[0]
+  const activeAllSelected = activeArea.provinces.every((p) => selectedSet.has(p))
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-medium text-[var(--ink-2)]">{label}</span>
-        <div className="flex items-center gap-2 text-[11px]">
-          <span className="text-[var(--ink-3)]">已选 {selectedSet.size} 省</span>
+        <div className="flex items-center gap-2.5 text-[11.5px]">
+          <span className="text-[var(--ink-3)]">
+            {selectedSet.size > 0 ? `已选 ${selectedSet.size} 省` : '暂未选择'}
+          </span>
           {selectedSet.size > 0 ? (
             <button
               type="button"
               onClick={() => onChange([])}
-              className="font-medium text-[var(--primary)] hover:underline"
+              className="cursor-pointer font-medium text-[var(--primary)] hover:underline"
             >
               清空
             </button>
@@ -85,94 +109,97 @@ export function ProvinceScopePicker({
         </div>
       </div>
 
-      {/* 按七大区一键全选 / 取消，右键或点右侧小箭头切换展开具体省份 */}
-      <div className="flex flex-wrap gap-1.5">
-        {CHINA_GEO_AREAS.map((area) => {
-          const hitCount = area.provinces.filter((p) => selectedSet.has(p)).length
-          const isAll = hitCount === area.provinces.length
-          const isPartial = hitCount > 0 && !isAll
-          const isExpanded = activeArea.key === area.key
-
-          return (
-            <div
-              key={area.key}
-              className={`inline-flex items-center overflow-hidden rounded-[8px] border text-[12px] transition-colors ${
-                isAll
-                  ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                  : isPartial
-                    ? 'border-[var(--primary)]/40 bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
-                    : isExpanded
-                      ? 'border-[var(--line-strong)] bg-[var(--neutral-3)] text-[var(--ink)]'
-                      : 'border-[var(--line)] bg-[var(--neutral-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
+      {/* 全局已选省份一览，点击任意标签即可取消 */}
+      {orderedSelected.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 rounded-[10px] bg-[var(--neutral-2)] p-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          {orderedSelected.map((prov) => (
+            <button
+              key={prov}
+              type="button"
+              onClick={() => toggleProvince(prov)}
+              title={`点击取消选择${prov}`}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--min-blue-ink)] transition active:scale-[0.985] hover:opacity-85"
             >
-              <button
-                type="button"
-                title={`点击${isAll ? '取消' : '全选'}${area.label}全部省份`}
-                onClick={() => {
-                  setExpandedAreaKey(area.key)
-                  toggleGeoArea(area.provinces)
-                }}
-                className="px-2.5 py-1 font-medium"
-              >
-                {area.label}
-                {isPartial ? ` (${hitCount}/${area.provinces.length})` : ''}
-              </button>
-              <button
-                type="button"
-                title={`查看/微调${area.label}具体省份`}
-                onClick={() => setExpandedAreaKey(area.key)}
-                className={`border-l px-1.5 py-1 text-[10px] opacity-75 hover:opacity-100 ${
-                  isAll ? 'border-white/25' : 'border-[var(--line)]'
-                }`}
-              >
-                {isExpanded ? '▾' : '▸'}
-              </button>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* 当前展开大区的具体省份多选 */}
-      <div className="rounded-[10px] bg-[var(--neutral-3)] p-2.5">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-[var(--ink-3)]">
-          <span>{activeArea.label}具体省份（可单独勾选）</span>
-          <button
-            type="button"
-            onClick={() => toggleGeoArea(activeArea.provinces)}
-            className="font-medium text-[var(--primary)] hover:underline"
-          >
-            {activeArea.provinces.every((p) => selectedSet.has(p))
-              ? `取消全选${activeArea.label}`
-              : `全选${activeArea.label}`}
-          </button>
+              <span>{shortProvinceName(prov)}</span>
+              <span className="text-[12px] leading-none opacity-65" aria-hidden="true">
+                ×
+              </span>
+            </button>
+          ))}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {activeArea.provinces.map((prov) => {
-            const checked = selectedSet.has(prov)
+      ) : null}
+
+      {/* 大区切换 Tab + 当前大区省份网格（点大区仅切换视图，不误触全选） */}
+      <div className="rounded-[12px] bg-[var(--neutral-3)] p-2.5">
+        <div className="flex flex-wrap gap-1">
+          {CHINA_GEO_AREAS.map((area) => {
+            const hitCount = area.provinces.filter((p) => selectedSet.has(p)).length
+            const isAll = hitCount === area.provinces.length
+            const isActive = activeArea.key === area.key
+
             return (
               <button
-                key={prov}
+                key={area.key}
                 type="button"
-                onClick={() => toggleProvince(prov)}
-                className={`rounded-[7px] border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-                  checked
-                    ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
-                    : 'border-[var(--line)] bg-[var(--neutral-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                onClick={() => setActiveAreaKey(area.key)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium transition active:scale-[0.985] ${
+                  isActive
+                    ? 'bg-[var(--neutral-2)] text-[var(--ink)] shadow-[0_1px_3px_rgba(0,0,0,0.06)]'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--neutral-2)]/55 hover:text-[var(--ink)]'
                 }`}
               >
-                {shortProvinceName(prov)}
+                <span>{area.label}</span>
+                {hitCount > 0 ? (
+                  <span
+                    className={`rounded-md px-1.5 py-[1px] text-[10.5px] font-semibold tabular-nums ${
+                      isAll
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                        : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                    }`}
+                  >
+                    {hitCount}/{area.provinces.length}
+                  </span>
+                ) : null}
               </button>
             )
           })}
         </div>
-      </div>
 
-      {selectedSet.size > 0 ? (
-        <p className="text-[11px] leading-relaxed text-[var(--ink-3)]">
-          已覆盖：{formatProvinceScopeSummary(Array.from(selectedSet))}
-        </p>
-      ) : null}
+        <div className="mt-2.5 border-t border-[var(--line-soft)] pt-2.5">
+          <div className="mb-2 flex items-center justify-between text-[11.5px]">
+            <span className="font-medium text-[var(--ink-2)]">{activeArea.label}</span>
+            <button
+              type="button"
+              onClick={() => toggleGeoArea(activeArea.provinces)}
+              className="cursor-pointer font-medium text-[var(--primary)] hover:underline"
+            >
+              {activeAllSelected ? '取消全选' : '全选本区'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+            {activeArea.provinces.map((prov) => {
+              const checked = selectedSet.has(prov)
+              return (
+                <button
+                  key={prov}
+                  type="button"
+                  aria-pressed={checked}
+                  onClick={() => toggleProvince(prov)}
+                  className={`flex cursor-pointer items-center justify-center gap-1 rounded-[8px] px-2.5 py-1.5 text-[12px] font-medium transition active:scale-[0.985] ${
+                    checked
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'bg-[var(--neutral-2)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {checked ? <Ico name="check" size={12} className="shrink-0" /> : null}
+                  <span className="truncate">{shortProvinceName(prov)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

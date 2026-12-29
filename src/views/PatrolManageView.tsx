@@ -9,9 +9,16 @@ import {
   OpeningConfigEditor
 } from '@/components/patrol/OpeningConfigEditor'
 import { OpportunitiesConfigEditor } from '@/components/patrol/OpportunitiesConfigEditor'
+import { OverdueAuditPanel } from '@/components/patrol/OverdueAuditPanel'
 import { SelfCheckConfigEditor } from '@/components/patrol/SelfCheckConfigEditor'
 import { SpecialDishDispatchEditor } from '@/components/patrol/SpecialDishDispatchEditor'
+import { StoreChecklistConfigEditor } from '@/components/patrol/StoreChecklistConfigEditor'
 import {
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks
+} from '@/data/patrol-rectify'
+import {
+  DEFAULT_SELF_CHECK_SUB_CATEGORIES,
   resetPatrolConfig,
   savePatrolConfig,
   usePatrolConfig,
@@ -34,6 +41,7 @@ type ConfigSection =
   | 'self_close'
   | 'special_dishes'
   | 'special_opps'
+  | 'special_overdue_audit'
 
 function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'> {
   const openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>> = {}
@@ -45,6 +53,14 @@ function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'
   return {
     openingSections,
     offlineOpportunities: cfg.offlineOpportunities.map((i) => ({ ...i })),
+    offlineQscCategories: cfg.offlineQscCategories.map((c) => ({ ...c })),
+    offlineSubCategories: {
+      storage: cfg.offlineSubCategories.storage.map((c) => ({ ...c })),
+      food_safety: cfg.offlineSubCategories.food_safety.map((c) => ({ ...c })),
+      redline: cfg.offlineSubCategories.redline.map((c) => ({ ...c })),
+      ledger: cfg.offlineSubCategories.ledger.map((c) => ({ ...c })),
+      food_safety_risk: cfg.offlineSubCategories.food_safety_risk.map((c) => ({ ...c }))
+    },
     offlineQscItems: cfg.offlineQscItems.map((i) => ({ ...i })),
     offlineSpecialDishes: cfg.offlineSpecialDishes.map((i) => ({ ...i })),
     specialDishDispatch: {
@@ -56,11 +72,39 @@ function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'
     offlineFoodSafety: cfg.offlineFoodSafety.map((i) => ({ ...i })),
     offlineRedline: cfg.offlineRedline.map((i) => ({ ...i })),
     offlineStorage: cfg.offlineStorage.map((i) => ({ ...i })),
+    offlineLedger: cfg.offlineLedger.map((i) => ({ ...i })),
+    offlineFoodSafetyRisk: cfg.offlineFoodSafetyRisk.map((i) => ({ ...i })),
     offlineChecklist: cfg.offlineChecklist.map((i) => ({ ...i })),
     onlineChecklist: cfg.onlineChecklist.map((i) => ({ ...i })),
     selfCheckChecklist: cfg.selfCheckChecklist.map((i) => ({ ...i })),
     selfCheckOpenChecklist: cfg.selfCheckOpenChecklist.map((i) => ({ ...i })),
     selfCheckCloseChecklist: cfg.selfCheckCloseChecklist.map((i) => ({ ...i })),
+    selfCheckSubCategories: {
+      self_open: {
+        qsc: (
+          cfg.selfCheckSubCategories?.self_open?.qsc ??
+          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.qsc
+        ).map((c) => ({ ...c })),
+        food_safety: (
+          cfg.selfCheckSubCategories?.self_open?.food_safety ??
+          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.food_safety
+        ).map((c) => ({ ...c })),
+        redline: (
+          cfg.selfCheckSubCategories?.self_open?.redline ??
+          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.redline
+        ).map((c) => ({ ...c }))
+      },
+      self_close: {
+        hygiene: (
+          cfg.selfCheckSubCategories?.self_close?.hygiene ??
+          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.hygiene
+        ).map((c) => ({ ...c })),
+        equipment: (
+          cfg.selfCheckSubCategories?.self_close?.equipment ??
+          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.equipment
+        ).map((c) => ({ ...c }))
+      }
+    },
     rules: { ...cfg.rules }
   }
 }
@@ -71,6 +115,12 @@ export default function PatrolManageView() {
   const isMobileViewport = useIsMobileViewport()
   const isDark = useWorkspaceTheme() === 'dark'
   const savedConfig = usePatrolConfig()
+  const rectifyTasks = usePatrolRectifyTasks()
+  const overdueAuditCount = useMemo(
+    () =>
+      rectifyTasks.filter((t) => getEffectiveRectifyStatus(t) === 'overdue_pending_audit').length,
+    [rectifyTasks]
+  )
 
   const [perspective, setPerspective] = useState<PatrolPerspective>('operations')
   const [section, setSection] = useState<ConfigSection>('opening')
@@ -86,7 +136,11 @@ export default function PatrolManageView() {
         setSection('self_open')
       }
     } else {
-      if (section !== 'special_dishes' && section !== 'special_opps') {
+      if (
+        section !== 'special_dishes' &&
+        section !== 'special_opps' &&
+        section !== 'special_overdue_audit'
+      ) {
         setSection('special_dishes')
       }
     }
@@ -96,7 +150,9 @@ export default function PatrolManageView() {
     setPerspective(
       next === 'self_open' || next === 'self_close'
         ? 'store'
-        : next === 'special_dishes' || next === 'special_opps'
+        : next === 'special_dishes' ||
+            next === 'special_opps' ||
+            next === 'special_overdue_audit'
           ? 'special'
           : 'operations'
     )
@@ -154,7 +210,9 @@ export default function PatrolManageView() {
       calcBucket('qsc', 'QSC管控', draft.offlineQscItems),
       calcBucket('storage', '储存规范', draft.offlineStorage),
       calcBucket('food_safety', '食安管理', draft.offlineFoodSafety),
-      calcBucket('redline', '企业红线', draft.offlineRedline)
+      calcBucket('redline', '企业红线', draft.offlineRedline),
+      calcBucket('ledger', '台账', draft.offlineLedger),
+      calcBucket('food_safety_risk', '食安风险', draft.offlineFoodSafetyRisk)
     ]
     const totalPoints = rows.reduce((s, r) => s + r.points, 0)
     const totalKeyItems = rows.reduce((s, r) => s + r.keyItems, 0)
@@ -170,7 +228,9 @@ export default function PatrolManageView() {
     draft.offlineQscItems,
     draft.offlineStorage,
     draft.offlineFoodSafety,
-    draft.offlineRedline
+    draft.offlineRedline,
+    draft.offlineLedger,
+    draft.offlineFoodSafetyRisk
   ])
 
   if (isMobileViewport) {
@@ -343,12 +403,13 @@ export default function PatrolManageView() {
                 ] as const)
               : perspective === 'store'
                 ? ([
-                    { key: 'self_open', label: '开档自检' },
-                    { key: 'self_close', label: '收档自检' }
+                    { key: 'self_open', label: '自检表' },
+                    { key: 'self_close', label: '周清' }
                   ] as const)
                 : ([
                     { key: 'special_dishes', label: '专项重点菜品' },
-                    { key: 'special_opps', label: '经营机会点' }
+                    { key: 'special_opps', label: '经营机会点' },
+                    { key: 'special_overdue_audit', label: '超期整改稽核' }
                   ] as const)
             ).map((tab) => {
               const active = section === tab.key
@@ -392,10 +453,23 @@ export default function PatrolManageView() {
             />
           ) : section === 'offline' ? (
             <OfflineConfigEditor
+              qscCategories={draft.offlineQscCategories}
+              subCategories={draft.offlineSubCategories}
               qscItems={draft.offlineQscItems}
               foodSafetyItems={draft.offlineFoodSafety}
               redlineItems={draft.offlineRedline}
               storageItems={draft.offlineStorage}
+              ledgerItems={draft.offlineLedger}
+              foodSafetyRiskItems={draft.offlineFoodSafetyRisk}
+              onChangeQscCategories={(next) =>
+                updateDraftAndPersist((prev) => ({ ...prev, offlineQscCategories: next }))
+              }
+              onChangeSubCategories={(tab, next) =>
+                updateDraftAndPersist((prev) => ({
+                  ...prev,
+                  offlineSubCategories: { ...prev.offlineSubCategories, [tab]: next }
+                }))
+              }
               onChangeQsc={(next) =>
                 updateDraftAndPersist((prev) => ({ ...prev, offlineQscItems: next }))
               }
@@ -407,6 +481,12 @@ export default function PatrolManageView() {
               }
               onChangeStorage={(next) =>
                 updateDraftAndPersist((prev) => ({ ...prev, offlineStorage: next }))
+              }
+              onChangeLedger={(next) =>
+                updateDraftAndPersist((prev) => ({ ...prev, offlineLedger: next }))
+              }
+              onChangeFoodSafetyRisk={(next) =>
+                updateDraftAndPersist((prev) => ({ ...prev, offlineFoodSafetyRisk: next }))
               }
               onCommitSave={handleSave}
             />
@@ -423,26 +503,54 @@ export default function PatrolManageView() {
               onCommitSave={handleSave}
             />
           ) : section === 'self_open' ? (
-            <SelfCheckConfigEditor
+            <StoreChecklistConfigEditor
+              key="self_open"
+              tabKey="self_open"
               items={draft.selfCheckOpenChecklist}
-              placeholderText="输入开档自检核查标准内容"
-              onChange={(next) =>
+              subCategories={draft.selfCheckSubCategories.self_open}
+              onChangeItems={(next) =>
                 updateDraftAndPersist((prev) => ({
                   ...prev,
                   selfCheckOpenChecklist: next,
                   selfCheckChecklist: next
                 }))
               }
+              onChangeSubCategories={(major, nextCats) =>
+                updateDraftAndPersist((prev) => ({
+                  ...prev,
+                  selfCheckSubCategories: {
+                    ...prev.selfCheckSubCategories,
+                    self_open: {
+                      ...prev.selfCheckSubCategories.self_open,
+                      [major]: nextCats
+                    }
+                  }
+                }))
+              }
               onCommitSave={handleSave}
             />
           ) : section === 'self_close' ? (
-            <SelfCheckConfigEditor
+            <StoreChecklistConfigEditor
+              key="self_close"
+              tabKey="self_close"
               items={draft.selfCheckCloseChecklist}
-              placeholderText="输入收档自检核查标准内容"
-              onChange={(next) =>
+              subCategories={draft.selfCheckSubCategories.self_close}
+              onChangeItems={(next) =>
                 updateDraftAndPersist((prev) => ({
                   ...prev,
                   selfCheckCloseChecklist: next
+                }))
+              }
+              onChangeSubCategories={(major, nextCats) =>
+                updateDraftAndPersist((prev) => ({
+                  ...prev,
+                  selfCheckSubCategories: {
+                    ...prev.selfCheckSubCategories,
+                    self_close: {
+                      ...prev.selfCheckSubCategories.self_close,
+                      [major]: nextCats
+                    }
+                  }
                 }))
               }
               onCommitSave={handleSave}
@@ -475,6 +583,8 @@ export default function PatrolManageView() {
               }}
               onCommitSave={handleSave}
             />
+          ) : section === 'special_overdue_audit' ? (
+            <OverdueAuditPanel />
           ) : (
             <OpportunitiesConfigEditor
               opportunities={draft.offlineOpportunities}
@@ -501,7 +611,7 @@ export default function PatrolManageView() {
                       {
                         key: 'offline',
                         label: '线下巡检',
-                        count: `${draft.offlineQscItems.length + draft.offlineFoodSafety.length + draft.offlineRedline.length + draft.offlineStorage.length} 项`
+                        count: `${draft.offlineQscItems.length + draft.offlineFoodSafety.length + draft.offlineRedline.length + draft.offlineStorage.length + draft.offlineLedger.length + draft.offlineFoodSafetyRisk.length} 项`
                       },
                       { key: 'online', label: '线上巡检', count: `${draft.onlineChecklist.length} 项` }
                     ] as const
@@ -538,12 +648,12 @@ export default function PatrolManageView() {
                     [
                       {
                         key: 'self_open',
-                        label: '开档自检',
+                        label: '自检表（每日）',
                         count: `${draft.selfCheckOpenChecklist.length} 项`
                       },
                       {
                         key: 'self_close',
-                        label: '收档自检',
+                        label: '周清（每周日）',
                         count: `${draft.selfCheckCloseChecklist.length} 项`
                       }
                     ] as const
@@ -616,6 +726,28 @@ export default function PatrolManageView() {
                       }`}
                     >
                       {draft.offlineOpportunities.length} 项
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectSection('special_overdue_audit')}
+                    className={`flex w-full items-center justify-between py-2.5 text-left transition active:scale-[0.99] ${
+                      section === 'special_overdue_audit'
+                        ? 'text-[var(--primary)]'
+                        : 'text-[var(--min-ink)] hover:text-[var(--primary)]'
+                    }`}
+                  >
+                    <span className="text-[12.5px] font-semibold">超期整改稽核</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[11.5px] font-bold tabular-nums ${
+                        overdueAuditCount > 0
+                          ? 'bg-rose-500/12 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300'
+                          : section === 'special_overdue_audit'
+                            ? 'bg-[var(--primary)]/12 text-[var(--primary)]'
+                            : 'text-[var(--min-ink-3)]'
+                      }`}
+                    >
+                      {overdueAuditCount > 0 ? `${overdueAuditCount} 待核` : `${rectifyTasks.length} 条`}
                     </span>
                   </button>
                 </div>

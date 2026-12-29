@@ -432,48 +432,6 @@ export const standardTasks: StandardTask[] = [
     parent: null
   },
   {
-    id: "yunnan-sysops:s5:D8-N1",
-    code: "D8-N1",
-    stage: "s5",
-    dept: "yunnan-sysops",
-    name: "门店建档执行 · One-ID",
-    action: "写主数据 → 生成门店编号 → 开通下游",
-    iface: "—",
-    trigger: "T2 确认通过后触发｜三项核对齐全+区督确认触发（缺项拦截）",
-    deliverable: "One-ID 生成且订货/收银可开通",
-    partner: "客服部",
-    note: "补充事项（用户明确要求）",
-    parent: null
-  },
-  {
-    id: "yunnan-sysops:s5:D8-N2",
-    code: "D8-N2",
-    stage: "s5",
-    dept: "yunnan-sysops",
-    name: "收银/订货开通",
-    action: "按建档信息开通收银与订货账号权限",
-    iface: "—",
-    trigger: "T2 确认通过后触发｜建档完成触发",
-    deliverable: "开业前全部账号可用",
-    partner: "客服部",
-    note: "补充事项（用户明确要求）",
-    parent: null
-  },
-  {
-    id: "yunnan-sysops:s10:D8-N3",
-    code: "D8-N3",
-    stage: "s10",
-    dept: "yunnan-sysops",
-    name: "全平台下线解绑",
-    action: "点评/抖音/外卖/三大地图 + 收银订货账号全部下线解绑 → 回传各平台截图",
-    iface: "—",
-    trigger: "T2 确认通过后触发",
-    deliverable: "点评/抖音/外卖/三大地图 + 收银订货账号全部下线解绑，回传各平台截图",
-    partner: "区域运营部（资料汇总）",
-    note: "补充事项",
-    parent: null
-  },
-  {
     id: "compliance:s8:D9-N1",
     code: "D9-N1",
     stage: "s8",

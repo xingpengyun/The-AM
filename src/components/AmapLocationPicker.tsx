@@ -402,7 +402,7 @@ export default function AmapLocationPicker({
     if (engine === 'amap' && amapRef.current) {
       const placeSearch = new amapRef.current.PlaceSearch({
         pageSize: 8,
-        extensions: 'base'
+        extensions: 'all'
       })
       placeSearch.search(q, (status, result) => {
         setSearching(false)

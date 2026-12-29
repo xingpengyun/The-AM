@@ -10,7 +10,14 @@ import {
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { getSession, isAnyAdmin, logout } from '@/utils/auth'
+import {
+  devSwitchAccount,
+  getSession,
+  isAnyAdmin,
+  listDevSwitchAccounts,
+  logout,
+  roleLabel as formatAccountRole
+} from '@/utils/auth'
 import MobileBottomSheet from '../components/MobileBottomSheet'
 
 const THEME_LABELS: Record<ThemePreference, string> = {
@@ -37,6 +44,9 @@ export default function MobileProfilePage() {
   const showPermissions = isAnyAdmin(session)
 
   const [themeSheetOpen, setThemeSheetOpen] = useState(false)
+  const [switchSheetOpen, setSwitchSheetOpen] = useState(false)
+  const isDevEnv = import.meta.env.DEV
+  const devAccounts = isDevEnv && switchSheetOpen ? listDevSwitchAccounts() : []
 
   const deptLabel = session?.department ? departmentByKey[session.department]?.name : '总部全局'
   const roleLabel = session ? (ROLE_LABELS[session.role] ?? '内部成员') : '未登录'
@@ -145,6 +155,38 @@ export default function MobileProfilePage() {
               <Ico name="chevron-right" size={15} className={isDark ? 'text-white/40' : 'text-[#6E6A7C]'} />
             </button>
           ) : null}
+
+          {isDevEnv ? (
+            <button
+              type="button"
+              onClick={() => setSwitchSheetOpen(true)}
+              className={cn(
+                'flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors',
+                isDark ? 'active:bg-white/[0.04]' : 'active:bg-black/[0.025]'
+              )}
+            >
+              <span className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    'grid h-9 w-9 place-items-center rounded-[11px]',
+                    isDark ? 'bg-[#637BFF]/20 text-[#9BB0FF]' : 'bg-[#EEF2FF] text-[#4F46E5]'
+                  )}
+                >
+                  <Ico name="users" size={17} />
+                </span>
+                <span className="text-[14.5px] font-semibold">快速切号</span>
+              </span>
+              <span
+                className={cn(
+                  'flex items-center gap-1.5 text-[12.5px] font-medium',
+                  isDark ? 'text-white/55' : 'text-[#6E6A7C]'
+                )}
+              >
+                <span>{session?.displayName ?? ''}</span>
+                <Ico name="chevron-right" size={15} />
+              </span>
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -198,6 +240,76 @@ export default function MobileProfilePage() {
           })}
         </div>
       </MobileBottomSheet>
+
+      {/* 本地开发专用：快速切号底部抽屉 */}
+      {isDevEnv ? (
+        <MobileBottomSheet
+          open={switchSheetOpen}
+          onOpenChange={setSwitchSheetOpen}
+          title="快速切号"
+        >
+          <div className="space-y-1.5 py-1">
+            {devAccounts.map((acc) => {
+              const isCurrent = acc.username === session?.username
+              const deptName = acc.department ? departmentByKey[acc.department]?.short : '全局'
+              return (
+                <button
+                  key={acc.username}
+                  type="button"
+                  disabled={isCurrent}
+                  onClick={() => {
+                    try {
+                      const next = devSwitchAccount(acc.username)
+                      setSwitchSheetOpen(false)
+                      toast(`已切换为 ${next.displayName}`, 'success')
+                      window.location.href = '/m-admin/home'
+                    } catch (err) {
+                      toast(err instanceof Error ? err.message : '切号失败', 'warning')
+                    }
+                  }}
+                  className={cn(
+                    'flex min-h-[54px] w-full items-center justify-between gap-3 rounded-[14px] px-4 py-2.5 text-left transition-colors active:scale-[0.985]',
+                    isCurrent
+                      ? isDark
+                        ? 'bg-[#637BFF]/20 text-white'
+                        : 'bg-[#EEF2FF] text-[#4F46E5]'
+                      : isDark
+                        ? 'bg-[#1A1A1D] text-white/90 active:bg-white/[0.06]'
+                        : 'bg-[#FFFFFF] text-[#18181B] shadow-[0_2px_10px_-6px_rgba(24,24,27,0.08)] active:bg-black/[0.03]'
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[14.5px] font-semibold">{acc.displayName}</div>
+                    <div
+                      className={cn(
+                        'truncate text-[12px]',
+                        isCurrent
+                          ? isDark
+                            ? 'text-[#9BB0FF]'
+                            : 'text-[#4F46E5]/80'
+                          : isDark
+                            ? 'text-white/50'
+                            : 'text-[#71717A]'
+                      )}
+                    >
+                      {deptName} · {formatAccountRole(acc.role)}
+                    </div>
+                  </div>
+                  {isCurrent ? (
+                    <Ico name="check" size={16} className="shrink-0" />
+                  ) : (
+                    <Ico
+                      name="chevron-right"
+                      size={15}
+                      className={cn('shrink-0', isDark ? 'text-white/40' : 'text-[#71717A]')}
+                    />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </MobileBottomSheet>
+      ) : null}
     </div>
   )
 }

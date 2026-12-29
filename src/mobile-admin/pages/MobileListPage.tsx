@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
+import {
+  approveRectifyTask,
+  formatDeadlineCountdown,
+  getEffectiveRectifyStatus,
+  rejectRectifyTask,
+  usePatrolRectifyTasks
+} from '@/data/patrol-rectify'
 import {
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
@@ -10,7 +17,9 @@ import {
   type PatrolReportRecord
 } from '@/data/patrol-reports'
 import { useWorkspaceTheme } from '@/lib/theme'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+import { getSession } from '@/utils/auth'
 import MobileBottomSheet from '../components/MobileBottomSheet'
 
 type TodoTabKey = 'all' | 'patrol' | 'self_check'
@@ -45,12 +54,28 @@ function failedChecklistOf(rep: PatrolReportRecord) {
  */
 export default function MobileListPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const isDark = useWorkspaceTheme() === 'dark'
   const scope = usePatrolAccessScope()
   const allReports = usePatrolReports()
+  const rectifyTasks = usePatrolRectifyTasks()
+  const session = getSession()
+  const operatorName = session?.displayName || session?.username || '督导'
+  const rectifyByReportId = useMemo(
+    () => new Map(rectifyTasks.map((t) => [t.reportId, t])),
+    [rectifyTasks]
+  )
 
+  const initialQuery = useMemo(
+    () => new URLSearchParams(location.search).get('q') ?? '',
+    [location.search]
+  )
   const [tab, setTab] = useState<TodoTabKey>('all')
-  const [keyword, setKeyword] = useState('')
+  const [keyword, setKeyword] = useState(initialQuery)
+
+  useEffect(() => {
+    if (initialQuery) setKeyword(initialQuery)
+  }, [initialQuery])
   const [activeReport, setActiveReport] = useState<PatrolReportRecord | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -71,8 +96,8 @@ export default function MobileListPage() {
       const failedCount = failedChecklistOf(rep).length
       const categoryLabel = isSelf
         ? rep.selfCheckShift === 'close'
-          ? '收档自检异常'
-          : '开档自检异常'
+          ? '周清异常'
+          : '自检异常'
         : `${PATROL_CATEGORY_BY_KEY[rep.category]?.moduleLabel ?? '巡店'}整改`
       list.push({
         report: rep,
@@ -389,6 +414,97 @@ export default function MobileListPage() {
                 <p className="leading-[1.6] text-[var(--min-ink)]">{activeReport.issues}</p>
               </div>
             ) : null}
+
+            {activeReport && !isSelfCheckReport(activeReport)
+              ? (() => {
+                  const wf = rectifyByReportId.get(activeReport.id)
+                  if (!wf) return null
+                  const eff = getEffectiveRectifyStatus(wf)
+                  const countdown = formatDeadlineCountdown(wf.deadlineAt)
+                  return (
+                    <div
+                      className={cn(
+                        'space-y-2.5 rounded-[16px] p-3.5',
+                        isDark ? 'bg-white/[0.05]' : 'bg-[#F4F4F5]'
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold">门店整改回传</span>
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                            eff === 'approved'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                              : eff === 'submitted'
+                                ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                                : eff === 'overdue_pending_audit' || eff === 'escalated_special'
+                                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          )}
+                        >
+                          {eff === 'approved'
+                            ? '整改已完成'
+                            : eff === 'submitted'
+                              ? '待督导确认'
+                              : eff === 'escalated_special'
+                                ? '稽核已转专项'
+                                : eff === 'overdue_pending_audit'
+                                  ? `${countdown.label} · 待稽核`
+                                  : countdown.label}
+                        </span>
+                      </div>
+                      {wf.storeNote ? (
+                        <p className="text-[12.5px] leading-relaxed text-[var(--min-ink-2)]">
+                          {wf.storeNote}
+                        </p>
+                      ) : null}
+                      {wf.storePhotos && wf.storePhotos.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {wf.storePhotos.map((src, idx) => (
+                            <img
+                              key={idx}
+                              src={src}
+                              alt={`整改照片 ${idx + 1}`}
+                              className="h-16 w-16 rounded-[10px] object-cover"
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                      {eff === 'submitted' ? (
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              rejectRectifyTask(
+                                activeReport.id,
+                                operatorName,
+                                '整改照片不符合标准，请重新整改'
+                              )
+                              toast('已退回门店重新整改', 'info')
+                            }}
+                            className={cn(
+                              'h-10 rounded-[12px] text-[13px] font-semibold active:scale-95',
+                              isDark ? 'bg-white/[0.08] text-white' : 'bg-white text-[#18181B]'
+                            )}
+                          >
+                            退回重改
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              approveRectifyTask(activeReport.id, operatorName)
+                              toast('已确认整改完成', 'success')
+                            }}
+                            className="h-10 rounded-[12px] bg-[var(--primary)] text-[13px] font-semibold text-white active:scale-95"
+                          >
+                            确认整改完成
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })()
+              : null}
 
             {activeFailedItems.length > 0 ? (
               <div className="space-y-2">

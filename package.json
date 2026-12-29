@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "build:learner": "tsc --noEmit && vite build --mode learner",
     "type-check": "tsc --noEmit",
+    "test:perm": "npx --prefix server tsx scripts/test-permissions.ts",
     "preview": "vite preview"
   },
   "dependencies": {

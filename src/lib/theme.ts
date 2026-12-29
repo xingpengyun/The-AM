@@ -62,6 +62,9 @@ function apply(next: Theme): void {
 
   const themeBg = next === 'dark' ? '#09090b' : '#ffffff'
   root.style.backgroundColor = themeBg
+  if (document.body) {
+    document.body.style.backgroundColor = themeBg
+  }
   const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (metaTheme) {
     metaTheme.content = themeBg

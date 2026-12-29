@@ -27,7 +27,7 @@ import {
 } from '@/data/location-reviews'
 import { pushLeadAssignNotification } from '@/data/notifications'
 import { displayStageOf, formatStageLabel } from '@/data/org'
-import { normalizeProvinceName } from '@/data/china-regions'
+import { CHINA_REGIONS, normalizeProvinceName, shortProvinceName } from '@/data/china-regions'
 import { staffRoster } from '@/data/staff'
 import { useStoresStore } from '@/data/stores'
 import {
@@ -35,9 +35,43 @@ import {
   getSession,
   isAnyAdmin,
   listAccounts,
-  listRegionAdminAccounts
+  listRegionAdminAccounts,
+  subscribeAccountsChanged
 } from '@/utils/auth'
 import type { StandardTask } from '@/types/domain'
+
+function inferProvinceFromLocation(loc: PickedLocation | null): string {
+  if (!loc) return ''
+  const rawProv = (loc.province || '').trim()
+  if (rawProv) {
+    const norm = normalizeProvinceName(rawProv)
+    if (norm) return norm
+  }
+  const texts = [loc.city, loc.address, loc.mallName]
+    .map((t) => (t || '').trim())
+    .filter(Boolean)
+  if (texts.length === 0) return ''
+
+  for (const text of texts) {
+    for (const reg of CHINA_REGIONS) {
+      const short = shortProvinceName(reg.province)
+      if (text.includes(reg.province) || (short.length >= 2 && text.includes(short))) {
+        return reg.province
+      }
+    }
+  }
+  for (const text of texts) {
+    for (const reg of CHINA_REGIONS) {
+      for (const city of reg.cities) {
+        const shortCity = city.replace(/(市|地区|盟|自治州|州|县|区)$/, '')
+        if (text.includes(city) || (shortCity.length >= 2 && text.includes(shortCity))) {
+          return reg.province
+        }
+      }
+    }
+  }
+  return ''
+}
 
 const inputCls =
   'h-9 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--min-pod)] px-3 text-[13px] text-[var(--min-ink)] outline-none transition placeholder:text-[var(--min-ink-3)] focus:border-[var(--min-ink)] focus:shadow-[0_0_0_3px_var(--min-neutral-soft)]'
@@ -120,9 +154,13 @@ export function DeptPipelineForm({
   const isDrawingHandoff = activeTask.id === 'yingjian:s5:4'
 
   const [pickedLocation, setPickedLocation] = useState<PickedLocation | null>(null)
-  const [locationRegion, setLocationRegion] = useState('')
   const [locationSupervisor, setLocationSupervisor] = useState('')
   const [locationRemark, setLocationRemark] = useState('')
+  const [accountsVersion, setAccountsVersion] = useState(0)
+
+  useEffect(() => {
+    return subscribeAccountsChanged(() => setAccountsVersion((v) => v + 1))
+  }, [])
   const activeTaskAllowed = canAccessTask(activeTask.id, activeTask.dept)
   const activeTaskIndex = tasks.findIndex((t) => t.id === activeTask.id)
   const nextTask =
@@ -194,23 +232,26 @@ export function DeptPipelineForm({
     }
 
     return map
-  }, [activeTask.id, allStores])
+  }, [activeTask.id, allStores, accountsVersion])
 
-  const regionOptions = useMemo(
-    () => Array.from(regionSupervisorMap.keys()),
-    [regionSupervisorMap]
+  const resolvedRegion = useMemo(
+    () => inferProvinceFromLocation(pickedLocation),
+    [pickedLocation]
   )
 
   const regionSupervisors = useMemo(
-    () => (locationRegion ? regionSupervisorMap.get(locationRegion) ?? [] : []),
-    [locationRegion, regionSupervisorMap]
+    () => (resolvedRegion ? regionSupervisorMap.get(resolvedRegion) ?? [] : []),
+    [resolvedRegion, regionSupervisorMap]
   )
 
-  const handleSelectLocationRegion = (nextRegion: string) => {
-    setLocationRegion(nextRegion)
-    const allowed = regionSupervisorMap.get(nextRegion) ?? []
-    setLocationSupervisor(allowed[0] ?? '')
-  }
+  useEffect(() => {
+    if (!resolvedRegion) {
+      setLocationSupervisor('')
+      return
+    }
+    const allowed = regionSupervisorMap.get(resolvedRegion) ?? []
+    setLocationSupervisor((prev) => (prev && allowed.includes(prev) ? prev : allowed[0] ?? ''))
+  }, [resolvedRegion, regionSupervisorMap])
 
   const designerOptions = useMemo(() => {
     try {
@@ -226,7 +267,7 @@ export function DeptPipelineForm({
     } catch {
       return []
     }
-  }, [activeTask.id])
+  }, [activeTask.id, accountsVersion])
 
   useEffect(() => {
     setPhoneError('')
@@ -322,7 +363,7 @@ export function DeptPipelineForm({
     if (isLocationRecommend) {
       const mallName = (pickedLocation?.mallName ?? '').trim()
       const address = (pickedLocation?.address ?? '').trim()
-      const region = locationRegion.trim()
+      const region = resolvedRegion.trim()
       const allowedSupervisors = region ? regionSupervisorMap.get(region) ?? [] : []
       const supervisor = locationSupervisor.trim()
       if (!mallName) {
@@ -330,7 +371,11 @@ export function DeptPipelineForm({
         return
       }
       if (!region) {
-        toast('请先选择所属区域', 'warning')
+        toast('未识别到所在省份，请在地图重新定位或在地址中包含省市名称', 'warning')
+        return
+      }
+      if (allowedSupervisors.length === 0) {
+        toast(`「${region}」暂未分配区域主管，请先在人员权限中配置`, 'warning')
         return
       }
       if (!supervisor || !allowedSupervisors.includes(supervisor)) {
@@ -359,7 +404,6 @@ export function DeptPipelineForm({
         dept: 'quyu'
       })
       setPickedLocation(null)
-      setLocationRegion('')
       setLocationSupervisor('')
       setLocationRemark('')
       toast(`已将「${mallName}」提交给${region}区域主管 ${supervisor}`, 'success')
@@ -493,7 +537,6 @@ export function DeptPipelineForm({
       drawingDate: ''
     })
     setPickedLocation(null)
-    setLocationRegion('')
     setLocationSupervisor('')
     setLocationRemark('')
     onClearActiveCase?.()
@@ -629,10 +672,6 @@ export function DeptPipelineForm({
                   heightClass="h-[230px]"
                   onChange={(next) => {
                     setPickedLocation(next)
-                    const normProv = normalizeProvinceName(next.province)
-                    if (normProv && regionSupervisorMap.has(normProv)) {
-                      handleSelectLocationRegion(normProv)
-                    }
                   }}
                 />
 
@@ -683,48 +722,34 @@ export function DeptPipelineForm({
                   </div>
                 </div>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
-                      所属区域 <span className="text-[var(--min-coral-ink)]">*</span>
-                    </label>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
+                    审核区域主管 <span className="text-[var(--min-coral-ink)]">*</span>
+                  </label>
+                  {!resolvedRegion ? (
+                    <div className="flex h-9 items-center rounded-lg bg-[var(--neutral-3)]/60 px-3 text-[12px] text-[var(--min-ink-3)]">
+                      定位点位后自动匹配对应区域主管
+                    </div>
+                  ) : regionSupervisors.length === 0 ? (
+                    <div className="flex h-9 items-center rounded-lg bg-[var(--min-coral-soft)] px-3 text-[12px] text-[var(--min-coral-ink)]">
+                      {resolvedRegion}暂未分配区域主管
+                    </div>
+                  ) : regionSupervisors.length === 1 ? (
+                    <div className="flex h-9 items-center justify-between rounded-lg bg-[var(--neutral-3)]/65 px-3 text-[12.5px] font-semibold text-[var(--min-ink)]">
+                      <span>{regionSupervisors[0]}</span>
+                      <span className="text-[11px] font-normal text-[var(--min-ink-3)]">
+                        {resolvedRegion}主管
+                      </span>
+                    </div>
+                  ) : (
                     <HandoverSelect
-                      ariaLabel="选择所属区域"
-                      placeholder="请先选择区域（自动匹配对应主管）"
-                      value={locationRegion}
-                      options={regionOptions.map((r) => ({ value: r, label: r }))}
-                      onChange={handleSelectLocationRegion}
+                      ariaLabel="选择该区域主管"
+                      placeholder="请选择该区域主管"
+                      value={locationSupervisor}
+                      options={regionSupervisors.map((name) => ({ value: name, label: name }))}
+                      onChange={setLocationSupervisor}
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11.5px] font-medium text-[var(--min-ink-2)]">
-                      审核区域主管 <span className="text-[var(--min-coral-ink)]">*</span>
-                    </label>
-                    {!locationRegion ? (
-                      <div className="flex h-9 items-center rounded-lg bg-[var(--neutral-3)]/60 px-3 text-[12px] text-[var(--min-ink-3)]">
-                        请先选择左侧所属区域
-                      </div>
-                    ) : regionSupervisors.length === 0 ? (
-                      <div className="flex h-9 items-center rounded-lg bg-[var(--min-coral-soft)] px-3 text-[12px] text-[var(--min-coral-ink)]">
-                        该区域暂未分配区域主管
-                      </div>
-                    ) : regionSupervisors.length === 1 ? (
-                      <div className="flex h-9 items-center justify-between rounded-lg bg-[var(--neutral-3)]/65 px-3 text-[12.5px] font-semibold text-[var(--min-ink)]">
-                        <span>{regionSupervisors[0]}</span>
-                        <span className="text-[11px] font-normal text-[var(--min-ink-3)]">
-                          {locationRegion}主管
-                        </span>
-                      </div>
-                    ) : (
-                      <HandoverSelect
-                        ariaLabel="选择该区域主管"
-                        placeholder="请选择该区域主管"
-                        value={locationSupervisor}
-                        options={regionSupervisors.map((name) => ({ value: name, label: name }))}
-                        onChange={setLocationSupervisor}
-                      />
-                    )}
-                  </div>
+                  )}
                 </div>
 
                 <div>

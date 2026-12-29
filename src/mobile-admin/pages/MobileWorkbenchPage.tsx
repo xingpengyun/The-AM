@@ -92,7 +92,6 @@ const DEPT_ICONS: Record<DepartmentKey, IconName> = {
   shichang: 'megaphone',
   kefu: 'headset',
   peixun: 'graduation',
-  'yunnan-sysops': 'cpu',
   quyu: 'map',
   'yunnan-online': 'globe',
   compliance: 'shield'
@@ -100,7 +99,7 @@ const DEPT_ICONS: Record<DepartmentKey, IconName> = {
 
 const GROUP_MAP: Record<Exclude<GroupFilter, 'all'>, DepartmentKey[]> = {
   build: ['zhaoshang', 'yingjian', 'shichang'],
-  delivery: ['kefu', 'peixun', 'yunnan-sysops'],
+  delivery: ['kefu', 'peixun'],
   ops: ['quyu', 'yunnan-online', 'compliance']
 }
 
@@ -110,7 +109,6 @@ const ALL_DEPTS: DepartmentKey[] = [
   'shichang',
   'kefu',
   'peixun',
-  'yunnan-sysops',
   'quyu',
   'yunnan-online',
   'compliance'

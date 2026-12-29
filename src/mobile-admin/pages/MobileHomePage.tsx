@@ -1,14 +1,48 @@
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
+import LocationReviewModal from '@/components/LocationReviewModal'
 import type { IconName } from '@/data/icons'
+import {
+  canViewAllLocationReviews,
+  canViewLocationReview,
+  useLocationReviews,
+  type LocationReviewItem
+} from '@/data/location-reviews'
+import {
+  markAllNotificationsReadForSession,
+  markCaseNotificationsRead,
+  markNotificationRead,
+  notificationTargetUrl,
+  useNotificationsFor,
+  type AppNotification
+} from '@/data/notifications'
+import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
 import { departmentByKey, departments } from '@/data/org'
-import { usePatrolReports } from '@/data/patrol-reports'
+import {
+  PATROL_CATEGORY_BY_KEY,
+  isSelfCheckReport,
+  usePatrolAccessScope,
+  usePatrolReports
+} from '@/data/patrol-reports'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { useStores } from '@/services/taskRecordStore'
-import { allowedDepartmentsOf, canAccessModule, canAccessStores, getSession } from '@/utils/auth'
+import {
+  allowedDepartmentsOf,
+  canAccessModule,
+  canAccessStores,
+  getSession,
+  isAnyAdmin
+} from '@/utils/auth'
+import MobileGlobalSearchSheet, {
+  type MobileSearchQuickEntry,
+  type MobileSearchTodoStore
+} from '../components/MobileGlobalSearchSheet'
+import MobileMailCenterSheet, {
+  resolveLocationReviewForNotification
+} from '../components/MobileMailCenterSheet'
 
 const MobileStoreGeoCard = lazy(() => import('../components/MobileStoreGeoCard'))
 
@@ -67,13 +101,284 @@ export default function MobileHomePage() {
   const pipelineStores = useStores()
   const storeRecords = useStoresStore()
   const patrolReports = usePatrolReports()
+  const patrolScope = usePatrolAccessScope()
+  const locationReviews = useLocationReviews()
+  const { all: myNotifications, unread: myUnreadNotifications } = useNotificationsFor(session)
   const scope = allowedDepartmentsOf(session)
   const isFullAccess = !scope || scope.length === 0
   const canPatrol = canAccessModule('patrol', session)
   const canAcademy = canAccessModule('course_manage', session)
+  const canTraining = canAccessModule('training', session)
   const canStores = canAccessStores(session)
+  const canManagePerms = isAnyAdmin(session)
+
+  /* 当前账号有权限查看的待办整改门店列表 */
+  const searchTodoStores = useMemo<MobileSearchTodoStore[]>(() => {
+    const list: MobileSearchTodoStore[] = []
+    for (const rep of patrolReports) {
+      const isSelf = isSelfCheckReport(rep)
+      const allowed = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
+      if (!allowed) continue
+      const failedCount = isSelf
+        ? (rep.checklist?.filter((c) => !c.notApplicable && !c.passed).length ?? 0)
+        : (rep.checklist?.filter(
+            (c) =>
+              !c.notApplicable &&
+              (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+          ).length ?? 0)
+      const hasIssue = isSelf
+        ? isSelfCheckHasIssue(rep)
+        : failedCount > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 85)
+      if (!hasIssue) continue
+      list.push({
+        id: rep.id,
+        storeName: rep.storeName,
+        region: rep.region,
+        categoryLabel: isSelf
+          ? rep.selfCheckShift === 'close'
+            ? '周清异常'
+            : '自检异常'
+          : `${PATROL_CATEGORY_BY_KEY[rep.category]?.moduleLabel ?? '巡店'}整改`,
+        failedCount,
+        dateText: rep.patrolDate
+      })
+    }
+    return list.sort((a, b) => b.dateText.localeCompare(a.dateText))
+  }, [patrolReports, patrolScope])
+
+  /* 当前账号拥有的全部功能入口（严格按授权部门与模块过滤） */
+  const searchQuickEntries = useMemo<MobileSearchQuickEntry[]>(() => {
+    const items: MobileSearchQuickEntry[] = [
+      {
+        key: 'nav-workbench',
+        label: '工作台',
+        desc: '全部授权部门与快捷业务',
+        icon: 'grid',
+        to: '/m-admin/workbench',
+        keywords: '工作台 部门 入口'
+      },
+      {
+        key: 'nav-todo',
+        label: '待办事项',
+        desc: `${searchTodoStores.length} 条待整改门店`,
+        icon: 'check',
+        to: '/m-admin/list',
+        keywords: '待办 整改 巡店 自检'
+      }
+    ]
+
+    const allowedDepts = isFullAccess
+      ? departments
+      : departments.filter((d) => scope?.includes(d.key))
+    for (const d of allowedDepts) {
+      items.push({
+        key: `dept-${d.key}`,
+        label: d.short,
+        desc: d.name,
+        icon: 'compass',
+        to: `/dept/${d.key}`,
+        keywords: `${d.short} ${d.name} ${d.key}`
+      })
+    }
+
+    if (canPatrol) {
+      items.push({
+        key: 'mod-patrol',
+        label: '巡店管理',
+        desc: '巡检打分、门店自检与整改',
+        icon: 'shield',
+        to: '/patrol',
+        keywords: '巡店 巡检 督导 评分'
+      })
+    }
+    if (canAcademy) {
+      items.push({
+        key: 'mod-academy',
+        label: '阿蛮学院',
+        desc: '门店课程学习与考试',
+        icon: 'graduation',
+        to: '/course-manage',
+        keywords: '学院 培训 课程 考试'
+      })
+    }
+    if (canTraining) {
+      items.push({
+        key: 'mod-training',
+        label: '加盟商管理',
+        desc: '加盟商与外部门店账号',
+        icon: 'users',
+        to: '/training',
+        keywords: '加盟商 外部 账号'
+      })
+    }
+    if (canStores) {
+      items.push({
+        key: 'mod-stores',
+        label: '全门店管理',
+        desc: '全国门店台账与筹备进度',
+        icon: 'store',
+        to: '/stores',
+        keywords: '门店 台账 营业 筹备'
+      })
+    }
+    if (canManagePerms) {
+      items.push({
+        key: 'mod-perms',
+        label: '人员与权限',
+        desc: '账号开通与负责区域分配',
+        icon: 'user',
+        to: '/settings/permissions',
+        keywords: '人员 权限 账号 区域主管'
+      })
+    }
+    items.push({
+      key: 'nav-profile',
+      label: '个人设置',
+      desc: '主题切换、密码与退出登录',
+      icon: 'settings',
+      to: '/m-admin/profile',
+      keywords: '我的 设置 主题 退出'
+    })
+    return items
+  }, [
+    isFullAccess,
+    scope,
+    canPatrol,
+    canAcademy,
+    canTraining,
+    canStores,
+    canManagePerms,
+    searchTodoStores.length
+  ])
 
   const [metricIdx, setMetricIdx] = useState(0)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [activeLocationReviewFallback, setActiveLocationReviewFallback] =
+    useState<LocationReviewItem | null>(null)
+
+  /* 归属当前登录人的选址审核记录（原始管理员与招商/区域部门主管可见全部，区域主管见分配给自己的） */
+  const myLocationReviews = useMemo(() => {
+    if (!session) return []
+    return locationReviews.filter((item) => canViewLocationReview(item, session))
+  }, [locationReviews, session])
+
+  const activeLocationReview = useMemo(
+    () =>
+      activeLocationReviewFallback
+        ? locationReviews.find((item) => item.id === activeLocationReviewFallback.id) ??
+          activeLocationReviewFallback
+        : null,
+    [locationReviews, activeLocationReviewFallback]
+  )
+
+  /* 优先推送消息：合并待审核选址点位与推送给我的未读通知，按 locationId/caseId 去重 */
+  const priorityPushes = useMemo(() => {
+    type PushCard =
+      | {
+          key: string
+          type: 'location'
+          title: string
+          subtitle: string
+          sender: string
+          time: string
+          badge: string
+          unread: boolean
+          review: LocationReviewItem
+          notificationId?: string
+        }
+      | {
+          key: string
+          type: 'notification'
+          title: string
+          subtitle: string
+          sender: string
+          time: string
+          badge: string
+          unread: boolean
+          notification: AppNotification
+        }
+
+    const cards: PushCard[] = []
+    const seenReviewIds = new Set<string>()
+    const myName = session?.displayName?.trim() ?? ''
+
+    for (const ntf of myUnreadNotifications) {
+      const matchedReview = resolveLocationReviewForNotification(ntf, locationReviews)
+      if (matchedReview) {
+        if (seenReviewIds.has(matchedReview.id)) continue
+        seenReviewIds.add(matchedReview.id)
+        cards.push({
+          key: `loc-${matchedReview.id}`,
+          type: 'location',
+          title: matchedReview.mallName,
+          subtitle:
+            [matchedReview.province, matchedReview.city, matchedReview.address]
+              .filter(Boolean)
+              .join(' · ') || ntf.note || '',
+          sender: matchedReview.submitter || ntf.assignedBy,
+          time: ntf.createdAt,
+          badge: matchedReview.status === 'pending' ? '选址审核' : '选址回复',
+          unread: true,
+          review: matchedReview,
+          notificationId: ntf.id
+        })
+      } else {
+        cards.push({
+          key: `ntf-${ntf.id}`,
+          type: 'notification',
+          title: ntf.customerTitle,
+          subtitle: ntf.note || '',
+          sender: ntf.assignedBy,
+          time: ntf.createdAt,
+          badge: '推送消息',
+          unread: true,
+          notification: ntf
+        })
+      }
+    }
+
+    for (const rev of myLocationReviews) {
+      if (rev.status !== 'pending' || seenReviewIds.has(rev.id)) continue
+      if (!canViewAllLocationReviews(session) && rev.supervisor.trim() !== myName) continue
+      seenReviewIds.add(rev.id)
+      cards.push({
+        key: `loc-${rev.id}`,
+        type: 'location',
+        title: rev.mallName,
+        subtitle: [rev.province, rev.city, rev.address].filter(Boolean).join(' · '),
+        sender: rev.submitter,
+        time: rev.createdAt,
+        badge: '选址审核',
+        unread: true,
+        review: rev
+      })
+    }
+
+    return cards.sort((a, b) => b.time.localeCompare(a.time))
+  }, [myUnreadNotifications, myLocationReviews, locationReviews, session])
+
+  const unreadPushCount = priorityPushes.length
+
+  function formatShortTime(iso: string): string {
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return ''
+    return d.toLocaleString('zh-CN', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  }
+
+  function openLocationReview(review: LocationReviewItem, notificationId?: string): void {
+    if (notificationId) {
+      markNotificationRead(notificationId)
+    } else {
+      markCaseNotificationsRead(review.id)
+    }
+    setActiveLocationReviewFallback(review)
+  }
 
   const today = new Date()
   const dateText = `${today.getMonth() + 1}月${today.getDate()}日 · ${WEEKDAY_NAMES[today.getDay()]}`
@@ -274,14 +579,30 @@ export default function MobileHomePage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="搜索门店"
-            onClick={() => navigate('/m-admin/list')}
+            aria-label="全局搜索"
+            onClick={() => setSearchOpen(true)}
             className={cn(
               'grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90',
               glassCircleBtn
             )}
           >
             <Ico name="search" size={17} />
+          </button>
+          <button
+            type="button"
+            aria-label="消息通知"
+            onClick={() => setInboxOpen(true)}
+            className={cn(
+              'relative grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90',
+              glassCircleBtn
+            )}
+          >
+            <Ico name="bell" size={17} />
+            {unreadPushCount > 0 ? (
+              <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] h-[18px] place-items-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white tabular-nums">
+                {unreadPushCount > 99 ? '99+' : unreadPushCount}
+              </span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -296,6 +617,103 @@ export default function MobileHomePage() {
           </button>
         </div>
       </header>
+
+      {/* 1.5 优先展示：推送给我的消息与选址审核（招商推荐地址直达审批） */}
+      {priorityPushes.length > 0 ? (
+        <section
+          className={cn(
+            'overflow-hidden rounded-[22px] p-3.5',
+            isDark
+              ? 'bg-[#1A1A1D] shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]'
+              : 'bg-[#FFFFFF] shadow-[0_8px_24px_-12px_rgba(24,24,27,0.1)]'
+          )}
+        >
+          <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[13.5px] font-bold tracking-[-0.01em]">
+                推送给我的消息
+              </span>
+              <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-[11px] font-semibold leading-none text-[var(--primary-foreground)] tabular-nums">
+                {priorityPushes.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 text-[12px]">
+              {myUnreadNotifications.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => markAllNotificationsReadForSession(session)}
+                  className={cn(
+                    'font-medium',
+                    isDark ? 'text-white/55 active:text-white' : 'text-[#71717A] active:text-[#18181B]'
+                  )}
+                >
+                  全部已读
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setInboxOpen(true)}
+                className="font-semibold text-[var(--primary)]"
+              >
+                全部
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={cn(
+              'divide-y',
+              isDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]'
+            )}
+          >
+            {priorityPushes.slice(0, 4).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  if (item.type === 'location') {
+                    openLocationReview(item.review, item.notificationId)
+                  } else {
+                    markNotificationRead(item.notification.id)
+                    navigate(notificationTargetUrl(item.notification))
+                  }
+                }}
+                className={cn(
+                  'flex w-full flex-col gap-1.5 py-2.5 text-left transition-colors first:pt-1 last:pb-0.5 active:scale-[0.99]',
+                  isDark ? 'active:bg-white/[0.03]' : 'active:bg-black/[0.02]'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md bg-[var(--min-blue-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
+                    {item.badge}
+                  </span>
+                  <span
+                    className={cn(
+                      'text-[11px] tabular-nums',
+                      isDark ? 'text-white/45' : 'text-[#71717A]'
+                    )}
+                  >
+                    {item.sender} · {formatShortTime(item.time)}
+                  </span>
+                </div>
+                <div className="text-[14.5px] font-semibold leading-snug">
+                  {item.title}
+                </div>
+                {item.subtitle ? (
+                  <div
+                    className={cn(
+                      'line-clamp-2 text-[12.5px] leading-relaxed',
+                      isDark ? 'text-white/60' : 'text-[#52525B]'
+                    )}
+                  >
+                    {item.subtitle}
+                  </div>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* 2. 居中超大核心数字切换器 */}
       <section className="pt-1 text-center">
@@ -596,6 +1014,32 @@ export default function MobileHomePage() {
           ))}
         </div>
       </section>
+
+      {/* 全局快捷搜索抽屉（我的功能 / 待办门店 / 选址消息 / 门店） */}
+      <MobileGlobalSearchSheet
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        stores={storeRecords}
+        todoStores={searchTodoStores}
+        entries={searchQuickEntries}
+        notifications={myNotifications}
+        locationReviews={myLocationReviews}
+        onOpenLocationReview={(rev) => openLocationReview(rev)}
+      />
+
+      {/* 与 PC 端同步的消息中心抽屉（任务 / 通知双栏，选址直开回复不跳转） */}
+      <MobileMailCenterSheet
+        open={inboxOpen}
+        onOpenChange={setInboxOpen}
+        session={session}
+        onOpenLocationReview={(rev, ntfId) => openLocationReview(rev, ntfId)}
+      />
+
+      {/* 选址点位地图查看与回复弹窗 */}
+      <LocationReviewModal
+        item={activeLocationReview}
+        onClose={() => setActiveLocationReviewFallback(null)}
+      />
     </div>
   )
 }

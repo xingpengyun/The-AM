@@ -2,24 +2,27 @@ import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import EyeRobot from '@/components/EyeRobot'
-import LoginFluidShader from '@/components/LoginFluidShader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
+import { isMobileOrTabletViewport } from '@/lib/viewport'
 import { IS_STANDALONE_LEARNER } from '@/api/client'
 import { syncCloudScope } from '@/api/cloud-sync'
 import { initTaskRecords } from '@/services'
 import {
   allowedDepartmentsOf,
   ensureSeeded,
+  formatLockRemaining,
+  getLoginLockRemainingMs,
   login
 } from '@/utils/auth'
 
-/* Vue Bits 官方 HoloMosaic（WebGL2）按需加载，避免进入首屏 chunk */
+/* Vue Bits 官方 HoloMosaic（WebGL2）与深色流体着色器按需加载，移动端不加载 WebGL 避免白屏 */
 const HoloMosaic = lazy(() => import('@/components/HoloMosaic'))
+const LoginFluidShader = lazy(() => import('@/components/LoginFluidShader'))
 
 /* 玻璃卡里的输入框：颜色全部走 Tailwind 令牌，不外露色值 */
 const fieldClass =
@@ -35,6 +38,7 @@ export default function LoginView() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errorText, setErrorText] = useState('')
+  const [lockRemainingMs, setLockRemainingMs] = useState(0)
 
   const initialAccount = new URLSearchParams(location.search).get('account') ?? ''
   const [model, setModel] = useState({
@@ -48,6 +52,24 @@ export default function LoginView() {
     document.title = '云阿蛮 · 登录'
   }, [])
 
+  /* 监听当前输入账号的锁定状态，每秒刷新剩余倒计时，归零后自动解除提示 */
+  useEffect(() => {
+    const syncRemaining = () => {
+      const ms = getLoginLockRemainingMs(model.account)
+      setLockRemainingMs(ms)
+      return ms
+    }
+    const initialMs = syncRemaining()
+    if (initialMs <= 0) return
+    const timer = window.setInterval(() => {
+      if (syncRemaining() <= 0) {
+        window.clearInterval(timer)
+        setErrorText('')
+      }
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [model.account, lockRemainingMs > 0])
+
   useEffect(() => {
     const coarse = window.matchMedia('(hover: none) and (pointer: coarse)').matches
     const probe = document.createElement('canvas')
@@ -59,6 +81,7 @@ export default function LoginView() {
     void syncCloudScope('auth')
       .catch(() => undefined)
       .then(() => ensureSeeded())
+      .catch(() => undefined)
   }, [])
 
   function validate(): boolean {
@@ -76,6 +99,12 @@ export default function LoginView() {
     setErrorText('')
     if (!validate()) return
 
+    const lockedMs = getLoginLockRemainingMs(model.account)
+    if (lockedMs > 0) {
+      setLockRemainingMs(lockedMs)
+      return
+    }
+
     setLoading(true)
     try {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
@@ -83,6 +112,10 @@ export default function LoginView() {
       try {
         session = await login(model.account, model.password, model.remember)
       } catch (firstErr) {
+        /* 已触发锁定则不再重复尝试，直接展示倒计时 */
+        if (getLoginLockRemainingMs(model.account) > 0) {
+          throw firstErr
+        }
         /* 首次失败时拉取一次最新云端账号名录再重试，避免跨设备或刚开通时尚未同步完成 */
         await syncCloudScope(IS_STANDALONE_LEARNER ? 'external' : 'auth').catch(() => undefined)
         if (!IS_STANDALONE_LEARNER) {
@@ -101,7 +134,8 @@ export default function LoginView() {
         await initTaskRecords().catch(() => undefined)
       }
       toast(`欢迎回来，${session.displayName}`, 'success')
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+      const isMobile =
+        isMobileOrTabletViewport() || (typeof window !== 'undefined' && window.innerWidth < 768)
       const queryRedirect = new URLSearchParams(location.search).get('redirect')
       const scope = allowedDepartmentsOf(session)
       const defaultTarget = isMobile
@@ -112,16 +146,28 @@ export default function LoginView() {
       const redirect =
         IS_STANDALONE_LEARNER || session.isExternal
           ? '/course-manage'
-          : isMobile && (!queryRedirect || queryRedirect === '/home' || queryRedirect === '/')
-            ? '/m-admin/home'
+          : isMobile
+            ? queryRedirect && queryRedirect.startsWith('/m-admin')
+              ? queryRedirect
+              : '/m-admin/home'
             : queryRedirect || defaultTarget
       navigate(redirect, { replace: true })
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : '登录失败，请稍后重试')
+      const nextLockMs = getLoginLockRemainingMs(model.account)
+      if (nextLockMs > 0) {
+        setLockRemainingMs(nextLockMs)
+      } else {
+        setErrorText(err instanceof Error ? err.message : '登录失败，请稍后重试')
+      }
     } finally {
       setLoading(false)
     }
   }
+
+  const displayErrorText =
+    lockRemainingMs > 0
+      ? `登录失败次数过多，请 ${formatLockRemaining(lockRemainingMs)} 后再试`
+      : errorText
 
   function forgot(): void {
     toast('演示环境请在代码中重置本地账号，或联系系统管理员', 'info', 2600)
@@ -227,9 +273,9 @@ export default function LoginView() {
               <span className="text-[12px] text-white/40">忘记密码请联系总部</span>
             </div>
 
-            {errorText ? (
-              <div className="rounded-xl bg-rose-500/15 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-rose-300">
-                {errorText}
+            {displayErrorText ? (
+              <div className="rounded-xl bg-rose-500/15 px-3.5 py-2.5 text-[12.5px] leading-relaxed tabular-nums text-rose-300">
+                {displayErrorText}
               </div>
             ) : null}
 
@@ -295,9 +341,11 @@ export default function LoginView() {
           <div className="auth-holo-fallback"></div>
         )}
       </div>
-      ) : (
-        <LoginFluidShader />
-      )}
+      ) : holoReady ? (
+        <Suspense fallback={null}>
+          <LoginFluidShader />
+        </Suspense>
+      ) : null}
 
       {theme !== 'dark' ? <div className="auth-scrim"></div> : null}
 
@@ -441,9 +489,9 @@ export default function LoginView() {
               </button>
             </div>
 
-            {errorText ? (
-              <Alert variant="error" className="mb-3">
-                {errorText}
+            {displayErrorText ? (
+              <Alert variant="error" className="mb-3 tabular-nums">
+                {displayErrorText}
               </Alert>
             ) : null}
 

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import type { Session } from '@/utils/auth'
 
 export interface LocationComment {
   id: string
@@ -101,29 +102,75 @@ export function addLocationReview(
 
 export function addLocationComment(
   id: string,
-  comment: Omit<LocationComment, 'id' | 'createdAt'>
+  comment: Omit<LocationComment, 'id' | 'createdAt'>,
+  fallbackItem?: LocationReviewItem,
+  nextStatus: 'pending' | 'reviewed' = 'reviewed'
 ): LocationReviewItem | null {
   const now = new Date().toISOString()
+  const nextComment: LocationComment = {
+    ...comment,
+    id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: now
+  }
+  const current = readAll()
   let updatedItem: LocationReviewItem | null = null
-  const next = readAll().map((item) => {
+  const next = current.map((item) => {
     if (item.id !== id) return item
-    const nextComment: LocationComment = {
-      ...comment,
-      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: now
-    }
     updatedItem = {
       ...item,
-      status: 'reviewed',
+      status: nextStatus,
       comments: [...item.comments, nextComment],
       updatedAt: now
     }
     return updatedItem
   })
-  if (updatedItem) writeAll(next)
-  return updatedItem
+  if (updatedItem) {
+    writeAll(next)
+    return updatedItem
+  }
+  if (fallbackItem) {
+    const created: LocationReviewItem = {
+      ...fallbackItem,
+      id,
+      status: nextStatus,
+      comments: [...fallbackItem.comments, nextComment],
+      updatedAt: now
+    }
+    writeAll([created, ...current])
+    return created
+  }
+  return null
 }
 
 export function removeLocationReview(id: string): void {
   writeAll(readAll().filter((item) => item.id !== id))
+}
+
+/** 原始管理员及招商/区域部门主管可查看所有选址评估对话 */
+export function canViewAllLocationReviews(
+  session: Pick<Session, 'role' | 'department' | 'departments' | 'quyuRole'> | null
+): boolean {
+  if (!session) return false
+  if (session.role === 'admin') return true
+  if (session.quyuRole === 'gm') return true
+  if (session.role === 'dept_admin') {
+    const depts = session.departments?.length
+      ? session.departments
+      : session.department
+        ? [session.department]
+        : []
+    return depts.includes('quyu') || depts.includes('zhaoshang')
+  }
+  return false
+}
+
+export function canViewLocationReview(
+  item: Pick<LocationReviewItem, 'submitter' | 'supervisor'>,
+  session: Pick<Session, 'displayName' | 'role' | 'department' | 'departments' | 'quyuRole'> | null
+): boolean {
+  if (!session) return false
+  if (canViewAllLocationReviews(session)) return true
+  const myName = session.displayName.trim()
+  if (!myName) return false
+  return item.supervisor.trim() === myName || item.submitter.trim() === myName
 }

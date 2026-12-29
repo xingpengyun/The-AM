@@ -165,10 +165,10 @@ export default function MobileAdminTabBar() {
       <nav
         aria-label="移动端管理主导航"
         className={cn(
-          'fixed inset-x-0 bottom-0 z-40 rounded-t-[28px] backdrop-blur-2xl [-webkit-tap-highlight-color:transparent]',
+          'fixed inset-x-0 bottom-0 z-40 rounded-t-[28px] [-webkit-tap-highlight-color:transparent]',
           isDark
-            ? 'border-t border-white/[0.08] bg-[#0C111E]/88 shadow-[0_-16px_40px_rgba(0,0,0,0.78)]'
-            : 'border-t border-white/90 bg-white/78 shadow-[0_-12px_36px_-12px_rgba(15,23,42,0.12)]'
+            ? 'border-t border-white/[0.08] bg-[#09090b] shadow-[0_-16px_40px_rgba(0,0,0,0.78)]'
+            : 'border-t border-black/[0.05] bg-white shadow-[0_-12px_36px_-12px_rgba(15,23,42,0.10)]'
         )}
         style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
       >

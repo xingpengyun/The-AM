@@ -318,11 +318,22 @@ export function resolveQuyuAccessContext(params: {
     const visibleLanes = regionLanes.length > 0 ? regionLanes : myOwnLanes
     const visibleLaneIds = new Set(visibleLanes.map((l) => l.id))
     const visibleItems = allItems.filter((it) => visibleLaneIds.has(it.trainingStoreId))
-    const visiblePreparingStores = myManagerName
-      ? preparingStores.filter((s) => normalizeName(s.regionalManager) === myManagerName)
-      : preparingStores.filter((s) =>
-          visibleItems.some((it) => it.storeId && it.storeId === s.id)
-        )
+    const myManagerProvs = new Set(
+      [...(myAccount?.managedProvinces ?? []), ...(myManagerAcc?.managedProvinces ?? [])]
+        .map(normalizeProvinceName)
+        .filter(Boolean)
+    )
+    const visiblePreparingStores =
+      myManagerName || myManagerProvs.size > 0
+        ? preparingStores.filter(
+            (s) =>
+              (myManagerName && normalizeName(s.regionalManager) === myManagerName) ||
+              (myManagerProvs.size > 0 &&
+                myManagerProvs.has(normalizeProvinceName(s.province || '')))
+          )
+        : preparingStores.filter((s) =>
+            visibleItems.some((it) => it.storeId && it.storeId === s.id)
+          )
 
     return {
       actualRole,
@@ -379,8 +390,16 @@ export function resolveQuyuAccessContext(params: {
         ? ownedLanes.filter((l) => l.id === filterLaneId)
         : ownedLanes
 
+    const myMgrAcc =
+      findAccountByUsername(accountByUsername, session?.username) ??
+      (managerName ? accountByName.get(managerName) : undefined)
+    const myMgrProvs = new Set(
+      (myMgrAcc?.managedProvinces ?? []).map(normalizeProvinceName).filter(Boolean)
+    )
     const ownedStoreList = preparingStores.filter(
-      (s) => normalizeName(s.regionalManager) === managerName
+      (s) =>
+        normalizeName(s.regionalManager) === managerName ||
+        (myMgrProvs.size > 0 && myMgrProvs.has(normalizeProvinceName(s.province || '')))
     )
     const ownedStoreIds = new Set(ownedStoreList.map((s) => s.id))
     const visibleLaneIds = new Set(visibleLanes.map((l) => l.id))

@@ -89,13 +89,14 @@ export function PatrolInspectFormModal({
   const [storeSignatureDataUrl, setStoreSignatureDataUrl] = useState<string | null>(null)
   const [storeSignedAt, setStoreSignedAt] = useState<string | undefined>(undefined)
   const [sigResetKey, setSigResetKey] = useState(0)
-  const sigSectionRef = useRef<HTMLElement | null>(null)
+  const [sigStepOpen, setSigStepOpen] = useState(false)
 
   useEffect(() => {
     if (open) {
       setStoreSignatureDataUrl(null)
       setStoreSignedAt(undefined)
       setSigResetKey((k) => k + 1)
+      setSigStepOpen(false)
     }
   }, [open, store?.id, category, openingDay])
 
@@ -161,10 +162,14 @@ export function PatrolInspectFormModal({
   const handleSubmit = () => {
     if (!store) return
     if (needsStoreSignature && !storeSignatureDataUrl) {
+      if (!sigStepOpen) {
+        setSigStepOpen(true)
+        return
+      }
       toast('请先由门店店长或老板完成手写签字', 'error')
-      sigSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
+    setSigStepOpen(false)
     const checkInType = resolveCheckInType()
 
     if (category === 'opening') {
@@ -320,7 +325,7 @@ export function PatrolInspectFormModal({
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 36, mass: 0.9 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-[93%] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] bg-[var(--ios-bg,var(--neutral-1))] text-left text-[var(--ios-ink,var(--min-ink))] shadow-[0_-18px_48px_rgba(0,0,0,0.22)]"
+            className="relative flex h-[93%] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] bg-[var(--ios-bg,var(--neutral-1))] text-left text-[var(--ios-ink,var(--min-ink))] shadow-[0_-18px_48px_rgba(0,0,0,0.22)]"
           >
             {/* 顶部拉手 + 吸顶导航头（与页面深浅主题完全同源） */}
             <header className="shrink-0 border-b border-[var(--ios-border,var(--line-soft))] bg-[var(--ios-surface,var(--surface))] px-5 pt-3 pb-4">
@@ -593,49 +598,6 @@ export function PatrolInspectFormModal({
                   </section>
                 </>
               )}
-
-              {/* 督导下店巡检/开业日报提交前：门店店长或老板手写签字确认 */}
-              {needsStoreSignature ? (
-                <section
-                  ref={sigSectionRef}
-                  className="rounded-[22px] bg-[var(--ios-surface)] px-4 py-4"
-                >
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h4 className="text-[13px] font-semibold text-[var(--ios-ink)]">
-                      门店签字确认
-                    </h4>
-                    <div className="inline-flex items-center rounded-full bg-[var(--ios-surface-2)] p-0.5 text-[11.5px] font-medium">
-                      {(['店长', '老板'] as const).map((role) => {
-                        const active = storeSignerRole === role
-                        return (
-                          <button
-                            key={role}
-                            type="button"
-                            onClick={() => setStoreSignerRole(role)}
-                            className={`rounded-full px-3 py-1 transition-all active:scale-95 ${
-                              active
-                                ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
-                                : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
-                            }`}
-                          >
-                            {role}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center">
-                    <SignaturePad
-                      key={sigResetKey}
-                      hint={`请门店${storeSignerRole}在此签字`}
-                      signedLabel={`${storeSignerRole}已签字`}
-                      clearLabel="重写"
-                      onSignatureChange={handleSignatureChange}
-                    />
-                  </div>
-                </section>
-              ) : null}
             </div>
 
             {/* 底部吸底操作栏 */}
@@ -656,10 +618,88 @@ export function PatrolInspectFormModal({
                   onClick={handleSubmit}
                   className="min-h-[46px] rounded-[15px] bg-[var(--ios-lime)] text-[14px] font-semibold text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition-transform active:scale-[0.985]"
                 >
-                  提交巡检报告
+                  {needsStoreSignature && !storeSignatureDataUrl ? '填写完成 · 去签字' : '提交巡检报告'}
                 </button>
               </div>
             </footer>
+
+            {/* 整份巡检表填写完成后再弹出的门店签字确认层 */}
+            <AnimatePresence>
+              {sigStepOpen && needsStoreSignature ? (
+                <motion.div
+                  key="sig-confirm-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={() => setSigStepOpen(false)}
+                  className="absolute inset-0 z-30 flex items-end justify-center bg-black/45 backdrop-blur-[3px]"
+                >
+                  <motion.div
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full rounded-t-[26px] bg-[var(--ios-surface)] px-5 pt-4 shadow-[0_-12px_36px_rgba(0,0,0,0.22)]"
+                    style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 0px))' }}
+                  >
+                    <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h4 className="text-[15px] font-bold text-[var(--ios-ink)]">
+                        门店签字确认
+                      </h4>
+                      <div className="inline-flex items-center rounded-full bg-[var(--ios-surface-2)] p-0.5 text-[11.5px] font-medium">
+                        {(['店长', '老板'] as const).map((role) => {
+                          const active = storeSignerRole === role
+                          return (
+                            <button
+                              key={role}
+                              type="button"
+                              onClick={() => setStoreSignerRole(role)}
+                              className={`rounded-full px-3 py-1 transition-all active:scale-95 ${
+                                active
+                                  ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
+                                  : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
+                              }`}
+                            >
+                              {role}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-center">
+                      <SignaturePad
+                        key={sigResetKey}
+                        hint={`请门店${storeSignerRole}在此签字`}
+                        signedLabel={`${storeSignerRole}已签字`}
+                        clearLabel="重写"
+                        onSignatureChange={handleSignatureChange}
+                      />
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSigStepOpen(false)}
+                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold text-[var(--ios-ink)] transition active:scale-[0.985]"
+                      >
+                        返回检查
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSubmit}
+                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition active:scale-[0.985]"
+                      >
+                        确认签字并提交
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       ) : null}

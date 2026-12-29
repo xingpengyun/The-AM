@@ -47,14 +47,15 @@ const SEEDED_DEMO_USERNAMES = new Set([
   '13800138016'
 ])
 
-/* PBKDF2 参数：迭代次数随记录存储，便于以后无痛升级 */
-const DEFAULT_ITERATIONS = 150_000
+/* PBKDF2 参数：迭代次数随记录存储；无 crypto.subtle 的局域网 HTTP 环境降级为 1000 次避免阻塞手机主线程 */
+const DEFAULT_ITERATIONS =
+  typeof crypto !== 'undefined' && Boolean(crypto.subtle) ? 150_000 : 1_000
 const SALT_BYTES = 16
 const KEY_BITS = 256
 
-/* 登录失败策略：连续 5 次失败锁定 5 分钟 */
+/* 登录失败策略：连续 5 次失败锁定 1 分钟 */
 const MAX_FAILS = 5
-const LOCK_MS = 5 * 60 * 1000
+const LOCK_MS = 60 * 1000
 
 /* 会话有效期：勾选"记住我"7 天，否则 8 小时 */
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000
@@ -206,11 +207,7 @@ export const BUILTIN_TEST_ACCOUNTS: ReadonlyArray<BuiltinTestAccountSpec> = [
   { username: 'ol_mgr', displayName: '朱线上', role: 'dept_admin', department: 'yunnan-online', gender: 'male' },
   { username: 'ol_01', displayName: '秦投流', role: 'staff', department: 'yunnan-online', gender: 'female' },
   { username: 'ol_02', displayName: '高运营', role: 'staff', department: 'yunnan-online', gender: 'male' },
-  // 8. 云南系统运维部（1 管理 + 2 员工）
-  { username: 'op_mgr', displayName: '尤运维', role: 'dept_admin', department: 'yunnan-sysops', gender: 'male' },
-  { username: 'op_01', displayName: '许系统', role: 'staff', department: 'yunnan-sysops', gender: 'male' },
-  { username: 'op_02', displayName: '罗维护', role: 'staff', department: 'yunnan-sysops', gender: 'male' },
-  // 9. 运营中心合规管理部（1 管理 + 2 员工）
+  // 8. 运营中心合规管理部（1 管理 + 2 员工）
   { username: 'hg_mgr', displayName: '何合规', role: 'dept_admin', department: 'compliance', gender: 'female' },
   { username: 'hg_01', displayName: '吕稽核', role: 'staff', department: 'compliance', gender: 'male' },
   { username: 'hg_02', displayName: '邓巡查', role: 'staff', department: 'compliance', gender: 'female' }
@@ -342,10 +339,139 @@ function randomToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/* 纯 JS SHA-256 与 PBKDF2-HMAC-SHA256 降级：兼容手机局域网 HTTP 等无 crypto.subtle 的非安全上下文 */
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+])
+
+function sha256Bytes(data: Uint8Array): Uint8Array {
+  const bitLen = data.length * 8
+  const paddedLen = Math.ceil((data.length + 9) / 64) * 64
+  const padded = new Uint8Array(paddedLen)
+  padded.set(data)
+  padded[data.length] = 0x80
+  const view = new DataView(padded.buffer)
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false)
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false)
+
+  let h0 = 0x6a09e667
+  let h1 = 0xbb67ae85
+  let h2 = 0x3c6ef372
+  let h3 = 0xa54ff53a
+  let h4 = 0x510e527f
+  let h5 = 0x9b05688c
+  let h6 = 0x1f83d9ab
+  let h7 = 0x5be0cd19
+  const w = new Uint32Array(64)
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false)
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3)
+      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10)
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0
+    }
+    let a = h0
+    let b = h1
+    let c = h2
+    let d = h3
+    let e = h4
+    let f = h5
+    let g = h6
+    let h = h7
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))
+      const ch = (e & f) ^ (~e & g)
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))
+      const maj = (a & b) ^ (a & c) ^ (b & c)
+      const temp2 = (S0 + maj) >>> 0
+      h = g
+      g = f
+      f = e
+      e = (d + temp1) >>> 0
+      d = c
+      c = b
+      b = a
+      a = (temp1 + temp2) >>> 0
+    }
+    h0 = (h0 + a) >>> 0
+    h1 = (h1 + b) >>> 0
+    h2 = (h2 + c) >>> 0
+    h3 = (h3 + d) >>> 0
+    h4 = (h4 + e) >>> 0
+    h5 = (h5 + f) >>> 0
+    h6 = (h6 + g) >>> 0
+    h7 = (h7 + h) >>> 0
+  }
+
+  const out = new Uint8Array(32)
+  const outView = new DataView(out.buffer)
+  outView.setUint32(0, h0, false)
+  outView.setUint32(4, h1, false)
+  outView.setUint32(8, h2, false)
+  outView.setUint32(12, h3, false)
+  outView.setUint32(16, h4, false)
+  outView.setUint32(20, h5, false)
+  outView.setUint32(24, h6, false)
+  outView.setUint32(28, h7, false)
+  return out
+}
+
+function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
+  const blockKey = new Uint8Array(64)
+  if (key.length > 64) {
+    blockKey.set(sha256Bytes(key))
+  } else {
+    blockKey.set(key)
+  }
+  const oPad = new Uint8Array(64 + 32)
+  const iPad = new Uint8Array(64 + message.length)
+  for (let i = 0; i < 64; i += 1) {
+    oPad[i] = blockKey[i] ^ 0x5c
+    iPad[i] = blockKey[i] ^ 0x36
+  }
+  iPad.set(message, 64)
+  oPad.set(sha256Bytes(iPad), 64)
+  return sha256Bytes(oPad)
+}
+
+function pbkdf2Sha256Fallback(
+  passwordBytes: Uint8Array,
+  saltBytes: Uint8Array,
+  iterations: number
+): Uint8Array {
+  const saltBlock = new Uint8Array(saltBytes.length + 4)
+  saltBlock.set(saltBytes)
+  saltBlock[saltBytes.length + 3] = 1
+  let u = hmacSha256(passwordBytes, saltBlock)
+  const out = new Uint8Array(u)
+  for (let i = 1; i < iterations; i += 1) {
+    u = hmacSha256(passwordBytes, u)
+    for (let j = 0; j < 32; j += 1) {
+      out[j] ^= u[j]
+    }
+  }
+  return out
+}
+
 /* PBKDF2-SHA256 派生，salt 每个账号独立随机 */
 async function deriveHash(password: string, salt: string, iterations: number): Promise<string> {
   const saltBytes = Uint8Array.from(atob(salt), (c) => c.charCodeAt(0))
-  const baseKey = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, [
+  const passwordBytes = encoder.encode(password)
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    return toBase64(pbkdf2Sha256Fallback(passwordBytes, saltBytes, iterations))
+  }
+  const baseKey = await crypto.subtle.importKey('raw', passwordBytes, 'PBKDF2', false, [
     'deriveBits'
   ])
   const bits = await crypto.subtle.deriveBits(
@@ -601,12 +727,50 @@ export function canAccessModule(mod: AppModuleKey, session?: Session | null): bo
  * - 客服中心（kefu）成员与部门管理员：放行
  * - 外部员工及其他部门：禁止
  */
-export function canAccessStores(session?: Session | null): boolean {
+/* 全周期总览：仅原始管理员与部门主管可查看 */
+export function canAccessOverview(session?: Session | null): boolean {
   const s = session === undefined ? getSession() : session
   if (!s || s.isExternal) return false
-  if (s.role === 'admin') return true
-  const scope = allowedDepartmentsOf(s)
-  return scope === null || scope.includes('kefu')
+  return s.role === 'admin' || s.role === 'dept_admin'
+}
+
+/* 全门店管理：所有内部员工均可进入（页面内按负责省份/地区自动隔离展示） */
+export function canAccessStores(session?: Session | null): boolean {
+  const s = session === undefined ? getSession() : session
+  return Boolean(s && !s.isExternal)
+}
+
+/**
+ * 返回当前账号在「全门店管理」中的地区（省份）可见范围：
+ * - 返回 null 表示不限地区（原始管理员、部门主管、或未绑定管辖省份的账号）；
+ * - 返回 string[] 表示仅可查看这些规范化省份的门店（如区域管理、区域督导）。
+ */
+export function managedProvincesOfSession(session?: Session | null): string[] | null {
+  const s = session === undefined ? getSession() : session
+  if (!s || s.isExternal) return []
+  if (s.role === 'admin' || s.role === 'dept_admin' || s.quyuRole === 'gm') return null
+
+  const account = findAccount(s.username)
+  const ownProvinces = (account?.managedProvinces ?? [])
+    .map(normalizeProvinceName)
+    .filter(Boolean)
+  if (ownProvinces.length > 0) {
+    return Array.from(new Set(ownProvinces))
+  }
+
+  /* 区域督导若未单独配置负责省份，自动继承直属区域管理的负责省份 */
+  const mgrUsername = account?.managerUsername || s.managerUsername
+  if (mgrUsername) {
+    const mgr = findAccount(mgrUsername)
+    const mgrProvinces = (mgr?.managedProvinces ?? [])
+      .map(normalizeProvinceName)
+      .filter(Boolean)
+    if (mgrProvinces.length > 0) {
+      return Array.from(new Set(mgrProvinces))
+    }
+  }
+
+  return null
 }
 
 /**
@@ -1552,9 +1716,26 @@ function resetFailure(username: string): void {
   localStorage.setItem(GUARD_KEY, JSON.stringify(guard))
 }
 
+export function getLoginLockRemainingMs(username: string): number {
+  const key = username.trim().toLowerCase()
+  if (!key) return 0
+  const record = readGuard()[key]
+  if (!record || record.lockedUntil <= Date.now()) return 0
+  return record.lockedUntil - Date.now()
+}
+
+export function formatLockRemaining(ms: number): string {
+  const totalSec = Math.max(1, Math.ceil(ms / 1000))
+  const minutes = Math.floor(totalSec / 60)
+  const seconds = totalSec % 60
+  if (minutes > 0) {
+    return `${minutes} 分 ${String(seconds).padStart(2, '0')} 秒`
+  }
+  return `${seconds} 秒`
+}
+
 function isLocked(username: string): boolean {
-  const record = readGuard()[username.trim().toLowerCase()]
-  return !!record && record.lockedUntil > Date.now()
+  return getLoginLockRemainingMs(username) > 0
 }
 
 function persistSession(session: Session): void {
@@ -1626,7 +1807,8 @@ export async function login(
   if (!name || !password) throw new AuthError('请输入账号和密码')
 
   if (isLocked(name)) {
-    throw new AuthError('登录失败次数过多，请 5 分钟后再试')
+    const remainingMs = getLoginLockRemainingMs(name)
+    throw new AuthError(`登录失败次数过多，请 ${formatLockRemaining(remainingMs)} 后再试`)
   }
 
   const tryExternalStaffLogin = (): Session | null => {
@@ -1853,6 +2035,47 @@ export function clearSession(): void {
 export function logout(): void {
   clearSession()
   setStoredBackendToken(null)
+}
+
+/**
+ * 仅本地开发环境（import.meta.env.DEV）可用：列出全部已开通账号供快速切号（不受当前登录人权限过滤，确保随时能切回管理员）。
+ */
+export function listDevSwitchAccounts(): AccountSummary[] {
+  if (!import.meta.env.DEV) return []
+  const roleOrder: Record<AccountRole, number> = {
+    admin: 0,
+    dept_admin: 1,
+    region_admin: 2,
+    staff: 3
+  }
+  return readAccounts()
+    .filter((a) => a.role === 'admin' || permissionOf(a) === 'active')
+    .map(toSummary)
+    .sort((a, b) => roleOrder[a.role] - roleOrder[b.role])
+}
+
+/**
+ * 仅本地开发环境（import.meta.env.DEV）可用：快速切换已开通测试账号，免去反复退出输密码。
+ * 生产构建自动禁止调用。
+ */
+export function devSwitchAccount(username: string): Session {
+  if (!import.meta.env.DEV) {
+    throw new AuthError('生产环境不支持快速切号')
+  }
+  const account = findAccount(username)
+  if (!account) throw new AuthError('目标账号不存在')
+  if (account.role !== 'admin' && permissionOf(account) !== 'active') {
+    throw new AuthError('目标账号尚未开通')
+  }
+  const now = Date.now()
+  const session = buildSessionFromAccount(account, {
+    token: randomToken(),
+    issuedAt: now,
+    expiresAt: now + SESSION_TTL_REMEMBER_MS,
+    remember: true
+  })
+  persistSession(session)
+  return session
 }
 
 /**

@@ -11,10 +11,14 @@ import { departments, isDepartmentKey } from '@/data/org'
 import {
   allowedDepartmentsOf,
   canAccessModule,
+  canAccessOverview,
   canAccessStores,
+  devSwitchAccount,
   getSession,
   isExternalSession,
-  logout
+  listDevSwitchAccounts,
+  logout,
+  roleLabel
 } from '@/utils/auth'
 import type { DepartmentKey } from '@/types/domain'
 
@@ -80,12 +84,15 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isPatrol = location.pathname.startsWith('/patrol')
   const currentDeptKey = parseDeptKey(location.pathname)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [devSwitchOpen, setDevSwitchOpen] = useState(false)
   const [prismRun, setPrismRun] = useState(0)
   const [appsWarp, setAppsWarp] = useState(false)
   const [hoveredNav, setHoveredNav] = useState<string | null>(null)
   const [hoveredApp, setHoveredApp] = useState<string | null>(null)
   const prevCollapsedRef = useRef(collapsed)
   const userMenuRef = useRef<HTMLDivElement | null>(null)
+  const isDevEnv = import.meta.env.DEV
+  const devAccounts = isDevEnv && userMenuOpen ? listDevSwitchAccounts() : []
 
   useEffect(() => {
     if (prevCollapsedRef.current !== collapsed) {
@@ -119,7 +126,8 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
   const isExternal = isExternalSession(session)
   const scopeList = allowedDepartmentsOf(session)
   const allowedKeys = scopeList ? new Set(scopeList) : null
-  const canSeeGlobal = !isExternal && allowedKeys === null
+  const canSeeHome = !isExternal
+  const canSeeOverview = !isExternal && canAccessOverview(session)
   const canSeeStores = canAccessStores(session)
   const canTraining = !isExternal && canAccessModule('training', session)
   const canCourseManage = isExternal || canAccessModule('course_manage', session)
@@ -184,38 +192,35 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
             <div className="side-group side-group--global">
               <button
                 type="button"
-                disabled={!canSeeGlobal}
-                title={!canSeeGlobal ? '仅原始管理员可查看全局首页' : undefined}
-                className={`side-item${isHome ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+                disabled={!canSeeHome}
+                className={`side-item${isHome ? ' active' : ''}${!canSeeHome ? ' is-disabled' : ''}`}
                 aria-current={isHome ? 'page' : undefined}
-                onMouseEnter={() => canSeeGlobal && setHoveredNav('home')}
-                onClick={() => goTo('/home', isHome, !canSeeGlobal)}
+                onMouseEnter={() => canSeeHome && setHoveredNav('home')}
+                onClick={() => goTo('/home', isHome, !canSeeHome)}
               >
                 {hoveredNav === 'home' && !isHome ? <HoverPill /> : null}
                 {isHome ? <ActivePill /> : null}
                 <Ico name="grid" size={17} weight={isHome ? 'bold' : 'regular'} />
                 <span className="side-item-label">首页看板</span>
-                {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
               <button
                 type="button"
-                disabled={!canSeeGlobal}
-                title={!canSeeGlobal ? '仅原始管理员可查看全周期总览' : undefined}
-                className={`side-item${isOverview ? ' active' : ''}${!canSeeGlobal ? ' is-disabled' : ''}`}
+                disabled={!canSeeOverview}
+                title={!canSeeOverview ? '仅部门主管可查看全周期总览' : undefined}
+                className={`side-item${isOverview ? ' active' : ''}${!canSeeOverview ? ' is-disabled' : ''}`}
                 aria-current={isOverview ? 'page' : undefined}
-                onMouseEnter={() => canSeeGlobal && setHoveredNav('overview')}
-                onClick={() => goTo('/overview', isOverview, !canSeeGlobal)}
+                onMouseEnter={() => canSeeOverview && setHoveredNav('overview')}
+                onClick={() => goTo('/overview', isOverview, !canSeeOverview)}
               >
                 {hoveredNav === 'overview' && !isOverview ? <HoverPill /> : null}
                 {isOverview ? <ActivePill /> : null}
                 <Ico name="layers" size={17} weight={isOverview ? 'bold' : 'regular'} />
                 <span className="side-item-label">全周期总览</span>
-                {!canSeeGlobal ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
+                {!canSeeOverview ? <Ico name="lock" size={12} className="side-item-lock" /> : null}
               </button>
               <button
                 type="button"
                 disabled={!canSeeStores}
-                title={!canSeeStores ? '仅原始管理员或客服中心可查看全门店管理' : undefined}
                 className={`side-item${isStores ? ' active' : ''}${!canSeeStores ? ' is-disabled' : ''}`}
                 aria-current={isStores ? 'page' : undefined}
                 onMouseEnter={() => canSeeStores && setHoveredNav('stores')}
@@ -366,6 +371,61 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                       <Ico name="users" size={14} className="shrink-0 text-[var(--text-muted)]" />
                       <span>人员权限</span>
                     </button>
+                  ) : null}
+                  {isDevEnv && devAccounts.length > 1 ? (
+                    <div className="my-1">
+                      <button
+                        type="button"
+                        onClick={() => setDevSwitchOpen((v) => !v)}
+                        className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--primary)] transition hover:bg-[var(--bg-surface-hover)]"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Ico name="users" size={14} className="shrink-0" />
+                          <span>快速切号</span>
+                        </span>
+                        <span className="text-[10px] opacity-70">
+                          {devSwitchOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {devSwitchOpen ? (
+                        <div className="mt-1 max-h-[210px] space-y-0.5 overflow-y-auto rounded-lg bg-[var(--neutral-3)]/55 p-1">
+                          {devAccounts.map((acc) => {
+                            const isCurrent = acc.username === session?.username
+                            return (
+                              <button
+                                key={acc.username}
+                                type="button"
+                                disabled={isCurrent}
+                                onClick={() => {
+                                  try {
+                                    const next = devSwitchAccount(acc.username)
+                                    setUserMenuOpen(false)
+                                    setDevSwitchOpen(false)
+                                    toast(`已切换为 ${next.displayName}`, 'success')
+                                    window.location.href = '/home'
+                                  } catch (err) {
+                                    toast(
+                                      err instanceof Error ? err.message : '切号失败',
+                                      'warning'
+                                    )
+                                  }
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition ${
+                                  isCurrent
+                                    ? 'bg-[var(--primary)]/12 font-semibold text-[var(--primary)]'
+                                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                                }`}
+                              >
+                                <span className="truncate">{acc.displayName}</span>
+                                <span className="shrink-0 text-[10.5px] text-[var(--text-muted)]">
+                                  {roleLabel(acc.role)}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
                   ) : null}
                   <div className="my-1 h-px bg-[var(--sb-border)]" />
                 </>

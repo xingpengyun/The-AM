@@ -349,23 +349,6 @@ export function resolveCourseMediaUrl(course: Pick<CoursewareItem, 'id' | 'media
   return course.mediaUrl
 }
 
-const initialCategories: CourseCategory[] = [
-  { id: 'cat-store-skills', name: '门店技巧管理', tone: 'blue' },
-  { id: 'cat-online-ops', name: '线上运营', tone: 'mint' },
-  { id: 'cat-front-sop', name: '前厅操作标准sop', tone: 'lavender' },
-  { id: 'cat-product-sop', name: '产品制作标准sop', tone: 'coral' },
-  { id: 'cat-food-safety', name: '食品安全与门店安全', tone: 'lemon' },
-  { id: 'cat-law-study', name: '法律法规学习', tone: 'blue' },
-  { id: 'cat-equip-maint', name: '设备维护保养', tone: 'mint' },
-  { id: 'cat-direct-soc', name: '阿蛮直营SOC', tone: 'lavender' },
-  { id: 'cat-beef-thaw', name: '冷冻牛肉片缓化SOP', tone: 'coral' },
-  { id: 'cat-takeout-launch', name: '外卖上线标准及流程', tone: 'lemon' },
-  { id: 'cat-online-training', name: '线上专项培训', tone: 'blue' },
-  { id: 'cat-takeout-pack', name: '外卖打包流程SOP', tone: 'mint' }
-]
-
-const initialCourses: CoursewareItem[] = []
-
 function formatNow(): string {
   const d = new Date()
   const p = (n: number) => String(n).padStart(2, '0')
@@ -374,9 +357,9 @@ function formatNow(): string {
 
 function defaultState(): CourseManageState {
   return {
-    categories: initialCategories,
-    courses: initialCourses,
-    lastSavedAt: '2026-12-03 16:20'
+    categories: [],
+    courses: [],
+    lastSavedAt: ''
   }
 }
 
