@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
 import {
   canViewAllLocationReviews,
@@ -20,8 +19,11 @@ import {
   usePatrolMailState,
   type AppNotification
 } from '@/data/notifications'
+import {
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks
+} from '@/data/patrol-rectify'
 import { isSelfCheckReport, usePatrolAccessScope, usePatrolReports } from '@/data/patrol-reports'
-import { SPRING_PILL } from '@/lib/motion'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -127,7 +129,12 @@ export default function MobileMailCenterSheet({
   const patrolMailState = usePatrolMailState()
   const locationReviews = useLocationReviews()
   const patrolReports = usePatrolReports()
+  const patrolRectifyTasks = usePatrolRectifyTasks()
   const patrolScope = usePatrolAccessScope()
+  const rectifyByReportId = useMemo(
+    () => new Map(patrolRectifyTasks.map((t) => [t.reportId, t])),
+    [patrolRectifyTasks]
+  )
 
   const { pendingItems, processedItems } = useMemo(() => {
     const list: MobileMailRow[] = []
@@ -227,6 +234,11 @@ export default function MobileMailCenterSheet({
         if (deletedPatrolSet.has(pid)) continue
         const timeIso = rep.submittedAt || rep.patrolDate
         const shiftLabel = rep.selfCheckShift === 'close' ? '周清' : '自检表'
+        const wf = rectifyByReportId.get(rep.id)
+        const eff = wf ? getEffectiveRectifyStatus(wf) : null
+        const autoClosed = isSelf
+          ? Boolean(rep.supervisorConfirmedAt)
+          : eff === 'approved' || eff === 'audit_dismissed'
         list.push({
           id: pid,
           source: 'patrol',
@@ -239,7 +251,7 @@ export default function MobileMailCenterSheet({
           sender: isSelf ? `门店自检 · ${rep.inspectorName || rep.storeName}` : `督导 · ${rep.inspectorName}`,
           timeIso,
           timeLabel: formatShortTime(timeIso),
-          processed: Boolean(patrolMailState.processedAt[pid]),
+          processed: Boolean(patrolMailState.processedAt[pid]) || autoClosed,
           tag: isSelf ? '自检异常' : '巡检异常',
           targetUrl: `/m-admin/list?q=${encodeURIComponent(rep.storeName)}`
         })
@@ -247,11 +259,19 @@ export default function MobileMailCenterSheet({
     }
 
     const sorted = list.sort((a, b) => b.timeIso.localeCompare(a.timeIso))
+    const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000
+    const processedRecent = sorted
+      .filter((i) => {
+        if (!i.processed) return false
+        const ts = Date.parse(i.timeIso.replace(' ', 'T'))
+        return Number.isNaN(ts) || ts >= cutoffMs
+      })
+      .slice(0, 30)
     return {
       pendingItems: sorted.filter((i) => !i.processed),
-      processedItems: sorted.filter((i) => i.processed)
+      processedItems: processedRecent
     }
-  }, [myNotices, locationReviews, patrolReports, patrolMailState, patrolScope, session])
+  }, [myNotices, locationReviews, patrolReports, patrolMailState, patrolScope, rectifyByReportId, session])
 
   const activeList = statusTab === 'pending' ? pendingItems : processedItems
 
@@ -310,10 +330,18 @@ export default function MobileMailCenterSheet({
         <div className="flex items-center justify-between gap-3">
           <div
             className={cn(
-              'grid flex-1 grid-cols-2 gap-1 rounded-xl p-1',
+              'relative grid flex-1 grid-cols-2 rounded-xl p-1',
               isDark ? 'bg-[#242428]' : 'bg-[#EBECEF]'
             )}
           >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 'calc((100% - 8px) / 2)',
+                transform: `translate3d(${statusTab === 'processed' ? '100%' : '0%'}, 0, 0)`
+              }}
+              className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-[var(--primary)] shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            />
             {(
               [
                 { key: 'pending', label: '未处理', count: pendingItems.length },
@@ -327,7 +355,7 @@ export default function MobileMailCenterSheet({
                   type="button"
                   onClick={() => setStatusTab(tab.key)}
                   className={cn(
-                    'relative rounded-lg py-2 text-center text-[13px] font-semibold transition-colors',
+                    'relative z-10 rounded-lg py-2 text-center text-[13px] font-semibold transition-colors',
                     active
                       ? 'text-[var(--primary-foreground)]'
                       : isDark
@@ -335,14 +363,7 @@ export default function MobileMailCenterSheet({
                         : 'text-[#52525B]'
                   )}
                 >
-                  {active ? (
-                    <motion.span
-                      layoutId="mobile-mail-status-pill"
-                      transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-lg bg-[var(--primary)] shadow-xs"
-                    />
-                  ) : null}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
                     {tab.label}
                     {tab.count > 0 ? (
                       <span

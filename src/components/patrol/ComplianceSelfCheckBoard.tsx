@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { PatrolDeleteConfirmModal } from '@/components/patrol/PatrolDeleteConfirmModal'
 import { AnimatePresence, motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import { buildSelfCheckChecklistFromConfig } from '@/data/patrol-config'
 import {
   confirmSelfCheckReport,
   deletePatrolReport,
+  isSelfCheckArchivedNextDay,
   isSelfCheckReport,
+  localTodayIso,
   usePatrolAccessScope,
   usePatrolReports,
   type PatrolChecklistItem,
@@ -65,13 +68,11 @@ export function useScopedSelfCheckCounts() {
 
 export function ComplianceSelfCheckBoard({
   filter = 'all',
-  showStatusFilter = false,
   headerRight,
   scopeOverride,
   rightPanel
 }: {
   filter?: SelfCheckFilterKey
-  showStatusFilter?: boolean
   headerRight?: ReactNode
   scopeOverride?: {
     label: string
@@ -84,17 +85,19 @@ export function ComplianceSelfCheckBoard({
   const allReports = usePatrolReports()
   const [searchQuery, setSearchQuery] = useState('')
   const [shiftFilter, setShiftFilter] = useState<SelfCheckShiftFilterKey>('all')
-  const [localStatusFilter, setLocalStatusFilter] = useState<SelfCheckFilterKey>('all')
+  const [dataMode, setDataMode] = useState<'active' | 'all'>('active')
   const [currentPage, setCurrentPage] = useState(1)
   const PAGE_SIZE = 10
   const [viewingReport, setViewingReport] = useState<PatrolReportRecord | null>(null)
+  const [pendingDeleteReport, setPendingDeleteReport] = useState<PatrolReportRecord | null>(null)
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
 
-  const effectiveFilter = showStatusFilter ? localStatusFilter : filter
+  const effectiveFilter = filter
+  const todayIso = useMemo(() => localTodayIso(), [])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [effectiveFilter, shiftFilter, searchQuery])
+  }, [effectiveFilter, shiftFilter, dataMode, searchQuery])
 
   useEffect(() => {
     if (!viewingReport && !lightboxPhoto) return
@@ -113,9 +116,15 @@ export function ComplianceSelfCheckBoard({
     return allReports.filter((r) => isSelfCheckReport(r) && matcher(r))
   }, [allReports, scope, scopeOverride])
 
+  const activeSelfCheckReports = useMemo(
+    () => selfCheckReports.filter((r) => !isSelfCheckArchivedNextDay(r, todayIso)),
+    [selfCheckReports, todayIso]
+  )
+
   const visibleReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return selfCheckReports.filter((rep) => {
+    const sourceReports = dataMode === 'all' ? selfCheckReports : activeSelfCheckReports
+    return sourceReports.filter((rep) => {
       const hasIssue = isSelfCheckHasIssue(rep)
       if (effectiveFilter === 'passed' && hasIssue) return false
       if (effectiveFilter === 'issues' && !hasIssue) return false
@@ -129,12 +138,19 @@ export function ComplianceSelfCheckBoard({
         rep.summary.toLowerCase().includes(q)
       )
     })
-  }, [selfCheckReports, effectiveFilter, shiftFilter, searchQuery])
+  }, [selfCheckReports, activeSelfCheckReports, dataMode, effectiveFilter, shiftFilter, searchQuery])
 
   const handleDelete = (rep: PatrolReportRecord) => {
-    deletePatrolReport(rep.id)
-    if (viewingReport?.id === rep.id) setViewingReport(null)
-    toast(`已删除「${rep.storeName}」自检记录`, 'info')
+    setPendingDeleteReport(rep)
+  }
+
+  const confirmDeleteSelfCheck = () => {
+    if (!pendingDeleteReport) return
+    const target = pendingDeleteReport
+    setPendingDeleteReport(null)
+    deletePatrolReport(target.id)
+    if (viewingReport?.id === target.id) setViewingReport(null)
+    toast(`已删除「${target.storeName}」自检记录`, 'info')
   }
 
   const filterTitle =
@@ -155,7 +171,7 @@ export function ComplianceSelfCheckBoard({
           exit="exit"
           transition={BACKDROP_TRANSITION}
           onClick={() => setViewingReport(null)}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
         >
           <motion.div
             key="selfcheck-detail-panel"
@@ -168,9 +184,9 @@ export function ComplianceSelfCheckBoard({
             role="dialog"
             aria-modal="true"
             aria-label={`${viewingReport.storeName}门店自检详情`}
-            className="flex max-h-[84vh] w-full max-w-[660px] flex-col overflow-hidden rounded-[22px] bg-[var(--surface)] shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28)] dark:bg-[#1a1a1d] dark:shadow-[0_24px_64px_-16px_rgba(0,0,0,0.75)]"
+            className="flex max-h-[90vh] w-full max-w-[660px] flex-col overflow-hidden rounded-t-[24px] bg-[var(--surface)] shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28)] sm:max-h-[84vh] sm:rounded-[22px] dark:bg-[#1a1a1d] dark:shadow-[0_24px_64px_-16px_rgba(0,0,0,0.75)]"
           >
-            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--line-soft)] px-6 pt-5 pb-3.5">
+            <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--line-soft)] px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-3.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h3 className="truncate text-[16px] font-bold text-[var(--min-ink)]">
@@ -204,7 +220,7 @@ export function ComplianceSelfCheckBoard({
               </button>
             </header>
 
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
               {(() => {
                 const detailChecklist = resolveDisplayChecklist(viewingReport)
                 const shiftLabel =
@@ -255,22 +271,14 @@ export function ComplianceSelfCheckBoard({
                             key={item.id}
                             className="space-y-2 py-2.5 text-[12.5px]"
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium text-[var(--min-ink)]">
-                                  <span className="mr-1.5 font-mono text-[11px] tabular-nums text-[var(--min-ink-3)]">
-                                    {String(idx + 1).padStart(2, '0')}
-                                  </span>
-                                  <span className="mr-1.5 text-[11px] font-semibold text-[var(--min-ink-3)]">
-                                    [{item.group}]
-                                  </span>
-                                  {item.title}
-                                </div>
-                                {item.note ? (
-                                  <p className="mt-0.5 pl-6 text-[12px] text-[var(--min-coral-ink)]">
-                                    说明：{item.note}
-                                  </p>
-                                ) : null}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--min-ink-3)]">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span className="truncate text-[11.5px] font-semibold text-[var(--min-ink-3)]">
+                                  {item.group}
+                                </span>
                               </div>
                               {item.notApplicable ? (
                                 <span className="shrink-0 rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-ink-3)]">
@@ -300,8 +308,16 @@ export function ComplianceSelfCheckBoard({
                                 </span>
                               )}
                             </div>
+                            <p className="whitespace-pre-line text-[13px] leading-[1.55] font-medium text-[var(--min-ink)]">
+                              {item.title}
+                            </p>
+                            {item.note ? (
+                              <p className="text-[12px] text-[var(--min-coral-ink)]">
+                                说明：{item.note}
+                              </p>
+                            ) : null}
                             {item.photos && item.photos.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-2 pl-6">
+                              <div className="flex flex-wrap items-center gap-2">
                                 {item.photos.map((src, pIdx) => (
                                   <button
                                     key={pIdx}
@@ -328,39 +344,51 @@ export function ComplianceSelfCheckBoard({
 
               {viewingReport.issues ? (
                 <div className="space-y-1 border-t border-[var(--line-soft)] pt-3">
-                  <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">异常与整改说明</h4>
+                  <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">自检备注</h4>
                   <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[var(--min-ink)]">
                     {viewingReport.issues}
                   </p>
                 </div>
               ) : null}
 
-              {viewingReport.photos.length > 0 ? (
-                <div className="space-y-2 border-t border-[var(--line-soft)] pt-3">
-                  <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">
-                    自检现场照片（{viewingReport.photos.length}）
-                  </h4>
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {viewingReport.photos.map((src, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setLightboxPhoto(src)}
-                        className="group relative aspect-square overflow-hidden rounded-xl"
-                      >
-                        <img
-                          src={src}
-                          alt={`自检照片 ${idx + 1}`}
-                          className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
-                        />
-                      </button>
-                    ))}
+              {(() => {
+                const checklistPhotoSet = new Set(
+                  (viewingReport.checklist ?? []).flatMap((c) => c.photos ?? [])
+                )
+                const extraPhotos = viewingReport.photos.filter(
+                  (src) => !checklistPhotoSet.has(src)
+                )
+                if (extraPhotos.length === 0) return null
+                return (
+                  <div className="space-y-2 border-t border-[var(--line-soft)] pt-3">
+                    <h4 className="text-[12px] font-bold text-[var(--min-ink-2)]">
+                      其他现场附件（{extraPhotos.length}）
+                    </h4>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {extraPhotos.map((src, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setLightboxPhoto(src)}
+                          className="group relative aspect-square overflow-hidden rounded-xl"
+                        >
+                          <img
+                            src={src}
+                            alt={`自检照片 ${idx + 1}`}
+                            className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                          />
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                )
+              })()}
             </div>
 
-            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] px-6 py-3">
+            <footer
+              className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] px-4 pt-3 sm:px-6 sm:py-3"
+              style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
+            >
               <div>
                 {scope.canApproveBypass ? (
                   <button
@@ -429,18 +457,47 @@ export function ComplianceSelfCheckBoard({
           }
         >
           <div className="space-y-4">
-            <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+            <header className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[16px] font-bold text-[var(--min-ink)]">{filterTitle}</h2>
-            <span className="rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-3)] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--min-ink-2)]">
               {visibleReports.length} 份
             </span>
-            <span className="rounded-full bg-[var(--primary)]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--primary)]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary)]">
               {effectiveScopeLabel}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* 当前 / 全部数据切换（已确认次日自动归入全部数据） */}
+            <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
+              {(
+                [
+                  { key: 'active', label: '当前' },
+                  {
+                    key: 'all',
+                    label:
+                      selfCheckReports.length > activeSelfCheckReports.length
+                        ? `全部数据 ${selfCheckReports.length}`
+                        : '全部数据'
+                  }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setDataMode(opt.key)}
+                  className={`rounded-full px-2.5 py-1 tabular-nums transition ${
+                    dataMode === opt.key
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             {/* 自检表 / 周清筛选 */}
             <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
               {(
@@ -465,32 +522,7 @@ export function ComplianceSelfCheckBoard({
               ))}
             </div>
 
-            {showStatusFilter ? (
-              <div className="inline-flex items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold dark:bg-[#242428]">
-                {(
-                  [
-                    { key: 'all', label: '全部状态' },
-                    { key: 'passed', label: '合格' },
-                    { key: 'issues', label: '待整改' }
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setLocalStatusFilter(opt.key)}
-                    className={`rounded-full px-2.5 py-1 transition ${
-                      localStatusFilter === opt.key
-                        ? 'bg-[var(--surface)] text-[var(--min-ink)] shadow-xs dark:bg-[#1a1a1d]'
-                        : 'text-[var(--min-ink-2)] hover:text-[var(--min-ink)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="relative w-[200px]">
+            <div className="relative w-full sm:w-[210px]">
               <Ico
                 name="search"
                 size={13}
@@ -501,7 +533,7 @@ export function ComplianceSelfCheckBoard({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索门店、区域或提交人…"
-                className="h-8.5 w-full rounded-full border border-[var(--neutral-7)] bg-transparent pr-7 pl-8 text-[12px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none"
+                className="h-9 w-full rounded-xl bg-[var(--neutral-1)] pr-7 pl-8 text-[12.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/25 sm:h-8.5 sm:rounded-full sm:text-[12px] dark:bg-white/[0.06]"
               />
               {searchQuery ? (
                 <button
@@ -520,6 +552,15 @@ export function ComplianceSelfCheckBoard({
         {visibleReports.length === 0 ? (
           <div className="rounded-2xl bg-[var(--neutral-2)] py-14 text-center shadow-[var(--shadow-sm)]">
             <p className="text-[13.5px] font-semibold text-[var(--min-ink)]">暂无门店自检记录</p>
+            {dataMode === 'active' && selfCheckReports.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setDataMode('all')}
+                className="mt-3 inline-flex h-8 items-center rounded-full bg-[var(--primary)]/12 px-4 text-[12px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/20 active:scale-95"
+              >
+                查看全部数据（{selfCheckReports.length}）
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -537,37 +578,50 @@ export function ComplianceSelfCheckBoard({
                   onClick={() => setViewingReport(rep)}
                   className="group cursor-pointer rounded-2xl bg-[var(--neutral-2)] px-4 py-3.5 shadow-[var(--shadow-sm)] transition hover:shadow-md"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-[14px] font-bold text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)]">
-                          {rep.storeName}
-                        </h3>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            rep.selfCheckShift === 'close'
-                              ? 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]'
-                              : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
-                          }`}
-                        >
-                          {shiftLabel}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            hasIssue
-                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                              : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                          }`}
-                        >
-                          {hasIssue ? '待整改' : '全项合格'}
-                        </span>
-                        {rep.region && rep.region !== '门店自检' ? (
-                          <span className="text-[11.5px] text-[var(--min-ink-3)]">
-                            {rep.region}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                          <h3 className="truncate text-[14.5px] font-bold text-[var(--min-ink)] transition-colors group-hover:text-[var(--primary)] sm:text-[14px]">
+                            {rep.storeName}
+                          </h3>
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                              rep.selfCheckShift === 'close'
+                                ? 'bg-[var(--min-lavender-soft)] text-[var(--min-lavender-ink)]'
+                                : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                            }`}
+                          >
+                            {shiftLabel}
+                          </span>
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                              hasIssue
+                                ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                            }`}
+                          >
+                            {hasIssue ? '有异常' : '全项合格'}
+                          </span>
+                          {rep.region && rep.region !== '门店自检' ? (
+                            <span className="text-[11.5px] text-[var(--min-ink-3)]">
+                              {rep.region}
+                            </span>
+                          ) : null}
+                        </div>
+                        {rep.score !== undefined ? (
+                          <span
+                            className={`shrink-0 whitespace-nowrap font-mono text-[14px] font-bold tabular-nums sm:hidden ${
+                              hasIssue
+                                ? 'text-[var(--min-coral-ink)]'
+                                : 'text-[var(--min-mint-ink)]'
+                            }`}
+                          >
+                            {rep.score} 分
                           </span>
                         ) : null}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--min-ink-3)]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--min-ink-3)]">
                         <span>提交人：{rep.inspectorName}</span>
                         <span>日期：{rep.patrolDate}</span>
                         <span>提交时间：{rep.submittedAt}</span>
@@ -579,9 +633,9 @@ export function ComplianceSelfCheckBoard({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center justify-between gap-2.5 border-t border-[var(--line-soft)] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
                       {rep.supervisorConfirmedAt ? (
-                        <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)]">
                           督导已确认
                         </span>
                       ) : (
@@ -596,14 +650,14 @@ export function ComplianceSelfCheckBoard({
                             )
                             toast(`已确认「${rep.storeName}」本次自检`, 'success')
                           }}
-                          className="rounded-full bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-95"
+                          className="inline-flex min-h-[34px] shrink-0 items-center rounded-full bg-[var(--primary)] px-3 text-[11.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-95 sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-[11px]"
                         >
                           督导确认
                         </button>
                       )}
                       {rep.score !== undefined ? (
                         <span
-                          className={`font-mono text-[14px] font-bold tabular-nums ${
+                          className={`hidden font-mono text-[14px] font-bold tabular-nums sm:inline ${
                             hasIssue
                               ? 'text-[var(--min-coral-ink)]'
                               : 'text-[var(--min-mint-ink)]'
@@ -739,6 +793,18 @@ export function ComplianceSelfCheckBoard({
         : null}
 
       {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null}
+
+      <PatrolDeleteConfirmModal
+        open={Boolean(pendingDeleteReport)}
+        title="确认删除自检记录？"
+        description={
+          pendingDeleteReport
+            ? `删除「${pendingDeleteReport.storeName}」（${pendingDeleteReport.patrolDate}）的自检记录后无法恢复。`
+            : ''
+        }
+        onCancel={() => setPendingDeleteReport(null)}
+        onConfirm={confirmDeleteSelfCheck}
+      />
     </>
   )
 }

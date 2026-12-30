@@ -12,6 +12,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import {
   devSwitchAccount,
+  canViewOperationLogs,
   getSession,
   isAnyAdmin,
   listDevSwitchAccounts,
@@ -42,6 +43,7 @@ export default function MobileProfilePage() {
   const themePref = useWorkspaceThemePreference()
   const session = getSession()
   const showPermissions = isAnyAdmin(session)
+  const showOperationLogs = canViewOperationLogs(session)
 
   const [themeSheetOpen, setThemeSheetOpen] = useState(false)
   const [switchSheetOpen, setSwitchSheetOpen] = useState(false)
@@ -151,6 +153,30 @@ export default function MobileProfilePage() {
                   <Ico name="shield" size={17} />
                 </span>
                 <span className="text-[14.5px] font-semibold">人员与权限</span>
+              </span>
+              <Ico name="chevron-right" size={15} className={isDark ? 'text-white/40' : 'text-[#6E6A7C]'} />
+            </button>
+          ) : null}
+
+          {showOperationLogs ? (
+            <button
+              type="button"
+              onClick={() => navigate('/settings/logs')}
+              className={cn(
+                'flex min-h-[58px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors',
+                isDark ? 'active:bg-white/[0.04]' : 'active:bg-black/[0.025]'
+              )}
+            >
+              <span className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    'grid h-9 w-9 place-items-center rounded-[11px]',
+                    isDark ? 'bg-[#637BFF]/20 text-[#9BB0FF]' : 'bg-[#EEF2FF] text-[#4F46E5]'
+                  )}
+                >
+                  <Ico name="history" size={17} />
+                </span>
+                <span className="text-[14.5px] font-semibold">操作日志</span>
               </span>
               <Ico name="chevron-right" size={15} className={isDark ? 'text-white/40' : 'text-[#6E6A7C]'} />
             </button>

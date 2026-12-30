@@ -2169,51 +2169,55 @@
 
 /* ══ BudgetDonut 紧凑双列精致模式 ══════════════════════════════════════════════ */
 .bdg.is-compact {
-  padding: 12px 11px;
-  border-radius: 18px;
+  padding: 10px 10px;
+  border-radius: 16px;
+}
+
+.bdg.is-compact .bdg-head {
+  gap: 4px;
 }
 
 .bdg.is-compact .bdg-title {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 11.5px;
+  line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .bdg.is-compact .bdg-seg {
-  height: 24px;
+  height: 22px;
   padding: 1.5px;
   border-radius: 7px;
 }
 
 .bdg.is-compact .bdg-seg-opt {
-  min-width: 28px;
-  padding: 0 6px;
-  font-size: 10px;
+  min-width: 24px;
+  padding: 0 5px;
+  font-size: 9.5px;
   border-radius: 5.5px;
 }
 
 .bdg.is-compact .bdg-plot {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .bdg.is-compact .bdg-fig {
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 13.5px;
+  line-height: 18px;
 }
 
 .bdg.is-compact .bdg-keys {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 2px;
-  margin-top: 8px;
+  gap: 1px;
+  margin-top: 4px;
 }
 
 .bdg.is-compact .bdg-key {
   width: 100%;
-  height: 22px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 4px;
   justify-content: space-between;
   font-size: 10.5px;
 }
@@ -2230,4 +2234,27 @@
   width: 6px;
   height: 6px;
   flex-shrink: 0;
+}
+
+/* 巡检 / 门店自检提交校验未通过项高亮（必须高权重覆盖 .ios-card 及皮肤背景/阴影） */
+.patrol-item-highlight,
+.ios-card.patrol-item-highlight,
+.ios-preview-frame .ios-card.patrol-item-highlight,
+.ios-preview-frame[data-ios-skin] .ios-card.patrol-item-highlight,
+[data-window-theme] .ios-card.patrol-item-highlight,
+[data-theme^='window-'] .ios-card.patrol-item-highlight {
+  background: color-mix(in srgb, #f43f5e 11%, var(--ios-surface, #ffffff)) !important;
+  border-color: #f43f5e !important;
+  box-shadow:
+    0 0 0 2.5px #f43f5e,
+    0 12px 28px -8px rgba(244, 63, 94, 0.34) !important;
+  scroll-margin-top: 96px;
+  scroll-margin-bottom: 96px;
+}
+
+.patrol-item-highlight-inline {
+  background: color-mix(in srgb, #f43f5e 10%, transparent) !important;
+  box-shadow: 0 0 0 2px #f43f5e !important;
+  scroll-margin-top: 96px;
+  scroll-margin-bottom: 96px;
 }

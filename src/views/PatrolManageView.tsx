@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
@@ -10,20 +10,24 @@ import {
 } from '@/components/patrol/OpeningConfigEditor'
 import { OpportunitiesConfigEditor } from '@/components/patrol/OpportunitiesConfigEditor'
 import { OverdueAuditPanel } from '@/components/patrol/OverdueAuditPanel'
-import { SelfCheckConfigEditor } from '@/components/patrol/SelfCheckConfigEditor'
 import { SpecialDishDispatchEditor } from '@/components/patrol/SpecialDishDispatchEditor'
 import { StoreChecklistConfigEditor } from '@/components/patrol/StoreChecklistConfigEditor'
 import {
   getEffectiveRectifyStatus,
   usePatrolRectifyTasks
 } from '@/data/patrol-rectify'
+import { recordOperationLog } from '@/data/operation-logs'
 import {
-  DEFAULT_SELF_CHECK_SUB_CATEGORIES,
+  DEFAULT_OFFLINE_MAJOR_CATEGORIES,
+  DEFAULT_ONLINE_MAJOR_CATEGORIES,
+  DEFAULT_OPENING_MAJOR_CATEGORIES,
+  DEFAULT_OPENING_SUB_CATEGORIES,
+  DEFAULT_OPPORTUNITY_MAJOR_CATEGORIES,
+  DEFAULT_SELF_CHECK_MAJOR_CATEGORIES,
   resetPatrolConfig,
   savePatrolConfig,
   usePatrolConfig,
   type OpeningCheckTemplateItem,
-  type OpeningSectionKey,
   type PatrolConfigState
 } from '@/data/patrol-config'
 import { SPRING_PILL } from '@/lib/motion'
@@ -43,24 +47,56 @@ type ConfigSection =
   | 'special_opps'
   | 'special_overdue_audit'
 
+function getOfflineItemsForMajor(
+  draft: Omit<PatrolConfigState, 'updatedAt'>,
+  key: string
+): Array<{ scoreOptions?: number[] }> {
+  if (key === 'qsc') return draft.offlineQscItems
+  if (key === 'storage') return draft.offlineStorage
+  if (key === 'food_safety') return draft.offlineFoodSafety
+  if (key === 'redline') return draft.offlineRedline
+  if (key === 'ledger') return draft.offlineLedger
+  if (key === 'food_safety_risk') return draft.offlineFoodSafetyRisk
+  return draft.offlineCustomChecklists[key] ?? []
+}
+
 function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'> {
-  const openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>> = {}
+  const openingSections: Record<string, OpeningCheckTemplateItem[]> = {}
   for (const [k, list] of Object.entries(cfg.openingSections)) {
     if (Array.isArray(list)) {
-      openingSections[k as OpeningSectionKey] = list.map((item) => ({ ...item }))
+      openingSections[k] = list.map((item) => ({ ...item }))
     }
   }
   return {
     openingSections,
+    openingMajorCategories: (
+      cfg.openingMajorCategories ?? DEFAULT_OPENING_MAJOR_CATEGORIES
+    ).map((c) => ({ ...c })),
+    openingSubCategories: Object.fromEntries(
+      Object.entries(cfg.openingSubCategories ?? DEFAULT_OPENING_SUB_CATEGORIES).map(
+        ([k, list]) => [k, Array.isArray(list) ? list.map((c) => ({ ...c })) : []]
+      )
+    ),
     offlineOpportunities: cfg.offlineOpportunities.map((i) => ({ ...i })),
+    opportunityMajorCategories: (
+      cfg.opportunityMajorCategories ?? DEFAULT_OPPORTUNITY_MAJOR_CATEGORIES
+    ).map((c) => ({ ...c })),
+    opportunitySubCategories: Object.fromEntries(
+      Object.entries(cfg.opportunitySubCategories ?? {}).map(([k, list]) => [
+        k,
+        Array.isArray(list) ? list.map((c) => ({ ...c })) : []
+      ])
+    ),
+    offlineMajorCategories: (
+      cfg.offlineMajorCategories ?? DEFAULT_OFFLINE_MAJOR_CATEGORIES
+    ).map((c) => ({ ...c })),
     offlineQscCategories: cfg.offlineQscCategories.map((c) => ({ ...c })),
-    offlineSubCategories: {
-      storage: cfg.offlineSubCategories.storage.map((c) => ({ ...c })),
-      food_safety: cfg.offlineSubCategories.food_safety.map((c) => ({ ...c })),
-      redline: cfg.offlineSubCategories.redline.map((c) => ({ ...c })),
-      ledger: cfg.offlineSubCategories.ledger.map((c) => ({ ...c })),
-      food_safety_risk: cfg.offlineSubCategories.food_safety_risk.map((c) => ({ ...c }))
-    },
+    offlineSubCategories: Object.fromEntries(
+      Object.entries(cfg.offlineSubCategories ?? {}).map(([k, list]) => [
+        k,
+        Array.isArray(list) ? list.map((c) => ({ ...c })) : []
+      ])
+    ),
     offlineQscItems: cfg.offlineQscItems.map((i) => ({ ...i })),
     offlineSpecialDishes: cfg.offlineSpecialDishes.map((i) => ({ ...i })),
     specialDishDispatch: {
@@ -74,36 +110,49 @@ function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'
     offlineStorage: cfg.offlineStorage.map((i) => ({ ...i })),
     offlineLedger: cfg.offlineLedger.map((i) => ({ ...i })),
     offlineFoodSafetyRisk: cfg.offlineFoodSafetyRisk.map((i) => ({ ...i })),
+    offlineCustomChecklists: Object.fromEntries(
+      Object.entries(cfg.offlineCustomChecklists ?? {}).map(([k, list]) => [
+        k,
+        Array.isArray(list) ? list.map((i) => ({ ...i })) : []
+      ])
+    ),
     offlineChecklist: cfg.offlineChecklist.map((i) => ({ ...i })),
     onlineChecklist: cfg.onlineChecklist.map((i) => ({ ...i })),
+    onlineMajorCategories: (
+      cfg.onlineMajorCategories ?? DEFAULT_ONLINE_MAJOR_CATEGORIES
+    ).map((c) => ({ ...c })),
+    onlineSubCategories: Object.fromEntries(
+      Object.entries(cfg.onlineSubCategories ?? {}).map(([k, list]) => [
+        k,
+        Array.isArray(list) ? list.map((c) => ({ ...c })) : []
+      ])
+    ),
     selfCheckChecklist: cfg.selfCheckChecklist.map((i) => ({ ...i })),
     selfCheckOpenChecklist: cfg.selfCheckOpenChecklist.map((i) => ({ ...i })),
     selfCheckCloseChecklist: cfg.selfCheckCloseChecklist.map((i) => ({ ...i })),
+    selfCheckMajorCategories: {
+      self_open: (
+        cfg.selfCheckMajorCategories?.self_open ??
+        DEFAULT_SELF_CHECK_MAJOR_CATEGORIES.self_open
+      ).map((c) => ({ ...c })),
+      self_close: (
+        cfg.selfCheckMajorCategories?.self_close ??
+        DEFAULT_SELF_CHECK_MAJOR_CATEGORIES.self_close
+      ).map((c) => ({ ...c }))
+    },
     selfCheckSubCategories: {
-      self_open: {
-        qsc: (
-          cfg.selfCheckSubCategories?.self_open?.qsc ??
-          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.qsc
-        ).map((c) => ({ ...c })),
-        food_safety: (
-          cfg.selfCheckSubCategories?.self_open?.food_safety ??
-          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.food_safety
-        ).map((c) => ({ ...c })),
-        redline: (
-          cfg.selfCheckSubCategories?.self_open?.redline ??
-          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.redline
-        ).map((c) => ({ ...c }))
-      },
-      self_close: {
-        hygiene: (
-          cfg.selfCheckSubCategories?.self_close?.hygiene ??
-          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.hygiene
-        ).map((c) => ({ ...c })),
-        equipment: (
-          cfg.selfCheckSubCategories?.self_close?.equipment ??
-          DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_close.equipment
-        ).map((c) => ({ ...c }))
-      }
+      self_open: Object.fromEntries(
+        Object.entries(cfg.selfCheckSubCategories?.self_open ?? {}).map(([k, list]) => [
+          k,
+          Array.isArray(list) ? list.map((c) => ({ ...c })) : []
+        ])
+      ),
+      self_close: Object.fromEntries(
+        Object.entries(cfg.selfCheckSubCategories?.self_close ?? {}).map(([k, list]) => [
+          k,
+          Array.isArray(list) ? list.map((c) => ({ ...c })) : []
+        ])
+      )
     },
     rules: { ...cfg.rules }
   }
@@ -162,28 +211,46 @@ export default function PatrolManageView() {
     cloneDraft(savedConfig)
   )
 
-  /* 云端水合或跨标签页同步更新时，自动对齐本地草稿 */
-  useEffect(() => {
-    setDraft(cloneDraft(savedConfig))
-  }, [savedConfig])
-
-  /** 更新草稿并立即持久化到本地与云端，避免未点右上角按钮直接刷新导致丢失 */
-  const updateDraftAndPersist = (
-    updater: (
-      prev: Omit<PatrolConfigState, 'updatedAt'>
-    ) => Omit<PatrolConfigState, 'updatedAt'>
-  ) => {
-    setDraft((prev) => {
-      const next = updater(prev)
-      savePatrolConfig(next)
-      return next
-    })
-  }
-
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(cloneDraft(savedConfig)),
     [draft, savedConfig]
   )
+  const dirtyRef = useRef(false)
+  dirtyRef.current = dirty
+
+  /* 云端水合或跨标签页同步更新时，仅在无未保存草稿时自动对齐，避免冲掉本地编辑 */
+  useEffect(() => {
+    if (!dirtyRef.current) {
+      setDraft(cloneDraft(savedConfig))
+    }
+  }, [savedConfig])
+
+  /* 有未保存改动时刷新/关闭页面给出提醒，防止误丢草稿 */
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  /** 仅更新本地草稿，不直接写库或下发督导端；统一由右上角「保存并下发」发布 */
+  const updateDraft = (
+    updater: (
+      prev: Omit<PatrolConfigState, 'updatedAt'>
+    ) => Omit<PatrolConfigState, 'updatedAt'>
+  ) => {
+    setDraft((prev) => updater(prev))
+  }
+
+  const handleDiscardDraft = () => {
+    setDraft(cloneDraft(savedConfig))
+    toast('已撤销未保存的修改', 'info')
+  }
+
+  const noopCommitSave = () => {}
 
   /* 线下巡检 4 大板块实时评分体系计算（总分 / 占比 / ≥2分重点项） */
   const offlineScoreSummary = useMemo(() => {
@@ -206,14 +273,13 @@ export default function PatrolManageView() {
       }
       return { key, label, count: list.length, points, keyItems }
     }
-    const rows = [
-      calcBucket('qsc', 'QSC管控', draft.offlineQscItems),
-      calcBucket('storage', '储存规范', draft.offlineStorage),
-      calcBucket('food_safety', '食安管理', draft.offlineFoodSafety),
-      calcBucket('redline', '企业红线', draft.offlineRedline),
-      calcBucket('ledger', '台账', draft.offlineLedger),
-      calcBucket('food_safety_risk', '食安风险', draft.offlineFoodSafetyRisk)
-    ]
+    const majors =
+      draft.offlineMajorCategories.length > 0
+        ? draft.offlineMajorCategories
+        : DEFAULT_OFFLINE_MAJOR_CATEGORIES
+    const rows = majors.map((m) =>
+      calcBucket(m.key, m.label, getOfflineItemsForMajor(draft, m.key))
+    )
     const totalPoints = rows.reduce((s, r) => s + r.points, 0)
     const totalKeyItems = rows.reduce((s, r) => s + r.keyItems, 0)
     return {
@@ -225,12 +291,14 @@ export default function PatrolManageView() {
       totalKeyItems
     }
   }, [
+    draft.offlineMajorCategories,
     draft.offlineQscItems,
     draft.offlineStorage,
     draft.offlineFoodSafety,
     draft.offlineRedline,
     draft.offlineLedger,
-    draft.offlineFoodSafetyRisk
+    draft.offlineFoodSafetyRisk,
+    draft.offlineCustomChecklists
   ])
 
   if (isMobileViewport) {
@@ -292,19 +360,47 @@ export default function PatrolManageView() {
     )
   }
 
-  const openingTotalCount = OPENING_SECTION_DEFS.reduce(
-    (sum, def) => sum + (draft.openingSections[def.key]?.length ?? def.defaults.length),
-    0
-  )
+  const openingTotalCount = (() => {
+    const defaultMap = new Map<string, number>(
+      OPENING_SECTION_DEFS.map((d) => [d.key, d.defaults.length])
+    )
+    const majors =
+      draft.openingMajorCategories.length > 0
+        ? draft.openingMajorCategories
+        : DEFAULT_OPENING_MAJOR_CATEGORIES
+    let total = 0
+    for (const m of majors) {
+      total += draft.openingSections[`${m.key}__direct`]?.length ?? 0
+      const subs = draft.openingSubCategories[m.key] ?? []
+      for (const s of subs) {
+        const saved = draft.openingSections[s.key]
+        total += Array.isArray(saved) ? saved.length : (defaultMap.get(s.key) ?? 0)
+      }
+    }
+    return total
+  })()
 
   const handleSave = () => {
     savePatrolConfig(draft)
+    recordOperationLog({
+      module: 'patrol_config',
+      action: '保存并下发巡检配置',
+      target: '巡检表单模板',
+      detail: `下发时间 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`,
+      level: 'warning'
+    })
     toast('已保存并下发至开店带教与巡店任务', 'success')
   }
 
   const handleReset = () => {
     const next = resetPatrolConfig()
     setDraft(cloneDraft(next))
+    recordOperationLog({
+      module: 'patrol_config',
+      action: '恢复默认巡检配置',
+      target: '巡检表单模板',
+      level: 'danger'
+    })
     toast('已恢复默认巡店资料配置', 'success')
   }
 
@@ -328,6 +424,15 @@ export default function PatrolManageView() {
         </div>
 
         <div className="flex items-center gap-2">
+          {dirty ? (
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--neutral-3)] px-3.5 text-[12.5px] font-semibold text-[var(--min-ink)] transition hover:opacity-90 active:scale-[0.985] dark:bg-[#242428]"
+            >
+              <span>撤销改动</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={handleReset}
@@ -440,8 +545,10 @@ export default function PatrolManageView() {
           {section === 'opening' ? (
             <OpeningConfigEditor
               openingSections={draft.openingSections}
+              majorCategories={draft.openingMajorCategories}
+              subCategories={draft.openingSubCategories}
               onChangeSection={(key, items) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   openingSections: {
                     ...prev.openingSections,
@@ -449,10 +556,20 @@ export default function PatrolManageView() {
                   }
                 }))
               }
-              onCommitSave={handleSave}
+              onChangeMajorCategories={(next) =>
+                updateDraft((prev) => ({ ...prev, openingMajorCategories: next }))
+              }
+              onChangeSubCategories={(major, next) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  openingSubCategories: { ...prev.openingSubCategories, [major]: next }
+                }))
+              }
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'offline' ? (
             <OfflineConfigEditor
+              majorCategories={draft.offlineMajorCategories}
               qscCategories={draft.offlineQscCategories}
               subCategories={draft.offlineSubCategories}
               qscItems={draft.offlineQscItems}
@@ -461,62 +578,105 @@ export default function PatrolManageView() {
               storageItems={draft.offlineStorage}
               ledgerItems={draft.offlineLedger}
               foodSafetyRiskItems={draft.offlineFoodSafetyRisk}
+              customChecklists={draft.offlineCustomChecklists}
+              onChangeMajorCategories={(next) =>
+                updateDraft((prev) => ({ ...prev, offlineMajorCategories: next }))
+              }
               onChangeQscCategories={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineQscCategories: next }))
+                updateDraft((prev) => ({ ...prev, offlineQscCategories: next }))
               }
               onChangeSubCategories={(tab, next) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   offlineSubCategories: { ...prev.offlineSubCategories, [tab]: next }
                 }))
               }
               onChangeQsc={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineQscItems: next }))
+                updateDraft((prev) => ({ ...prev, offlineQscItems: next }))
               }
               onChangeFoodSafety={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineFoodSafety: next }))
+                updateDraft((prev) => ({ ...prev, offlineFoodSafety: next }))
               }
               onChangeRedline={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineRedline: next }))
+                updateDraft((prev) => ({ ...prev, offlineRedline: next }))
               }
               onChangeStorage={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineStorage: next }))
+                updateDraft((prev) => ({ ...prev, offlineStorage: next }))
               }
               onChangeLedger={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineLedger: next }))
+                updateDraft((prev) => ({ ...prev, offlineLedger: next }))
               }
               onChangeFoodSafetyRisk={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineFoodSafetyRisk: next }))
+                updateDraft((prev) => ({ ...prev, offlineFoodSafetyRisk: next }))
               }
-              onCommitSave={handleSave}
+              onChangeCustomChecklist={(tab, next) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  offlineCustomChecklists: {
+                    ...prev.offlineCustomChecklists,
+                    [tab]: next
+                  }
+                }))
+              }
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'online' ? (
-            <SelfCheckConfigEditor
+            <StoreChecklistConfigEditor
+              key="online"
+              tabKey="online"
+              simplePassFailOnly={false}
+              defaultMajorCategories={DEFAULT_ONLINE_MAJOR_CATEGORIES}
               items={draft.onlineChecklist}
-              placeholderText="输入线上巡检核查标准内容"
-              onChange={(next) =>
-                updateDraftAndPersist((prev) => ({
+              majorCategories={draft.onlineMajorCategories}
+              subCategories={draft.onlineSubCategories}
+              onChangeItems={(next) =>
+                updateDraft((prev) => ({
                   ...prev,
                   onlineChecklist: next
                 }))
               }
-              onCommitSave={handleSave}
+              onChangeMajorCategories={(nextMajors) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  onlineMajorCategories: nextMajors
+                }))
+              }
+              onChangeSubCategories={(major, nextCats) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  onlineSubCategories: {
+                    ...prev.onlineSubCategories,
+                    [major]: nextCats
+                  }
+                }))
+              }
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'self_open' ? (
             <StoreChecklistConfigEditor
               key="self_open"
               tabKey="self_open"
               items={draft.selfCheckOpenChecklist}
+              majorCategories={draft.selfCheckMajorCategories.self_open}
               subCategories={draft.selfCheckSubCategories.self_open}
               onChangeItems={(next) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   selfCheckOpenChecklist: next,
                   selfCheckChecklist: next
                 }))
               }
+              onChangeMajorCategories={(nextMajors) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  selfCheckMajorCategories: {
+                    ...prev.selfCheckMajorCategories,
+                    self_open: nextMajors
+                  }
+                }))
+              }
               onChangeSubCategories={(major, nextCats) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   selfCheckSubCategories: {
                     ...prev.selfCheckSubCategories,
@@ -527,22 +687,32 @@ export default function PatrolManageView() {
                   }
                 }))
               }
-              onCommitSave={handleSave}
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'self_close' ? (
             <StoreChecklistConfigEditor
               key="self_close"
               tabKey="self_close"
               items={draft.selfCheckCloseChecklist}
+              majorCategories={draft.selfCheckMajorCategories.self_close}
               subCategories={draft.selfCheckSubCategories.self_close}
               onChangeItems={(next) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   selfCheckCloseChecklist: next
                 }))
               }
+              onChangeMajorCategories={(nextMajors) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  selfCheckMajorCategories: {
+                    ...prev.selfCheckMajorCategories,
+                    self_close: nextMajors
+                  }
+                }))
+              }
               onChangeSubCategories={(major, nextCats) =>
-                updateDraftAndPersist((prev) => ({
+                updateDraft((prev) => ({
                   ...prev,
                   selfCheckSubCategories: {
                     ...prev.selfCheckSubCategories,
@@ -553,17 +723,17 @@ export default function PatrolManageView() {
                   }
                 }))
               }
-              onCommitSave={handleSave}
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'special_dishes' ? (
             <SpecialDishDispatchEditor
               dishes={draft.offlineSpecialDishes}
               dispatch={draft.specialDishDispatch}
               onChangeDishes={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineSpecialDishes: next }))
+                updateDraft((prev) => ({ ...prev, offlineSpecialDishes: next }))
               }
               onChangeDispatch={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, specialDishDispatch: next }))
+                updateDraft((prev) => ({ ...prev, specialDishDispatch: next }))
               }
               onExecuteDispatch={(nextDispatch) => {
                 const nextDraft = { ...draft, specialDishDispatch: nextDispatch }
@@ -581,17 +751,31 @@ export default function PatrolManageView() {
                 savePatrolConfig(nextDraft)
                 toast('已撤回专项菜品表下发', 'info')
               }}
-              onCommitSave={handleSave}
+              onCommitSave={noopCommitSave}
             />
           ) : section === 'special_overdue_audit' ? (
             <OverdueAuditPanel />
           ) : (
             <OpportunitiesConfigEditor
               opportunities={draft.offlineOpportunities}
+              majorCategories={draft.opportunityMajorCategories}
+              subCategories={draft.opportunitySubCategories}
               onChangeOpportunities={(next) =>
-                updateDraftAndPersist((prev) => ({ ...prev, offlineOpportunities: next }))
+                updateDraft((prev) => ({ ...prev, offlineOpportunities: next }))
               }
-              onCommitSave={handleSave}
+              onChangeMajorCategories={(next) =>
+                updateDraft((prev) => ({ ...prev, opportunityMajorCategories: next }))
+              }
+              onChangeSubCategories={(major, next) =>
+                updateDraft((prev) => ({
+                  ...prev,
+                  opportunitySubCategories: {
+                    ...prev.opportunitySubCategories,
+                    [major]: next
+                  }
+                }))
+              }
+              onCommitSave={noopCommitSave}
             />
           )}
         </section>
@@ -611,7 +795,7 @@ export default function PatrolManageView() {
                       {
                         key: 'offline',
                         label: '线下巡检',
-                        count: `${draft.offlineQscItems.length + draft.offlineFoodSafety.length + draft.offlineRedline.length + draft.offlineStorage.length + draft.offlineLedger.length + draft.offlineFoodSafetyRisk.length} 项`
+                        count: `${(draft.offlineMajorCategories.length > 0 ? draft.offlineMajorCategories : DEFAULT_OFFLINE_MAJOR_CATEGORIES).reduce((sum, m) => sum + getOfflineItemsForMajor(draft, m.key).length, 0)} 项`
                       },
                       { key: 'online', label: '线上巡检', count: `${draft.onlineChecklist.length} 项` }
                     ] as const

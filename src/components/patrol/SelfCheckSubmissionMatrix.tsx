@@ -17,7 +17,7 @@ export interface SelfCheckMatrixScopeOverride {
   matchesStore?: (s: StoreRecord) => boolean
 }
 
-type MatrixFilter = 'all' | 'missing_open' | 'missing_close' | 'done_today'
+type MatrixFilter = 'all' | 'missing_open' | 'done_today' | 'has_close'
 
 interface CellState {
   openReport?: PatrolReportRecord
@@ -63,13 +63,16 @@ function buildRecentDays(
 function statusSummaryOf(cell: CellState): string {
   const openConfirmed = Boolean(cell.openReport?.supervisorConfirmedAt)
   const closeConfirmed = Boolean(cell.closeReport?.supervisorConfirmedAt)
-  const openText = cell.hasOpen
-    ? `自检${openConfirmed ? '已确认' : '待督导确认'}`
-    : '自检未交'
-  const closeText = cell.hasClose
-    ? `周清${closeConfirmed ? '已确认' : '待督导确认'}`
-    : '周清未交'
-  return `${openText} · ${closeText}`
+  const parts: string[] = []
+  if (cell.hasOpen) {
+    parts.push(`自检${openConfirmed ? '已确认' : '待督导确认'}`)
+  } else if (!cell.hasClose) {
+    parts.push('未交')
+  }
+  if (cell.hasClose) {
+    parts.push(`周清${closeConfirmed ? '已确认' : '待督导确认'}`)
+  }
+  return parts.join(' · ')
 }
 
 export function SelfCheckSubmissionMatrix({
@@ -196,12 +199,13 @@ export function SelfCheckSubmissionMatrix({
           return { day: d, cell: hit }
         })
         const todayCell = cells[cells.length - 1]?.cell ?? { hasOpen: false, hasClose: false }
-        const todayScore = (todayCell.hasOpen ? 1 : 0) + (todayCell.hasClose ? 1 : 0)
+        const todayScore = (todayCell.hasClose ? 2 : 0) + (todayCell.hasOpen ? 1 : 0)
+        const hasWeeklyClose = cells.some((c) => c.cell.hasClose)
         const weekCount = cells.reduce(
           (sum, c) => sum + (c.cell.hasOpen ? 1 : 0) + (c.cell.hasClose ? 1 : 0),
           0
         )
-        return { store, cells, todayCell, todayScore, weekCount }
+        return { store, cells, todayCell, todayScore, hasWeeklyClose, weekCount }
       })
       .sort((a, b) => {
         if (b.todayScore !== a.todayScore) return b.todayScore - a.todayScore
@@ -214,21 +218,19 @@ export function SelfCheckSubmissionMatrix({
     () => rows.filter((r) => !r.todayCell.hasOpen).length,
     [rows]
   )
-  const missingCloseCount = useMemo(
-    () => rows.filter((r) => !r.todayCell.hasClose).length,
+  const doneTodayCount = useMemo(
+    () => rows.filter((r) => r.todayCell.hasOpen).length,
     [rows]
   )
-  const doneTodayCount = useMemo(
-    () => rows.filter((r) => r.todayCell.hasOpen && r.todayCell.hasClose).length,
+  const hasCloseCount = useMemo(
+    () => rows.filter((r) => r.hasWeeklyClose).length,
     [rows]
   )
 
   const visibleRows = useMemo(() => {
     if (filter === 'missing_open') return rows.filter((r) => !r.todayCell.hasOpen)
-    if (filter === 'missing_close') return rows.filter((r) => !r.todayCell.hasClose)
-    if (filter === 'done_today') {
-      return rows.filter((r) => r.todayCell.hasOpen && r.todayCell.hasClose)
-    }
+    if (filter === 'done_today') return rows.filter((r) => r.todayCell.hasOpen)
+    if (filter === 'has_close') return rows.filter((r) => r.hasWeeklyClose)
     return rows
   }, [rows, filter])
 
@@ -253,14 +255,20 @@ export function SelfCheckSubmissionMatrix({
           </h3>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--min-ink-3)]">
-          <span>未交</span>
-          <span className="h-3 w-3 rounded-[4px] bg-[#E8EEF7] dark:bg-[#1E2433]" />
-          <span className="h-3 w-3 rounded-[4px] bg-[#93C5FD]" />
-          <span className="h-3 w-3 rounded-[4px] bg-[#3B82F6]" />
-          <span className="h-3 w-3 rounded-[4px] bg-[#1D4ED8]" />
-          <span>全交</span>
-          <span className="ml-1.5 inline-flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] font-medium text-[var(--min-ink-3)]">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-3 w-3 rounded-[4px] bg-[#E8EEF7] dark:bg-[#1E2433]" />
+            <span>未交</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-3 w-3 rounded-[4px] bg-[#3B82F6]" />
+            <span>自检</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-3 w-3 rounded-[4px] bg-[#1D4ED8]" />
+            <span>周清</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
             <span>已确认</span>
           </span>
@@ -268,14 +276,14 @@ export function SelfCheckSubmissionMatrix({
       </div>
 
       {/* 极简筛选胶囊 */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex flex-wrap items-center rounded-[10px] bg-[var(--neutral-1)] p-0.5 dark:bg-white/[0.04]">
+      <div className="mt-4 max-w-full overflow-x-auto">
+        <div className="inline-flex items-center rounded-[10px] bg-[var(--neutral-1)] p-0.5 dark:bg-white/[0.04]">
           {(
             [
               { key: 'all', label: `全部 ${rows.length}` },
-              { key: 'missing_open', label: `自检未交 ${missingOpenCount}` },
-              { key: 'missing_close', label: `周清未交 ${missingCloseCount}` },
-              { key: 'done_today', label: `全交 ${doneTodayCount}` }
+              { key: 'missing_open', label: `今日未交 ${missingOpenCount}` },
+              { key: 'done_today', label: `今日已交 ${doneTodayCount}` },
+              { key: 'has_close', label: `已交周清 ${hasCloseCount}` }
             ] as const
           ).map((item) => {
             const active = filter === item.key
@@ -284,7 +292,7 @@ export function SelfCheckSubmissionMatrix({
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`cursor-pointer rounded-[8px] px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-[8px] px-2.5 py-1 text-[11.5px] font-semibold transition ${
                   active
                     ? 'bg-[var(--surface)] text-[var(--min-ink)] shadow-[0_1px_3px_rgba(15,23,42,0.08)] dark:bg-[#222633] dark:text-white dark:shadow-none'
                     : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink-2)]'
@@ -295,50 +303,46 @@ export function SelfCheckSubmissionMatrix({
             )
           })}
         </div>
-
-        <span className="text-[11px] font-medium text-[var(--min-ink-3)]">
-          左自检 · 右周清
-        </span>
       </div>
 
-      {/* 列头：近 7 天日期 */}
-      <div className="mt-5 grid grid-cols-[74px_repeat(7,minmax(0,1fr))] items-center gap-1.5 pr-1 text-center text-[11px] font-medium text-[var(--min-ink-3)] sm:grid-cols-[114px_repeat(7,minmax(0,1fr))] sm:gap-2">
-        <span className="text-left">门店</span>
-        {days.map((d) => (
-          <span
-            key={d.iso}
-            className={
-              d.isToday
-                ? 'whitespace-nowrap font-semibold text-[#2563EB] dark:text-[#60A5FA]'
-                : 'whitespace-nowrap font-mono tabular-nums'
-            }
-          >
-            <span className="sm:hidden">{d.shortLabel}</span>
-            <span className="hidden sm:inline">{d.label}</span>
-          </span>
-        ))}
-      </div>
-
-      {/* 热力矩阵主体：饱满圆角块 + 顶部微高光质感 */}
+      {/* 列头与热力矩阵主体（小屏支持横向轻滑，四周预留呼吸间距避免选中外圈与缩放被裁切） */}
       <div
         ref={listScrollRef}
-        className="mt-2.5 max-h-[420px] min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 xl:max-h-none"
+        className="-mx-1.5 mt-4 max-h-[420px] min-h-0 flex-1 overflow-x-auto overflow-y-auto px-1.5 py-1.5 xl:max-h-none"
       >
-        {visibleRows.length === 0 ? (
-          <div className="flex h-40 items-center justify-center rounded-[14px] bg-[var(--neutral-1)]/70 text-[12.5px] text-[var(--min-ink-3)] dark:bg-white/[0.03]">
-            {filter === 'missing_open'
-              ? '今日全部门店已提交每日自检'
-              : filter === 'missing_close'
-                ? '全部门店已提交周清'
-                : filter === 'done_today'
-                  ? '今日暂无全交门店'
-                  : '当前范围暂无在营门店'}
+        <div className="min-w-[300px] space-y-2">
+          <div className="grid grid-cols-[84px_repeat(7,minmax(28px,1fr))] items-center gap-1.5 text-center text-[11px] font-medium text-[var(--min-ink-3)] sm:grid-cols-[114px_repeat(7,minmax(0,1fr))] sm:gap-2">
+            <span className="text-left">门店</span>
+            {days.map((d) => (
+              <span
+                key={d.iso}
+                className={
+                  d.isToday
+                    ? 'whitespace-nowrap font-semibold text-[#2563EB] dark:text-[#60A5FA]'
+                    : 'whitespace-nowrap font-mono tabular-nums'
+                }
+              >
+                <span className="sm:hidden">{d.shortLabel}</span>
+                <span className="hidden sm:inline">{d.label}</span>
+              </span>
+            ))}
           </div>
-        ) : (
-          pagedRows.map(({ store, cells }) => (
-            <div
-              key={store.id}
-              className="grid grid-cols-[74px_repeat(7,minmax(0,1fr))] items-center gap-1.5 sm:grid-cols-[114px_repeat(7,minmax(0,1fr))] sm:gap-2"
+
+          {visibleRows.length === 0 ? (
+            <div className="flex h-40 items-center justify-center rounded-[14px] bg-[var(--neutral-1)]/70 text-[12.5px] text-[var(--min-ink-3)] dark:bg-white/[0.03]">
+              {filter === 'missing_open'
+                ? '今日全部门店已提交每日自检'
+                : filter === 'done_today'
+                  ? '今日暂无已提交门店'
+                  : filter === 'has_close'
+                    ? '近 7 天暂无已交周清门店'
+                    : '当前范围暂无在营门店'}
+            </div>
+          ) : (
+            pagedRows.map(({ store, cells }) => (
+              <div
+                key={store.id}
+                className="grid grid-cols-[84px_repeat(7,minmax(28px,1fr))] items-center gap-1.5 sm:grid-cols-[114px_repeat(7,minmax(0,1fr))] sm:gap-2"
             >
               <span
                 title={store.name}
@@ -347,10 +351,11 @@ export function SelfCheckSubmissionMatrix({
                 {store.name}
               </span>
               {cells.map(({ day, cell }) => {
-                const bothDone = cell.hasOpen && cell.hasClose
                 const noneDone = !cell.hasOpen && !cell.hasClose
                 const openConfirmed = Boolean(cell.openReport?.supervisorConfirmedAt)
                 const closeConfirmed = Boolean(cell.closeReport?.supervisorConfirmedAt)
+                const allConfirmed =
+                  !noneDone && (!cell.hasOpen || openConfirmed) && (!cell.hasClose || closeConfirmed)
                 const isPinned =
                   pinnedCellKey?.storeId === store.id && pinnedCellKey?.dayIso === day.iso
 
@@ -386,60 +391,29 @@ export function SelfCheckSubmissionMatrix({
                       })
                     }
                     onMouseLeave={() => setHovered(null)}
-                    className={`relative flex h-8 w-full cursor-pointer overflow-hidden rounded-[9px] transition-all duration-150 hover:scale-[1.04] hover:brightness-110 active:scale-[0.96] sm:h-[34px] sm:rounded-[10px] ${
+                    className={`relative h-8 w-full cursor-pointer rounded-[9px] transition-all duration-150 hover:scale-[1.04] hover:brightness-110 active:scale-[0.96] sm:h-[34px] sm:rounded-[10px] ${
                       isPinned ? 'ring-2 ring-[var(--primary)]/50' : ''
                     } ${
-                      noneDone
-                        ? 'bg-[#EAF0F8] shadow-[inset_0_1px_1px_rgba(15,23,42,0.04)] dark:bg-[#1D2230] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
-                        : 'bg-[#EAF0F8] dark:bg-[#1D2230]'
+                      cell.hasClose
+                        ? 'bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                        : cell.hasOpen
+                          ? 'bg-gradient-to-b from-[#60A5FA] to-[#3B82F6] shadow-[inset_0_1px_0_rgba(255,255,255,0.32)]'
+                          : 'bg-[#EAF0F8] shadow-[inset_0_1px_1px_rgba(15,23,42,0.04)] dark:bg-[#1D2230] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
                     }`}
                   >
-                    {noneDone ? null : (
-                      <>
-                        {/* 左半：开档（督导确认后右上角亮红点） */}
-                        <span
-                          className={`relative h-full flex-1 ${
-                            bothDone
-                              ? 'bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                              : cell.hasOpen
-                                ? 'bg-gradient-to-b from-[#93C5FD] to-[#60A5FA] shadow-[inset_0_1px_0_rgba(255,255,255,0.38)]'
-                                : 'bg-transparent'
-                          }`}
-                        >
-                          {cell.hasOpen && openConfirmed ? (
-                            <span
-                              title={`自检已由 ${cell.openReport?.supervisorConfirmedBy ?? '督导'} 确认`}
-                              className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-white"
-                            />
-                          ) : null}
-                        </span>
-                        {/* 中间极细分隔线 */}
-                        <span className="h-full w-px shrink-0 bg-white/40 dark:bg-black/35" />
-                        {/* 右半：收档（督导确认后右上角亮红点） */}
-                        <span
-                          className={`relative h-full flex-1 ${
-                            bothDone
-                              ? 'bg-gradient-to-b from-[#2563EB] to-[#1D4ED8] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                              : cell.hasClose
-                                ? 'bg-gradient-to-b from-[#3B82F6] to-[#2563EB] shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
-                                : 'bg-transparent'
-                          }`}
-                        >
-                          {cell.hasClose && closeConfirmed ? (
-                            <span
-                              title={`周清已由 ${cell.closeReport?.supervisorConfirmedBy ?? '督导'} 确认`}
-                              className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-white"
-                            />
-                          ) : null}
-                        </span>
-                      </>
-                    )}
+                    {allConfirmed ? (
+                      <span
+                        title="督导已确认"
+                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#EF4444] ring-[1.5px] ring-white"
+                      />
+                    ) : null}
                   </button>
                 )
               })}
-            </div>
-          ))
-        )}
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {/* 底部悬停/点击详情条（支持督导一键确认开档/收档） */}
@@ -500,7 +474,7 @@ export function SelfCheckSubmissionMatrix({
               <>
                 <span className="text-[var(--min-ink-3)]">点击色块查看或确认每日自检/周清</span>
                 <span className="shrink-0 font-mono font-semibold tabular-nums text-[#2563EB] dark:text-[#60A5FA]">
-                  今日全交 {doneTodayCount}/{rows.length}
+                  今日已交 {doneTodayCount}/{rows.length}
                 </span>
               </>
             )}

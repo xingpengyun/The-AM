@@ -16,6 +16,7 @@ import {
   useNotificationsFor,
   usePatrolMailState
 } from '@/data/notifications'
+import { getEffectiveRectifyStatus, usePatrolRectifyTasks } from '@/data/patrol-rectify'
 import { isSelfCheckReport, usePatrolAccessScope, usePatrolReports } from '@/data/patrol-reports'
 import { SPRING_PANEL, SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
@@ -60,7 +61,13 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
   const patrolMailState = usePatrolMailState()
   const locationReviews = useLocationReviews()
   const patrolReports = usePatrolReports()
+  const rectifyTasks = usePatrolRectifyTasks()
   const patrolScope = usePatrolAccessScope()
+
+  const rectifyByReportId = useMemo(
+    () => new Map(rectifyTasks.map((t) => [t.reportId, t])),
+    [rectifyTasks]
+  )
 
   const activeLocationReview = useMemo(
     () =>
@@ -138,7 +145,7 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
     )
 
     if (canSeePatrolAlerts) {
-      for (const rep of patrolReports.slice(0, 40)) {
+      for (const rep of patrolReports.slice(0, 80)) {
         const isSelf = isSelfCheckReport(rep)
         const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
         if (!matched) continue
@@ -153,8 +160,20 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
         if (!hasAlert) continue
         const pid = `${isSelf ? 'selfcheck' : 'patrol'}-alert-${rep.id}`
         if (deletedPatrolSet.has(pid)) continue
+        const wf = rectifyByReportId.get(rep.id)
+        const eff = wf ? getEffectiveRectifyStatus(wf) : null
+        const autoClosed = isSelf
+          ? Boolean(rep.supervisorConfirmedAt)
+          : Boolean(wf && (eff === 'approved' || eff === 'audit_dismissed'))
         const timeIso = rep.submittedAt || rep.patrolDate
         const shiftLabel = rep.selfCheckShift === 'close' ? '周清' : '自检表'
+        const encodedStore = encodeURIComponent(rep.storeName)
+        const encodedReportId = encodeURIComponent(rep.id)
+        const targetUrl = isSelf
+          ? `/dept/quyu?stage=self_check&store=${encodedStore}&reportId=${encodedReportId}`
+          : canOpenComplianceBoard
+            ? `/dept/compliance?stage=s8&store=${encodedStore}&reportId=${encodedReportId}`
+            : `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedReportId}`
         list.push({
           id: pid,
           source: 'patrol',
@@ -167,19 +186,34 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
           sender: isSelf ? `门店自检 · ${rep.inspectorName || rep.storeName}` : `督导 · ${rep.inspectorName}`,
           timeIso,
           timeLabel: formatShortTime(timeIso),
-          processed: Boolean(patrolMailState.processedAt[pid]),
+          processed: autoClosed || Boolean(patrolMailState.processedAt[pid]),
           tag: isSelf ? '自检异常' : '巡检异常',
-          targetUrl: canOpenComplianceBoard ? '/dept/compliance?stage=s8' : '/dept/quyu'
+          targetUrl
         })
       }
     }
 
     const sorted = list.sort((a, b) => b.timeIso.localeCompare(a.timeIso))
+    const cutoffMs = Date.now() - 7 * 86400_000
     return {
       pendingItems: sorted.filter((i) => !i.processed),
-      processedItems: sorted.filter((i) => i.processed)
+      processedItems: sorted
+        .filter((i) => {
+          if (!i.processed) return false
+          const ts = Date.parse(i.timeIso)
+          return Number.isNaN(ts) || ts >= cutoffMs
+        })
+        .slice(0, 30)
     }
-  }, [myNotices, locationReviews, patrolReports, patrolMailState, patrolScope, session])
+  }, [
+    myNotices,
+    locationReviews,
+    patrolReports,
+    rectifyByReportId,
+    patrolMailState,
+    patrolScope,
+    session
+  ])
 
   const totalPending = pendingItems.length
   const activeList = statusTab === 'pending' ? pendingItems : processedItems
@@ -197,7 +231,8 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
       setActiveLocationReviewFallback(item.locationReview)
       return
     }
-    navigate(item.targetUrl)
+    const sep = item.targetUrl.includes('?') ? '&' : '?'
+    navigate(`${item.targetUrl}${sep}_focus=${Date.now()}`)
   }
 
   function handleDeleteProcessedItem(item: MailRow): void {

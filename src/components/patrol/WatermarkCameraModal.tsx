@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { apiUrl } from '@/api/client'
 import Ico from '@/components/Ico'
 
 export interface WatermarkMeta {
@@ -19,7 +20,7 @@ export function drawCornerWatermark(
   srcWidth: number,
   srcHeight: number,
   meta: WatermarkMeta,
-  maxEdge = 1280
+  maxEdge = 1080
 ): string {
   const ratio = Math.min(1, maxEdge / Math.max(srcWidth, srcHeight, 1))
   const w = Math.max(1, Math.round(srcWidth * ratio))
@@ -81,9 +82,67 @@ export function drawCornerWatermark(
   ctx.restore()
 
   try {
-    return canvas.toDataURL('image/jpeg', 0.82)
+    return canvas.toDataURL('image/jpeg', 0.78)
   } catch {
     return ''
+  }
+}
+
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const commaIdx = dataUrl.indexOf(',')
+    if (commaIdx <= 0) return null
+    const header = dataUrl.slice(0, commaIdx)
+    const base64 = dataUrl.slice(commaIdx + 1)
+    const mimeMatch = header.match(/data:([^;]+);base64/)
+    const mime = mimeMatch?.[1] || 'image/jpeg'
+    const bin = atob(base64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i)
+    }
+    return new Blob([bytes], { type: mime })
+  } catch {
+    return null
+  }
+}
+
+/** 将水印图片上传到后端文件存储并返回短 URL（失败时自动回落为压缩后的 dataUrl） */
+export async function uploadWatermarkDataUrl(dataUrl: string): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return dataUrl
+  const blob = dataUrlToBlob(dataUrl)
+  if (!blob) return dataUrl
+  try {
+    const signRes = await fetch(apiUrl('/api/cos-upload'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        folder: 'patrol',
+        filename: 'patrol-photo.jpg',
+        contentType: blob.type || 'image/jpeg',
+        size: blob.size
+      })
+    })
+    if (!signRes.ok) return dataUrl
+    const sign = (await signRes.json()) as {
+      ok?: boolean
+      uploadUrl?: string
+      publicUrl?: string
+    }
+    if (!sign.ok || !sign.uploadUrl || !sign.publicUrl) return dataUrl
+
+    const putRes = await fetch(
+      sign.uploadUrl.startsWith('http') ? sign.uploadUrl : apiUrl(sign.uploadUrl),
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': blob.type || 'image/jpeg' },
+        body: blob
+      }
+    )
+    if (!putRes.ok) return dataUrl
+    return sign.publicUrl
+  } catch {
+    return dataUrl
   }
 }
 
@@ -100,7 +159,7 @@ export function stampImageFileWithWatermark(file: File, meta: WatermarkMeta): Pr
       const img = new Image()
       img.onload = () => {
         const stamped = drawCornerWatermark(img, img.naturalWidth || img.width, img.naturalHeight || img.height, meta)
-        resolve(stamped || src)
+        void uploadWatermarkDataUrl(stamped || src).then(resolve, () => resolve(stamped || src))
       }
       img.onerror = () => reject(new Error('image_load_failed'))
       img.src = src
@@ -129,6 +188,7 @@ export function WatermarkCameraModal({
   const fallbackInputRef = useRef<HTMLInputElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [cameraReady, setCameraReady] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
   const [liveTime, setLiveTime] = useState(() => formatWatermarkTimestamp())
@@ -186,7 +246,8 @@ export function WatermarkCameraModal({
 
   if (!open || typeof document === 'undefined') return null
 
-  const handleSnap = () => {
+  const handleSnap = async () => {
+    if (uploading) return
     const video = videoRef.current
     if (!video || !video.videoWidth || !video.videoHeight) return
     const dataUrl = drawCornerWatermark(video, video.videoWidth, video.videoHeight, {
@@ -194,9 +255,14 @@ export function WatermarkCameraModal({
       storeName,
       timestamp: formatWatermarkTimestamp()
     })
-    if (dataUrl) {
-      onCapture(dataUrl)
+    if (!dataUrl) return
+    setUploading(true)
+    try {
+      const finalUrl = await uploadWatermarkDataUrl(dataUrl)
+      onCapture(finalUrl)
       onClose()
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -288,8 +354,8 @@ export function WatermarkCameraModal({
       >
         <button
           type="button"
-          disabled={!cameraReady}
-          onClick={handleSnap}
+          disabled={!cameraReady || uploading}
+          onClick={() => void handleSnap()}
           aria-label="拍照"
           className="grid h-18 w-18 place-items-center rounded-full border-4 border-white/80 p-1 transition active:scale-90 disabled:opacity-35"
         >

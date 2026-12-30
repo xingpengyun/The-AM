@@ -12,12 +12,15 @@ import { DeptPipelineForm, DeptPipelineRecords } from '@/components/DeptPipeline
 import { KefuStoreTaskBoard, useKefuStageCounts } from '@/components/KefuStoreTaskBoard'
 import { CompliancePatrolBoard } from '@/components/CompliancePatrolBoard'
 import { ParticleLoader } from '@/components/ParticleLoader'
+import ComplianceOnlinePendingBoard from '@/components/patrol/ComplianceOnlinePendingBoard'
+import { ComplianceOverdueSpecialSection } from '@/components/patrol/ComplianceOverdueSpecialSection'
 import { ComplianceSelfCheckBoard } from '@/components/patrol/ComplianceSelfCheckBoard'
 import { SelfCheckSubmissionMatrix } from '@/components/patrol/SelfCheckSubmissionMatrix'
 import {
   PATROL_CATEGORIES,
   useScopedPatrolReportCounts,
   type PatrolCategory,
+  type PatrolCheckInRecord,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
 import { normalizeProvinceName } from '@/data/china-regions'
@@ -122,6 +125,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const stageQuery = searchParams.get('stage')
   const caseQuery = searchParams.get('caseId')
   const locationQuery = searchParams.get('locationId')
+  const reportIdQuery = searchParams.get('reportId')
+  const storeQuery = searchParams.get('store')
+  const focusQuery = searchParams.get('_focus')
   const defaultStageKey = deptStages[0]?.key ?? null
   const locationReviews = useLocationReviews()
   const [activeLocationModalId, setActiveLocationModalId] = useState<string | null>(null)
@@ -503,7 +509,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
    */
   useEffect(() => {
     if (isGlobal) return
-    if (dept?.key === 'quyu' && stageQuery === 'self_check') return
+    if (dept?.key === 'quyu' && (stageQuery === 'self_check' || stageQuery === 'patrol_reports')) return
     const next = resolveDeptStageKey(dept?.key, stageQuery, deptStages) ?? defaultStageKey
     const nextRoute = next ? routeStageKeyOf(dept?.key, next, deptStages) : null
     setFocusedStageKey(next)
@@ -512,9 +518,21 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
       if (nextRoute) nextParams.stage = nextRoute
       if (caseQuery) nextParams.caseId = caseQuery
       if (locationQuery) nextParams.locationId = locationQuery
+      if (reportIdQuery) nextParams.reportId = reportIdQuery
+      if (storeQuery) nextParams.store = storeQuery
+      if (focusQuery) nextParams._focus = focusQuery
       setSearchParams(nextParams, { replace: true })
     }
-  }, [isGlobal, stageQuery, caseQuery, locationQuery, dept?.key])
+  }, [
+    isGlobal,
+    stageQuery,
+    caseQuery,
+    locationQuery,
+    reportIdQuery,
+    storeQuery,
+    focusQuery,
+    dept?.key
+  ])
 
   /* 切换部门时重置局域选中态并加载该部门客户记录（自动清理已废弃任务节点的遗留脏数据） */
   useEffect(() => {
@@ -617,12 +635,64 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   const [compliancePatrolCategory, setCompliancePatrolCategory] = useState<PatrolCategory | null>(
     null
   )
+  const [focusedPatrolStore, setFocusedPatrolStore] = useState<{
+    storeName: string
+    reportId?: string
+    openDrawer?: boolean
+    nonce: number
+  } | null>(null)
   const isComplianceS8Board = dept?.key === 'compliance' && focusedStageKey === 's8'
   const isComplianceOpeningView = isComplianceS8Board && compliancePatrolCategory === 'opening'
+  const isComplianceOnlineView = isComplianceS8Board && compliancePatrolCategory === 'online'
   const [quyuSelfCheckActive, setQuyuSelfCheckActive] = useState(
     () => dept?.key === 'quyu' && stageQuery === 'self_check'
   )
+  const [quyuPatrolBoardActive, setQuyuPatrolBoardActive] = useState(
+    () => dept?.key === 'quyu' && stageQuery === 'patrol_reports'
+  )
   const isQuyuSelfCheckBoard = dept?.key === 'quyu' && quyuSelfCheckActive
+  const isQuyuPatrolBoard = dept?.key === 'quyu' && quyuPatrolBoardActive
+
+  /* 同步区域运营部 URL 切换（门店自检 / 巡检报告） */
+  useEffect(() => {
+    if (dept?.key !== 'quyu') return
+    if (stageQuery === 'self_check') {
+      setQuyuSelfCheckActive(true)
+      setQuyuPatrolBoardActive(false)
+    } else if (stageQuery === 'patrol_reports') {
+      setQuyuPatrolBoardActive(true)
+      setQuyuSelfCheckActive(false)
+    }
+  }, [dept?.key, stageQuery])
+
+  /* 邮件通知等深链携带 ?store=...&reportId=... 时，定位门店并直接展开右侧报告详情抽屉 */
+  useEffect(() => {
+    if (isGlobal || !dept || (!reportIdQuery && !storeQuery)) return
+    if (dept.key === 'compliance' || (dept.key === 'quyu' && stageQuery === 'patrol_reports')) {
+      if (dept.key === 'compliance') {
+        setCompliancePatrolCategory(null)
+      }
+      if (dept.key === 'quyu') {
+        setQuyuPatrolBoardActive(true)
+        setQuyuSelfCheckActive(false)
+      }
+      setFocusedPatrolStore({
+        storeName: storeQuery ?? '',
+        reportId: reportIdQuery ?? undefined,
+        openDrawer: true,
+        nonce: Date.now()
+      })
+      const resolvedStage =
+        resolveDeptStageKey(dept.key, stageQuery, deptStages) ?? defaultStageKey
+      const nextStage =
+        dept.key === 'quyu'
+          ? 'patrol_reports'
+          : resolvedStage
+            ? routeStageKeyOf(dept.key, resolvedStage, deptStages)
+            : null
+      setSearchParams(nextStage ? { stage: nextStage } : {}, { replace: true })
+    }
+  }, [isGlobal, dept?.key, stageQuery, reportIdQuery, storeQuery, focusQuery])
 
   /* 区域运营部「门店自检」联动右上角视角切换（切到区域管理/区域督导时实时过滤对应区域自检数据） */
   const quyuSelfCheckScopeOverride = useMemo(() => {
@@ -659,12 +729,60 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
     if (quyuPerspective === 'manager') {
       const targetMgr = (quyuManagerName || quyuAccess.managerOptions[0] || '').trim()
       const mgrAcc = quyuAccounts.find((a) => a.displayName.trim() === targetMgr)
+      const mgrUser = mgrAcc?.username?.trim().toLowerCase() || ''
+      const teamUsernames = new Set<string>(mgrUser ? [mgrUser] : [])
+      const teamNames = new Set<string>(targetMgr ? [targetMgr] : [])
+      if (mgrUser) {
+        for (const acc of quyuAccounts) {
+          if (acc.managerUsername?.trim().toLowerCase() === mgrUser) {
+            teamUsernames.add(acc.username.trim().toLowerCase())
+            teamNames.add(acc.displayName.trim())
+          }
+        }
+      }
       const provs = new Set(
         (mgrAcc?.managedProvinces ?? []).map(normalizeProvinceName).filter(Boolean)
       )
       const mgrNames = new Set(targetMgr ? [targetMgr] : [])
+      const matchTeamOrRegion = (
+        inspectorUsername?: string,
+        inspectorName?: string,
+        storeId?: string,
+        storeName?: string,
+        regionText?: string
+      ): boolean => {
+        if (inspectorUsername && teamUsernames.has(inspectorUsername.trim().toLowerCase())) {
+          return true
+        }
+        if (inspectorName && teamNames.has(inspectorName.trim())) {
+          return true
+        }
+        const s =
+          (storeId ? storeById.get(storeId) : undefined) ??
+          (storeName ? storeByName.get(storeName) : undefined)
+        if (s) {
+          const rm = s.regionalManager?.trim()
+          if (rm && mgrNames.has(rm)) return true
+          if (provs.size > 0 && s.province && provs.has(normalizeProvinceName(s.province))) {
+            return true
+          }
+          return false
+        }
+        if (regionText && provs.size > 0) {
+          const normRegion = normalizeProvinceName(regionText)
+          for (const p of provs) {
+            if (normRegion.includes(p)) return true
+          }
+        }
+        return false
+      }
       return {
         label: `区域管理 · ${targetMgr || '未指定'}`,
+        canApproveBypass: true,
+        matchesReport: (r: PatrolReportRecord) =>
+          matchTeamOrRegion(r.inspectorUsername, r.inspectorName, r.storeId, r.storeName, r.region),
+        matchesCheckIn: (c: PatrolCheckInRecord) =>
+          matchTeamOrRegion(c.inspectorUsername, c.inspectorName, c.storeId, c.storeName, c.region),
         matchesSelfCheck: (r: PatrolReportRecord) =>
           matchesByManagerAndProvinces(r, mgrNames, provs),
         matchesStore: (s: (typeof allStores)[number]) => {
@@ -704,8 +822,18 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
           (v): v is string => Boolean(v)
         )
       )
+      const matchSelfOnly = (inspectorUsername?: string, inspectorName?: string): boolean => {
+        if (supUser && inspectorUsername?.trim().toLowerCase() === supUser) return true
+        if (supName && inspectorName?.trim() === supName) return true
+        return false
+      }
       return {
         label: `区域督导 · ${supName || '未指定'}`,
+        canApproveBypass: false,
+        matchesReport: (r: PatrolReportRecord) =>
+          matchSelfOnly(r.inspectorUsername, r.inspectorName),
+        matchesCheckIn: (c: PatrolCheckInRecord) =>
+          matchSelfOnly(c.inspectorUsername, c.inspectorName),
         matchesSelfCheck: (r: PatrolReportRecord) => {
           if (supUser && r.inspectorUsername?.trim().toLowerCase() === supUser) return true
           if (supName && r.inspectorName?.trim() === supName) return true
@@ -734,6 +862,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
   useEffect(() => {
     setQuyuSelfCheckActive(dept?.key === 'quyu' && stageQuery === 'self_check')
+    setQuyuPatrolBoardActive(dept?.key === 'quyu' && stageQuery === 'patrol_reports')
   }, [dept?.key, stageQuery])
 
   const handleSaveStep = (data: CustomerStepData, advanceToNext: boolean) => {
@@ -1116,7 +1245,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   }, [isGlobal, dept?.key, focusedStageKey, selectedTask?.id, formExpanded, activeCaseId])
 
   return (
-    <div className="page-dense home-page">
+    <div className={`page-dense home-page${!isGlobal ? ' is-dept-subpage' : ''}`}>
       {isGlobal ? (
         <>
           <div className="mb-4">
@@ -1309,33 +1438,59 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 {(() => {
                   const selfCheckTab =
                     dept?.key === 'quyu' ? (
-                      <button
-                        key="quyu-self-check"
-                        type="button"
-                        role="tab"
-                        aria-selected={isQuyuSelfCheckBoard}
-                        className={`min-dept-tab${isQuyuSelfCheckBoard ? ' is-active' : ''}`}
-                        onClick={() => {
-                          setActiveCaseId(null)
-                          setQuyuSelfCheckActive(true)
-                          setSearchParams({ stage: 'self_check' }, { replace: true })
-                        }}
-                      >
-                        <span className="min-dept-tab-label">门店自检</span>
-                        {isQuyuSelfCheckBoard ? (
-                          <motion.span
-                            layoutId="dept-header-tab-line-quyu"
-                            className="min-dept-tab-line"
-                            transition={SPRING_PILL}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                      </button>
+                      <>
+                        <button
+                          key="quyu-self-check"
+                          type="button"
+                          role="tab"
+                          aria-selected={isQuyuSelfCheckBoard}
+                          className={`min-dept-tab${isQuyuSelfCheckBoard ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setActiveCaseId(null)
+                            setQuyuPatrolBoardActive(false)
+                            setQuyuSelfCheckActive(true)
+                            setSearchParams({ stage: 'self_check' }, { replace: true })
+                          }}
+                        >
+                          <span className="min-dept-tab-label">门店自检</span>
+                          {isQuyuSelfCheckBoard ? (
+                            <motion.span
+                              layoutId="dept-header-tab-line-quyu"
+                              className="min-dept-tab-line"
+                              transition={SPRING_PILL}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </button>
+                        <button
+                          key="quyu-patrol-reports"
+                          type="button"
+                          role="tab"
+                          aria-selected={isQuyuPatrolBoard}
+                          className={`min-dept-tab${isQuyuPatrolBoard ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setActiveCaseId(null)
+                            setQuyuSelfCheckActive(false)
+                            setQuyuPatrolBoardActive(true)
+                            setSearchParams({ stage: 'patrol_reports' }, { replace: true })
+                          }}
+                        >
+                          <span className="min-dept-tab-label">巡店报告</span>
+                          {isQuyuPatrolBoard ? (
+                            <motion.span
+                              layoutId="dept-header-tab-line-quyu"
+                              className="min-dept-tab-line"
+                              transition={SPRING_PILL}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </button>
+                      </>
                     ) : null
 
                   const stageTabs = deptStages.map((st) => {
                     const count = dept ? tasksOf(dept.key, st.key).length : 0
-                    const active = !isQuyuSelfCheckBoard && focusedStageKey === st.key
+                    const active = !isQuyuSelfCheckBoard && !isQuyuPatrolBoard && focusedStageKey === st.key
                     const customDisplay = customStageDisplayOf(dept?.key, st.key)
                     const labelText = customDisplay ? customDisplay.name : st.no
                     const titleText = customDisplay ? customDisplay.name : `${st.no} ${st.name}`
@@ -1349,6 +1504,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         title={`${titleText} · ${count} 项任务`}
                         onClick={() => {
                           setQuyuSelfCheckActive(false)
+                          setQuyuPatrolBoardActive(false)
                           setActiveCaseId(null)
                           setFocusedStageKey(st.key)
                           setSearchParams(
@@ -1419,13 +1575,24 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
 
             {/* 下方大卡片主体：区域运营部「门店自检」全宽展示；加盟商赋能培训规划 / 区域培训交付为「左筹备门店 + 中右甘特图」；其余阶段保持标准工作台 */}
             {isQuyuSelfCheckBoard ? (
-              <div className="p-3 sm:p-5">
+              <div className="min-w-0 overflow-x-hidden px-3 pt-3 pb-24 sm:p-5">
                 <ComplianceSelfCheckBoard
-                  showStatusFilter
                   scopeOverride={quyuSelfCheckScopeOverride}
                   rightPanel={
                     <SelfCheckSubmissionMatrix scopeOverride={quyuSelfCheckScopeOverride} />
                   }
+                />
+              </div>
+            ) : isQuyuPatrolBoard ? (
+              <div className="min-w-0 overflow-x-hidden px-3 pt-3 pb-24 sm:p-5">
+                <CompliancePatrolBoard
+                  scopeOverride={quyuSelfCheckScopeOverride}
+                  focusStoreTarget={focusedPatrolStore}
+                />
+                <ComplianceOverdueSpecialSection
+                  className="mt-4 overflow-hidden rounded-2xl bg-[var(--neutral-2)] shadow-[var(--shadow-sm)]"
+                  scopeOverride={quyuSelfCheckScopeOverride}
+                  hideWhenEmpty
                 />
               </div>
             ) : (
@@ -1587,6 +1754,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   ) : isComplianceS8Board ? (
                     <CompliancePatrolBoard
                       activeCategory={compliancePatrolCategory ?? undefined}
+                      focusStoreTarget={focusedPatrolStore}
                       headerRight={
                         formHasOverflow ? (
                           <figure className="min-scroll-ring" aria-hidden="true">
@@ -1672,8 +1840,13 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 </section>
               </aside>
 
-              {/* 右栏：已记录客户信息列表（每条带「查看详情」「返回当前阶段」与「去往下一阶段」） */}
-              {selectedTask && dept ? (
+              {/* 右栏：合规巡店阶段展示「超期未整改门店」（仅全部/线下视图），其余部门展示已记录客户信息 */}
+              {isComplianceS8Board ? (
+                compliancePatrolCategory !== 'online' &&
+                compliancePatrolCategory !== 'opening' ? (
+                  <ComplianceOverdueSpecialSection activeCategory={compliancePatrolCategory} />
+                ) : null
+              ) : selectedTask && dept ? (
                 <DeptPipelineRecords
                   tasks={pipelineTasks}
                   allDeptTasks={deptTasks}
@@ -1966,8 +2139,14 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     <div className="dept-cal-panel">
                       {isComplianceOpeningView ? (
                         <ComplianceOpeningRevenueBoard />
+                      ) : isComplianceOnlineView ? (
+                        <ComplianceOnlinePendingBoard />
                       ) : (
-                        <ComplianceDailyScoreBoard />
+                        <ComplianceDailyScoreBoard
+                          onSelectStore={(storeName, reportId) =>
+                            setFocusedPatrolStore({ storeName, reportId, nonce: Date.now() })
+                          }
+                        />
                       )}
                     </div>
                   ) : (

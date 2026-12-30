@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { CategoryManagerModal } from '@/components/patrol/CategoryManagerModal'
 import { GlassDeleteConfirmModal } from '@/components/patrol/GlassDeleteConfirmModal'
 import {
-  ItemPhotoScoreBadges,
   ItemPhotoScoreControls,
+  PhotoRequirementBadge,
+  RectifyDeadlineBadge,
+  ScoreButtonBadges,
   type PhotoScoreFields
 } from '@/components/patrol/ItemPhotoScoreControls'
 import {
@@ -22,29 +25,22 @@ import {
   DEFAULT_WRAP_MGMT_ITEMS,
   DEFAULT_WRAP_OPS_ITEMS
 } from '@/components/OpeningDayOneForm'
-import type {
-  OpeningCheckTemplateItem,
-  OpeningSectionKey
+import type { QscCategoryDef } from '@/data/offline-qsc-items'
+import {
+  DEFAULT_OPENING_MAJOR_CATEGORIES,
+  DIRECT_SUB_CATEGORY,
+  type OpeningCheckTemplateItem,
+  type OpeningSectionKey
 } from '@/data/patrol-config'
 import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 
-type OpeningStageTab = 'pre' | 'day1' | 'day2' | 'day3' | 'wrap'
-
 interface SectionDef {
   key: OpeningSectionKey
-  stage: OpeningStageTab
+  stage: 'pre' | 'day1' | 'day2' | 'day3' | 'wrap'
   label: string
   defaults: OpeningCheckTemplateItem[]
 }
-
-const STAGE_TABS: Array<{ key: OpeningStageTab; label: string }> = [
-  { key: 'pre', label: '前置' },
-  { key: 'day1', label: '下店前' },
-  { key: 'day2', label: '开业' },
-  { key: 'day3', label: '第二天' },
-  { key: 'wrap', label: '离店收尾' }
-]
 
 export const OPENING_SECTION_DEFS: SectionDef[] = [
   { key: 'pre_basic', stage: 'pre', label: '01 基础事项确认', defaults: DEFAULT_BASIC_ITEMS },
@@ -60,49 +56,113 @@ export const OPENING_SECTION_DEFS: SectionDef[] = [
   { key: 'wrap_mgmt', stage: 'wrap', label: '离店管理交接', defaults: DEFAULT_WRAP_MGMT_ITEMS }
 ]
 
+const DEFAULT_ITEMS_BY_SECTION: Record<string, OpeningCheckTemplateItem[]> = Object.fromEntries(
+  OPENING_SECTION_DEFS.map((d) => [d.key, d.defaults])
+)
+
 export function OpeningConfigEditor({
   openingSections,
+  majorCategories,
+  subCategories,
   onChangeSection,
+  onChangeMajorCategories,
+  onChangeSubCategories,
   onCommitSave
 }: {
-  openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>>
-  onChangeSection: (key: OpeningSectionKey, items: OpeningCheckTemplateItem[]) => void
+  openingSections: Record<string, OpeningCheckTemplateItem[]>
+  majorCategories: QscCategoryDef[]
+  subCategories: Record<string, QscCategoryDef[]>
+  onChangeSection: (key: string, items: OpeningCheckTemplateItem[]) => void
+  onChangeMajorCategories: (next: QscCategoryDef[]) => void
+  onChangeSubCategories: (major: string, next: QscCategoryDef[]) => void
   onCommitSave?: () => void
 }) {
-  const [stage, setStage] = useState<OpeningStageTab>('pre')
-  const stageSections = OPENING_SECTION_DEFS.filter((s) => s.stage === stage)
-  const [activeSectionKey, setActiveSectionKey] = useState<OpeningSectionKey>('pre_basic')
+  const resolvedMajors = useMemo(
+    () =>
+      majorCategories.length > 0 ? majorCategories : DEFAULT_OPENING_MAJOR_CATEGORIES,
+    [majorCategories]
+  )
+
+  const [stage, setStage] = useState<string>(resolvedMajors[0]?.key ?? 'pre')
+  const effectiveMajor = resolvedMajors.some((m) => m.key === stage)
+    ? stage
+    : (resolvedMajors[0]?.key ?? 'pre')
+  const currentSubs = useMemo(
+    () => subCategories[effectiveMajor] ?? [],
+    [subCategories, effectiveMajor]
+  )
+  const [activeSubKey, setActiveSubKey] = useState<string>('')
+  const effectiveSubKey =
+    currentSubs.length === 0
+      ? DIRECT_SUB_CATEGORY
+      : activeSubKey === DIRECT_SUB_CATEGORY || currentSubs.some((c) => c.key === activeSubKey)
+        ? activeSubKey
+        : currentSubs[0].key
+
+  useEffect(() => {
+    if (currentSubs.length === 0) {
+      if (activeSubKey !== '') setActiveSubKey('')
+    } else if (
+      activeSubKey !== DIRECT_SUB_CATEGORY &&
+      !currentSubs.some((c) => c.key === activeSubKey)
+    ) {
+      setActiveSubKey(currentSubs[0].key)
+    }
+  }, [currentSubs, activeSubKey])
+
+  const [majorManagerOpen, setMajorManagerOpen] = useState(false)
+  const [subManagerOpen, setSubManagerOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const [newDefaultText, setNewDefaultText] = useState('')
   const [newPhotoScore, setNewPhotoScore] = useState<PhotoScoreFields>({
     requirePhoto: false,
     photoCount: 1,
-    scoreOptions: [0, -1, -2],
-    allowNotApplicable: true
+    scoreOptions: [0, 0],
+    scoreMode: 'pass_fail',
+    allowNotApplicable: false,
+    rectifyHours: 48
   })
   const [pendingDelete, setPendingDelete] = useState<{
-    idx: number
-    item: OpeningCheckTemplateItem
+    title: string
+    label: string
+    onConfirm: () => void
   } | null>(null)
 
-  const effectiveSection =
-    stageSections.find((s) => s.key === activeSectionKey) ?? stageSections[0]
-
-  const items =
-    openingSections[effectiveSection.key] && openingSections[effectiveSection.key]!.length > 0
-      ? openingSections[effectiveSection.key]!
-      : effectiveSection.defaults
-
-  const commit = (next: OpeningCheckTemplateItem[]) => {
-    onChangeSection(effectiveSection.key, next)
+  const getSectionItems = (storageKey: string): OpeningCheckTemplateItem[] => {
+    const saved = openingSections[storageKey]
+    if (Array.isArray(saved)) return saved
+    return DEFAULT_ITEMS_BY_SECTION[storageKey] ?? []
   }
 
-  const handleStageSwitch = (nextStage: OpeningStageTab) => {
+  const activeStorageKey =
+    effectiveSubKey === DIRECT_SUB_CATEGORY ? `${effectiveMajor}__direct` : effectiveSubKey
+  const items = getSectionItems(activeStorageKey)
+
+  const currentMajorMeta =
+    resolvedMajors.find((m) => m.key === effectiveMajor) ?? resolvedMajors[0]
+  const currentScopeLabel =
+    effectiveSubKey === DIRECT_SUB_CATEGORY
+      ? (currentMajorMeta?.label ?? '')
+      : (currentSubs.find((c) => c.key === effectiveSubKey)?.label ?? currentMajorMeta?.label ?? '')
+
+  const countItemsForMajor = (majorKey: string): number => {
+    const subs = subCategories[majorKey] ?? []
+    let sum = getSectionItems(`${majorKey}__direct`).length
+    for (const s of subs) {
+      sum += getSectionItems(s.key).length
+    }
+    return sum
+  }
+
+  const commit = (next: OpeningCheckTemplateItem[]) => {
+    onChangeSection(activeStorageKey, next)
+  }
+
+  const handleStageSwitch = (nextStage: string) => {
     setStage(nextStage)
+    setActiveSubKey('')
     setEditingId(null)
-    const first = OPENING_SECTION_DEFS.find((s) => s.stage === nextStage)
-    if (first) setActiveSectionKey(first.key)
   }
 
   const handleMove = (index: number, delta: -1 | 1) => {
@@ -117,7 +177,7 @@ export function OpeningConfigEditor({
   const handleAdd = () => {
     const title = newTitle.trim()
     if (!title) {
-      toast('请输入检查项标题', 'warning')
+      toast('请输入检查项名称', 'warning')
       return
     }
     const nextIdx = items.length + 1
@@ -125,7 +185,7 @@ export function OpeningConfigEditor({
     commit([
       ...items,
       {
-        id: `${effectiveSection.key}-${Date.now()}`,
+        id: `${activeStorageKey}-${Date.now()}`,
         title: formattedTitle,
         defaultText: newDefaultText.trim() || formattedTitle,
         requirePhoto: newPhotoScore.requirePhoto,
@@ -134,81 +194,208 @@ export function OpeningConfigEditor({
           newPhotoScore.scoreOptions && newPhotoScore.scoreOptions.length > 0
             ? [...newPhotoScore.scoreOptions]
             : undefined,
-        allowNotApplicable: newPhotoScore.allowNotApplicable
+        scoreMode: newPhotoScore.scoreMode ?? 'pass_fail',
+        allowNotApplicable: newPhotoScore.allowNotApplicable,
+        rectifyHours: newPhotoScore.rectifyHours ?? 48
       }
     ])
     setNewTitle('')
     setNewDefaultText('')
   }
 
+  const handleAddMajorCategory = (rawLabel: string): boolean => {
+    const label = rawLabel.trim()
+    if (!label) {
+      toast('请输入新分类名称', 'warning')
+      return false
+    }
+    if (resolvedMajors.some((m) => m.label.trim() === label)) {
+      toast('已存在同名分类', 'warning')
+      return false
+    }
+    const key = `op-m-${Date.now().toString(36)}`
+    onChangeMajorCategories([...resolvedMajors, { key, label }])
+    onChangeSubCategories(key, [])
+    setStage(key)
+    setActiveSubKey('')
+    setEditingId(null)
+    toast(`已添加分类「${label}」`, 'success')
+    return true
+  }
+
+  const handleAddSubCategory = (rawLabel: string): boolean => {
+    const label = rawLabel.trim()
+    if (!label) {
+      toast('请输入新子分类名称', 'warning')
+      return false
+    }
+    if (currentSubs.some((c) => c.label.trim() === label)) {
+      toast('已存在同名子分类', 'warning')
+      return false
+    }
+    const key = `op-sub-${Date.now().toString(36)}`
+    onChangeSubCategories(effectiveMajor, [...currentSubs, { key, label }])
+    setActiveSubKey(key)
+    toast(`已添加子分类「${label}」`, 'success')
+    return true
+  }
+
+  const handleDeleteSubCategory = (cat: QscCategoryDef) => {
+    setPendingDelete({
+      title: '确认删除该子分类？',
+      label: cat.label,
+      onConfirm: () => {
+        const nextSubs = currentSubs.filter((c) => c.key !== cat.key)
+        const removedItems = getSectionItems(cat.key)
+        const hadItems = removedItems.length > 0
+        if (hadItems) {
+          const directKey = `${effectiveMajor}__direct`
+          onChangeSection(directKey, [...getSectionItems(directKey), ...removedItems])
+        }
+        onChangeSection(cat.key, [])
+        onChangeSubCategories(effectiveMajor, nextSubs)
+        if (nextSubs.length === 0) {
+          setActiveSubKey('')
+        } else if (effectiveSubKey === cat.key) {
+          setActiveSubKey(hadItems ? DIRECT_SUB_CATEGORY : nextSubs[0].key)
+        }
+      }
+    })
+  }
+
   return (
     <div className="space-y-4">
-      {/* 阶段页签与当前阶段分组切换：同底面极简文字切换，无灰底槽套娃 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line-soft)] pb-3">
-        <div className="flex flex-wrap items-center gap-1">
-          {STAGE_TABS.map((t) => {
-            const active = stage === t.key
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => handleStageSwitch(t.key)}
-                className={`relative z-10 rounded-[8px] px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${
-                  active
-                    ? 'text-[var(--primary)]'
-                    : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink)]'
-                }`}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId="opening-stage-tab-pill"
-                    transition={SPRING_PILL}
-                    className="absolute inset-0 -z-10 rounded-[8px] bg-[var(--primary)]/10"
-                  />
-                ) : null}
-                {t.label}
-              </button>
-            )
-          })}
+      {/* 顶栏：左侧可自定义一级分类分段器 + 管理分类，右侧按需可选二级子分类 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-[11px] bg-[var(--neutral-1)] p-1 dark:bg-[#121215]">
+            {resolvedMajors.map((t) => {
+              const active = effectiveMajor === t.key
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => handleStageSwitch(t.key)}
+                  className={`relative z-10 cursor-pointer rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                    active
+                      ? 'text-[var(--min-ink)]'
+                      : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink-2)]'
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="opening-stage-tab-pill"
+                      transition={SPRING_PILL}
+                      className="absolute inset-0 -z-10 rounded-[8px] bg-[var(--surface)] shadow-[0_1px_3px_rgba(15,23,42,0.08)] dark:bg-[#24242a] dark:shadow-none"
+                    />
+                  ) : null}
+                  <span>{t.label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMajorManagerOpen(true)}
+            title="管理分类"
+            aria-label="管理分类"
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink)] active:scale-[0.985] dark:hover:bg-white/[0.06]"
+          >
+            <Ico name="settings" size={12} />
+            <span>管理分类</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          {stageSections.map((sec) => {
-            const active = sec.key === effectiveSection.key
-            return (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {currentSubs.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setSubManagerOpen(true)}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink)] active:scale-[0.985] dark:hover:bg-white/[0.06]"
+            >
+              <Ico name="plus" size={12} />
+              <span>添加子分类</span>
+            </button>
+          ) : (
+            <>
               <button
-                key={sec.key}
                 type="button"
                 onClick={() => {
-                  setActiveSectionKey(sec.key)
+                  setActiveSubKey(DIRECT_SUB_CATEGORY)
                   setEditingId(null)
                 }}
-                className={`inline-flex items-center gap-1.5 text-[12px] font-semibold transition-colors active:scale-[0.985] ${
-                  active
-                    ? 'text-[var(--min-ink)]'
-                    : 'text-[var(--min-ink-3)] hover:text-[var(--min-ink-2)]'
+                className={`inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-[12px] font-semibold transition active:scale-[0.985] ${
+                  effectiveSubKey === DIRECT_SUB_CATEGORY
+                    ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
+                    : 'text-[var(--min-ink-3)] hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink-2)] dark:hover:bg-white/[0.05]'
                 }`}
               >
-                <span>{sec.label}</span>
+                <span>通用</span>
               </button>
-            )
-          })}
+              {currentSubs.map((sec) => {
+                const active = sec.key === effectiveSubKey
+                return (
+                  <button
+                    key={sec.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveSubKey(sec.key)
+                      setEditingId(null)
+                    }}
+                    className={`inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-[12px] font-semibold transition active:scale-[0.985] ${
+                      active
+                        ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
+                        : 'text-[var(--min-ink-3)] hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink-2)] dark:hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <span>{sec.label}</span>
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={() => setSubManagerOpen(true)}
+                title="管理子分类"
+                aria-label="管理子分类"
+                className="ml-0.5 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-1)] hover:text-[var(--min-ink)] active:scale-[0.985] dark:hover:bg-white/[0.06]"
+              >
+                <Ico name="settings" size={12} />
+                <span>管理子分类</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* 检查项列表：同底面极细分割线，点击行或「编辑」按钮直观进入编辑态 */}
-      <div className="divide-y divide-[var(--line-soft)]">
-        {items.map((item, idx) => {
-          const isEditing = editingId === item.id
-          return (
-            <div
-              key={item.id}
-              className="group -mx-2.5 rounded-xl px-2.5 py-3 transition-colors hover:bg-[var(--primary)]/[0.06] first:pt-2"
-            >
-              {isEditing ? (
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 shrink-0 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--primary)]">
+      {/* 统一表头 + 列表 */}
+      <div className="space-y-2.5">
+        <div className="hidden items-center gap-3 rounded-[10px] bg-[var(--neutral-1)]/90 px-3 py-2 text-[11px] font-semibold tracking-[0.02em] text-[var(--min-ink-3)] dark:bg-white/[0.04] lg:grid lg:grid-cols-[26px_176px_minmax(0,1fr)_86px_156px_78px_148px]">
+          <span>#</span>
+          <span>检查项</span>
+          <span>检查标准/细则</span>
+          <span>拍照要求</span>
+          <span>判定 / 分值</span>
+          <span>整改时效</span>
+          <span className="text-right">操作</span>
+        </div>
+
+        <div className="divide-y divide-[var(--line-soft)]">
+          {items.length === 0 ? (
+            <div className="py-8 text-center text-[12.5px] text-[var(--min-ink-3)]">
+              暂无检查项，可在下方直接添加
+            </div>
+          ) : null}
+          {items.map((item, idx) => {
+            const isEditing = editingId === item.id
+            if (isEditing) {
+              return (
+                <div
+                  key={item.id}
+                  className="my-3 rounded-[14px] bg-[var(--surface)] p-4 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.11),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:bg-[#1f1f27] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                >
+                  <div className="grid items-center gap-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto]">
+                    <span className="inline-flex h-6 w-7 items-center justify-center rounded-[7px] bg-[var(--primary)]/10 font-mono text-[11px] font-bold tabular-nums text-[var(--primary)]">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
                     <input
@@ -221,7 +408,7 @@ export function OpeningConfigEditor({
                         commit(items.map((row, i) => (i === idx ? { ...row, title: val } : row)))
                       }}
                       placeholder="检查项标题"
-                      className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--primary)]/50 bg-transparent px-3 text-[13px] font-semibold text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
+                      className="h-9 min-w-0 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none dark:bg-[#1f1f23]"
                     />
                     <button
                       type="button"
@@ -229,44 +416,18 @@ export function OpeningConfigEditor({
                         setEditingId(null)
                         onCommitSave?.()
                       }}
-                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985]"
+                      className="inline-flex h-9 items-center justify-center gap-1 rounded-[9px] bg-[var(--primary)] px-3.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition active:scale-[0.985]"
                     >
-                      <Ico name="check" size={11} />
+                      <Ico name="check" size={12} />
                       <span>完成</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleMove(idx, -1)}
-                      aria-label="上移"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
-                    >
-                      <Ico name="chevron-down" size={13} className="rotate-180" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === items.length - 1}
-                      onClick={() => handleMove(idx, 1)}
-                      aria-label="下移"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
-                    >
-                      <Ico name="chevron-down" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={items.length <= 1}
-                      onClick={() => setPendingDelete({ idx, item })}
-                      aria-label="删除"
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
-                    >
-                      <Ico name="trash" size={13} />
-                    </button>
                   </div>
-                  <div className="space-y-2.5 pl-8">
+
+                  <div className="mt-2.5 sm:ml-[38px]">
                     <textarea
                       rows={Math.min(8, Math.max(2, item.defaultText.split('\n').length))}
                       value={item.defaultText}
-                      aria-label="默认核查说明"
+                      aria-label="检查标准/细则"
                       onChange={(e) => {
                         const val = e.target.value
                         commit(
@@ -274,10 +435,16 @@ export function OpeningConfigEditor({
                         )
                       }}
                       placeholder="展开后的默认核查说明或标准内容"
-                      className="block w-full resize-none rounded-[9px] border border-[var(--neutral-7)] bg-transparent px-3 py-2 text-[12px] leading-relaxed text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
+                      className="block w-full resize-none rounded-[9px] border border-[var(--primary)]/50 bg-[var(--surface)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
                     />
+                  </div>
+
+                  <div className="mt-3 rounded-[10px] bg-[var(--neutral-1)] px-3.5 py-2.5 sm:ml-[38px] dark:bg-white/[0.04]">
                     <ItemPhotoScoreControls
-                      value={item}
+                      value={{
+                        ...item,
+                        rectifyHours: item.rectifyHours ?? 48
+                      }}
                       onChange={(patch) =>
                         commit(
                           items.map((row, i) => (i === idx ? { ...row, ...patch } : row))
@@ -296,6 +463,7 @@ export function OpeningConfigEditor({
                                         scoreOptions: prev.scoreOptions
                                           ? [...prev.scoreOptions]
                                           : undefined,
+                                        scoreMode: prev.scoreMode,
                                         allowNotApplicable: Boolean(prev.allowNotApplicable)
                                       }
                                     : row
@@ -308,80 +476,107 @@ export function OpeningConfigEditor({
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="flex items-start gap-2">
-                  <span className="mt-0.5 w-6 shrink-0 font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-                  <div className="min-w-0 flex-1 text-left">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[13px] font-semibold text-[var(--min-ink)]">
-                        {item.title}
-                      </span>
-                      <ItemPhotoScoreBadges
-                        requirePhoto={item.requirePhoto}
-                        photoCount={item.photoCount}
-                        scoreOptions={item.scoreOptions}
-                        allowNotApplicable={item.allowNotApplicable}
-                      />
-                    </div>
-                    <div className="mt-1 whitespace-pre-line text-[12px] leading-relaxed text-[var(--min-ink-3)]">
-                      {item.defaultText}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(item.id)}
-                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10 active:scale-[0.97]"
-                    >
-                      <Ico name="blueprint-pen" size={12} />
-                      <span>编辑</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleMove(idx, -1)}
-                      aria-label="上移"
-                      className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
-                    >
-                      <Ico name="chevron-down" size={13} className="rotate-180" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === items.length - 1}
-                      onClick={() => handleMove(idx, 1)}
-                      aria-label="下移"
-                      className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
-                    >
-                      <Ico name="chevron-down" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={items.length <= 1}
-                      onClick={() => setPendingDelete({ idx, item })}
-                      aria-label="删除"
-                      className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
-                    >
-                      <Ico name="trash" size={13} />
-                    </button>
-                  </div>
+              )
+            }
+
+            return (
+              <div
+                key={item.id}
+                className="group grid items-center gap-3 rounded-[10px] px-3 py-3 transition-colors hover:bg-[var(--neutral-1)]/75 dark:hover:bg-white/[0.03] lg:grid-cols-[26px_176px_minmax(0,1fr)_86px_156px_78px_148px]"
+              >
+                <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <span className="min-w-0 text-left text-[12.5px] font-semibold text-[var(--min-ink)]">
+                  {item.title}
+                </span>
+                <span className="min-w-0 whitespace-pre-line text-left text-[12.5px] leading-[1.55] text-[var(--min-ink-2)]">
+                  {item.defaultText}
+                </span>
+                <div>
+                  <PhotoRequirementBadge
+                    requirePhoto={item.requirePhoto}
+                    photoCount={item.photoCount}
+                  />
                 </div>
-              )}
-            </div>
-          )
-        })}
+                <ScoreButtonBadges
+                  scoreOptions={item.scoreOptions}
+                  scoreMode={item.scoreMode}
+                  allowNotApplicable={item.allowNotApplicable}
+                />
+                <div>
+                  <RectifyDeadlineBadge hours={item.rectifyHours} />
+                </div>
+                <div className="flex shrink-0 items-center justify-end gap-0.5 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(item.id)}
+                    className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                  >
+                    <Ico name="blueprint-pen" size={12} />
+                    <span>编辑</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => handleMove(idx, -1)}
+                    aria-label="上移"
+                    className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
+                  >
+                    <Ico name="chevron-down" size={13} className="rotate-180" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === items.length - 1}
+                    onClick={() => handleMove(idx, 1)}
+                    aria-label="下移"
+                    className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25 dark:hover:bg-[#242428]"
+                  >
+                    <Ico name="chevron-down" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingDelete({
+                        title: '确认删除该检查项？',
+                        label: item.title,
+                        onConfirm: () => commit(items.filter((_, i) => i !== idx))
+                      })
+                    }
+                    aria-label="删除"
+                    className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96]"
+                  >
+                    <Ico name="trash" size={13} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
       </div>
 
-      {/* 新增条目：浅灰独立容器 + 拍照与打分配置 */}
+      {/* 底部新增区域 */}
       <div className="space-y-2.5 rounded-[14px] bg-[var(--neutral-1)] p-3.5 dark:bg-[#141416]">
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="grid items-start gap-2.5 sm:grid-cols-[176px_minmax(0,1fr)_auto]">
           <input
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder={`新增「${effectiveSection.label}」检查项标题`}
-            className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+            placeholder="输入检查项"
+            className="h-9 min-w-0 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+          />
+          <textarea
+            rows={Math.min(6, Math.max(1, newDefaultText.split('\n').length))}
+            value={newDefaultText}
+            onChange={(e) => setNewDefaultText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault()
+                handleAdd()
+              }
+            }}
+            placeholder={`输入「${currentScopeLabel}」检查标准/细则`}
+            className="min-h-[36px] min-w-0 resize-y rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 py-2 text-[12.5px] leading-[1.5] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
           />
           <button
             type="button"
@@ -392,19 +587,6 @@ export function OpeningConfigEditor({
             <span>添加检查项</span>
           </button>
         </div>
-        <input
-          type="text"
-          value={newDefaultText}
-          onChange={(e) => setNewDefaultText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              handleAdd()
-            }
-          }}
-          placeholder="可选：填写展开后的默认说明内容"
-          className="h-9 w-full rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
-        />
         <ItemPhotoScoreControls
           value={newPhotoScore}
           onChange={setNewPhotoScore}
@@ -416,6 +598,7 @@ export function OpeningConfigEditor({
                   setNewPhotoScore((prev) => ({
                     ...prev,
                     scoreOptions: last.scoreOptions ? [...last.scoreOptions] : [],
+                    scoreMode: last.scoreMode,
                     allowNotApplicable: Boolean(last.allowNotApplicable)
                   }))
                   toast('已套用上一项打分设置', 'success')
@@ -425,15 +608,63 @@ export function OpeningConfigEditor({
         />
       </div>
 
+      <CategoryManagerModal
+        open={majorManagerOpen}
+        title="管理分类"
+        addPlaceholder="输入新分类名称"
+        categories={resolvedMajors}
+        minCount={1}
+        getItemCount={(major) => countItemsForMajor(major.key)}
+        onRename={(key, nextLabel) =>
+          onChangeMajorCategories(
+            resolvedMajors.map((m) => (m.key === key ? { ...m, label: nextLabel } : m))
+          )
+        }
+        onAdd={handleAddMajorCategory}
+        onRequestDelete={(major) => {
+          setPendingDelete({
+            title: '确认删除该分类？',
+            label: major.label,
+            onConfirm: () => {
+              const nextMajors = resolvedMajors.filter((m) => m.key !== major.key)
+              onChangeMajorCategories(nextMajors)
+              if (effectiveMajor === major.key && nextMajors[0]) {
+                setStage(nextMajors[0].key)
+                setActiveSubKey('')
+                setEditingId(null)
+              }
+            }
+          })
+        }}
+        onClose={() => setMajorManagerOpen(false)}
+      />
+
+      <CategoryManagerModal
+        open={subManagerOpen}
+        title={`管理子分类 · ${currentMajorMeta?.label ?? ''}`}
+        emptyText="暂无子分类"
+        addPlaceholder="输入新子分类名称"
+        categories={currentSubs}
+        minCount={0}
+        getItemCount={(cat) => getSectionItems(cat.key).length}
+        onRename={(key, nextLabel) =>
+          onChangeSubCategories(
+            effectiveMajor,
+            currentSubs.map((c) => (c.key === key ? { ...c, label: nextLabel } : c))
+          )
+        }
+        onAdd={handleAddSubCategory}
+        onRequestDelete={handleDeleteSubCategory}
+        onClose={() => setSubManagerOpen(false)}
+      />
+
       <GlassDeleteConfirmModal
         open={Boolean(pendingDelete)}
-        title="确认删除该检查项？"
-        itemLabel={pendingDelete?.item.title ?? ''}
+        title={pendingDelete?.title ?? '确认删除该检查项？'}
+        itemLabel={pendingDelete?.label ?? ''}
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
-          if (!pendingDelete) return
-          const targetIdx = pendingDelete.idx
-          commit(items.filter((_, i) => i !== targetIdx))
+          pendingDelete?.onConfirm()
           setPendingDelete(null)
         }}
       />

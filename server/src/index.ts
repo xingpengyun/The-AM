@@ -14,6 +14,8 @@ import { peixunPatrolRoutes } from './routes/peixun-patrol.js'
 import { trainingCourseRoutes } from './routes/training-courses.js'
 import { locationNotificationRoutes } from './routes/location-notifications.js'
 import { localUploadRoutes } from './routes/local-upload.js'
+import { operationLogRoutes } from './routes/operation-logs.js'
+import { patrolStoreRoutes } from './routes/patrol-store.js'
 
 const PORT = Number(process.env.PORT || 3001)
 const HOST = process.env.HOST || '0.0.0.0'
@@ -57,6 +59,8 @@ await app.register(peixunPatrolRoutes)
 await app.register(trainingCourseRoutes)
 await app.register(locationNotificationRoutes)
 await app.register(localUploadRoutes)
+await app.register(operationLogRoutes)
+await app.register(patrolStoreRoutes)
 
 const shutdown = async () => {
   await app.close()

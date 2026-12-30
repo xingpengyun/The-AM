@@ -1,7 +1,30 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import {
+  CLOUD_STATE_HYDRATED_EVENT,
+  flushCloudSyncNow,
+  PATROL_REPORTS_REMOTE_CHANGED_EVENT
+} from '@/api/cloud-sync'
+import {
+  deletePatrolReportRemote,
+  fetchPatrolReportsPage,
+  patchPatrolReportRemote,
+  upsertPatrolReportRemote
+} from '@/api/patrol-api'
 import { normalizeProvinceName } from '@/data/china-regions'
-import { createRectifyTaskForReport } from '@/data/patrol-rectify'
+import { markPatrolMailsProcessed } from '@/data/notifications'
+import { recordOperationLog } from '@/data/operation-logs'
+import {
+  completeOnlinePatrolTaskForStore,
+  deleteOnlinePatrolTasksBySourceReportId,
+  scheduleOnlinePatrolAfterOfflineClose
+} from '@/data/online-patrol-tasks'
+import {
+  createRectifyTaskForReport,
+  deleteRectifyTasksByReportId,
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks,
+  type PatrolRectifyTask
+} from '@/data/patrol-rectify'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { getSession, listQuyuAccounts, resolveQuyuRole } from '@/utils/auth'
 
@@ -98,6 +121,10 @@ export interface PatrolChecklistItem {
   allowNotApplicable?: boolean
   /** 门店是否选择了「不适用」 */
   notApplicable?: boolean
+  /** 所属一级分类 key（可选） */
+  majorCategory?: string
+  /** 所属二级子分类 key（可选） */
+  subCategory?: string
   /** 该项目拍摄的带水印现场照片 */
   photos?: string[]
 }
@@ -147,6 +174,63 @@ export function isSelfCheckReport(rep: PatrolReportRecord): boolean {
       rep.region === '门店自检' ||
       rep.inspectorName.includes('自检')
   )
+}
+
+export function localTodayIso(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+export function extractIsoDatePart(raw?: string): string {
+  if (!raw) return ''
+  const trimmed = raw.trim()
+  if (trimmed.includes('T') && (trimmed.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(trimmed))) {
+    const parsed = new Date(trimmed)
+    if (!Number.isNaN(parsed.getTime())) {
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}`
+    }
+  }
+  const m = trimmed.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+  if (!m) return ''
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+}
+
+/** 已确认的门店自检在次日起自动归入「全部数据」，未确认项始终保留在「当前」 */
+export function isSelfCheckArchivedNextDay(
+  rep: PatrolReportRecord,
+  todayIso = localTodayIso()
+): boolean {
+  if (!rep.supervisorConfirmedAt) return false
+  const confirmedDate = extractIsoDatePart(rep.supervisorConfirmedAt)
+  return Boolean(confirmedDate && confirmedDate < todayIso)
+}
+
+/** 已完结的巡检报告（无问题或整改已通过/已核销）在次日起自动归入「全部数据」 */
+export function isPatrolReportArchivedNextDay(
+  rep: PatrolReportRecord,
+  rectifyTask?: PatrolRectifyTask,
+  todayIso = localTodayIso()
+): boolean {
+  if (rectifyTask) {
+    const eff = getEffectiveRectifyStatus(rectifyTask)
+    if (eff !== 'approved' && eff !== 'audit_dismissed') return false
+    const doneDate = extractIsoDatePart(
+      rectifyTask.reviewedAt ||
+        rectifyTask.auditAt ||
+        rectifyTask.updatedAt ||
+        rep.submittedAt ||
+        rep.patrolDate
+    )
+    return Boolean(doneDate && doneDate < todayIso)
+  }
+  const failedCount = (rep.checklist ?? []).filter(
+    (c) => !c.passed && !c.notApplicable
+  ).length
+  if (failedCount > 0 || Boolean(rep.issues?.trim())) return false
+  const submitDate = extractIsoDatePart(rep.submittedAt || rep.patrolDate)
+  return Boolean(submitDate && submitDate < todayIso)
 }
 
 export type PatrolCheckInStatus =
@@ -213,12 +297,32 @@ export const DEFAULT_ONLINE_CHECKLIST: PatrolChecklistItem[] = [
 const REPORTS_KEY = 'bonbon:patrol-reports:v1'
 const CHECKINS_KEY = 'bonbon:patrol-checkins:v1'
 const VISITS_KEY = 'bonbon:patrol-visits:v1'
+const REPORTS_PAGE_SIZE = 500
+
+export interface PatrolReportsMeta {
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+  hydrated: boolean
+  loadingMore: boolean
+}
 
 const reportListeners = new Set<() => void>()
 const checkInListeners = new Set<() => void>()
 const visitListeners = new Set<() => void>()
 
 let reportsCache: PatrolReportRecord[] | null = null
+let reportsMeta: PatrolReportsMeta = {
+  total: 0,
+  page: 1,
+  pageSize: REPORTS_PAGE_SIZE,
+  totalPages: 1,
+  hydrated: false,
+  loadingMore: false
+}
+let reportsFetchPromise: Promise<void> | null = null
+let reportsBootstrapped = false
 let checkInsCache: Record<string, PatrolCheckInRecord> | null = null
 let visitsCache: PatrolVisitLog[] | null = null
 
@@ -251,13 +355,6 @@ function readReports(): PatrolReportRecord[] {
 
 function writeReports(next: PatrolReportRecord[]): void {
   reportsCache = next
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(REPORTS_KEY, JSON.stringify(next))
-    } catch {
-      // ignore storage quota errors
-    }
-  }
   reportListeners.forEach((fn) => fn())
 }
 
@@ -268,8 +365,101 @@ function getReportsSnapshot(): PatrolReportRecord[] {
   return reportsCache
 }
 
+function emitReports(): void {
+  reportListeners.forEach((fn) => fn())
+}
+
+function mergeReportsById(
+  primary: PatrolReportRecord[],
+  extra: PatrolReportRecord[]
+): PatrolReportRecord[] {
+  const seen = new Set(primary.map((r) => r.id))
+  const out = [...primary]
+  for (const r of extra) {
+    if (!seen.has(r.id)) {
+      seen.add(r.id)
+      out.push(r)
+    }
+  }
+  return out
+}
+
+export function refreshPatrolReportsFromServer(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  if (reportsFetchPromise) return reportsFetchPromise
+  const req = fetchPatrolReportsPage({ page: 1, pageSize: REPORTS_PAGE_SIZE })
+    .then((res) => {
+      if (!res) return
+      const loadedPages = Math.max(1, reportsMeta.page)
+      if (loadedPages > 1 && reportsCache && reportsCache.length > res.items.length) {
+        reportsCache = mergeReportsById(res.items, reportsCache)
+      } else {
+        reportsCache = res.items
+      }
+      reportsMeta = {
+        total: res.total,
+        page: 1,
+        pageSize: res.pageSize,
+        totalPages: res.totalPages,
+        hydrated: true,
+        loadingMore: false
+      }
+      try {
+        window.localStorage.removeItem(REPORTS_KEY)
+      } catch {
+        // ignore storage errors
+      }
+      emitReports()
+    })
+    .finally(() => {
+      reportsFetchPromise = null
+    })
+  reportsFetchPromise = req
+  return req
+}
+
+export async function loadMorePatrolReports(): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (reportsMeta.loadingMore) return
+  if (reportsMeta.page >= reportsMeta.totalPages) return
+  const nextPage = reportsMeta.page + 1
+  reportsMeta = { ...reportsMeta, loadingMore: true }
+  emitReports()
+  try {
+    const res = await fetchPatrolReportsPage({ page: nextPage, pageSize: REPORTS_PAGE_SIZE })
+    if (!res) return
+    reportsCache = mergeReportsById(getReportsSnapshot(), res.items)
+    reportsMeta = {
+      total: res.total,
+      page: res.page,
+      pageSize: res.pageSize,
+      totalPages: res.totalPages,
+      hydrated: true,
+      loadingMore: false
+    }
+    emitReports()
+  } finally {
+    if (reportsMeta.loadingMore) {
+      reportsMeta = { ...reportsMeta, loadingMore: false }
+      emitReports()
+    }
+  }
+}
+
+export function usePatrolReportsMeta(): PatrolReportsMeta {
+  return useSyncExternalStore(
+    subscribeReports,
+    () => reportsMeta,
+    () => reportsMeta
+  )
+}
+
 function subscribeReports(listener: () => void): () => void {
   reportListeners.add(listener)
+  if (!reportsBootstrapped && typeof window !== 'undefined') {
+    reportsBootstrapped = true
+    void refreshPatrolReportsFromServer()
+  }
   const onStorage = (e: StorageEvent) => {
     if (e.key === REPORTS_KEY) {
       reportsCache = readReports()
@@ -297,11 +487,12 @@ export function usePatrolReportCounts(): Record<PatrolCategory, number> & { tota
   let offline = 0
   let online = 0
   for (const r of reports) {
+    if (isSelfCheckReport(r)) continue
     if (r.category === 'opening') opening += 1
     else if (r.category === 'offline') offline += 1
     else if (r.category === 'online') online += 1
   }
-  return { opening, offline, online, total: reports.length }
+  return { opening, offline, online, total: opening + offline + online }
 }
 
 export function submitPatrolReport(
@@ -313,13 +504,73 @@ export function submitPatrolReport(
     submittedAt: patrolNowTimestamp(true)
   }
   writeReports([record, ...getReportsSnapshot()])
+  reportsMeta = { ...reportsMeta, total: reportsMeta.total + 1 }
+  void upsertPatrolReportRemote(record).then((saved) => {
+    if (!saved) return
+    writeReports(getReportsSnapshot().map((r) => (r.id === saved.id ? saved : r)))
+  })
   /* 督导提交巡检报告后，有问题自动按配置的整改时效下发门店整改任务 */
-  createRectifyTaskForReport(record)
+  const createdRectify = createRectifyTaskForReport(record)
+  const selfCheck = isSelfCheckReport(record)
+  if (!selfCheck && record.category === 'offline' && !createdRectify) {
+    /* 无异常的线下巡检当场闭环，自动在 7 天后生成线上巡检 */
+    scheduleOnlinePatrolAfterOfflineClose({
+      sourceReportId: record.id,
+      storeId: record.storeId,
+      storeName: record.storeName,
+      region: record.region,
+      inspectorName: record.inspectorName,
+      inspectorUsername: record.inspectorUsername,
+      closedAt: new Date().toISOString()
+    })
+  } else if (!selfCheck && record.category === 'online') {
+    completeOnlinePatrolTaskForStore({
+      storeId: record.storeId,
+      storeName: record.storeName,
+      completedReportId: record.id,
+      completedBy: record.inspectorName
+    })
+  }
+  const isWeekly =
+    selfCheck &&
+    (record.summary.includes('周清') || record.region.includes('周清'))
+  const failCount = (record.checklist ?? []).filter(
+    (item) => !item.passed && !item.notApplicable
+  ).length
+  recordOperationLog({
+    module: selfCheck ? 'selfcheck' : 'patrol',
+    action: isWeekly ? '提交门店周清' : selfCheck ? '提交门店自检' : '提交巡检报告',
+    target: record.storeName,
+    detail: selfCheck
+      ? `${record.patrolDate}${failCount > 0 ? ` · ${failCount}项异常` : ' · 合格'}`
+      : `${record.patrolDate}${typeof record.score === 'number' ? ` · ${record.score}分` : ''}${failCount > 0 ? ` · ${failCount}项不合规` : ''}`,
+    level: 'info'
+  })
+  void flushCloudSyncNow()
   return record
 }
 
 export function deletePatrolReport(id: string): void {
-  writeReports(getReportsSnapshot().filter((r) => r.id !== id))
+  const list = getReportsSnapshot()
+  const target = list.find((r) => r.id === id)
+  writeReports(list.filter((r) => r.id !== id))
+  if (target && reportsMeta.total > 0) {
+    reportsMeta = { ...reportsMeta, total: Math.max(0, reportsMeta.total - 1) }
+  }
+  void deletePatrolReportRemote(id)
+  deleteRectifyTasksByReportId(id, { skipRemote: true })
+  deleteOnlinePatrolTasksBySourceReportId(id)
+  if (target) {
+    const selfCheck = isSelfCheckReport(target)
+    recordOperationLog({
+      module: selfCheck ? 'selfcheck' : 'patrol',
+      action: selfCheck ? '删除自检记录' : '删除巡检报告',
+      target: target.storeName,
+      detail: `${target.patrolDate} · 原提交人 ${target.inspectorName}`,
+      level: 'danger'
+    })
+  }
+  void flushCloudSyncNow()
 }
 
 export function confirmSelfCheckReport(
@@ -338,7 +589,26 @@ export function confirmSelfCheckReport(
     return updatedRecord
   })
   if (updatedRecord) {
+    const confirmed: PatrolReportRecord = updatedRecord
     writeReports(next)
+    void patchPatrolReportRemote(confirmed.id, {
+      supervisorConfirmedAt: confirmed.supervisorConfirmedAt,
+      supervisorConfirmedBy: confirmed.supervisorConfirmedBy
+    }).then((saved) => {
+      if (!saved) return
+      writeReports(getReportsSnapshot().map((r) => (r.id === saved.id ? saved : r)))
+    })
+    markPatrolMailsProcessed([`selfcheck-alert-${confirmed.id}`])
+    const isWeeklyConfirmed =
+      confirmed.summary.includes('周清') || confirmed.region.includes('周清')
+    recordOperationLog({
+      module: 'selfcheck',
+      action: '确认自检记录',
+      target: confirmed.storeName,
+      detail: `${isWeeklyConfirmed ? '周清' : '自检表'} · ${confirmed.patrolDate}`,
+      level: 'info'
+    })
+    void flushCloudSyncNow()
   }
   return updatedRecord
 }
@@ -380,10 +650,12 @@ function getCheckInsSnapshot(): Record<string, PatrolCheckInRecord> {
 
 if (typeof window !== 'undefined') {
   window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
-    reportsCache = readReports()
     checkInsCache = readCheckIns()
-    reportListeners.forEach((fn) => fn())
     checkInListeners.forEach((fn) => fn())
+    void refreshPatrolReportsFromServer()
+  })
+  window.addEventListener(PATROL_REPORTS_REMOTE_CHANGED_EVENT, () => {
+    void refreshPatrolReportsFromServer()
   })
 }
 
@@ -675,6 +947,13 @@ export function reviewCheckInBypass(
     reviewNote: note?.trim() || undefined
   }
   writeCheckIns({ ...map, [key]: updated })
+  recordOperationLog({
+    module: 'patrol',
+    action: decision === 'approved' ? '通过打卡豁免' : '驳回打卡豁免',
+    target: existing.storeName,
+    detail: `申请人 ${existing.inspectorName}${note?.trim() ? ` · ${note.trim()}` : ''}`,
+    level: decision === 'approved' ? 'info' : 'warning'
+  })
   if (decision === 'approved') {
     appendVisitCheckIn({
       category: existing.category,
@@ -750,7 +1029,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
     ) {
       const label =
         session.role === 'admin'
-          ? '全部数据'
+          ? '全区权限'
           : isComplianceDept
             ? '稽核部 · 全部数据'
             : '部门主管 · 全部数据'
@@ -901,19 +1180,31 @@ export function usePatrolAccessScope(): PatrolAccessScope {
   }, [session, stores])
 }
 
-export function useScopedPatrolReportCounts(): Record<PatrolCategory, number> & { total: number } {
+export function useScopedPatrolReportCounts(
+  includeArchived = false
+): Record<PatrolCategory, number> & { total: number } {
   const reports = usePatrolReports()
+  const rectifyTasks = usePatrolRectifyTasks()
   const scope = usePatrolAccessScope()
   return useMemo(() => {
+    const rectifyByReportId = new Map(rectifyTasks.map((t) => [t.reportId, t]))
+    const todayIso = localTodayIso()
     let opening = 0
     let offline = 0
     let online = 0
     for (const r of reports) {
+      if (isSelfCheckReport(r)) continue
       if (!scope.matchesReport(r)) continue
+      if (
+        !includeArchived &&
+        isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+      ) {
+        continue
+      }
       if (r.category === 'opening') opening += 1
       else if (r.category === 'offline') offline += 1
       else if (r.category === 'online') online += 1
     }
     return { opening, offline, online, total: opening + offline + online }
-  }, [reports, scope])
+  }, [reports, rectifyTasks, scope, includeArchived])
 }

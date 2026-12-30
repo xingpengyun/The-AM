@@ -43,7 +43,6 @@ export default function MobileAdminLayout() {
 
   return (
     <div
-      vaul-drawer-wrapper=""
       style={{ overscrollBehaviorY: 'contain' }}
       className={cn(
         'mobile-admin-shell relative min-h-[100dvh] w-full overflow-x-clip [-webkit-tap-highlight-color:transparent]',

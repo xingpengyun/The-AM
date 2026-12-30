@@ -407,7 +407,7 @@ export function resolveQuyuAccessContext(params: {
     const visibleItems = allItems.filter(
       (it) =>
         visibleLaneIds.has(it.trainingStoreId) &&
-        (it.taskKind === 'inspection' || !it.storeId || ownedStoreIds.has(it.storeId))
+        (it.taskKind === 'inspection' || it.taskKind === 'special' || !it.storeId || ownedStoreIds.has(it.storeId))
     )
 
     return {
@@ -452,7 +452,7 @@ export function resolveQuyuAccessContext(params: {
     const visibleItems = allItems.filter(
       (it) =>
         ownedLaneIds.has(it.trainingStoreId) &&
-        (it.taskKind === 'inspection' || !it.storeId || ownedStoreIds.has(it.storeId))
+        (it.taskKind === 'inspection' || it.taskKind === 'special' || !it.storeId || ownedStoreIds.has(it.storeId))
     )
 
     return {

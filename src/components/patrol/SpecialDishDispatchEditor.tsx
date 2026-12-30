@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import Ico from '@/components/Ico'
 import { GlassDeleteConfirmModal } from '@/components/patrol/GlassDeleteConfirmModal'
 import {
-  ItemPhotoScoreBadges,
   ItemPhotoScoreControls,
+  PhotoRequirementBadge,
+  RectifyDeadlineBadge,
+  ScoreButtonBadges,
   type PhotoScoreFields
 } from '@/components/patrol/ItemPhotoScoreControls'
 import type {
@@ -59,8 +61,10 @@ export function SpecialDishDispatchEditor({
   const [newPhotoScore, setNewPhotoScore] = useState<PhotoScoreFields>({
     requirePhoto: true,
     photoCount: 1,
-    scoreOptions: [0, -1, -2],
-    allowNotApplicable: true
+    scoreOptions: [0, 0],
+    scoreMode: 'pass_fail',
+    allowNotApplicable: false,
+    rectifyHours: 48
   })
   const [pendingDelete, setPendingDelete] = useState<{
     idx: number
@@ -191,7 +195,9 @@ export function SpecialDishDispatchEditor({
           newPhotoScore.scoreOptions && newPhotoScore.scoreOptions.length > 0
             ? [...newPhotoScore.scoreOptions]
             : undefined,
-        allowNotApplicable: newPhotoScore.allowNotApplicable
+        scoreMode: newPhotoScore.scoreMode ?? 'pass_fail',
+        allowNotApplicable: newPhotoScore.allowNotApplicable,
+        rectifyHours: newPhotoScore.rectifyHours ?? 48
       }
     ])
     setNewDishName('')
@@ -364,72 +370,137 @@ export function SpecialDishDispatchEditor({
         ) : null}
       </div>
 
-      {/* 区块二：专项重点菜品核查表 */}
-      <div className="space-y-3">
+      {/* 区块二：专项重点菜品核查表（统一表头 + 浮动编辑卡） */}
+      <div className="space-y-2.5">
+        <div className="hidden items-center gap-3 rounded-[10px] bg-[var(--neutral-1)]/90 px-3 py-2 text-[11px] font-semibold tracking-[0.02em] text-[var(--min-ink-3)] dark:bg-white/[0.04] lg:grid lg:grid-cols-[26px_minmax(0,1fr)_86px_156px_78px_148px]">
+          <span>#</span>
+          <span>重点菜品名称</span>
+          <span>拍照要求</span>
+          <span>判定 / 分值</span>
+          <span>整改时效</span>
+          <span className="text-right">操作</span>
+        </div>
+
         <div className="divide-y divide-[var(--line-soft)]">
           {dishes.map((dish, idx) => {
             const isEditing = editingId === dish.id
-            return (
-              <div
-                key={dish.id}
-                className="group -mx-2.5 flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-[var(--primary)]/[0.06]"
-              >
-                <span className="w-6 shrink-0 font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                {isEditing ? (
-                  <input
-                    type="text"
-                    autoFocus
-                    value={dish.name}
-                    aria-label="重点菜品名称"
-                    onChange={(e) => {
-                      const val = e.target.value
-                      onChangeDishes(
-                        dishes.map((row, i) => (i === idx ? { ...row, name: val } : row))
-                      )
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') setEditingId(null)
-                    }}
-                    className="h-8 min-w-0 flex-1 rounded-[8px] border border-[var(--primary)]/50 bg-transparent px-2.5 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15"
-                  />
-                ) : (
-                  <div className="min-w-0 flex-1 space-y-1 text-left">
-                    <span className="block text-[13px] font-medium text-[var(--min-ink)]">
-                      {dish.name}
+            if (isEditing) {
+              return (
+                <div
+                  key={dish.id}
+                  className="my-3 rounded-[14px] bg-[var(--surface)] p-4 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.11),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:bg-[#1f1f27] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                >
+                  <div className="grid items-center gap-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto]">
+                    <span className="inline-flex h-6 w-7 items-center justify-center rounded-[7px] bg-[var(--primary)]/10 font-mono text-[11px] font-bold tabular-nums text-[var(--primary)]">
+                      {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <ItemPhotoScoreBadges
-                      requirePhoto={dish.requirePhoto}
-                      photoCount={dish.photoCount}
-                      scoreOptions={dish.scoreOptions}
-                      allowNotApplicable={dish.allowNotApplicable}
+                    <input
+                      type="text"
+                      autoFocus
+                      value={dish.name}
+                      aria-label="重点菜品名称"
+                      placeholder="重点菜品名称"
+                      onChange={(e) => {
+                        const val = e.target.value
+                        onChangeDishes(
+                          dishes.map((row, i) => (i === idx ? { ...row, name: val } : row))
+                        )
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          setEditingId(null)
+                          onCommitSave?.()
+                        }
+                      }}
+                      className="h-9 min-w-0 rounded-[9px] border border-[var(--primary)]/50 bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
                     />
-                  </div>
-                )}
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {isEditing ? (
                     <button
                       type="button"
                       onClick={() => {
                         setEditingId(null)
                         onCommitSave?.()
                       }}
-                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] bg-[var(--primary)] text-[11.5px] font-semibold text-[var(--primary-foreground)]"
+                      className="inline-flex h-9 items-center justify-center gap-1 rounded-[9px] bg-[var(--primary)] px-3.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition active:scale-[0.985]"
                     >
-                      <Ico name="check" size={11} />
+                      <Ico name="check" size={12} />
                       <span>完成</span>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(dish.id)}
-                      className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
-                    >
-                      <Ico name="blueprint-pen" size={12} />
-                      <span>编辑</span>
-                    </button>
-                  )}
+                  </div>
+
+                  <div className="mt-3 rounded-[10px] bg-[var(--neutral-1)] px-3.5 py-2.5 sm:ml-[38px] dark:bg-white/[0.04]">
+                    <ItemPhotoScoreControls
+                      value={{
+                        ...dish,
+                        rectifyHours: dish.rectifyHours ?? 48
+                      }}
+                      onChange={(patch) =>
+                        onChangeDishes(
+                          dishes.map((row, i) => (i === idx ? { ...row, ...patch } : row))
+                        )
+                      }
+                      onCopyPrevious={
+                        idx > 0
+                          ? () => {
+                              const prev = dishes[idx - 1]
+                              if (!prev) return
+                              onChangeDishes(
+                                dishes.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        scoreOptions: prev.scoreOptions
+                                          ? [...prev.scoreOptions]
+                                          : undefined,
+                                        scoreMode: prev.scoreMode,
+                                        allowNotApplicable: Boolean(prev.allowNotApplicable)
+                                      }
+                                    : row
+                                )
+                              )
+                              toast('已套用上一项打分设置', 'success')
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                </div>
+              )
+            }
+
+            return (
+              <div
+                key={dish.id}
+                className="group grid items-center gap-3 rounded-[10px] px-3 py-3 transition-colors hover:bg-[var(--neutral-1)]/75 dark:hover:bg-white/[0.03] lg:grid-cols-[26px_minmax(0,1fr)_86px_156px_78px_148px]"
+              >
+                <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--min-ink-3)]">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <span className="min-w-0 text-left text-[12.5px] font-semibold text-[var(--min-ink)]">
+                  {dish.name}
+                </span>
+                <div>
+                  <PhotoRequirementBadge
+                    requirePhoto={dish.requirePhoto}
+                    photoCount={dish.photoCount}
+                  />
+                </div>
+                <ScoreButtonBadges
+                  scoreOptions={dish.scoreOptions}
+                  scoreMode={dish.scoreMode}
+                  allowNotApplicable={dish.allowNotApplicable}
+                />
+                <div>
+                  <RectifyDeadlineBadge hours={dish.rectifyHours} />
+                </div>
+                <div className="flex shrink-0 items-center justify-end gap-0.5 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(dish.id)}
+                    className="inline-flex h-7 w-[64px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] text-[11.5px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/10"
+                  >
+                    <Ico name="blueprint-pen" size={12} />
+                    <span>编辑</span>
+                  </button>
                   <button
                     type="button"
                     disabled={idx === 0}
@@ -458,40 +529,6 @@ export function SpecialDishDispatchEditor({
                     <Ico name="trash" size={13} />
                   </button>
                 </div>
-                {isEditing ? (
-                  <div className="basis-full pt-2 pl-0 sm:pl-8">
-                    <ItemPhotoScoreControls
-                      value={dish}
-                      onChange={(patch) =>
-                        onChangeDishes(
-                          dishes.map((row, i) => (i === idx ? { ...row, ...patch } : row))
-                        )
-                      }
-                      onCopyPrevious={
-                        idx > 0
-                          ? () => {
-                              const prev = dishes[idx - 1]
-                              if (!prev) return
-                              onChangeDishes(
-                                dishes.map((row, i) =>
-                                  i === idx
-                                    ? {
-                                        ...row,
-                                        scoreOptions: prev.scoreOptions
-                                          ? [...prev.scoreOptions]
-                                          : undefined,
-                                        allowNotApplicable: Boolean(prev.allowNotApplicable)
-                                      }
-                                    : row
-                                )
-                              )
-                              toast('已套用上一项打分设置', 'success')
-                            }
-                          : undefined
-                      }
-                    />
-                  </div>
-                ) : null}
               </div>
             )
           })}
@@ -511,7 +548,7 @@ export function SpecialDishDispatchEditor({
                 }
               }}
               placeholder="输入重点专项菜品名称"
-              className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+              className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
             />
             <button
               type="button"
@@ -533,6 +570,7 @@ export function SpecialDishDispatchEditor({
                     setNewPhotoScore((prev) => ({
                       ...prev,
                       scoreOptions: last.scoreOptions ? [...last.scoreOptions] : [],
+                      scoreMode: last.scoreMode,
                       allowNotApplicable: Boolean(last.allowNotApplicable)
                     }))
                     toast('已套用上一项打分设置', 'success')

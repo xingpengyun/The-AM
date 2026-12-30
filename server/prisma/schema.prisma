@@ -242,22 +242,56 @@ model GanttSchedule {
 }
 
 model PatrolReport {
-  id            String   @id @default(cuid())
-  category      String   @default("offline") // opening | offline | online
-  storeId       String   @map("store_id")
-  storeName     String   @map("store_name")
-  inspectorName String   @map("inspector_name")
-  inspectorUser String   @default("") @map("inspector_user")
-  score         Int      @default(100)
-  status        String   @default("submitted") // draft | submitted | rectified
-  summary       String   @default("") @db.Text
-  payloadJson   Json     @default("{}") @map("payload_json")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id                    String   @id
+  category              String   @default("offline") // opening | offline | online
+  isSelfCheck           Boolean  @default(false) @map("is_self_check")
+  storeId               String   @default("") @map("store_id")
+  storeName             String   @map("store_name")
+  region                String   @default("")
+  inspectorName         String   @default("") @map("inspector_name")
+  inspectorUsername     String   @default("") @map("inspector_username")
+  patrolDate            String   @default("") @map("patrol_date")
+  submittedAt           String   @default("") @map("submitted_at")
+  score                 Int?
+  status                String   @default("submitted") // submitted | confirmed | closed
+  summary               String   @default("") @db.Text
+  supervisorConfirmedAt String?  @map("supervisor_confirmed_at")
+  payloadJson           Json     @default("{}") @map("payload_json")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
-  @@index([category, storeId])
-  @@index([inspectorUser])
+  @@index([category, patrolDate])
+  @@index([isSelfCheck, patrolDate])
+  @@index([storeName])
+  @@index([storeId])
+  @@index([region])
+  @@index([inspectorUsername])
+  @@index([submittedAt])
+  @@index([status])
   @@map("patrol_reports")
+}
+
+model PatrolRectifyTask {
+  id                String   @id
+  reportId          String   @unique @map("report_id")
+  storeId           String   @default("") @map("store_id")
+  storeName         String   @map("store_name")
+  region            String   @default("")
+  inspectorName     String   @default("") @map("inspector_name")
+  inspectorUsername String   @default("") @map("inspector_username")
+  categoryLabel     String   @default("") @map("category_label")
+  status            String   @default("pending") // pending | submitted | approved | escalated_special | audit_dismissed
+  deadlineAt        String   @default("") @map("deadline_at")
+  payloadJson       Json     @default("{}") @map("payload_json")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@index([status, deadlineAt])
+  @@index([storeName])
+  @@index([storeId])
+  @@index([region])
+  @@index([inspectorUsername])
+  @@map("patrol_rectify_tasks")
 }
 
 /// ======================== 7. 加盟商员工账号与培训课件库 ========================

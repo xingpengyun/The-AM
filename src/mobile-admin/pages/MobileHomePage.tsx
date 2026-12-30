@@ -20,6 +20,10 @@ import {
 import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
 import { departmentByKey, departments } from '@/data/org'
 import {
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks
+} from '@/data/patrol-rectify'
+import {
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
   usePatrolAccessScope,
@@ -101,7 +105,12 @@ export default function MobileHomePage() {
   const pipelineStores = useStores()
   const storeRecords = useStoresStore()
   const patrolReports = usePatrolReports()
+  const patrolRectifyTasks = usePatrolRectifyTasks()
   const patrolScope = usePatrolAccessScope()
+  const rectifyByReportId = useMemo(
+    () => new Map(patrolRectifyTasks.map((t) => [t.reportId, t])),
+    [patrolRectifyTasks]
+  )
   const locationReviews = useLocationReviews()
   const { all: myNotifications, unread: myUnreadNotifications } = useNotificationsFor(session)
   const scope = allowedDepartmentsOf(session)
@@ -119,6 +128,15 @@ export default function MobileHomePage() {
       const isSelf = isSelfCheckReport(rep)
       const allowed = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
       if (!allowed) continue
+      if (isSelf) {
+        if (rep.supervisorConfirmedAt) continue
+      } else {
+        const wf = rectifyByReportId.get(rep.id)
+        if (wf) {
+          const eff = getEffectiveRectifyStatus(wf)
+          if (eff === 'approved' || eff === 'audit_dismissed') continue
+        }
+      }
       const failedCount = isSelf
         ? (rep.checklist?.filter((c) => !c.notApplicable && !c.passed).length ?? 0)
         : (rep.checklist?.filter(

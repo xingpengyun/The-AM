@@ -42,6 +42,7 @@ export interface OpeningCheckTemplateItem {
   scoreOptions?: number[]
   scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
+  rectifyHours?: number
 }
 
 export interface SpecialFocusDishDef {
@@ -52,20 +53,24 @@ export interface SpecialFocusDishDef {
   scoreOptions?: number[]
   scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
+  rectifyHours?: number
 }
 
 export type OfflineOpportunityGroupKey = 'cost' | 'decline' | 'dish' | 'marketing'
 
 export interface OfflineOpportunityDef {
   id: string
-  groupKey: OfflineOpportunityGroupKey
+  groupKey: string
   group: string
+  subCategory?: string
   title: string
   desc: string
   requirePhoto?: boolean
   photoCount?: number
   scoreOptions?: number[]
+  scoreMode?: 'score' | 'pass_fail'
   allowNotApplicable?: boolean
+  rectifyHours?: number
 }
 
 export const OFFLINE_OPPORTUNITY_GROUPS: Array<{
@@ -163,6 +168,8 @@ export interface PatrolTemplateItem {
   rectifyHours?: number
   /** 整改拍照指引（仅企业红线配置，整改时展示给门店如何拍摄整改照片） */
   rectifyPhotoGuide?: string
+  /** 所属一级分类 key（门店自检/周清使用，可选） */
+  majorCategory?: string
   /** 所属二级副标题 key（可选） */
   subCategory?: string
 }
@@ -173,6 +180,15 @@ export type NonQscOfflineTabKey =
   | 'redline'
   | 'ledger'
   | 'food_safety_risk'
+
+export const DEFAULT_OFFLINE_MAJOR_CATEGORIES: QscCategoryDef[] = [
+  { key: 'qsc', label: 'QSC管控' },
+  { key: 'storage', label: '储存规范' },
+  { key: 'food_safety', label: '食安管理' },
+  { key: 'redline', label: '企业红线' },
+  { key: 'ledger', label: '台账' },
+  { key: 'food_safety_risk', label: '食安风险' }
+]
 
 export const DEFAULT_OFFLINE_SUB_CATEGORIES: Record<NonQscOfflineTabKey, QscCategoryDef[]> = {
   storage: [
@@ -198,22 +214,82 @@ export const DEFAULT_OFFLINE_SUB_CATEGORIES: Record<NonQscOfflineTabKey, QscCate
   ]
 }
 
+export const DIRECT_SUB_CATEGORY = '__direct__'
 export type SelfCheckTabKey = 'self_open' | 'self_close'
 export type StoreMajorTabKey = 'qsc' | 'food_safety' | 'redline' | 'hygiene' | 'equipment'
+
+export const DEFAULT_OPENING_MAJOR_CATEGORIES: QscCategoryDef[] = [
+  { key: 'pre', label: '前置' },
+  { key: 'day1', label: '下店前' },
+  { key: 'day2', label: '开业' },
+  { key: 'day3', label: '第二天' },
+  { key: 'wrap', label: '离店收尾' }
+]
+
+export const DEFAULT_OPENING_SUB_CATEGORIES: Record<string, QscCategoryDef[]> = {
+  pre: [
+    { key: 'pre_basic', label: '01 基础事项确认' },
+    { key: 'pre_material', label: '02 物料清单确认' },
+    { key: 'pre_notice', label: '03 注意事项确认' }
+  ],
+  day1: [
+    { key: 'day1_ops', label: '运营执行项' },
+    { key: 'day1_mgmt', label: '管理核查项' }
+  ],
+  day2: [
+    { key: 'day2_ops', label: '开业运营项' },
+    { key: 'day2_mgmt', label: '开业管理项' }
+  ],
+  day3: [
+    { key: 'day3_ops', label: '第二天运营项' },
+    { key: 'day3_mgmt', label: '第二天管理项' }
+  ],
+  wrap: [
+    { key: 'wrap_ops', label: '离店运营收尾' },
+    { key: 'wrap_mgmt', label: '离店管理交接' }
+  ]
+}
+
+export const DEFAULT_ONLINE_MAJOR_CATEGORIES: QscCategoryDef[] = [
+  { key: 'online_base', label: '常规核查' }
+]
+
+export const DEFAULT_OPPORTUNITY_MAJOR_CATEGORIES: QscCategoryDef[] =
+  OFFLINE_OPPORTUNITY_GROUPS.map((g) => ({ key: g.key, label: g.title }))
+
+export const DEFAULT_SELF_CHECK_MAJOR_CATEGORIES: Record<SelfCheckTabKey, QscCategoryDef[]> = {
+  self_open: [
+    { key: 'qsc', label: 'QSC' },
+    { key: 'food_safety', label: '食安管理' },
+    { key: 'redline', label: '企业红线' }
+  ],
+  self_close: [
+    { key: 'hygiene', label: '卫生' },
+    { key: 'equipment', label: '设备工器具' }
+  ]
+}
 
 export const DEFAULT_SELF_CHECK_SUB_CATEGORIES: Record<
   SelfCheckTabKey,
   Record<string, QscCategoryDef[]>
 > = {
   self_open: {
-    qsc: [{ key: 'sc-open-qsc-base', label: '常规项' }],
-    food_safety: [{ key: 'sc-open-fs-base', label: '常规项' }],
-    redline: [{ key: 'sc-open-rl-base', label: '常规项' }]
+    qsc: [],
+    food_safety: [],
+    redline: []
   },
   self_close: {
-    hygiene: [{ key: 'sc-close-hygiene-base', label: '常规项' }],
-    equipment: [{ key: 'sc-close-equip-base', label: '常规项' }]
+    hygiene: [],
+    equipment: []
   }
+}
+
+const LEGACY_PLACEHOLDER_SUB_TO_MAJOR: Record<string, string> = {
+  'sc-open-qsc-base': 'qsc',
+  'sc-open-fs-base': 'food_safety',
+  'sc-open-rl-base': 'redline',
+  'sc-close-hygiene-base': 'hygiene',
+  'sc-close-equip-base': 'equipment'
 }
 
 export interface PatrolRuleConfig {
@@ -302,10 +378,15 @@ export interface SpecialDishDispatchConfig {
 }
 
 export interface PatrolConfigState {
-  openingSections: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>>
+  openingSections: Record<string, OpeningCheckTemplateItem[]>
+  openingMajorCategories: QscCategoryDef[]
+  openingSubCategories: Record<string, QscCategoryDef[]>
   offlineOpportunities: OfflineOpportunityDef[]
+  opportunityMajorCategories: QscCategoryDef[]
+  opportunitySubCategories: Record<string, QscCategoryDef[]>
+  offlineMajorCategories: QscCategoryDef[]
   offlineQscCategories: QscCategoryDef[]
-  offlineSubCategories: Record<NonQscOfflineTabKey, QscCategoryDef[]>
+  offlineSubCategories: Record<string, QscCategoryDef[]>
   offlineQscItems: QscCheckItemDef[]
   offlineSpecialDishes: SpecialFocusDishDef[]
   specialDishDispatch: SpecialDishDispatchConfig
@@ -314,11 +395,15 @@ export interface PatrolConfigState {
   offlineStorage: PatrolTemplateItem[]
   offlineLedger: PatrolTemplateItem[]
   offlineFoodSafetyRisk: PatrolTemplateItem[]
+  offlineCustomChecklists: Record<string, PatrolTemplateItem[]>
   offlineChecklist: PatrolTemplateItem[]
   onlineChecklist: PatrolTemplateItem[]
+  onlineMajorCategories: QscCategoryDef[]
+  onlineSubCategories: Record<string, QscCategoryDef[]>
   selfCheckChecklist: PatrolTemplateItem[]
   selfCheckOpenChecklist: PatrolTemplateItem[]
   selfCheckCloseChecklist: PatrolTemplateItem[]
+  selfCheckMajorCategories: Record<SelfCheckTabKey, QscCategoryDef[]>
   selfCheckSubCategories: Record<SelfCheckTabKey, Record<string, QscCategoryDef[]>>
   rules: PatrolRuleConfig
   updatedAt: string
@@ -336,11 +421,11 @@ export const DEFAULT_SELF_CHECK_OPEN_CHECKLIST: PatrolTemplateItem[] = [
 ]
 
 export const DEFAULT_SELF_CHECK_CLOSE_CHECKLIST: PatrolTemplateItem[] = [
-  { id: 'self-close-1', group: '食材封存', title: '剩余食材按标准分类加盖封存、张贴效期并归位冷藏', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
-  { id: 'self-close-2', group: '后厨清洁', title: '操作台、灶具、滤网、地沟及地面彻底刷洗无油污残留', requirePhoto: true, photoCount: 2, scoreOptions: [0, -1, -2], allowNotApplicable: true },
-  { id: 'self-close-3', group: '器具消毒', title: '餐具、刀具、砧板清洗消毒归位，垃圾清运并更换垃圾袋', requirePhoto: true, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true },
-  { id: 'self-close-4', group: '水电安全', title: '燃气总阀、非必开电源及空调照明全部关闭确认', requirePhoto: true, photoCount: 1, scoreOptions: [0, -2, -5], allowNotApplicable: true },
-  { id: 'self-close-5', group: '门窗收银', title: '收银日结对账完成，门窗锁闭与消防通道检查无异常', requirePhoto: false, photoCount: 1, scoreOptions: [0, -1, -2], allowNotApplicable: true }
+  { id: 'self-close-1', majorCategory: 'hygiene', group: '食材封存', title: '剩余食材按标准分类加盖封存、张贴效期并归位冷藏', requirePhoto: true, photoCount: 1, scoreOptions: [0, 0], scoreMode: 'pass_fail', allowNotApplicable: true },
+  { id: 'self-close-2', majorCategory: 'hygiene', group: '后厨清洁', title: '操作台、灶具、滤网、地沟及地面彻底刷洗无油污残留', requirePhoto: true, photoCount: 2, scoreOptions: [0, 0], scoreMode: 'pass_fail', allowNotApplicable: true },
+  { id: 'self-close-3', majorCategory: 'hygiene', group: '器具消毒', title: '餐具、刀具、砧板清洗消毒归位，垃圾清运并更换垃圾袋', requirePhoto: true, photoCount: 1, scoreOptions: [0, 0], scoreMode: 'pass_fail', allowNotApplicable: true },
+  { id: 'self-close-4', majorCategory: 'equipment', group: '水电安全', title: '燃气总阀、非必开电源及空调照明全部关闭确认', requirePhoto: true, photoCount: 1, scoreOptions: [0, 0], scoreMode: 'pass_fail', allowNotApplicable: true },
+  { id: 'self-close-5', majorCategory: 'equipment', group: '门窗收银', title: '收银日结对账完成，门窗锁闭与消防通道检查无异常', requirePhoto: false, photoCount: 1, scoreOptions: [0, 0], scoreMode: 'pass_fail', allowNotApplicable: true }
 ]
 
 export const DEFAULT_SELF_CHECK_CHECKLIST: PatrolTemplateItem[] = [
@@ -356,7 +441,19 @@ function nowLabel(): string {
 export function createDefaultPatrolConfig(): PatrolConfigState {
   return {
     openingSections: {},
+    openingMajorCategories: DEFAULT_OPENING_MAJOR_CATEGORIES.map((c) => ({ ...c })),
+    openingSubCategories: Object.fromEntries(
+      Object.entries(DEFAULT_OPENING_SUB_CATEGORIES).map(([k, list]) => [
+        k,
+        list.map((c) => ({ ...c }))
+      ])
+    ),
     offlineOpportunities: DEFAULT_OFFLINE_OPPORTUNITIES.map((item) => ({ ...item })),
+    opportunityMajorCategories: DEFAULT_OPPORTUNITY_MAJOR_CATEGORIES.map((c) => ({ ...c })),
+    opportunitySubCategories: Object.fromEntries(
+      DEFAULT_OPPORTUNITY_MAJOR_CATEGORIES.map((m) => [m.key, []])
+    ),
+    offlineMajorCategories: DEFAULT_OFFLINE_MAJOR_CATEGORIES.map((c) => ({ ...c })),
     offlineQscCategories: QSC_CATEGORIES.map((cat) => ({ ...cat })),
     offlineSubCategories: {
       storage: DEFAULT_OFFLINE_SUB_CATEGORIES.storage.map((c) => ({ ...c })),
@@ -377,6 +474,7 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
     offlineStorage: DEFAULT_OFFLINE_STORAGE.map((item) => ({ ...item })),
     offlineLedger: DEFAULT_OFFLINE_LEDGER.map((item) => ({ ...item })),
     offlineFoodSafetyRisk: DEFAULT_OFFLINE_FOOD_SAFETY_RISK.map((item) => ({ ...item })),
+    offlineCustomChecklists: {},
     offlineChecklist: DEFAULT_OFFLINE_CHECKLIST.map(({ id, group, title }) => ({
       id,
       group,
@@ -387,9 +485,17 @@ export function createDefaultPatrolConfig(): PatrolConfigState {
       group,
       title
     })),
+    onlineMajorCategories: DEFAULT_ONLINE_MAJOR_CATEGORIES.map((c) => ({ ...c })),
+    onlineSubCategories: Object.fromEntries(
+      DEFAULT_ONLINE_MAJOR_CATEGORIES.map((m) => [m.key, []])
+    ),
     selfCheckChecklist: DEFAULT_SELF_CHECK_CHECKLIST.map((item) => ({ ...item })),
     selfCheckOpenChecklist: DEFAULT_SELF_CHECK_OPEN_CHECKLIST.map((item) => ({ ...item })),
     selfCheckCloseChecklist: DEFAULT_SELF_CHECK_CLOSE_CHECKLIST.map((item) => ({ ...item })),
+    selfCheckMajorCategories: {
+      self_open: DEFAULT_SELF_CHECK_MAJOR_CATEGORIES.self_open.map((c) => ({ ...c })),
+      self_close: DEFAULT_SELF_CHECK_MAJOR_CATEGORIES.self_close.map((c) => ({ ...c }))
+    },
     selfCheckSubCategories: {
       self_open: {
         qsc: DEFAULT_SELF_CHECK_SUB_CATEGORIES.self_open.qsc.map((c) => ({ ...c })),
@@ -418,7 +524,8 @@ let cachedConfig: PatrolConfigState = createDefaultPatrolConfig()
 
 function sanitizeItems(
   raw: unknown,
-  fallback: PatrolTemplateItem[]
+  fallback: PatrolTemplateItem[],
+  allowEmpty = false
 ): PatrolTemplateItem[] {
   if (!Array.isArray(raw)) return fallback.map((i) => ({ ...i }))
   const cleaned: PatrolTemplateItem[] = []
@@ -460,12 +567,15 @@ function sanitizeItems(
       ...(typeof r.rectifyPhotoGuide === 'string' && r.rectifyPhotoGuide.trim()
         ? { rectifyPhotoGuide: r.rectifyPhotoGuide.trim() }
         : {}),
+      ...(typeof r.majorCategory === 'string' && r.majorCategory.trim()
+        ? { majorCategory: r.majorCategory.trim() }
+        : {}),
       ...(typeof r.subCategory === 'string' && r.subCategory.trim()
         ? { subCategory: r.subCategory.trim() }
         : {})
     })
   }
-  return cleaned.length > 0 ? cleaned : fallback.map((i) => ({ ...i }))
+  return cleaned.length > 0 || allowEmpty ? cleaned : fallback.map((i) => ({ ...i }))
 }
 
 function readConfig(): PatrolConfigState {
@@ -485,9 +595,9 @@ function readConfig(): PatrolConfigState {
     }
     const def = createDefaultPatrolConfig()
     const rawRules: Partial<PatrolRuleConfig> = parsed.rules ?? {}
-    const rawOpening: Partial<Record<OpeningSectionKey, OpeningCheckTemplateItem[]>> =
+    const rawOpening: Record<string, OpeningCheckTemplateItem[]> =
       parsed.openingSections && typeof parsed.openingSections === 'object'
-        ? parsed.openingSections
+        ? (parsed.openingSections as Record<string, OpeningCheckTemplateItem[]>)
         : {}
     const rawOpportunities =
       Array.isArray(parsed.offlineOpportunities) && parsed.offlineOpportunities.length > 0
@@ -495,9 +605,9 @@ function readConfig(): PatrolConfigState {
             (x) => x && typeof x.title === 'string' && x.title.trim()
           )
         : def.offlineOpportunities
-    const rawQscCategories: QscCategoryDef[] =
-      Array.isArray(parsed.offlineQscCategories) && parsed.offlineQscCategories.length > 0
-        ? parsed.offlineQscCategories
+    const sanitizeCatList = (arr: unknown): QscCategoryDef[] =>
+      Array.isArray(arr)
+        ? arr
             .filter(
               (c): c is QscCategoryDef =>
                 Boolean(c) &&
@@ -507,7 +617,16 @@ function readConfig(): PatrolConfigState {
                 Boolean(c.label.trim())
             )
             .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
-        : def.offlineQscCategories
+        : []
+
+    const rawOfflineMajorCategories: QscCategoryDef[] = (() => {
+      const valid = sanitizeCatList(parsed.offlineMajorCategories)
+      return valid.length > 0 ? valid : def.offlineMajorCategories.map((c) => ({ ...c }))
+    })()
+
+    const rawQscCategories: QscCategoryDef[] = Array.isArray(parsed.offlineQscCategories)
+      ? sanitizeCatList(parsed.offlineQscCategories)
+      : def.offlineQscCategories
     const stdQscMap = new Map(STANDARD_QSC_42_ITEMS.map((item) => [item.id, item]))
     const legacyQscIdRe = /^qsc-(r|q|s|c|o)\d+$/
     const validQscCats = new Set(rawQscCategories.map((c) => c.key))
@@ -519,7 +638,10 @@ function readConfig(): PatrolConfigState {
               x &&
               typeof x.title === 'string' &&
               x.title.trim() &&
-              validQscCats.has(x.category) &&
+              (!x.category ||
+                x.category === DIRECT_SUB_CATEGORY ||
+                rawQscCategories.length === 0 ||
+                validQscCats.has(x.category)) &&
               !legacyQscIdRe.test(x.id)
           )
           /* 仅当旧缓存里全部是已废弃的 legacy id（过滤后为空且原数组非空）时才回落默认 42 项；其余情况严格尊重用户的删除与编辑 */
@@ -555,91 +677,167 @@ function readConfig(): PatrolConfigState {
           }
         : { dispatched: false, targetStoreIds: [], targetStoreNames: [] }
 
-    const rawSubCategories: Record<NonQscOfflineTabKey, QscCategoryDef[]> = {
-      storage: def.offlineSubCategories.storage,
-      food_safety: def.offlineSubCategories.food_safety,
-      redline: def.offlineSubCategories.redline,
-      ledger: def.offlineSubCategories.ledger,
-      food_safety_risk: def.offlineSubCategories.food_safety_risk
+    const rawSubCategories: Record<string, QscCategoryDef[]> = {
+      storage: def.offlineSubCategories.storage.map((c) => ({ ...c })),
+      food_safety: def.offlineSubCategories.food_safety.map((c) => ({ ...c })),
+      redline: def.offlineSubCategories.redline.map((c) => ({ ...c })),
+      ledger: def.offlineSubCategories.ledger.map((c) => ({ ...c })),
+      food_safety_risk: def.offlineSubCategories.food_safety_risk.map((c) => ({ ...c }))
+    }
+    for (const m of rawOfflineMajorCategories) {
+      if (!(m.key in rawSubCategories) && m.key !== 'qsc') {
+        rawSubCategories[m.key] = []
+      }
     }
     if (parsed.offlineSubCategories && typeof parsed.offlineSubCategories === 'object') {
-      const keys: NonQscOfflineTabKey[] = [
-        'storage',
-        'food_safety',
-        'redline',
-        'ledger',
-        'food_safety_risk'
-      ]
-      for (const k of keys) {
-        const arr = parsed.offlineSubCategories[k]
-        if (Array.isArray(arr) && arr.length > 0) {
-          const valid = arr
-            .filter(
-              (c): c is QscCategoryDef =>
-                Boolean(c) &&
-                typeof c.key === 'string' &&
-                Boolean(c.key.trim()) &&
-                typeof c.label === 'string' &&
-                Boolean(c.label.trim())
-            )
-            .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
-          if (valid.length > 0) rawSubCategories[k] = valid
-        }
+      for (const [ek, ev] of Object.entries(parsed.offlineSubCategories as Record<string, unknown>)) {
+        if (!Array.isArray(ev)) continue
+        rawSubCategories[ek] = sanitizeCatList(ev)
+      }
+    }
+
+    const rawOfflineCustomChecklists: Record<string, PatrolTemplateItem[]> = {}
+    if (parsed.offlineCustomChecklists && typeof parsed.offlineCustomChecklists === 'object') {
+      for (const [ck, cv] of Object.entries(parsed.offlineCustomChecklists)) {
+        if (!Array.isArray(cv)) continue
+        rawOfflineCustomChecklists[ck] = sanitizeItems(cv, [], true)
+      }
+    }
+
+    const rawSelfCheckMajorCategories: Record<SelfCheckTabKey, QscCategoryDef[]> = {
+      self_open: def.selfCheckMajorCategories.self_open.map((c) => ({ ...c })),
+      self_close: def.selfCheckMajorCategories.self_close.map((c) => ({ ...c }))
+    }
+    if (parsed.selfCheckMajorCategories && typeof parsed.selfCheckMajorCategories === 'object') {
+      for (const k of ['self_open', 'self_close'] as SelfCheckTabKey[]) {
+        const valid = sanitizeCatList(
+          (parsed.selfCheckMajorCategories as Record<string, unknown>)[k]
+        )
+        if (valid.length > 0) rawSelfCheckMajorCategories[k] = valid
       }
     }
 
     const rawSelfCheckSubCategories: Record<SelfCheckTabKey, Record<string, QscCategoryDef[]>> = {
-      self_open: {
-        qsc: def.selfCheckSubCategories.self_open.qsc,
-        food_safety: def.selfCheckSubCategories.self_open.food_safety,
-        redline: def.selfCheckSubCategories.self_open.redline
-      },
-      self_close: {
-        hygiene: def.selfCheckSubCategories.self_close.hygiene,
-        equipment: def.selfCheckSubCategories.self_close.equipment
-      }
+      self_open: Object.fromEntries(
+        rawSelfCheckMajorCategories.self_open.map((m) => [m.key, []])
+      ),
+      self_close: Object.fromEntries(
+        rawSelfCheckMajorCategories.self_close.map((m) => [m.key, []])
+      )
     }
     if (parsed.selfCheckSubCategories && typeof parsed.selfCheckSubCategories === 'object') {
-      const sanitizeCatList = (arr: unknown): QscCategoryDef[] =>
-        Array.isArray(arr)
-          ? arr
-              .filter(
-                (c): c is QscCategoryDef =>
-                  Boolean(c) &&
-                  typeof c.key === 'string' &&
-                  Boolean(c.key.trim()) &&
-                  typeof c.label === 'string' &&
-                  Boolean(c.label.trim())
-              )
-              .map((c) => ({ key: c.key.trim(), label: c.label.trim() }))
-          : []
-      const tabMajorDefaults: Record<SelfCheckTabKey, StoreMajorTabKey[]> = {
-        self_open: ['qsc', 'food_safety', 'redline'],
-        self_close: ['hygiene', 'equipment']
+      const normalizeSubList = (arr: unknown): QscCategoryDef[] => {
+        const valid = sanitizeCatList(arr)
+        if (
+          valid.length === 1 &&
+          valid[0].key in LEGACY_PLACEHOLDER_SUB_TO_MAJOR &&
+          valid[0].label === '常规项'
+        ) {
+          return []
+        }
+        return valid
       }
       for (const k of ['self_open', 'self_close'] as SelfCheckTabKey[]) {
         const entry = (parsed.selfCheckSubCategories as Record<string, unknown>)[k]
         if (Array.isArray(entry)) {
-          const valid = sanitizeCatList(entry)
-          const firstKey = tabMajorDefaults[k][0]
-          if (valid.length > 0 && firstKey) rawSelfCheckSubCategories[k][firstKey] = valid
+          const valid = normalizeSubList(entry)
+          const firstKey = rawSelfCheckMajorCategories[k][0]?.key
+          if (firstKey) rawSelfCheckSubCategories[k][firstKey] = valid
         } else if (entry && typeof entry === 'object') {
-          for (const mk of tabMajorDefaults[k]) {
-            const valid = sanitizeCatList((entry as Record<string, unknown>)[mk])
-            if (valid.length > 0) rawSelfCheckSubCategories[k][mk] = valid
-          }
           for (const [ek, ev] of Object.entries(entry as Record<string, unknown>)) {
-            if (ek in rawSelfCheckSubCategories[k]) continue
-            const valid = sanitizeCatList(ev)
-            if (valid.length > 0) rawSelfCheckSubCategories[k][ek] = valid
+            if (!Array.isArray(ev)) continue
+            rawSelfCheckSubCategories[k][ek] = normalizeSubList(ev)
           }
         }
+      }
+    }
+
+    const migrateSelfCheckItems = (
+      list: PatrolTemplateItem[],
+      subs: Record<string, QscCategoryDef[]>
+    ): PatrolTemplateItem[] => {
+      const subToMajor = new Map<string, string>()
+      for (const [mk, cats] of Object.entries(subs)) {
+        for (const c of cats) {
+          subToMajor.set(c.key, mk)
+        }
+      }
+      return list.map((item) => {
+        if (item.subCategory && item.subCategory in LEGACY_PLACEHOLDER_SUB_TO_MAJOR) {
+          if (!subToMajor.has(item.subCategory)) {
+            const { subCategory, ...rest } = item
+            return {
+              ...rest,
+              majorCategory: rest.majorCategory || LEGACY_PLACEHOLDER_SUB_TO_MAJOR[subCategory]
+            }
+          }
+        }
+        if (!item.majorCategory && item.subCategory) {
+          const mappedMajor = subToMajor.get(item.subCategory)
+          if (mappedMajor) {
+            return { ...item, majorCategory: mappedMajor }
+          }
+        }
+        return item
+      })
+    }
+
+    const rawOpeningMajorCategories: QscCategoryDef[] = (() => {
+      const valid = sanitizeCatList(parsed.openingMajorCategories)
+      return valid.length > 0 ? valid : def.openingMajorCategories.map((c) => ({ ...c }))
+    })()
+
+    const rawOpeningSubCategories: Record<string, QscCategoryDef[]> = Object.fromEntries(
+      Object.entries(def.openingSubCategories).map(([k, list]) => [k, list.map((c) => ({ ...c }))])
+    )
+    for (const m of rawOpeningMajorCategories) {
+      if (!(m.key in rawOpeningSubCategories)) rawOpeningSubCategories[m.key] = []
+    }
+    if (parsed.openingSubCategories && typeof parsed.openingSubCategories === 'object') {
+      for (const [ek, ev] of Object.entries(parsed.openingSubCategories as Record<string, unknown>)) {
+        if (!Array.isArray(ev)) continue
+        rawOpeningSubCategories[ek] = sanitizeCatList(ev)
+      }
+    }
+
+    const rawOnlineMajorCategories: QscCategoryDef[] = (() => {
+      const valid = sanitizeCatList(parsed.onlineMajorCategories)
+      return valid.length > 0 ? valid : def.onlineMajorCategories.map((c) => ({ ...c }))
+    })()
+
+    const rawOnlineSubCategories: Record<string, QscCategoryDef[]> = Object.fromEntries(
+      rawOnlineMajorCategories.map((m) => [m.key, []])
+    )
+    if (parsed.onlineSubCategories && typeof parsed.onlineSubCategories === 'object') {
+      for (const [ek, ev] of Object.entries(parsed.onlineSubCategories as Record<string, unknown>)) {
+        if (!Array.isArray(ev)) continue
+        rawOnlineSubCategories[ek] = sanitizeCatList(ev)
+      }
+    }
+
+    const rawOpportunityMajorCategories: QscCategoryDef[] = (() => {
+      const valid = sanitizeCatList(parsed.opportunityMajorCategories)
+      return valid.length > 0 ? valid : def.opportunityMajorCategories.map((c) => ({ ...c }))
+    })()
+
+    const rawOpportunitySubCategories: Record<string, QscCategoryDef[]> = Object.fromEntries(
+      rawOpportunityMajorCategories.map((m) => [m.key, []])
+    )
+    if (parsed.opportunitySubCategories && typeof parsed.opportunitySubCategories === 'object') {
+      for (const [ek, ev] of Object.entries(parsed.opportunitySubCategories as Record<string, unknown>)) {
+        if (!Array.isArray(ev)) continue
+        rawOpportunitySubCategories[ek] = sanitizeCatList(ev)
       }
     }
 
     cachedConfig = {
       openingSections: rawOpening,
+      openingMajorCategories: rawOpeningMajorCategories,
+      openingSubCategories: rawOpeningSubCategories,
       offlineOpportunities: rawOpportunities,
+      opportunityMajorCategories: rawOpportunityMajorCategories,
+      opportunitySubCategories: rawOpportunitySubCategories,
+      offlineMajorCategories: rawOfflineMajorCategories,
       offlineQscCategories: rawQscCategories,
       offlineSubCategories: rawSubCategories,
       offlineQscItems: rawQsc,
@@ -653,17 +851,24 @@ function readConfig(): PatrolConfigState {
         parsed.offlineFoodSafetyRisk,
         def.offlineFoodSafetyRisk
       ),
+      offlineCustomChecklists: rawOfflineCustomChecklists,
       offlineChecklist: sanitizeItems(parsed.offlineChecklist, def.offlineChecklist),
       onlineChecklist: sanitizeItems(parsed.onlineChecklist, def.onlineChecklist),
+      onlineMajorCategories: rawOnlineMajorCategories,
+      onlineSubCategories: rawOnlineSubCategories,
       selfCheckChecklist: sanitizeItems(parsed.selfCheckChecklist, def.selfCheckChecklist),
-      selfCheckOpenChecklist: sanitizeItems(
-        parsed.selfCheckOpenChecklist ?? parsed.selfCheckChecklist,
-        def.selfCheckOpenChecklist
+      selfCheckOpenChecklist: migrateSelfCheckItems(
+        sanitizeItems(
+          parsed.selfCheckOpenChecklist ?? parsed.selfCheckChecklist,
+          def.selfCheckOpenChecklist
+        ),
+        rawSelfCheckSubCategories.self_open
       ),
-      selfCheckCloseChecklist: sanitizeItems(
-        parsed.selfCheckCloseChecklist,
-        def.selfCheckCloseChecklist
+      selfCheckCloseChecklist: migrateSelfCheckItems(
+        sanitizeItems(parsed.selfCheckCloseChecklist, def.selfCheckCloseChecklist),
+        rawSelfCheckSubCategories.self_close
       ),
+      selfCheckMajorCategories: rawSelfCheckMajorCategories,
       selfCheckSubCategories: rawSelfCheckSubCategories,
       rules: {
         defaultCheckInRadiusMeters:
@@ -766,7 +971,12 @@ export function resetPatrolConfig(): PatrolConfigState {
   const def = createDefaultPatrolConfig()
   return savePatrolConfig({
     openingSections: {},
+    openingMajorCategories: def.openingMajorCategories,
+    openingSubCategories: def.openingSubCategories,
     offlineOpportunities: def.offlineOpportunities,
+    opportunityMajorCategories: def.opportunityMajorCategories,
+    opportunitySubCategories: def.opportunitySubCategories,
+    offlineMajorCategories: def.offlineMajorCategories,
     offlineQscCategories: def.offlineQscCategories,
     offlineSubCategories: def.offlineSubCategories,
     offlineQscItems: def.offlineQscItems,
@@ -777,11 +987,15 @@ export function resetPatrolConfig(): PatrolConfigState {
     offlineStorage: def.offlineStorage,
     offlineLedger: def.offlineLedger,
     offlineFoodSafetyRisk: def.offlineFoodSafetyRisk,
+    offlineCustomChecklists: {},
     offlineChecklist: def.offlineChecklist,
     onlineChecklist: def.onlineChecklist,
+    onlineMajorCategories: def.onlineMajorCategories,
+    onlineSubCategories: def.onlineSubCategories,
     selfCheckChecklist: def.selfCheckChecklist,
     selfCheckOpenChecklist: def.selfCheckOpenChecklist,
     selfCheckCloseChecklist: def.selfCheckCloseChecklist,
+    selfCheckMajorCategories: def.selfCheckMajorCategories,
     selfCheckSubCategories: def.selfCheckSubCategories,
     rules: def.rules
   })
@@ -822,7 +1036,9 @@ export function buildChecklistFromConfig(
       ? { scoreOptions: [...item.scoreOptions] }
       : {}),
     ...(item.scoreMode ? { scoreMode: item.scoreMode } : {}),
-    ...(item.allowNotApplicable ? { allowNotApplicable: true } : {})
+    ...(item.allowNotApplicable ? { allowNotApplicable: true } : {}),
+    ...(item.majorCategory ? { majorCategory: item.majorCategory } : {}),
+    ...(item.subCategory ? { subCategory: item.subCategory } : {})
   }))
 }
 

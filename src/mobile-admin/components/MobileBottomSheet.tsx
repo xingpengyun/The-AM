@@ -28,12 +28,12 @@ export default function MobileBottomSheet({
   className
 }: MobileBottomSheetProps) {
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground>
+    <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] dark:bg-black/70" />
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/45 dark:bg-black/68" />
         <Drawer.Content
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[86dvh] flex-col rounded-t-[26px] border-0 outline-none',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[86dvh] flex-col rounded-t-[26px] border-0 outline-none will-change-transform',
             'bg-[var(--bg-surface,#ffffff)] text-[var(--text-primary,#14181f)]',
             'shadow-[0_-16px_44px_-12px_rgba(15,23,42,0.22)] dark:bg-[#141820] dark:shadow-[0_-18px_48px_-12px_rgba(0,0,0,0.85)]',
             '[-webkit-tap-highlight-color:transparent]',

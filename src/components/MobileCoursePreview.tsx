@@ -9,7 +9,8 @@ import { useWeatherPullRefresh } from '@/lib/useWeatherPullRefresh'
 import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import MobileInboxView, { useMobileInboxUnreadCount } from '@/components/MobileInboxView'
-import MobileStoreRectifyView from '@/components/patrol/MobileStoreRectifyView'
+import { StorePatrolReportView } from '@/components/patrol/StorePatrolReportView'
+import { isSelfCheckReport, usePatrolReports } from '@/data/patrol-reports'
 import MobileExamTabView from '@/components/training/MobileExamTabView'
 import MobileVideoQuizModal from '@/components/training/MobileVideoQuizModal'
 import { useTrainingExamStore } from '@/data/training-exam'
@@ -17,7 +18,7 @@ import { StoreSelfCheckPanel } from '@/components/patrol/StoreSelfCheckPanel'
 import type { MobileInspectionRole } from '@/components/MobileInspectionPanel'
 import SecureStreamVideoPlayer from '@/components/SecureStreamVideoPlayer'
 import { resolveCourseMediaUrl } from '@/data/course-manage'
-import { syncCloudScope } from '@/api/cloud-sync'
+import { detectStoredSessionScope, syncCloudScope } from '@/api/cloud-sync'
 import {
   NATIONAL_PEERS,
   computeLearnerRanking
@@ -403,6 +404,14 @@ export default function MobileCoursePreview({
   const [activeRectifyTaskId, setActiveRectifyTaskId] = useState<string | null>(null)
   const [, setInboxReadTick] = useState(0)
   const inboxUnreadCount = useMobileInboxUnreadCount(session?.storeName)
+  const allPatrolReports = usePatrolReports()
+  const storePatrolReports = useMemo(
+    () =>
+      allPatrolReports.filter(
+        (r) => !isSelfCheckReport(r) && (!session?.storeName || r.storeName === session.storeName)
+      ),
+    [allPatrolReports, session?.storeName]
+  )
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
   const checkedDaysOwner = session?.username ?? 'guest'
@@ -444,7 +453,7 @@ export default function MobileCoursePreview({
     containerRef: scrollContainerRef,
     enabled: !fullscreenDocItem,
     threshold: 64,
-    onRefresh: () => syncCloudScope('external')
+    onRefresh: () => syncCloudScope(detectStoredSessionScope())
   })
   const [progressMap, setProgressMap] = useState<Record<string, number>>(readProgressMap)
   const [elapsedMap, setElapsedMap] = useState<Record<string, number>>(readElapsedMap)
@@ -634,7 +643,7 @@ export default function MobileCoursePreview({
     /* 从后台切回 App 时自动拉取最新课程/视频，无需手动重登 */
     const handleVisible = () => {
       if (document.visibilityState === 'visible') {
-        void syncCloudScope('external').catch(() => undefined)
+        void syncCloudScope(detectStoredSessionScope()).catch(() => undefined)
       }
     }
     document.addEventListener('gesturestart', blockGesture, { passive: false })
@@ -1086,21 +1095,21 @@ export default function MobileCoursePreview({
               setRectifyOpen(false)
               setDockTab('exam')
             }}
-            onJumpToRectify={(taskId) => {
+            onJumpToRectify={(reportId) => {
               setInboxOpen(false)
-              setActiveRectifyTaskId(taskId)
+              setActiveRectifyTaskId(reportId)
               setRectifyOpen(true)
             }}
             onReadChange={() => setInboxReadTick((n) => n + 1)}
           />
         ) : dockTab === 'home' && rectifyOpen ? (
-          <MobileStoreRectifyView
-            storeName={session?.storeName}
-            operatorName={session?.displayName ?? '门店店长'}
-            initialTaskId={activeRectifyTaskId}
+          <StorePatrolReportView
+            reports={storePatrolReports}
+            initialReportId={activeRectifyTaskId}
             onBack={() => {
               setRectifyOpen(false)
               setActiveRectifyTaskId(null)
+              setInboxOpen(true)
             }}
           />
         ) : dockTab === 'home' && historyOpen ? (

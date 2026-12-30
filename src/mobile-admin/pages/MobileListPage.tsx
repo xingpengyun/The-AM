@@ -5,11 +5,15 @@ import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoar
 import {
   approveRectifyTask,
   formatDeadlineCountdown,
+  formatRectifyHoursSummary,
   getEffectiveRectifyStatus,
   rejectRectifyTask,
+  resolveTaskItemRectifications,
+  reviewItemRectify,
   usePatrolRectifyTasks
 } from '@/data/patrol-rectify'
 import {
+  confirmSelfCheckReport,
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
   usePatrolAccessScope,
@@ -92,12 +96,27 @@ export default function MobileListPage() {
       const isSelf = isSelfCheckReport(rep)
       const allowed = isSelf ? scope.matchesSelfCheck(rep) : scope.matchesReport(rep)
       if (!allowed) continue
-      if (!hasPatrolRectification(rep)) continue
+      if (isSelf) {
+        if (rep.supervisorConfirmedAt) continue
+      } else {
+        const wf = rectifyByReportId.get(rep.id)
+        if (wf) {
+          const eff = getEffectiveRectifyStatus(wf)
+          if (eff === 'approved' || eff === 'audit_dismissed') continue
+        }
+      }
+      const hasIssue = hasPatrolRectification(rep)
+      const needsConfirm = isSelf && !rep.supervisorConfirmedAt
+      if (!hasIssue && !needsConfirm) continue
       const failedCount = failedChecklistOf(rep).length
       const categoryLabel = isSelf
-        ? rep.selfCheckShift === 'close'
-          ? '周清异常'
-          : '自检异常'
+        ? hasIssue
+          ? rep.selfCheckShift === 'close'
+            ? '周清异常'
+            : '自检异常'
+          : rep.selfCheckShift === 'close'
+            ? '周清待确认'
+            : '自检待确认'
         : `${PATROL_CATEGORY_BY_KEY[rep.category]?.moduleLabel ?? '巡店'}整改`
       list.push({
         report: rep,
@@ -112,7 +131,7 @@ export default function MobileListPage() {
         a.report.submittedAt || a.report.patrolDate
       )
     )
-  }, [allReports, scope])
+  }, [allReports, scope, rectifyByReportId])
 
   const counts = useMemo(() => {
     let patrol = 0
@@ -205,7 +224,7 @@ export default function MobileListPage() {
           [
             { key: 'all', label: `全部 ${counts.all}` },
             { key: 'patrol', label: `巡店整改 ${counts.patrol}` },
-            { key: 'self_check', label: `自检异常 ${counts.self_check}` }
+            { key: 'self_check', label: `自检待办 ${counts.self_check}` }
           ] as const
         ).map((item) => {
           const active = tab === item.key
@@ -277,20 +296,38 @@ export default function MobileListPage() {
             >
               {/* 第一行：分类标签 + 得分/异常数胶囊 */}
               <div className="flex items-center justify-between gap-2">
-                <span
-                  className={cn(
-                    'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                    kind === 'self_check'
-                      ? isDark
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'bg-amber-500/12 text-amber-700'
-                      : isDark
-                        ? 'bg-rose-500/20 text-rose-300'
-                        : 'bg-rose-500/12 text-rose-600'
-                  )}
-                >
-                  {categoryLabel}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                      kind === 'self_check'
+                        ? isDark
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-amber-500/12 text-amber-700'
+                        : isDark
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-rose-500/12 text-rose-600'
+                    )}
+                  >
+                    {categoryLabel}
+                  </span>
+                  {kind === 'self_check' ? (
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
+                        report.supervisorConfirmedAt
+                          ? isDark
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-emerald-500/12 text-emerald-700'
+                          : isDark
+                            ? 'bg-amber-500/18 text-amber-300'
+                            : 'bg-amber-500/12 text-amber-700'
+                      )}
+                    >
+                      {report.supervisorConfirmedAt ? '已确认' : '待督导确认'}
+                    </span>
+                  ) : null}
+                </div>
                 <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums">
                   {failedCount > 0 ? (
                     <span className="text-rose-500 dark:text-rose-400">
@@ -409,9 +446,65 @@ export default function MobileListPage() {
             </div>
 
             {activeReport.issues?.trim() ? (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="text-[12px] font-semibold text-[var(--min-ink-3)]">异常说明</div>
-                <p className="leading-[1.6] text-[var(--min-ink)]">{activeReport.issues}</p>
+                <div className="space-y-1.5">
+                  {activeReport.issues
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2 leading-[1.6] text-[var(--min-ink)]"
+                      >
+                        <span className="mt-[2px] shrink-0 font-mono text-[11px] font-semibold tabular-nums text-rose-500">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span className="min-w-0 flex-1 whitespace-pre-line">{line}</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            ) : null}
+
+            {activeReport && isSelfCheckReport(activeReport) ? (
+              <div
+                className={cn(
+                  'space-y-2.5 rounded-[16px] p-3.5',
+                  isDark ? 'bg-white/[0.05]' : 'bg-[#F4F4F5]'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-bold">督导确认收到</span>
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                      activeReport.supervisorConfirmedAt
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    )}
+                  >
+                    {activeReport.supervisorConfirmedAt
+                      ? `已由 ${activeReport.supervisorConfirmedBy ?? '督导'} 确认收到`
+                      : '待督导确认收到'}
+                  </span>
+                </div>
+                {!activeReport.supervisorConfirmedAt ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = confirmSelfCheckReport(activeReport.id, operatorName)
+                      if (updated) {
+                        setActiveReport(updated)
+                        toast('已确认收到本次自检', 'success')
+                      }
+                    }}
+                    className="h-10 w-full rounded-[12px] bg-[var(--primary)] text-[13px] font-semibold text-white active:scale-95"
+                  >
+                    督导确认收到
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
@@ -421,6 +514,12 @@ export default function MobileListPage() {
                   if (!wf) return null
                   const eff = getEffectiveRectifyStatus(wf)
                   const countdown = formatDeadlineCountdown(wf.deadlineAt)
+                  const displayItems = resolveTaskItemRectifications(wf, activeReport)
+                  const hoursSummary = formatRectifyHoursSummary(
+                    displayItems.length > 0
+                      ? displayItems.map((i) => i.rectifyHours)
+                      : [wf.rectifyHours]
+                  )
                   return (
                     <div
                       className={cn(
@@ -428,7 +527,7 @@ export default function MobileListPage() {
                         isDark ? 'bg-white/[0.05]' : 'bg-[#F4F4F5]'
                       )}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[12px] font-bold">门店整改回传</span>
                         <span
                           className={cn(
@@ -450,26 +549,129 @@ export default function MobileListPage() {
                                 ? '稽核已转专项'
                                 : eff === 'overdue_pending_audit'
                                   ? `${countdown.label} · 待稽核`
-                                  : countdown.label}
+                                  : `${hoursSummary} · ${countdown.label}`}
                         </span>
                       </div>
-                      {wf.storeNote ? (
-                        <p className="text-[12.5px] leading-relaxed text-[var(--min-ink-2)]">
-                          {wf.storeNote}
-                        </p>
-                      ) : null}
-                      {wf.storePhotos && wf.storePhotos.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {wf.storePhotos.map((src, idx) => (
-                            <img
-                              key={idx}
-                              src={src}
-                              alt={`整改照片 ${idx + 1}`}
-                              className="h-16 w-16 rounded-[10px] object-cover"
-                            />
-                          ))}
+                      {displayItems.length > 0 ? (
+                        <div className="space-y-2">
+                          {displayItems.map((entry, idx) => {
+                            const itemCd = formatDeadlineCountdown(entry.deadlineAt)
+                            const itemHourTag =
+                              entry.rectifyHours <= 0 ? '立即整改' : `限${entry.rectifyHours}h`
+                            const itemCls =
+                              entry.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                : entry.status === 'submitted'
+                                  ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                                  : entry.status === 'rejected'
+                                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                                    : itemCd.overdue
+                                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            const itemLabel =
+                              entry.status === 'approved'
+                                ? '已通过'
+                                : entry.status === 'submitted'
+                                  ? '待核验'
+                                  : entry.status === 'rejected'
+                                    ? '已退回'
+                                    : `${itemHourTag} · ${itemCd.label}`
+                            return (
+                              <div
+                                key={entry.itemId}
+                                className={cn(
+                                  'space-y-2 rounded-[12px] p-2.5',
+                                  isDark ? 'bg-white/[0.04]' : 'bg-white'
+                                )}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-[12px] font-semibold">
+                                    {String(idx + 1).padStart(2, '0')} · {entry.title}
+                                  </span>
+                                  <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums', itemCls)}>
+                                    {itemLabel}
+                                  </span>
+                                </div>
+                                {entry.storeNote ? (
+                                  <p className="text-[12px] leading-relaxed text-[var(--min-ink-2)]">
+                                    {entry.storeNote}
+                                  </p>
+                                ) : null}
+                                {entry.storePhotos && entry.storePhotos.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {entry.storePhotos.map((src, pIdx) => (
+                                      <img
+                                        key={pIdx}
+                                        src={src}
+                                        alt={`整改照片 ${pIdx + 1}`}
+                                        className="h-14 w-14 rounded-[8px] object-cover"
+                                      />
+                                    ))}
+                                  </div>
+                                ) : null}
+                                {entry.status === 'submitted' ? (
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        reviewItemRectify(
+                                          activeReport.id,
+                                          entry.itemId,
+                                          'rejected',
+                                          operatorName,
+                                          '整改照片不符合标准，请重新整改'
+                                        )
+                                        toast(`已退回「${entry.title}」`, 'info')
+                                      }}
+                                      className={cn(
+                                        'h-8.5 rounded-[10px] text-[12px] font-semibold active:scale-95',
+                                        isDark ? 'bg-white/[0.08] text-white' : 'bg-[#F4F4F5] text-[#18181B]'
+                                      )}
+                                    >
+                                      退回重改
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        reviewItemRectify(
+                                          activeReport.id,
+                                          entry.itemId,
+                                          'approved',
+                                          operatorName
+                                        )
+                                        toast(`已通过「${entry.title}」`, 'success')
+                                      }}
+                                      className="h-8.5 rounded-[10px] bg-[var(--primary)] text-[12px] font-semibold text-white active:scale-95"
+                                    >
+                                      确认通过
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </div>
+                            )
+                          })}
                         </div>
-                      ) : null}
+                      ) : (
+                        <>
+                          {wf.storeNote ? (
+                            <p className="text-[12.5px] leading-relaxed text-[var(--min-ink-2)]">
+                              {wf.storeNote}
+                            </p>
+                          ) : null}
+                          {wf.storePhotos && wf.storePhotos.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {wf.storePhotos.map((src, idx) => (
+                                <img
+                                  key={idx}
+                                  src={src}
+                                  alt={`整改照片 ${idx + 1}`}
+                                  className="h-16 w-16 rounded-[10px] object-cover"
+                                />
+                              ))}
+                            </div>
+                          ) : null}
+                        </>
+                      )}
                       {eff === 'submitted' ? (
                         <div className="grid grid-cols-2 gap-2 pt-1">
                           <button

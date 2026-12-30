@@ -30,16 +30,6 @@ const scheduleSchema = z.object({
   completed: z.boolean().default(false)
 })
 
-const patrolReportSchema = z.object({
-  category: z.enum(['opening', 'offline', 'online']).default('offline'),
-  storeId: z.string().trim().min(1),
-  storeName: z.string().trim().min(1),
-  score: z.number().int().min(0).max(100).default(100),
-  status: z.enum(['draft', 'submitted', 'rectified']).default('submitted'),
-  summary: z.string().default(''),
-  payloadJson: z.record(z.string(), z.unknown()).default({})
-})
-
 export async function peixunPatrolRoutes(app: FastifyInstance): Promise<void> {
   function canUseBoard(access: NonNullable<Awaited<ReturnType<typeof loadUserAccess>>>, board: string): boolean {
     if (access.isRootAdmin) return true
@@ -149,53 +139,5 @@ export async function peixunPatrolRoutes(app: FastifyInstance): Promise<void> {
 
     await prisma.ganttSchedule.delete({ where: { id } })
     return sendOk(reply, { id }, '排期已删除')
-  })
-
-  /* 3. 区域 / 稽核巡检报告 */
-  app.get('/api/patrol/reports', { preHandler: [requireAuth] }, async (request, reply) => {
-    const access = await loadUserAccess(request)
-    if (!access) return sendFail(reply, 401, 'UNAUTHORIZED', '账号无效或已被停用')
-
-    if (!access.isRootAdmin && !hasDeptAccess(access, 'quyu') && !hasDeptAccess(access, 'compliance')) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '仅区域督导、稽核或管理员可查看巡检报告')
-    }
-
-    const q = request.query as { category?: string; storeId?: string }
-    const where: Prisma.PatrolReportWhereInput = {}
-    if (q.category?.trim()) where.category = q.category.trim()
-    if (q.storeId?.trim()) where.storeId = q.storeId.trim()
-
-    const items = await prisma.patrolReport.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    })
-    return sendOk(reply, items, '获取成功')
-  })
-
-  app.post('/api/patrol/reports', { preHandler: [requireAuth] }, async (request, reply) => {
-    const access = await loadUserAccess(request)
-    if (!access) return sendFail(reply, 401, 'UNAUTHORIZED', '账号无效或已被停用')
-
-    if (!access.isRootAdmin && !hasDeptAccess(access, 'quyu') && !hasDeptAccess(access, 'compliance')) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '无权提交巡检报告')
-    }
-
-    const parsed = patrolReportSchema.safeParse(request.body)
-    if (!parsed.success) return sendFail(reply, 400, 'VALIDATION_ERROR', '巡检报告数据有误')
-
-    const created = await prisma.patrolReport.create({
-      data: {
-        category: parsed.data.category,
-        storeId: parsed.data.storeId,
-        storeName: parsed.data.storeName,
-        inspectorName: access.displayName,
-        inspectorUser: access.username,
-        score: parsed.data.score,
-        status: parsed.data.status,
-        summary: parsed.data.summary,
-        payloadJson: parsed.data.payloadJson as Prisma.InputJsonValue
-      }
-    })
-    return sendOk(reply, created, '巡检报告已提交', 201)
   })
 }

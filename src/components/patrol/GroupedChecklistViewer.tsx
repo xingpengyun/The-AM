@@ -38,6 +38,12 @@ function badgeMeta(item: PatrolChecklistItem): { label: string; cls: string } {
           : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
     return { label: `+${item.selectedScore}分`, cls }
   }
+  if (item.selectedScore === undefined && item.scoreOptions?.some((v) => v > 0)) {
+    return {
+      label: '未打分',
+      cls: 'bg-[var(--neutral-4)] text-[var(--ink-3)] dark:bg-[#2a2a30]'
+    }
+  }
   return {
     label: '合格',
     cls: 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
@@ -54,6 +60,7 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
         key: string
         items: Array<PatrolChecklistItem & { _main: string; _sub: string }>
         subKeys: string[]
+        hasDirectItems: boolean
         issueCount: number
       }
     >()
@@ -67,15 +74,25 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
       }
       let bucket = map.get(main)
       if (!bucket) {
-        bucket = { key: main, items: [], subKeys: [], issueCount: 0 }
+        bucket = { key: main, items: [], subKeys: [], hasDirectItems: false, issueCount: 0 }
         map.set(main, bucket)
       }
       bucket.items.push(enriched)
-      if (sub && !bucket.subKeys.includes(sub)) {
-        bucket.subKeys.push(sub)
+      if (sub) {
+        if (!bucket.subKeys.includes(sub)) {
+          bucket.subKeys.push(sub)
+        }
+      } else {
+        bucket.hasDirectItems = true
       }
       if (!item.passed && !item.notApplicable) {
         bucket.issueCount += 1
+      }
+    }
+
+    for (const bucket of map.values()) {
+      if (bucket.subKeys.length > 0 && bucket.hasDirectItems && !bucket.subKeys.includes('通用')) {
+        bucket.subKeys.push('通用')
       }
     }
 
@@ -98,7 +115,7 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
     if (activeTab === '__issues__') return issueItems
     if (!activeGroup) return []
     if (!showSubTabs || activeSub === '__all_sub__') return activeGroup.items
-    return activeGroup.items.filter((i) => i._sub === activeSub)
+    return activeGroup.items.filter((i) => (i._sub || '通用') === activeSub)
   }, [activeTab, activeGroup, showSubTabs, activeSub, issueItems])
 
   return (
@@ -191,7 +208,7 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
                       {item._sub ? `${item._main} · ${item._sub}` : item._main}
                     </span>
                   ) : null}
-                  <span className="font-medium text-[var(--ink)]">{item.title}</span>
+                  <span className="whitespace-pre-line font-medium text-[var(--ink)]">{item.title}</span>
                 </div>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums ${badge.cls}`}
@@ -200,7 +217,7 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
                 </span>
               </div>
               {item.note ? (
-                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
+                <p className="mt-1 whitespace-pre-line text-[11.5px] leading-relaxed text-[var(--ink-2)]">
                   {item.note}
                 </p>
               ) : null}

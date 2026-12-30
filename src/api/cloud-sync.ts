@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import {
+  apiUrl,
+  COS_LEARNER_STATE_URL,
   fetchCloudState,
+  fetchCloudStateVersion,
   IS_STANDALONE_LEARNER,
   pushCloudState,
   type CloudSyncScope
@@ -9,6 +12,11 @@ import {
 export type { CloudSyncScope }
 
 export const CLOUD_STATE_HYDRATED_EVENT = 'bonbon:cloud-state-hydrated'
+export const PATROL_REPORTS_REMOTE_CHANGED_EVENT = 'bonbon:patrol-reports-remote-changed'
+export const PATROL_RECTIFY_REMOTE_CHANGED_EVENT = 'bonbon:patrol-rectify-remote-changed'
+
+const PATROL_REPORTS_KEY = 'bonbon:patrol-reports:v1'
+const PATROL_RECTIFY_KEY = 'bonbon:patrol-rectify-tasks:v1'
 
 const SESSION_STORAGE_KEY = 'bonbon.session.v1'
 const INSPECTION_TRAINING_KEY = 'bonbon.inspection-training.v1'
@@ -26,7 +34,11 @@ const EXCLUDED_SYNC_KEYS = new Set([
   'bonbon:sidebar-collapsed',
   'bonbon:backend-jwt',
   'bonbon:floating-bot-pos',
-  'bonbon:api-trace-enabled'
+  'bonbon:api-trace-enabled',
+  'bonbon:patrol-active-session:v1',
+  'bonbon:operation-logs:v1',
+  'bonbon:patrol-reports:v1',
+  'bonbon:patrol-rectify-tasks:v1'
 ])
 
 /* 加盟商管理开通的外部账号仅可访问移动端课程学习，本地仅保留以下必要缓存键 */
@@ -54,7 +66,8 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
   'bonbon:learner-active-title-tier',
   'bonbon:mobile-inspection-tasks-v1',
   'bonbon:patrol-config:v1',
-  'bonbon:patrol-reports:v1'
+  'bonbon:patrol-reports:v1',
+  'bonbon:patrol-rectify-tasks:v1'
 ])
 
 const EXTERNAL_SYNC_KEYS = new Set([
@@ -65,8 +78,12 @@ const EXTERNAL_SYNC_KEYS = new Set([
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
   'bonbon:patrol-config:v1',
-  'bonbon:patrol-reports:v1',
   INSPECTION_TRAINING_KEY
+])
+
+const EXTERNAL_PUSH_KEYS = new Set([
+  'bonbon:course-study-seconds',
+  'bonbon:item-study-seconds'
 ])
 
 const AUTH_SYNC_KEYS = new Set([
@@ -107,6 +124,7 @@ export function useCloudSyncStatus(): CloudSyncStatus {
 }
 
 export function isCloudSyncKey(key: string): boolean {
+  if (key.startsWith('bonbon:patrol-draft:')) return false
   return key.startsWith('bonbon') && !EXCLUDED_SYNC_KEYS.has(key)
 }
 
@@ -116,6 +134,28 @@ let cloudAvailable = false
 let activeScope: CloudSyncScope = 'full'
 const pendingEntries: Record<string, string | null> = {}
 let flushTimer: number | null = null
+let flushingInFlight = false
+let refreshingInFlight = false
+let pendingRefreshAfterFlush = false
+let lastKnownRev: number | null = null
+let liveStarted = false
+let pollTimer: number | null = null
+let sseSource: EventSource | null = null
+let sseReconnectTimer: number | null = null
+let liveCleanup: (() => void) | null = null
+const CLOUD_POLL_INTERVAL_MS = 10000
+
+interface StorageSyncDispatcher {
+  onSetItem: (key: string, value: string) => void
+  onRemoveItem: (key: string) => void
+}
+
+declare global {
+  interface Window {
+    __bonbonStorageSyncInstalled?: boolean
+    __bonbonStorageSyncDispatcher?: StorageSyncDispatcher
+  }
+}
 
 export function detectStoredSessionScope(): CloudSyncScope {
   if (IS_STANDALONE_LEARNER) return 'external'
@@ -215,13 +255,27 @@ export function pruneNonExternalLocalCache(force = false): number {
   return removed
 }
 
+function canWriteKeyInScope(key: string): boolean {
+  const effectiveScope = detectStoredSessionScope()
+  if (effectiveScope !== activeScope) {
+    activeScope = effectiveScope
+  }
+  if (activeScope === 'full') return true
+  if (activeScope === 'auth') return key === 'bonbon.accounts.v1'
+  return EXTERNAL_PUSH_KEYS.has(key)
+}
+
+export function enqueueCloudSyncKey(key: string, value: string | null): void {
+  if (typeof window === 'undefined') return
+  if (!isCloudSyncKey(key) || !canWriteKeyInScope(key)) return
+  pendingEntries[key] = value
+  scheduleFlush()
+}
+
 function scheduleFlush(): void {
   if (typeof window === 'undefined') return
-  if (
-    activeScope !== 'full' &&
-    !('bonbon.accounts.v1' in pendingEntries) &&
-    !('bonbon:patrol-reports:v1' in pendingEntries)
-  ) {
+  const keys = Object.keys(pendingEntries)
+  if (activeScope !== 'full' && !keys.some((k) => canWriteKeyInScope(k))) {
     return
   }
   if (flushTimer !== null) {
@@ -240,36 +294,43 @@ async function flushPending(): Promise<void> {
   }
   const keys = Object.keys(pendingEntries)
   if (keys.length === 0) return
-  if (
-    activeScope !== 'full' &&
-    !keys.includes('bonbon.accounts.v1') &&
-    !keys.includes('bonbon:patrol-reports:v1')
-  ) {
+  if (activeScope !== 'full' && !keys.some((k) => canWriteKeyInScope(k))) {
     return
   }
 
   const batch: Record<string, string | null> = {}
   for (const k of keys) {
+    if (activeScope !== 'full' && !canWriteKeyInScope(k)) continue
     batch[k] = pendingEntries[k] ?? null
     delete pendingEntries[k]
   }
+  if (Object.keys(batch).length === 0) return
 
+  flushingInFlight = true
   setStatus({ mode: 'syncing' })
-  const ok = await pushCloudState(batch)
-  if (ok) {
-    cloudAvailable = true
-    setStatus({
-      mode: 'cloud',
-      configured: true,
-      lastSyncedAt: new Date().toISOString()
-    })
-  } else {
-    cloudAvailable = false
-    /* 写回失败时放回待同步队列，待下次操作重试 */
-    for (const [k, v] of Object.entries(batch)) {
-      if (!(k in pendingEntries)) pendingEntries[k] = v
+  try {
+    const ok = await pushCloudState(batch)
+    if (ok) {
+      cloudAvailable = true
+      setStatus({
+        mode: 'cloud',
+        configured: true,
+        lastSyncedAt: new Date().toISOString()
+      })
+    } else {
+      cloudAvailable = false
+      /* 写回失败时放回待同步队列，待下次操作重试 */
+      for (const [k, v] of Object.entries(batch)) {
+        if (!(k in pendingEntries)) pendingEntries[k] = v
+      }
+      setStatus({ mode: 'offline' })
     }
-    setStatus({ mode: 'offline' })
+  } finally {
+    flushingInFlight = false
+    if (pendingRefreshAfterFlush) {
+      pendingRefreshAfterFlush = false
+      void refreshCloudStateIfChanged().catch(() => undefined)
+    }
   }
 }
 
@@ -278,35 +339,43 @@ export async function flushCloudSyncNow(): Promise<void> {
 }
 
 function installStorageSyncHook(): void {
-  if (installed || typeof window === 'undefined' || typeof Storage === 'undefined') return
+  if (typeof window === 'undefined' || typeof Storage === 'undefined') return
+  window.__bonbonStorageSyncDispatcher = {
+    onSetItem: (key: string, value: string) => {
+      if (!suppressHook && canWriteKeyInScope(key) && isCloudSyncKey(key)) {
+        pendingEntries[key] = value
+        scheduleFlush()
+      }
+    },
+    onRemoveItem: (key: string) => {
+      if (!suppressHook && activeScope === 'full' && isCloudSyncKey(key)) {
+        pendingEntries[key] = null
+        scheduleFlush()
+      }
+    }
+  }
+
+  if (installed || window.__bonbonStorageSyncInstalled) {
+    installed = true
+    return
+  }
   installed = true
+  window.__bonbonStorageSyncInstalled = true
 
   const rawSetItem = Storage.prototype.setItem
   const rawRemoveItem = Storage.prototype.removeItem
 
   Storage.prototype.setItem = function (key: string, value: string): void {
     rawSetItem.call(this, key, value)
-    if (
-      !suppressHook &&
-      (activeScope === 'full' || (activeScope === 'auth' && key === 'bonbon.accounts.v1')) &&
-      this === window.localStorage &&
-      isCloudSyncKey(key)
-    ) {
-      pendingEntries[key] = value
-      scheduleFlush()
+    if (this === window.localStorage) {
+      window.__bonbonStorageSyncDispatcher?.onSetItem(key, value)
     }
   }
 
   Storage.prototype.removeItem = function (key: string): void {
     rawRemoveItem.call(this, key)
-    if (
-      !suppressHook &&
-      activeScope === 'full' &&
-      this === window.localStorage &&
-      isCloudSyncKey(key)
-    ) {
-      pendingEntries[key] = null
-      scheduleFlush()
+    if (this === window.localStorage) {
+      window.__bonbonStorageSyncDispatcher?.onRemoveItem(key)
     }
   }
 }
@@ -369,7 +438,7 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
     clearPendingEntries()
   }
 
-  const remote = await fetchCloudState(3000, scope)
+  const remote = await fetchCloudState(15000, scope)
   if (!remote.ok || !remote.configured) {
     cloudAvailable = false
     setStatus({ mode: 'local', configured: false })
@@ -377,6 +446,9 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   }
 
   cloudAvailable = true
+  if (typeof remote.rev === 'number') {
+    lastKnownRev = remote.rev
+  }
   const remoteEntries = remote.entries ?? {}
   const remoteKeys = Object.keys(remoteEntries)
 
@@ -436,9 +508,255 @@ export async function syncCloudScope(scope: CloudSyncScope): Promise<void> {
   })
 }
 
+export async function refreshCloudStateIfChanged(
+  scope?: CloudSyncScope,
+  onlyKeys?: string[],
+  removedKeys?: string[]
+): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  if (flushingInFlight) {
+    pendingRefreshAfterFlush = true
+    return false
+  }
+  if (refreshingInFlight) return false
+  if (Object.keys(pendingEntries).length > 0) return false
+
+  const targetScope = scope ?? detectStoredSessionScope()
+  activeScope = targetScope
+  const allowedOnlyKeys = onlyKeys
+    ? onlyKeys.filter((k) => isAllowedInScope(k, targetScope))
+    : undefined
+  const allowedRemovedKeys = removedKeys
+    ? removedKeys.filter((k) => isAllowedInScope(k, targetScope))
+    : undefined
+
+  /* 若 SSE 推来的是当前范围完全不关心的键，直接跳过请求 */
+  if (
+    allowedOnlyKeys !== undefined &&
+    allowedOnlyKeys.length === 0 &&
+    (!allowedRemovedKeys || allowedRemovedKeys.length === 0)
+  ) {
+    return false
+  }
+
+  refreshingInFlight = true
+  try {
+    let changedCount = 0
+    let accountsMergedDiff: string | null = null
+
+    if (allowedOnlyKeys === undefined || allowedOnlyKeys.length > 0) {
+      const remote = await fetchCloudState(15000, targetScope, allowedOnlyKeys)
+      if (!remote.ok || !remote.configured) return false
+      cloudAvailable = true
+      if (typeof remote.rev === 'number') {
+        lastKnownRev = remote.rev
+      }
+      const remoteEntries = remote.entries ?? {}
+
+      suppressHook = true
+      try {
+        for (const [key, value] of Object.entries(remoteEntries)) {
+          if (!isAllowedInScope(key, targetScope) || typeof value !== 'string') continue
+          const localVal = window.localStorage.getItem(key)
+          if (key === 'bonbon.accounts.v1') {
+            const merged = mergeAccountsJson(localVal, value)
+            if (merged !== localVal) {
+              window.localStorage.setItem(key, merged)
+              changedCount += 1
+            }
+            if (merged !== value) {
+              accountsMergedDiff = merged
+            }
+          } else if (localVal !== value) {
+            window.localStorage.setItem(key, value)
+            changedCount += 1
+          }
+        }
+      } finally {
+        suppressHook = false
+      }
+    }
+
+    if (allowedRemovedKeys && allowedRemovedKeys.length > 0) {
+      suppressHook = true
+      try {
+        for (const key of allowedRemovedKeys) {
+          if (key in pendingEntries) continue
+          if (window.localStorage.getItem(key) !== null) {
+            window.localStorage.removeItem(key)
+            changedCount += 1
+          }
+        }
+      } finally {
+        suppressHook = false
+      }
+    }
+
+    if (accountsMergedDiff !== null) {
+      pendingEntries['bonbon.accounts.v1'] = accountsMergedDiff
+      scheduleFlush()
+    }
+
+    if (changedCount > 0) {
+      dispatchHydratedEvent(targetScope)
+      setStatus({
+        mode: 'cloud',
+        configured: true,
+        lastSyncedAt: new Date().toISOString()
+      })
+      return true
+    }
+    return false
+  } finally {
+    refreshingInFlight = false
+  }
+}
+
+function stopCloudSyncLiveUpdates(): void {
+  if (liveCleanup) {
+    liveCleanup()
+    liveCleanup = null
+  }
+  if (pollTimer !== null && typeof window !== 'undefined') {
+    window.clearInterval(pollTimer)
+    pollTimer = null
+  }
+  if (sseReconnectTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(sseReconnectTimer)
+    sseReconnectTimer = null
+  }
+  if (sseSource) {
+    sseSource.close()
+    sseSource = null
+  }
+  liveStarted = false
+}
+
+function connectStateEventStream(): void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') return
+  if (COS_LEARNER_STATE_URL || IS_STANDALONE_LEARNER) return
+  if (sseSource) {
+    sseSource.close()
+    sseSource = null
+  }
+  try {
+    const es = new EventSource(apiUrl('/api/state/stream'))
+    sseSource = es
+    es.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data) as {
+          type?: string
+          rev?: number
+          keys?: string[]
+          removedKeys?: string[]
+        }
+        if (msg.type === 'connected') {
+          if (typeof msg.rev === 'number') {
+            if (lastKnownRev !== null && msg.rev !== lastKnownRev) {
+              void refreshCloudStateIfChanged().catch(() => undefined)
+              window.dispatchEvent(new CustomEvent(PATROL_REPORTS_REMOTE_CHANGED_EVENT))
+              window.dispatchEvent(new CustomEvent(PATROL_RECTIFY_REMOTE_CHANGED_EVENT))
+            } else {
+              lastKnownRev = msg.rev
+            }
+          }
+          return
+        }
+        if (msg.type === 'change') {
+          const incomingRev = typeof msg.rev === 'number' ? msg.rev : null
+          const nextKeys = Array.isArray(msg.keys) ? msg.keys : []
+          const nextRemoved = Array.isArray(msg.removedKeys) ? msg.removedKeys : []
+          const hasPatrolReports =
+            nextKeys.includes(PATROL_REPORTS_KEY) || nextRemoved.includes(PATROL_REPORTS_KEY)
+          const hasPatrolRectify =
+            nextKeys.includes(PATROL_RECTIFY_KEY) || nextRemoved.includes(PATROL_RECTIFY_KEY)
+          if (hasPatrolReports) {
+            window.dispatchEvent(new CustomEvent(PATROL_REPORTS_REMOTE_CHANGED_EVENT))
+          }
+          if (hasPatrolRectify) {
+            window.dispatchEvent(new CustomEvent(PATROL_RECTIFY_REMOTE_CHANGED_EVENT))
+          }
+          const kvKeys = nextKeys.filter(
+            (k) => k !== PATROL_REPORTS_KEY && k !== PATROL_RECTIFY_KEY
+          )
+          const kvRemoved = nextRemoved.filter(
+            (k) => k !== PATROL_REPORTS_KEY && k !== PATROL_RECTIFY_KEY
+          )
+          if (kvKeys.length === 0 && kvRemoved.length === 0) {
+            if (incomingRev !== null) lastKnownRev = incomingRev
+            return
+          }
+          void refreshCloudStateIfChanged(undefined, kvKeys, kvRemoved)
+            .then(() => {
+              if (incomingRev !== null) lastKnownRev = incomingRev
+            })
+            .catch(() => undefined)
+        }
+      } catch {
+        // ignore malformed sse payload
+      }
+    }
+    es.onerror = () => {
+      es.close()
+      if (sseSource === es) sseSource = null
+      if (sseReconnectTimer === null && liveStarted) {
+        sseReconnectTimer = window.setTimeout(() => {
+          sseReconnectTimer = null
+          if (liveStarted) connectStateEventStream()
+        }, 5000)
+      }
+    }
+  } catch {
+    // 忽略 EventSource 初始化失败，交由轻量版本号轮询兜底
+  }
+}
+
+function startCloudSyncLiveUpdates(): void {
+  if (liveStarted || typeof window === 'undefined' || typeof document === 'undefined') return
+  liveStarted = true
+  installStorageSyncHook()
+
+  const checkVersionAndRefresh = () => {
+    if (document.visibilityState !== 'visible') return
+    void fetchCloudStateVersion()
+      .then((res) => {
+        if (!res.ok || typeof res.rev !== 'number') return
+        if (lastKnownRev === null || res.rev !== lastKnownRev) {
+          void refreshCloudStateIfChanged().catch(() => undefined)
+          window.dispatchEvent(new CustomEvent(PATROL_REPORTS_REMOTE_CHANGED_EVENT))
+          window.dispatchEvent(new CustomEvent(PATROL_RECTIFY_REMOTE_CHANGED_EVENT))
+        }
+      })
+      .catch(() => undefined)
+  }
+
+  pollTimer = window.setInterval(checkVersionAndRefresh, CLOUD_POLL_INTERVAL_MS)
+  window.addEventListener('focus', checkVersionAndRefresh)
+  document.addEventListener('visibilitychange', checkVersionAndRefresh)
+  liveCleanup = () => {
+    window.removeEventListener('focus', checkVersionAndRefresh)
+    document.removeEventListener('visibilitychange', checkVersionAndRefresh)
+  }
+
+  connectStateEventStream()
+}
+
 export async function initCloudSync(scope?: CloudSyncScope): Promise<void> {
   const targetScope = scope ?? detectStoredSessionScope()
   await syncCloudScope(targetScope)
+  startCloudSyncLiveUpdates()
+}
+
+/* 模块加载/HMR 热更新后自动接通实时更新，无需已打开的网页手动按 F5 */
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    startCloudSyncLiveUpdates()
+  }, 0)
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => {
+      stopCloudSyncLiveUpdates()
+    })
+  }
 }
 
 export async function forcePushAllToCloud(): Promise<boolean> {

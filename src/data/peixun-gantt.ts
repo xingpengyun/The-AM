@@ -8,6 +8,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import { recordOperationLog } from '@/data/operation-logs'
 import type { StoreRecord } from '@/data/stores'
 
 export type PeixunGanttTone = 'coral' | 'amber' | 'emerald' | 'violet' | 'sky'
@@ -37,8 +38,11 @@ export interface PeixunGanttItem {
   completed?: boolean
   /** 单个任务防误拖锁定（锁定后禁止拖拽移动与拉伸改期，但删除/放回仍保持最高权限） */
   locked?: boolean
-  /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务，teaching=空闲督导支援门店教学 */
-  taskKind?: 'opening' | 'inspection' | 'teaching'
+  /** 运营部任务类型：opening=筹建开店排期（默认），inspection=营业中门店巡检任务，teaching=空闲督导支援门店教学，special=超期未整改转专项巡检 */
+  taskKind?: 'opening' | 'inspection' | 'teaching' | 'special'
+  /** 关联的整改任务 ID / 巡检报告 ID（仅专项巡检使用） */
+  rectifyTaskId?: string
+  reportId?: string
 }
 
 function normalizeRow(raw: unknown): number | undefined {
@@ -227,7 +231,9 @@ export interface GanttScheduleStore {
     tags?: string[]
     row?: number
     assignees?: string[]
-    taskKind?: 'opening' | 'inspection' | 'teaching'
+    taskKind?: 'opening' | 'inspection' | 'teaching' | 'special'
+    rectifyTaskId?: string
+    reportId?: string
   }) => PeixunGanttItem
 }
 
@@ -401,9 +407,11 @@ export function createGanttScheduleStore(
           completed: Boolean(it.completed),
           locked: Boolean(it.locked),
           taskKind:
-            it.taskKind === 'inspection' || it.taskKind === 'teaching'
+            it.taskKind === 'inspection' || it.taskKind === 'teaching' || it.taskKind === 'special'
               ? it.taskKind
-              : 'opening'
+              : 'opening',
+          ...(it.rectifyTaskId ? { rectifyTaskId: it.rectifyTaskId } : {}),
+          ...(it.reportId ? { reportId: it.reportId } : {})
         }
       })
     } catch {
@@ -588,7 +596,19 @@ export function createGanttScheduleStore(
   }
 
   const deleteItem: GanttScheduleStore['deleteItem'] = (id) => {
+    const target = cachedItems.find((it) => it.id === id)
     persistItems(cachedItems.filter((it) => it.id !== id))
+    if (target) {
+      const lane = cachedLanes.find((l) => l.id === target.trainingStoreId)
+      const who = target.assignees?.[0] || lane?.managerName || lane?.name || ''
+      recordOperationLog({
+        module: 'schedule',
+        action: '删除排班',
+        target: target.storeName || target.title,
+        detail: `${who ? `${who} · ` : ''}${target.startDate}~${target.endDate}`,
+        level: 'danger'
+      })
+    }
   }
 
   const deleteItemsByStore: GanttScheduleStore['deleteItemsByStore'] = (
@@ -619,7 +639,7 @@ export function createGanttScheduleStore(
     const nextStart = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
     let changed = false
     const next = cachedItems.map((it) => {
-      if (it.completed || it.storeId !== storeId || it.taskKind === 'inspection' || it.taskKind === 'teaching') return it
+      if (it.completed || it.storeId !== storeId || it.taskKind === 'inspection' || it.taskKind === 'teaching' || it.taskKind === 'special') return it
       if (it.startDate === nextStart) return it
       changed = true
       const spanDays = Math.max(1, diffDaysISO(it.startDate, it.endDate) + 1)
@@ -663,16 +683,27 @@ export function createGanttScheduleStore(
           tags: input.tags !== undefined ? normalizeTags(input.tags) : (existing.tags ?? []),
           row: input.row !== undefined ? normalizeRow(input.row) : existing.row,
           assignees: input.assignees ?? existing.assignees,
-          taskKind: input.taskKind ?? existing.taskKind ?? 'opening'
+          taskKind: input.taskKind ?? existing.taskKind ?? 'opening',
+          rectifyTaskId: input.rectifyTaskId ?? existing.rectifyTaskId,
+          reportId: input.reportId ?? existing.reportId
         }
         persistItems(
           cachedItems.map((it) => (it.id === existing.id ? updated : it))
         )
+        const lane = cachedLanes.find((l) => l.id === trainingStoreId)
+        const who = updated.assignees?.[0] || lane?.managerName || lane?.name || ''
+        recordOperationLog({
+          module: 'schedule',
+          action: '修改排班',
+          target: updated.storeName || updated.title,
+          detail: `${who ? `${who} · ` : ''}${startDate}~${endDate}`,
+          level: 'info'
+        })
         return updated
       }
     }
 
-    return addItem({
+    const created = addItem({
       storeId: input.storeId,
       storeName: input.storeName,
       trainingStoreId,
@@ -684,8 +715,20 @@ export function createGanttScheduleStore(
       tags: input.tags ? normalizeTags(input.tags) : [],
       row: normalizeRow(input.row),
       assignees: input.assignees ?? [],
-      taskKind: input.taskKind ?? 'opening'
+      taskKind: input.taskKind ?? 'opening',
+      ...(input.rectifyTaskId ? { rectifyTaskId: input.rectifyTaskId } : {}),
+      ...(input.reportId ? { reportId: input.reportId } : {})
     })
+    const lane = cachedLanes.find((l) => l.id === trainingStoreId)
+    const who = created.assignees?.[0] || lane?.managerName || lane?.name || ''
+    recordOperationLog({
+      module: 'schedule',
+      action: '新增排班',
+      target: created.storeName || created.title,
+      detail: `${who ? `${who} · ` : ''}${startDate}~${endDate}`,
+      level: 'info'
+    })
+    return created
   }
 
   return {

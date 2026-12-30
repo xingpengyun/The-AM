@@ -5,6 +5,7 @@ import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
 import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
 import { SignaturePad } from '@/components/SignaturePad'
 import { buildChecklistFromConfig } from '@/data/patrol-config'
+import { clearOfflinePatrolDraft } from '@/data/patrol-drafts'
 import {
   PATROL_CATEGORY_BY_KEY,
   submitPatrolReport,
@@ -16,7 +17,7 @@ import {
   type PatrolChecklistItem,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
-import { BACKDROP_TRANSITION, BACKDROP_VARIANTS, SPRING_PILL } from '@/lib/motion'
+import { BACKDROP_TRANSITION, BACKDROP_VARIANTS } from '@/lib/motion'
 import { toast } from '@/lib/toast'
 
 export interface PatrolTargetStore {
@@ -77,6 +78,11 @@ export function PatrolInspectFormModal({
   const [photos, setPhotos] = useState<string[]>([])
   const [offlineSnap, setOfflineSnap] = useState<OfflinePatrolSnapshot | null>(null)
   const [offlineQuickFillSeed, setOfflineQuickFillSeed] = useState(0)
+  const [focusOfflineItem, setFocusOfflineItem] = useState<{
+    id: string
+    reason?: 'photo' | 'note'
+    nonce: number
+  } | null>(null)
   const handleOfflineSnap = useCallback((snap: OfflinePatrolSnapshot) => {
     setOfflineSnap(snap)
   }, [])
@@ -90,6 +96,12 @@ export function PatrolInspectFormModal({
   const [storeSignedAt, setStoreSignedAt] = useState<string | undefined>(undefined)
   const [sigResetKey, setSigResetKey] = useState(0)
   const [sigStepOpen, setSigStepOpen] = useState(false)
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false)
+  const guardActiveRef = useRef(false)
+  const sigStepOpenRef = useRef(false)
+  const exitConfirmOpenRef = useRef(false)
+  sigStepOpenRef.current = sigStepOpen
+  exitConfirmOpenRef.current = exitConfirmOpen
 
   useEffect(() => {
     if (open) {
@@ -97,8 +109,75 @@ export function PatrolInspectFormModal({
       setStoreSignedAt(undefined)
       setSigResetKey((k) => k + 1)
       setSigStepOpen(false)
+      setExitConfirmOpen(false)
+      setFocusOfflineItem(null)
     }
   }, [open, store?.id, category, openingDay])
+
+  /* 拦截 Android 侧滑返回 / 浏览器后退：未填写完停留在当前界面 */
+  useEffect(() => {
+    if (!open || !store || typeof window === 'undefined') return
+    guardActiveRef.current = true
+    window.history.pushState({ ...(window.history.state ?? {}), __patrolFormGuard: true }, '')
+
+    const handlePopState = () => {
+      if (!guardActiveRef.current) return
+      if (sigStepOpenRef.current) {
+        setSigStepOpen(false)
+        window.history.pushState({ ...(window.history.state ?? {}), __patrolFormGuard: true }, '')
+        return
+      }
+      if (exitConfirmOpenRef.current) {
+        setExitConfirmOpen(false)
+        window.history.pushState({ ...(window.history.state ?? {}), __patrolFormGuard: true }, '')
+        return
+      }
+      window.history.pushState({ ...(window.history.state ?? {}), __patrolFormGuard: true }, '')
+      toast('巡检未提交，如需暂存离开请点击关闭')
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+      guardActiveRef.current = false
+    }
+  }, [open, store])
+
+  const closeFormCleanly = useCallback(() => {
+    guardActiveRef.current = false
+    if (typeof window !== 'undefined' && window.history.state?.__patrolFormGuard) {
+      window.history.back()
+    }
+    onClose()
+  }, [onClose])
+
+  const hasUnsavedProgress =
+    category === 'offline'
+      ? (offlineSnap?.answeredCount ?? 0) > 0 || (offlineSnap?.photos.length ?? 0) > 0
+      : category === 'opening'
+        ? Boolean(
+            openingPreSnap &&
+              (openingPreSnap.photos.length > 0 ||
+                openingPreSnap.planText.trim().length > 0 ||
+                openingPreSnap.basicItems.some((i) => i.checked) ||
+                openingPreSnap.materialItems.some((i) => i.checked) ||
+                openingPreSnap.noticeItems.some((i) => i.checked))
+          )
+        : Boolean(
+            summary.trim() ||
+              issues.trim() ||
+              opportunities.trim() ||
+              photos.length > 0 ||
+              checklist.some((c) => !c.passed || Boolean(c.note?.trim()))
+          )
+
+  const requestClose = useCallback(() => {
+    if (hasUnsavedProgress) {
+      setExitConfirmOpen(true)
+      return
+    }
+    closeFormCleanly()
+  }, [hasUnsavedProgress, closeFormCleanly])
 
   const handleSignatureChange = useCallback((svgDataUrl: string | null) => {
     setStoreSignatureDataUrl(svgDataUrl)
@@ -161,6 +240,32 @@ export function PatrolInspectFormModal({
 
   const handleSubmit = () => {
     if (!store) return
+    if (category === 'offline') {
+      const missingPhotos = offlineSnap?.missingPhotoItems ?? []
+      if (missingPhotos.length > 0) {
+        const first = missingPhotos[0]!
+        setFocusOfflineItem({ id: first.id, reason: 'photo', nonce: Date.now() })
+        toast(
+          missingPhotos.length === 1
+            ? `请先为「${first.name}」上传至少 1 张现场照片`
+            : `请先为「${first.name}」等 ${missingPhotos.length} 项上传至少 1 张现场照片`,
+          'error'
+        )
+        return
+      }
+      const missingNotes = offlineSnap?.missingNoteItems ?? []
+      if (missingNotes.length > 0) {
+        const first = missingNotes[0]!
+        setFocusOfflineItem({ id: first.id, reason: 'note', nonce: Date.now() })
+        toast(
+          missingNotes.length === 1
+            ? `请为「${first.name}」填写问题描述（至少 3 个字）`
+            : `请为「${first.name}」等 ${missingNotes.length} 项填写问题描述（至少 3 个字）`,
+          'error'
+        )
+        return
+      }
+    }
     if (needsStoreSignature && !storeSignatureDataUrl) {
       if (!sigStepOpen) {
         setSigStepOpen(true)
@@ -221,7 +326,7 @@ export function PatrolInspectFormModal({
         photos: combinedPhotos
       })
       onSubmitted(report)
-      onClose()
+      closeFormCleanly()
       return
     }
 
@@ -231,7 +336,7 @@ export function PatrolInspectFormModal({
 
     if (category === 'offline') {
       const snap = offlineSnap
-      const finalScore = snap?.score ?? score
+      const finalScore = snap?.score ?? 0
       const finalChecklist = snap?.checklist ?? checklist.map((c) => ({ ...c }))
       const report = submitPatrolReport({
         category,
@@ -259,8 +364,9 @@ export function PatrolInspectFormModal({
         storeSignedAt,
         photos: snap?.photos ?? []
       })
+      clearOfflinePatrolDraft(store.id, store.name, store.scheduledDate)
       onSubmitted(report)
-      onClose()
+      closeFormCleanly()
       return
     }
 
@@ -285,7 +391,7 @@ export function PatrolInspectFormModal({
       checkInPhotoDataUrl: checkInRecord?.checkInPhotoDataUrl,
       bypassReason: checkInRecord?.applyReason,
       bypassApprovedBy: checkInRecord?.reviewedBy,
-      score,
+      score: category === 'online' ? undefined : score,
       summary: defaultSummary,
       opportunities: opportunities.trim() || undefined,
       issues: issues.trim() || undefined,
@@ -294,14 +400,14 @@ export function PatrolInspectFormModal({
       photos
     })
     onSubmitted(report)
-    onClose()
+    closeFormCleanly()
   }
 
   const meta = PATROL_CATEGORY_BY_KEY[category]
   const passedCount = checklist.filter((c) => c.passed).length
   const liveScore =
     category === 'offline'
-      ? (offlineSnap?.score ?? 100)
+      ? (offlineSnap?.score ?? 0)
       : checklist.length > 0
         ? Math.round((passedCount / checklist.length) * 100)
         : 100
@@ -316,7 +422,6 @@ export function PatrolInspectFormModal({
           animate="visible"
           exit="exit"
           transition={BACKDROP_TRANSITION}
-          onClick={onClose}
           className={`${overlayPositionClass} z-50 flex items-end justify-center bg-black/48 backdrop-blur-[6px]`}
         >
           <motion.div
@@ -336,7 +441,7 @@ export function PatrolInspectFormModal({
                     <h3 className="text-[19px] font-bold tracking-tight text-[var(--ios-ink,var(--min-ink))]">
                       {meta.moduleLabel}
                     </h3>
-                    {category !== 'opening' ? (
+                    {category === 'offline' ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums ${
                           liveScore >= 90
@@ -366,7 +471,7 @@ export function PatrolInspectFormModal({
                   ) : null}
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={requestClose}
                     aria-label="关闭"
                     className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[16px] font-normal text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
                   >
@@ -377,7 +482,15 @@ export function PatrolInspectFormModal({
 
               {/* 开店巡检 5 阶段分段控制器 */}
               {category === 'opening' ? (
-                <div className="mt-3 grid grid-cols-5 rounded-[12px] bg-[var(--ios-surface-2,var(--neutral-3))] p-1">
+                <div className="relative mt-3 grid grid-cols-5 rounded-[12px] bg-[var(--ios-surface-2,var(--neutral-3))] p-1">
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 'calc((100% - 8px) / 5)',
+                      transform: `translate3d(${Math.max(0, OPENING_DAYS.findIndex((d) => d.key === openingDay)) * 100}%, 0, 0)`
+                    }}
+                    className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[9px] bg-[var(--ios-lime,var(--primary))] shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  />
                   {OPENING_DAYS.map((d) => {
                     const active = openingDay === d.key
                     return (
@@ -385,20 +498,13 @@ export function PatrolInspectFormModal({
                         key={d.key}
                         type="button"
                         onClick={() => setOpeningDay(d.key)}
-                        className={`relative rounded-[9px] py-1.5 text-[12px] font-semibold transition-colors ${
+                        className={`relative z-10 rounded-[9px] py-1.5 text-[12px] font-semibold transition-colors ${
                           active
                             ? 'text-[var(--ios-lime-ink,#ffffff)]'
                             : 'text-[var(--ios-ink-2,var(--min-ink-2))] hover:text-[var(--ios-ink,var(--min-ink))]'
                         }`}
                       >
-                        {active ? (
-                          <motion.span
-                            layoutId="patrol-opening-day-pill"
-                            transition={SPRING_PILL}
-                            className="absolute inset-0 rounded-[9px] bg-[var(--ios-lime,var(--primary))] shadow-xs"
-                          />
-                        ) : null}
-                        <span className="relative z-10">{d.label}</span>
+                        {d.label}
                       </button>
                     )
                   })}
@@ -432,6 +538,7 @@ export function PatrolInspectFormModal({
                   storeName={store.name}
                   patrolDate={store.scheduledDate}
                   quickFillSeed={offlineQuickFillSeed}
+                  focusItemTarget={focusOfflineItem}
                   onSnapshotChange={handleOfflineSnap}
                 />
               ) : (
@@ -608,7 +715,7 @@ export function PatrolInspectFormModal({
               <div className="grid grid-cols-[1fr_2fr] gap-2.5">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={requestClose}
                   className="min-h-[46px] rounded-[15px] bg-[var(--ios-surface-2)] text-[14px] font-semibold text-[var(--ios-ink)] transition-transform active:scale-[0.985]"
                 >
                   取消
@@ -694,6 +801,57 @@ export function PatrolInspectFormModal({
                         className="min-h-[44px] rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition active:scale-[0.985]"
                       >
                         确认签字并提交
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+            {/* 退出未提交确认层 */}
+            <AnimatePresence>
+              {exitConfirmOpen ? (
+                <motion.div
+                  key="exit-confirm-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={() => setExitConfirmOpen(false)}
+                  className="absolute inset-0 z-40 flex items-end justify-center bg-black/45 backdrop-blur-[3px]"
+                >
+                  <motion.div
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 36 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full rounded-t-[26px] bg-[var(--ios-surface)] px-5 pt-4 shadow-[0_-12px_36px_rgba(0,0,0,0.22)]"
+                    style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 0px))' }}
+                  >
+                    <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
+                    <h4 className="text-[16px] font-bold text-[var(--ios-ink)]">
+                      巡检尚未提交
+                    </h4>
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ios-ink-2)]">
+                      当前填写内容已自动暂存，退出后下次可继续填写。
+                    </p>
+                    <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExitConfirmOpen(false)
+                          closeFormCleanly()
+                        }}
+                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold text-[var(--ios-ink)] transition active:scale-[0.985]"
+                      >
+                        暂存退出
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExitConfirmOpen(false)}
+                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold text-[var(--ios-lime-ink,#ffffff)] transition active:scale-[0.985]"
+                      >
+                        继续填写
                       </button>
                     </div>
                   </motion.div>

@@ -1,16 +1,26 @@
 import { useMemo, useState } from 'react'
 import Ico from '@/components/Ico'
-import { useStoreRectifyMap } from '@/components/patrol/MobileStoreRectifyView'
+import {
+  formatDeadlineCountdown,
+  formatRectifyHoursSummary,
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks,
+  type PatrolRectifyTask
+} from '@/data/patrol-rectify'
 import {
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
   usePatrolReports,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
-import { useTrainingExamStore, type ExamAssignment } from '@/data/training-exam'
+import { useTrainingExamStore, type ExamAssignment, type ExamSubmission } from '@/data/training-exam'
 import { toast } from '@/lib/toast'
 
 const INBOX_READ_KEY = 'aman:mobile-inbox-read:v1'
+const INBOX_ARCHIVED_KEY = 'aman:mobile-inbox-archived:v1'
+const HANDLED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_HANDLED_DISPLAY = 20
+const MAX_ARCHIVED_IDS = 200
 
 export interface InboxMessageItem {
   id: string
@@ -25,7 +35,18 @@ export interface InboxMessageItem {
   issues: string[]
   opportunities?: string
   deadline?: string
+  rectifyStatusLabel?: string
+  rectifyStatusTone?: 'amber' | 'blue' | 'rose' | 'emerald'
+  reportId?: string
   examAssignmentId?: string
+}
+
+function formatShortTimeLabel(raw: string): string {
+  const m = raw.match(/(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}:\d{2})/)
+  if (m) return `${m[2]}-${m[3]} ${m[4]}`
+  const d = raw.match(/(\d{4})[-/](\d{2})[-/](\d{2})/)
+  if (d) return `${d[2]}-${d[3]}`
+  return raw
 }
 
 function readIdSet(key: string): string[] {
@@ -38,17 +59,43 @@ function readIdSet(key: string): string[] {
   }
 }
 
-function writeIdSet(key: string, ids: string[]): void {
+function writeIdSet(key: string, ids: string[], maxLen = 200): void {
   try {
-    window.localStorage.setItem(key, JSON.stringify(ids))
+    window.localStorage.setItem(key, JSON.stringify(ids.slice(-maxLen)))
   } catch {
     /* ignore */
   }
 }
 
+export function isInboxMessageHandled(
+  item: InboxMessageItem,
+  workflowByReportId: Map<string, PatrolRectifyTask>,
+  examSubmissions: ExamSubmission[],
+  readIds: string[],
+  nowMs = Date.now()
+): boolean {
+  if (item.kind === 'rectify') {
+    const wf = item.reportId ? workflowByReportId.get(item.reportId) : undefined
+    if (!wf) return false
+    const eff = getEffectiveRectifyStatus(wf)
+    return eff === 'approved' || eff === 'audit_dismissed'
+  }
+  if (item.kind === 'exam') {
+    return Boolean(
+      item.examAssignmentId &&
+        examSubmissions.find((s) => s.assignmentId === item.examAssignmentId)?.passed
+    )
+  }
+  if (readIds.includes(item.id)) return true
+  const ts = Date.parse(item.timeLabel.replace(' ', 'T'))
+  if (Number.isFinite(ts) && nowMs - ts >= HANDLED_RETENTION_MS) return true
+  return false
+}
+
 function buildMessages(
   reports: PatrolReportRecord[],
   assignments: ExamAssignment[],
+  workflowByReportId: Map<string, PatrolRectifyTask>,
   storeFilter?: string
 ): InboxMessageItem[] {
   const examMessages: InboxMessageItem[] = assignments
@@ -80,26 +127,75 @@ function buildMessages(
     scoped.length === 0
       ? []
       : scoped.slice(0, 30).map((rep) => {
-          const failedItems = (rep.checklist ?? [])
-            .filter((item) => !item.passed && !item.notApplicable)
-            .map((item) => (item.note ? `${item.title}（${item.note}）` : item.title))
-          const issueLines = [
-            ...(rep.issues
-              ? rep.issues
-                  .split(/[\n；;]+/)
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-              : []),
-            ...failedItems
-          ]
+          const failedList = (rep.checklist ?? []).filter(
+            (item) => !item.passed && !item.notApplicable
+          )
+          const failedItems = failedList.map((item) => {
+            const hourTag =
+              typeof item.rectifyHours === 'number'
+                ? item.rectifyHours <= 0
+                  ? ' · 立即整改'
+                  : ` · 限${item.rectifyHours}h`
+                : ''
+            const base = item.note ? `${item.title}（${item.note}）` : item.title
+            return `${base}${hourTag}`
+          })
+          const issueLines =
+            failedItems.length > 0
+              ? failedItems
+              : rep.issues
+                ? rep.issues
+                    .split(/[\n；;]+/)
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                : []
+          const wf = workflowByReportId.get(rep.id)
           const needsRectify =
-            issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85)
+            issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85) || Boolean(wf)
           const catMeta = PATROL_CATEGORY_BY_KEY[rep.category]
+          const itemHours = failedList
+            .map((c) => c.rectifyHours)
+            .filter((h): h is number => typeof h === 'number' && Number.isFinite(h) && h >= 0)
+          const hoursForSummary =
+            wf?.itemRectifications && wf.itemRectifications.length > 0
+              ? wf.itemRectifications.map((e) => e.rectifyHours)
+              : itemHours
+          const summaryHoursText = formatRectifyHoursSummary(hoursForSummary)
+          const hasMixed = new Set(hoursForSummary.filter((h) => typeof h === 'number' && Number.isFinite(h) && h >= 0)).size > 1
+          const effStatus = wf ? getEffectiveRectifyStatus(wf) : 'pending'
+          const countdown = wf ? formatDeadlineCountdown(wf.deadlineAt) : null
+          const deadlineText = needsRectify
+            ? countdown
+              ? `${summaryHoursText} · ${hasMixed ? '最近' : ''}${countdown.label}`
+              : summaryHoursText
+            : undefined
+          let rectifyStatusLabel: string | undefined
+          let rectifyStatusTone: InboxMessageItem['rectifyStatusTone']
+          if (needsRectify && wf) {
+            if (effStatus === 'approved') {
+              rectifyStatusLabel = '已整改完成'
+              rectifyStatusTone = 'emerald'
+            } else if (effStatus === 'submitted') {
+              rectifyStatusLabel = '待督导确认'
+              rectifyStatusTone = 'blue'
+            } else if (effStatus === 'overdue_pending_audit' || effStatus === 'escalated_special') {
+              rectifyStatusLabel = countdown?.label ?? '已超期'
+              rectifyStatusTone = 'rose'
+            } else {
+              rectifyStatusLabel = countdown?.label
+              rectifyStatusTone = 'amber'
+            }
+          }
 
           return {
             id: `patrol-${rep.id}`,
+            reportId: rep.id,
             kind: needsRectify ? 'rectify' : 'report',
-            categoryLabel: needsRectify ? '待整改' : catMeta?.moduleLabel ?? '线下巡检',
+            categoryLabel: needsRectify
+              ? effStatus === 'approved'
+                ? '已整改'
+                : '待整改'
+              : catMeta?.moduleLabel ?? '线下巡检',
             title: needsRectify
               ? `${catMeta?.moduleLabel ?? '线下巡检'}整改通知（${Math.max(issueLines.length, 1)} 项）`
               : `${catMeta?.moduleLabel ?? '线下巡检'}报告 · ${rep.patrolDate}`,
@@ -110,7 +206,9 @@ function buildMessages(
             summary: rep.summary || '督导已完成本次巡检，请查看详情并前往整改区落实。',
             issues: issueLines,
             opportunities: rep.opportunities || undefined,
-            deadline: needsRectify ? '48 小时内' : undefined
+            deadline: deadlineText,
+            rectifyStatusLabel,
+            rectifyStatusTone
           }
         })
 
@@ -120,12 +218,22 @@ function buildMessages(
 export function useMobileInboxUnreadCount(storeName?: string): number {
   const reports = usePatrolReports()
   const examState = useTrainingExamStore()
+  const workflowTasks = usePatrolRectifyTasks()
+  const workflowByReportId = useMemo(
+    () => new Map<string, PatrolRectifyTask>(workflowTasks.map((t) => [t.reportId, t])),
+    [workflowTasks]
+  )
   const messages = useMemo(
-    () => buildMessages(reports, examState.assignments, storeName),
-    [reports, examState.assignments, storeName]
+    () => buildMessages(reports, examState.assignments, workflowByReportId, storeName),
+    [reports, examState.assignments, workflowByReportId, storeName]
   )
   const readIds = readIdSet(INBOX_READ_KEY)
-  return messages.filter((m) => !readIds.includes(m.id)).length
+  const archivedIds = readIdSet(INBOX_ARCHIVED_KEY)
+  return messages.filter(
+    (m) =>
+      !archivedIds.includes(m.id) &&
+      !isInboxMessageHandled(m, workflowByReportId, examState.submissions, readIds)
+  ).length
 }
 
 interface MobileInboxViewProps {
@@ -145,52 +253,97 @@ export default function MobileInboxView({
 }: MobileInboxViewProps) {
   const reports = usePatrolReports()
   const examState = useTrainingExamStore()
-  const rectifyMap = useStoreRectifyMap()
+  const workflowTasks = usePatrolRectifyTasks()
+  const workflowByReportId = useMemo(
+    () => new Map<string, PatrolRectifyTask>(workflowTasks.map((t) => [t.reportId, t])),
+    [workflowTasks]
+  )
 
   const messages = useMemo(
-    () => buildMessages(reports, examState.assignments, storeName),
-    [reports, examState.assignments, storeName]
+    () => buildMessages(reports, examState.assignments, workflowByReportId, storeName),
+    [reports, examState.assignments, workflowByReportId, storeName]
   )
-  const [filter, setFilter] = useState<'all' | 'exam' | 'rectify' | 'report'>('all')
+  const [filter, setFilter] = useState<'pending' | 'handled'>('pending')
   const [readIds, setReadIds] = useState<string[]>(() => readIdSet(INBOX_READ_KEY))
+  const [archivedIds, setArchivedIds] = useState<string[]>(() => readIdSet(INBOX_ARCHIVED_KEY))
   const [selectedId, setSelectedId] = useState<string | null>(null)
-
-  const filtered = useMemo(() => {
-    if (filter === 'all') return messages
-    return messages.filter((m) => m.kind === filter)
-  }, [messages, filter])
-
-  const selected = useMemo(
-    () => messages.find((m) => m.id === selectedId) ?? null,
-    [messages, selectedId]
-  )
-
-  const unreadCount = messages.filter((m) => !readIds.includes(m.id)).length
-
-  function markRead(id: string): void {
-    if (readIds.includes(id)) return
-    const next = [...readIds, id]
-    setReadIds(next)
-    writeIdSet(INBOX_READ_KEY, next)
-    onReadChange?.()
-  }
-
-  function markAllRead(): void {
-    const next = Array.from(new Set([...readIds, ...messages.map((m) => m.id)]))
-    setReadIds(next)
-    writeIdSet(INBOX_READ_KEY, next)
-    onReadChange?.()
-    toast('已全部标为已读', 'success')
-  }
 
   function getExamSubmission(assignmentId?: string) {
     if (!assignmentId) return null
     return examState.submissions.find((s) => s.assignmentId === assignmentId) ?? null
   }
 
+  const visibleMessages = useMemo(
+    () => messages.filter((m) => !archivedIds.includes(m.id)),
+    [messages, archivedIds]
+  )
+
+  const pendingItems = useMemo(
+    () =>
+      visibleMessages.filter(
+        (m) => !isInboxMessageHandled(m, workflowByReportId, examState.submissions, readIds)
+      ),
+    [visibleMessages, workflowByReportId, examState.submissions, readIds]
+  )
+
+  const handledItems = useMemo(() => {
+    const cutoffMs = Date.now() - HANDLED_RETENTION_MS
+    return visibleMessages
+      .filter((m) => {
+        if (!isInboxMessageHandled(m, workflowByReportId, examState.submissions, readIds)) {
+          return false
+        }
+        const ts = Date.parse(m.timeLabel.replace(' ', 'T'))
+        return Number.isNaN(ts) || ts >= cutoffMs
+      })
+      .slice(0, MAX_HANDLED_DISPLAY)
+  }, [visibleMessages, workflowByReportId, examState.submissions, readIds])
+
+  const pendingCount = pendingItems.length
+  const handledCount = handledItems.length
+
+  const filtered = filter === 'handled' ? handledItems : pendingItems
+
+  const selected = useMemo(
+    () => messages.find((m) => m.id === selectedId) ?? null,
+    [messages, selectedId]
+  )
+
+  const unreadPendingCount = pendingItems.filter((m) => !readIds.includes(m.id)).length
+
+  function markRead(id: string): void {
+    if (readIds.includes(id)) return
+    const next = [...readIds, id].slice(-MAX_ARCHIVED_IDS)
+    setReadIds(next)
+    writeIdSet(INBOX_READ_KEY, next, MAX_ARCHIVED_IDS)
+    onReadChange?.()
+  }
+
+  function markAllRead(): void {
+    const next = Array.from(new Set([...readIds, ...pendingItems.map((m) => m.id)])).slice(
+      -MAX_ARCHIVED_IDS
+    )
+    setReadIds(next)
+    writeIdSet(INBOX_READ_KEY, next, MAX_ARCHIVED_IDS)
+    onReadChange?.()
+    toast('已全部标为已读', 'success')
+  }
+
+  function clearHandled(): void {
+    if (handledItems.length === 0) return
+    const nextArchived = Array.from(
+      new Set([...archivedIds, ...handledItems.map((m) => m.id)])
+    ).slice(-MAX_ARCHIVED_IDS)
+    setArchivedIds(nextArchived)
+    writeIdSet(INBOX_ARCHIVED_KEY, nextArchived, MAX_ARCHIVED_IDS)
+    onReadChange?.()
+    toast('已清空已处理记录', 'success')
+  }
+
   if (selected) {
     const examSub = selected.kind === 'exam' ? getExamSubmission(selected.examAssignmentId) : null
-    const rectifySub = selected.kind === 'rectify' ? rectifyMap[selected.id] : null
+    const selectedWf = selected.reportId ? workflowByReportId.get(selected.reportId) : undefined
+    const selectedEffStatus = selectedWf ? getEffectiveRectifyStatus(selectedWf) : 'pending'
 
     return (
       <div className="space-y-4 pt-1 pb-4">
@@ -294,13 +447,17 @@ export default function MobileInboxView({
             >
               {examSub ? '前往待考核查看结果' : '前往待考核参加考试'}
             </button>
-          ) : selected.kind === 'rectify' ? (
+          ) : selected.reportId ? (
             <button
               type="button"
-              onClick={() => onJumpToRectify(selected.id)}
+              onClick={() => onJumpToRectify(selected.reportId!)}
               className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.45)] transition active:scale-[0.985]"
             >
-              {rectifySub ? '前往整改区查看提交记录' : '前往门店整改区处理'}
+              {selected.kind === 'rectify'
+                ? selectedEffStatus === 'approved'
+                  ? '查看巡检报告与整改记录'
+                  : '前往巡检报告处理整改'
+                : '查看完整巡检报告'}
             </button>
           ) : null}
         </div>
@@ -322,32 +479,36 @@ export default function MobileInboxView({
         <h2 className="truncate text-[18px] font-bold tracking-[-0.02em] text-[#24252C] dark:text-white">
           收件箱
         </h2>
-        <button
-          type="button"
-          disabled={unreadCount === 0}
-          onClick={markAllRead}
-          className="shrink-0 text-[12px] font-semibold text-[#5F33E1] disabled:opacity-35 dark:text-[#C4B5FD]"
-        >
-          全部已读
-        </button>
+        {filter === 'pending' ? (
+          <button
+            type="button"
+            disabled={unreadPendingCount === 0}
+            onClick={markAllRead}
+            className="shrink-0 text-[12px] font-semibold text-[#5F33E1] disabled:opacity-35 dark:text-[#C4B5FD]"
+          >
+            全部已读
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={handledCount === 0}
+            onClick={clearHandled}
+            className="shrink-0 text-[12px] font-semibold text-[#6E6A7C] disabled:opacity-35 dark:text-white/60"
+          >
+            清空已处理
+          </button>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+      <div
+        role="tablist"
+        aria-label="消息处理状态"
+        className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#EDE8FF]/70 p-1 dark:bg-[#1A1A1D]"
+      >
         {(
           [
-            { key: 'all', label: `全部 (${messages.length})` },
-            {
-              key: 'exam',
-              label: `结业考试 (${messages.filter((m) => m.kind === 'exam').length})`
-            },
-            {
-              key: 'rectify',
-              label: `巡检整改 (${messages.filter((m) => m.kind === 'rectify').length})`
-            },
-            {
-              key: 'report',
-              label: `巡检报告 (${messages.filter((m) => m.kind === 'report').length})`
-            }
+            { key: 'pending', label: `未处理 (${pendingCount})` },
+            { key: 'handled', label: `已处理 (${handledCount})` }
           ] as const
         ).map((tab) => {
           const active = filter === tab.key
@@ -355,11 +516,13 @@ export default function MobileInboxView({
             <button
               key={tab.key}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setFilter(tab.key)}
-              className={`rounded-[10px] px-2.5 py-1.5 text-[11.5px] font-semibold transition-all active:scale-95 ${
+              className={`min-h-[38px] rounded-[11px] text-[13px] font-semibold transition-all active:scale-[0.985] ${
                 active
-                  ? 'bg-[#5F33E1] text-white'
-                  : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#C4B5FD]'
+                  ? 'bg-[#5F33E1] text-white shadow-[0_4px_12px_-4px_rgba(95,51,225,0.45)]'
+                  : 'text-[#6E6A7C] dark:text-white/60'
               }`}
             >
               {tab.label}
@@ -370,14 +533,15 @@ export default function MobileInboxView({
 
       {filtered.length === 0 ? (
         <div className="rounded-[20px] bg-white p-8 text-center text-[12.5px] text-[#6E6A7C] shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:text-white/55">
-          暂无推送消息
+          {filter === 'pending' ? '暂无未处理消息' : '暂无已处理消息'}
         </div>
       ) : (
         <div className="space-y-3">
           {filtered.map((item) => {
-            const isUnread = !readIds.includes(item.id)
+            const isHandled = filter === 'handled'
+            const isUnread = !isHandled && !readIds.includes(item.id)
             const examSub = item.kind === 'exam' ? getExamSubmission(item.examAssignmentId) : null
-            const rectifySub = item.kind === 'rectify' ? rectifyMap[item.id] : null
+            const isApprovedRectify = item.kind === 'rectify' && item.rectifyStatusTone === 'emerald'
             return (
               <button
                 key={item.id}
@@ -388,25 +552,27 @@ export default function MobileInboxView({
                 }}
                 className="w-full space-y-2 rounded-[18px] bg-white p-4 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                        item.kind === 'rectify'
-                          ? 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
-                          : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#C4B5FD]'
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                        isApprovedRectify
+                          ? 'bg-[#E5F7F0] text-[#059669] dark:bg-[#10B981]/20 dark:text-[#6EE7B7]'
+                          : item.kind === 'rectify'
+                            ? 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
+                            : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/22 dark:text-[#C4B5FD]'
                       }`}
                     >
                       {item.categoryLabel}
                     </span>
                     {isUnread ? (
-                      <span className="rounded-full bg-[#F43F5E] px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-[#F43F5E] px-1.5 py-0.5 text-[10px] font-bold text-white">
                         未读
                       </span>
                     ) : null}
                     {examSub ? (
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           examSub.passed
                             ? 'bg-[#E5F7F0] text-[#059669]'
                             : 'bg-[#FFE4E6] text-[#E11D48]'
@@ -419,14 +585,22 @@ export default function MobileInboxView({
                             : '未及格'}
                       </span>
                     ) : null}
-                    {rectifySub ? (
-                      <span className="rounded-full bg-[#E5F7F0] px-2 py-0.5 text-[10px] font-semibold text-[#059669] dark:bg-[#10B981]/18 dark:text-[#6EE7B7]">
-                        已整改
+                    {item.rectifyStatusLabel && !isApprovedRectify ? (
+                      <span
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                          item.rectifyStatusTone === 'blue'
+                            ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-[#637BFF]/20 dark:text-[#9BB0FF]'
+                            : item.rectifyStatusTone === 'rose'
+                              ? 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
+                              : 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#F59E0B]/20 dark:text-[#FCD34D]'
+                        }`}
+                      >
+                        {item.rectifyStatusLabel}
                       </span>
                     ) : null}
                   </div>
-                  <span className="shrink-0 text-[10.5px] tabular-nums text-[#6E6A7C] dark:text-white/45">
-                    {item.timeLabel}
+                  <span className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-[#6E6A7C] dark:text-white/45">
+                    {formatShortTimeLabel(item.timeLabel)}
                   </span>
                 </div>
 

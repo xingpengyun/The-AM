@@ -5,6 +5,7 @@ import { HandoverDatePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
 import { PeixunWalletCardStack } from '@/components/PeixunWalletCardStack'
 import { QuyuInspectionTaskPanel } from '@/components/QuyuInspectionTaskPanel'
+import { QuyuSpecialTaskPanel } from '@/components/patrol/QuyuSpecialTaskPanel'
 import { QuyuTaskDeck } from '@/components/QuyuTaskDeck'
 import {
   QuyuTeachingTaskPanel,
@@ -13,6 +14,7 @@ import {
 import { SPRING_PILL } from '@/lib/motion'
 import { normalizeProvinceName } from '@/data/china-regions'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
+import { usePatrolRectifyTasks } from '@/data/patrol-rectify'
 import {
   isStoreInMyRegion,
   isStoreInspectedInCurrentCycle,
@@ -148,14 +150,36 @@ export function PeixunStoreSidebar({
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
   const session = getSession()
   const { staffAccounts, inspections } = useInspectionTrainingStore()
+  const rectifyTasks = usePatrolRectifyTasks()
   const inspectionPolicy = useQuyuInspectionPolicy()
 
   const sourceScheduleItems = allScheduleItems ?? items
 
   const openingItems = useMemo(
-    () => sourceScheduleItems.filter((it) => it.taskKind !== 'inspection'),
+    () =>
+      sourceScheduleItems.filter(
+        (it) => it.taskKind !== 'inspection' && it.taskKind !== 'special'
+      ),
     [sourceScheduleItems]
   )
+
+  const pendingSpecialCount = useMemo(() => {
+    if (!openingScheduleMode) return 0
+    const scheduledRectifyIds = new Set<string>()
+    const scheduledGanttIds = new Set<string>()
+    for (const it of sourceScheduleItems) {
+      if (it.taskKind === 'special') {
+        scheduledGanttIds.add(it.id)
+        if (it.rectifyTaskId) scheduledRectifyIds.add(it.rectifyTaskId)
+      }
+    }
+    return rectifyTasks.filter((t) => {
+      if (t.status !== 'escalated_special') return false
+      if (scheduledRectifyIds.has(t.id)) return false
+      if (t.specialGanttItemId && scheduledGanttIds.has(t.specialGanttItemId)) return false
+      return true
+    }).length
+  }, [openingScheduleMode, sourceScheduleItems, rectifyTasks])
 
   const scheduledInspectionStoreIdSet = useMemo(() => {
     const set = new Set<string>()
@@ -1165,13 +1189,20 @@ export function PeixunStoreSidebar({
             {
               key: 'special',
               label: '专项任务',
-              count: 0,
+              count: pendingSpecialCount,
               tone: 'coral',
               content: (
-                <div className="quyu-special-empty">
-                  <Ico name="shield" size={20} className="quyu-special-empty-ico" />
-                  <p className="quyu-special-empty-title">暂无专项巡检门店</p>
-                </div>
+                <QuyuSpecialTaskPanel
+                  allItems={allScheduleItems ?? items}
+                  assignableLanes={trainingStores}
+                  allLanes={allLanes ?? trainingStores}
+                  selfLaneId={selfLaneId}
+                  effectiveRole={effectiveRole}
+                  searchQuery={searchQuery}
+                  compactMode={compactMode}
+                  onFocusDate={onFocusDate}
+                  scheduleStore={scheduleStore}
+                />
               )
             },
             {

@@ -660,6 +660,9 @@
   .home-page {
     padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 20px;
   }
+  .home-page.is-dept-subpage {
+    padding: 4px 12px 20px;
+  }
   .home-title {
     font-size: 21px;
     line-height: 1.25;
@@ -1829,6 +1832,13 @@ button.min-task-cell.is-selected .min-task-code {
   min-height: 0;
   overflow: visible;
   padding: 18px 28px 28px;
+}
+.min-flow-body.has-store-side.no-right-panel {
+  grid-template-columns: minmax(168px, 0.52fr) minmax(0, 2.3fr);
+}
+.min-flow-body.has-store-side.no-right-panel > .dept-stage-side {
+  padding-right: 0;
+  border-right: 0;
 }
 /* 视觉顺序：上左时间线 | 上中表单 | 上右日历 | 下方全宽客户登记 */
 .min-flow-body.has-store-side > .min-flow-canvas-wrap {
@@ -3674,15 +3684,18 @@ button.min-task-cell.is-selected .min-task-code {
   .min-dept-title {
     display: none;
   }
+  .min-dept-header-row {
+    display: none;
+  }
   .min-dept-header {
-    padding: 4px 14px 0 !important;
-    gap: 6px;
+    padding: 6px 14px 0 !important;
+    gap: 0;
+  }
+  .min-dept-tabs {
+    gap: 20px;
   }
   .min-dept-header .quyu-role-bar {
     padding: 4px 4px 6px;
-  }
-  .min-dept-header-row {
-    gap: 6px;
   }
   .min-dept-head {
     justify-content: flex-start;

@@ -1,34 +1,65 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Ico from '@/components/Ico'
-import { GroupedChecklistViewer } from '@/components/patrol/GroupedChecklistViewer'
+import { PatrolDeleteConfirmModal } from '@/components/patrol/PatrolDeleteConfirmModal'
+import { PatrolReportDetailDrawer } from '@/components/patrol/PatrolReportDetailDrawer'
 import {
   OpeningStoreTimelineCard,
   type OpeningStoreGroup
 } from '@/components/patrol/OpeningStoreTimelineCard'
 import {
+  forceOverdueRectifyTaskForTest,
+  getEffectiveRectifyStatus,
+  usePatrolRectifyTasks,
+  type EffectiveRectifyStatus,
+  type PatrolRectifyTask
+} from '@/data/patrol-rectify'
+import {
   deletePatrolReport,
+  isPatrolReportArchivedNextDay,
   isSelfCheckReport,
+  loadMorePatrolReports,
   PATROL_CATEGORY_BY_KEY,
   reviewCheckInBypass,
   usePatrolAccessScope,
   usePatrolCheckIns,
   usePatrolReports,
+  usePatrolReportsMeta,
   type OpeningDayKey,
+  type PatrolAccessScope,
   type PatrolCategory,
   type PatrolCheckInType,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
-import { SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
-import { getSession } from '@/utils/auth'
+import { allowedDepartmentsOf, getSession } from '@/utils/auth'
 
 export interface CompliancePatrolBoardProps {
   activeCategory?: PatrolCategory
   headerRight?: ReactNode
+  scopeOverride?: Partial<PatrolAccessScope>
+  focusStoreTarget?: {
+    storeName?: string
+    reportId?: string
+    openDrawer?: boolean
+    nonce: number
+  } | null
 }
 
-type BoardViewTab = 'reports' | 'issues' | 'stores' | 'supervisors'
+type BoardViewTab = 'reports' | 'closed' | 'issues' | 'stores' | 'supervisors'
+
+function isPatrolReportClosed(
+  rep: PatrolReportRecord,
+  rectifyTask?: PatrolRectifyTask
+): boolean {
+  if (rectifyTask) {
+    const eff = getEffectiveRectifyStatus(rectifyTask)
+    return eff === 'approved' || eff === 'audit_dismissed'
+  }
+  const failedCount = (rep.checklist ?? []).filter(
+    (c) => !c.passed && !c.notApplicable
+  ).length
+  return failedCount === 0 && !rep.issues?.trim()
+}
 
 interface ExtractedIssue {
   id: string
@@ -100,30 +131,95 @@ function categoryBadgeClass(category: PatrolCategory): string {
   }
 }
 
+function rectifyStatusBadgeMeta(status: EffectiveRectifyStatus): {
+  label: string
+  className: string
+} {
+  switch (status) {
+    case 'pending':
+      return {
+        label: '待门店整改',
+        className: 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+      }
+    case 'submitted':
+      return {
+        label: '待督导核验',
+        className: 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+      }
+    case 'overdue_pending_audit':
+      return {
+        label: '超期未整改',
+        className: 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+      }
+    case 'escalated_special':
+      return {
+        label: '已转专项整改',
+        className: 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+      }
+    case 'approved':
+      return {
+        label: '已整改闭环',
+        className: 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+      }
+    case 'audit_dismissed':
+      return {
+        label: '稽核已核销',
+        className: 'bg-[var(--neutral-3)] text-[var(--ink-2)]'
+      }
+  }
+}
+
 export function CompliancePatrolBoard({
   activeCategory,
-  headerRight
+  headerRight,
+  scopeOverride,
+  focusStoreTarget
 }: CompliancePatrolBoardProps) {
+  const boardRootRef = useRef<HTMLDivElement | null>(null)
   const session = getSession()
-  const scope = usePatrolAccessScope()
+  const rawScope = usePatrolAccessScope()
+  const scope = useMemo<PatrolAccessScope>(
+    () => (scopeOverride ? { ...rawScope, ...scopeOverride } : rawScope),
+    [rawScope, scopeOverride]
+  )
   const allReports = usePatrolReports()
+  const reportsMeta = usePatrolReportsMeta()
   const checkInsMap = usePatrolCheckIns()
+  const rectifyTasks = usePatrolRectifyTasks()
+  const todayIso = useMemo(() => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }, [])
+  const allowedDepts = allowedDepartmentsOf(session)
+  const canAuditSpecial = Boolean(
+    session &&
+      (session.role === 'admin' ||
+        allowedDepts === null ||
+        allowedDepts.includes('compliance'))
+  )
+  const rectifyByReportId = useMemo(
+    () => new Map(rectifyTasks.map((t) => [t.reportId, t])),
+    [rectifyTasks]
+  )
 
   const [viewTab, setViewTab] = useState<BoardViewTab>('reports')
+  const [dataMode, setDataMode] = useState<'active' | 'all'>('active')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedStoreFilter, setSelectedStoreFilter] = useState<string | null>(null)
   const [selectedSupervisorFilter, setSelectedSupervisorFilter] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [pendingDeleteReport, setPendingDeleteReport] = useState<PatrolReportRecord | null>(null)
   const [resolvedIds, setResolvedIds] = useState<Set<string>>(readResolvedIssueIds)
   const [currentPage, setCurrentPage] = useState(1)
   const PAGE_SIZE = 10
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [viewTab, activeCategory, searchQuery, selectedStoreFilter, selectedSupervisorFilter])
+  }, [viewTab, dataMode, activeCategory, searchQuery, selectedStoreFilter, selectedSupervisorFilter, scopeOverride])
 
   /* 1. 按当前登录账号权限裁剪报告（部门主管/稽核部看全部，区域主管看区域，区域督导看自己） */
-  const scopedReports = useMemo(
+  const scopedAllReports = useMemo(
     () =>
       allReports.filter((r) => {
         if (isSelfCheckReport(r)) return false
@@ -133,6 +229,47 @@ export function CompliancePatrolBoard({
       }),
     [allReports, scope, activeCategory]
   )
+
+  const scopedReports = useMemo(
+    () =>
+      dataMode === 'all'
+        ? scopedAllReports
+        : scopedAllReports.filter(
+            (r) => !isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+          ),
+    [scopedAllReports, dataMode, rectifyByReportId, todayIso]
+  )
+
+  const closedReports = useMemo(
+    () =>
+      scopedAllReports
+        .filter((r) => isPatrolReportClosed(r, rectifyByReportId.get(r.id)))
+        .sort((a, b) =>
+          (b.submittedAt || b.patrolDate).localeCompare(a.submittedAt || a.patrolDate)
+        ),
+    [scopedAllReports, rectifyByReportId]
+  )
+
+  const visibleClosedReports = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return closedReports.filter((rep) => {
+      if (selectedStoreFilter && rep.storeName !== selectedStoreFilter) return false
+      if (selectedSupervisorFilter && rep.inspectorName !== selectedSupervisorFilter) return false
+      if (!q) return true
+      const task = rectifyByReportId.get(rep.id)
+      const hay = [
+        rep.storeName,
+        rep.region,
+        rep.inspectorName,
+        rep.summary,
+        task?.reviewNote ?? '',
+        task?.auditNote ?? ''
+      ]
+        .join(' ')
+        .toLowerCase()
+      return hay.includes(q)
+    })
+  }, [closedReports, selectedStoreFilter, selectedSupervisorFilter, searchQuery, rectifyByReportId])
 
   /* 2. 待审批免打卡申请（按权限裁剪） */
   const pendingApprovals = useMemo(() => {
@@ -147,24 +284,23 @@ export function CompliancePatrolBoard({
   const allIssues = useMemo<ExtractedIssue[]>(() => {
     const list: ExtractedIssue[] = []
     for (const r of scopedReports) {
-      if (r.checklist) {
-        for (const item of r.checklist) {
-          if (!item.passed) {
-            list.push({
-              id: `${r.id}:${item.id}`,
-              reportId: r.id,
-              storeName: r.storeName,
-              region: r.region,
-              category: r.category,
-              inspectorName: r.inspectorName,
-              date: r.patrolDate,
-              group: item.group,
-              detail: item.note?.trim() ? `${item.title}（${item.note.trim()}）` : item.title
-            })
-          }
-        }
+      const failedItems = (r.checklist ?? []).filter(
+        (item) => !item.passed && !item.notApplicable
+      )
+      for (const item of failedItems) {
+        list.push({
+          id: `${r.id}:${item.id}`,
+          reportId: r.id,
+          storeName: r.storeName,
+          region: r.region,
+          category: r.category,
+          inspectorName: r.inspectorName,
+          date: r.patrolDate,
+          group: item.group,
+          detail: item.note?.trim() ? `${item.title}（${item.note.trim()}）` : item.title
+        })
       }
-      if (r.issues?.trim()) {
+      if (failedItems.length === 0 && r.issues?.trim()) {
         list.push({
           id: `${r.id}:issues`,
           reportId: r.id,
@@ -217,8 +353,8 @@ export function CompliancePatrolBoard({
         cur.scoreSum += r.score
         cur.scoreCount += 1
       }
-      if (r.checklist) cur.issueCount += r.checklist.filter((c) => !c.passed).length
-      if (r.issues?.trim()) cur.issueCount += 1
+      const failedCount = (r.checklist ?? []).filter((c) => !c.passed && !c.notApplicable).length
+      cur.issueCount += failedCount > 0 ? failedCount : r.issues?.trim() ? 1 : 0
       if (r.patrolDate > cur.lastDate) cur.lastDate = r.patrolDate
       map.set(r.storeName, cur)
     }
@@ -262,8 +398,8 @@ export function CompliancePatrolBoard({
         cur.scoreSum += r.score
         cur.scoreCount += 1
       }
-      if (r.checklist) cur.issueCount += r.checklist.filter((c) => !c.passed).length
-      if (r.issues?.trim()) cur.issueCount += 1
+      const failedCount = (r.checklist ?? []).filter((c) => !c.passed && !c.notApplicable).length
+      cur.issueCount += failedCount > 0 ? failedCount : r.issues?.trim() ? 1 : 0
       if (r.checkInType === 'approved_bypass') cur.bypassCount += 1
       map.set(r.inspectorName, cur)
     }
@@ -421,9 +557,16 @@ export function CompliancePatrolBoard({
   }
 
   const handleDelete = (rep: PatrolReportRecord) => {
-    deletePatrolReport(rep.id)
-    if (expandedId === rep.id) setExpandedId(null)
-    toast(`已移除「${rep.storeName}」巡检记录`, 'info')
+    setPendingDeleteReport(rep)
+  }
+
+  const confirmDeleteReport = () => {
+    if (!pendingDeleteReport) return
+    const target = pendingDeleteReport
+    setPendingDeleteReport(null)
+    deletePatrolReport(target.id)
+    if (expandedId === target.id) setExpandedId(null)
+    toast(`已移除「${target.storeName}」巡检记录`, 'info')
   }
 
   const drillToReports = (opts: { store?: string; supervisor?: string }) => {
@@ -432,19 +575,85 @@ export function CompliancePatrolBoard({
     setViewTab('reports')
   }
 
+  useEffect(() => {
+    if (!focusStoreTarget || (!focusStoreTarget.storeName && !focusStoreTarget.reportId)) return
+    const matchedReport = focusStoreTarget.reportId
+      ? (scopedAllReports.find((r) => r.id === focusStoreTarget.reportId) ??
+          allReports.find((r) => r.id === focusStoreTarget.reportId))
+      : undefined
+    const targetName = matchedReport?.storeName || focusStoreTarget.storeName || ''
+    setViewTab('reports')
+    setSelectedStoreFilter(targetName || null)
+    setSelectedSupervisorFilter(null)
+    setSearchQuery('')
+    setCurrentPage(1)
+    const hasInActive = matchedReport
+      ? !isPatrolReportArchivedNextDay(
+          matchedReport,
+          rectifyByReportId.get(matchedReport.id),
+          todayIso
+        )
+      : scopedAllReports.some(
+          (r) =>
+            r.storeName === targetName &&
+            !isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+        )
+    if (!hasInActive) {
+      setDataMode('all')
+    }
+    if (focusStoreTarget.openDrawer && matchedReport) {
+      setExpandedId(matchedReport.id)
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        boardRootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 40)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStoreTarget])
+
   return (
-    <div className="space-y-4">
+    <div ref={boardRootRef} className="space-y-4">
       {/* 头部标题 + 当前数据权限范围 + 搜索栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className="text-[16px] font-bold tracking-tight text-[var(--ink)]">{boardTitle}</h2>
-          <span className="rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
             {scope.label}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {/* 当前 / 全部数据切换（已完结巡检次日自动归入全部数据） */}
+          <div className="inline-flex shrink-0 items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold">
+            {(
+              [
+                { key: 'active', label: '当前' },
+                {
+                  key: 'all',
+                  label:
+                    scopedAllReports.length > scopedReports.length
+                      ? `全部数据 ${scopedAllReports.length}`
+                      : '全部数据'
+                }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setDataMode(opt.key)}
+                className={`whitespace-nowrap rounded-full px-2.5 py-1 tabular-nums transition ${
+                  dataMode === opt.key
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-3)]">
               <Ico name="search" size={13} />
             </span>
@@ -453,112 +662,86 @@ export function CompliancePatrolBoard({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索门店 / 督导 / 问题…"
-              className="h-8 w-48 rounded-xl bg-[var(--neutral-3)] pr-3 pl-8 text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="h-9 w-full rounded-xl bg-[var(--neutral-3)] pr-3 pl-8 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:h-8 sm:text-[12px]"
             />
           </div>
           {headerRight}
         </div>
       </div>
 
-      {/* 顶部 4 项核心汇总 KPI（报告数 / 参与门店 / 参与督导 / 待整改问题点） */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => setViewTab('reports')}
-          className="rounded-2xl bg-[var(--neutral-2)] p-3 text-left shadow-[var(--shadow-sm)] transition-transform active:scale-[0.985]"
-        >
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">提交报告</div>
-          <div className="mt-1 font-mono text-[20px] font-bold tabular-nums text-[var(--ink)]">
-            {scopedReports.length}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewTab('stores')}
-          className="rounded-2xl bg-[var(--neutral-2)] p-3 text-left shadow-[var(--shadow-sm)] transition-transform active:scale-[0.985]"
-        >
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">参与门店</div>
-          <div className="mt-1 font-mono text-[20px] font-bold tabular-nums text-[var(--primary)]">
-            {storeSummaries.length}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewTab('supervisors')}
-          className="rounded-2xl bg-[var(--neutral-2)] p-3 text-left shadow-[var(--shadow-sm)] transition-transform active:scale-[0.985]"
-        >
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">参与督导</div>
-          <div className="mt-1 font-mono text-[20px] font-bold tabular-nums text-[var(--min-mint-ink)]">
-            {supervisorSummaries.length}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setViewTab('issues')}
-          className="rounded-2xl bg-[var(--neutral-2)] p-3 text-left shadow-[var(--shadow-sm)] transition-transform active:scale-[0.985]"
-        >
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">待整改问题点</div>
-          <div
-            className={`mt-1 font-mono text-[20px] font-bold tabular-nums ${
-              openIssueCount > 0 ? 'text-[var(--min-coral-ink)]' : 'text-[var(--ink)]'
-            }`}
-          >
-            {openIssueCount}
-          </div>
-        </button>
-      </div>
-
-      {/* 四视角分段切换：巡店报告 / 问题点 / 参与门店 / 参与督导 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-[var(--neutral-3)] p-1">
+      {/* 合一 5 格 KPI 切换卡片（点击即切换视图，消除重复计数栏） */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
           {(
             [
-              { key: 'reports', label: '巡店报告', count: scopedReports.length },
-              { key: 'issues', label: '问题点', count: allIssues.length },
-              { key: 'stores', label: '参与门店', count: storeSummaries.length },
-              { key: 'supervisors', label: '参与督导', count: supervisorSummaries.length }
+              {
+                key: 'reports',
+                label: '巡店报告',
+                count: scopedReports.length,
+                numClass: 'text-[var(--ink)]'
+              },
+              {
+                key: 'closed',
+                label: '已闭环',
+                count: closedReports.length,
+                numClass: 'text-[var(--min-mint-ink)]'
+              },
+              {
+                key: 'issues',
+                label: '待整改问题点',
+                count: openIssueCount,
+                numClass: openIssueCount > 0 ? 'text-[var(--min-coral-ink)]' : 'text-[var(--ink)]'
+              },
+              {
+                key: 'stores',
+                label: '参与门店',
+                count: storeSummaries.length,
+                numClass: 'text-[var(--primary)]'
+              },
+              {
+                key: 'supervisors',
+                label: '参与督导',
+                count: supervisorSummaries.length,
+                numClass: 'text-[var(--min-blue-ink)]'
+              }
             ] as const
-          ).map((tab) => {
-            const active = viewTab === tab.key
+          ).map((card) => {
+            const active = viewTab === card.key
             return (
               <button
-                key={tab.key}
+                key={card.key}
                 type="button"
-                onClick={() => setViewTab(tab.key)}
-                className={`relative inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-semibold transition-colors ${
-                  active ? 'text-white' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                aria-pressed={active}
+                onClick={() => setViewTab(card.key)}
+                className={`cursor-pointer rounded-2xl p-3 text-left transition active:scale-[0.985] ${
+                  active
+                    ? 'bg-[var(--primary)]/[0.08] ring-2 ring-[var(--primary)]'
+                    : 'bg-[var(--neutral-2)] shadow-[var(--shadow-sm)] hover:bg-[var(--neutral-3)]/55'
                 }`}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="compliance-patrol-view-tab"
-                    transition={SPRING_PILL}
-                    className="absolute inset-0 rounded-[9px] bg-[var(--primary)]"
-                  />
-                ) : null}
-                <span className="relative z-10">{tab.label}</span>
-                <span
-                  className={`relative z-10 rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-[var(--neutral-2)] text-[var(--ink-3)]'
+                <div
+                  className={`text-[11px] font-medium ${
+                    active ? 'text-[var(--primary)]' : 'text-[var(--ink-3)]'
                   }`}
                 >
-                  {tab.count}
-                </span>
+                  {card.label}
+                </div>
+                <div className={`mt-1 font-mono text-[20px] font-bold tabular-nums ${card.numClass}`}>
+                  {card.count}
+                </div>
               </button>
             )
           })}
         </div>
 
-        {(selectedStoreFilter || selectedSupervisorFilter) && viewTab === 'reports' ? (
+        {(selectedStoreFilter || selectedSupervisorFilter) &&
+        (viewTab === 'reports' || viewTab === 'closed') ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedStoreFilter ? (
               <button
                 type="button"
                 onClick={() => setSelectedStoreFilter(null)}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--min-blue-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-blue-ink)]"
               >
                 <span>门店：{selectedStoreFilter}</span>
                 <span>×</span>
@@ -568,7 +751,7 @@ export function CompliancePatrolBoard({
               <button
                 type="button"
                 onClick={() => setSelectedSupervisorFilter(null)}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--min-mint-ink)]"
               >
                 <span>督导：{selectedSupervisorFilter}</span>
                 <span>×</span>
@@ -643,7 +826,18 @@ export function CompliancePatrolBoard({
       {/* 主列表区 */}
       {viewTab === 'reports' ? (
         displayEntries.length === 0 ? (
-          <EmptyCard text={`暂无${boardTitle}记录`} />
+          <div className="rounded-2xl bg-[var(--neutral-2)] py-12 text-center shadow-[var(--shadow-sm)]">
+            <p className="text-[13.5px] font-semibold text-[var(--ink)]">暂无{boardTitle}记录</p>
+            {dataMode === 'active' && scopedAllReports.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setDataMode('all')}
+                className="mt-3 inline-flex h-8 items-center rounded-full bg-[var(--primary)]/12 px-4 text-[12px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/20 active:scale-95"
+              >
+                查看全部数据（{scopedAllReports.length}）
+              </button>
+            ) : null}
+          </div>
         ) : (
           <div className="space-y-3">
             {displayEntries
@@ -663,33 +857,88 @@ export function CompliancePatrolBoard({
               const expanded = expandedId === rep.id
               const cat = PATROL_CATEGORY_BY_KEY[rep.category]
               const checkBadge = checkInBadgeMeta(rep.checkInType)
+              const failedItems = (rep.checklist ?? []).filter(
+                (c) =>
+                  !c.notApplicable &&
+                  (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+              )
+              const isRedline =
+                rep.score === 0 ||
+                failedItems.some(
+                  (c) => c.majorCategory === 'redline' || c.group.includes('红线')
+                )
+              const rectifyTask = rectifyByReportId.get(rep.id)
+              const rectifyStatus = rectifyTask
+                ? getEffectiveRectifyStatus(rectifyTask)
+                : null
+              const rectifyBadge = rectifyStatus
+                ? rectifyStatusBadgeMeta(rectifyStatus)
+                : null
+              const hasIssueTone =
+                isRedline ||
+                (rep.score !== undefined && rep.score < 80) ||
+                failedItems.length > 0
 
               return (
                 <article
                   key={rep.id}
-                  className="rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)]"
+                  className={`rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)] transition ${
+                    expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-start justify-between gap-2 sm:hidden">
+                        <h3 className="min-w-0 flex-1 truncate text-[15px] font-bold text-[var(--ink)]">
+                          {rep.storeName}
+                        </h3>
+                        {rep.score !== undefined ? (
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 font-mono text-[12px] font-bold tabular-nums ${
+                              hasIssueTone
+                                ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                            }`}
+                          >
+                            {rep.score} 分
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:mt-0 sm:gap-2">
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${categoryBadgeClass(rep.category)}`}
+                          className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${categoryBadgeClass(rep.category)}`}
                         >
                           {cat.stageName}
                         </span>
                         {rep.openingData?.dayLabel ? (
-                          <span className="rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
                             {rep.openingData.dayLabel}
                           </span>
                         ) : null}
-                        <h3 className="truncate text-[14.5px] font-bold text-[var(--ink)]">
+                        <h3 className="hidden truncate text-[14.5px] font-bold text-[var(--ink)] sm:inline">
                           {rep.storeName}
                         </h3>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${checkBadge.className}`}
+                          className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${checkBadge.className}`}
                         >
                           {checkBadge.label}
                         </span>
+                        {isRedline ? (
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+                            触发企业红线
+                          </span>
+                        ) : failedItems.length > 0 ? (
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                            不合规 {failedItems.length} 项
+                          </span>
+                        ) : null}
+                        {rectifyBadge ? (
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${rectifyBadge.className}`}
+                          >
+                            {rectifyBadge.label}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] tabular-nums text-[var(--ink-3)]">
@@ -700,30 +949,49 @@ export function CompliancePatrolBoard({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
                       {rep.score !== undefined ? (
-                        <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[12.5px] font-bold tabular-nums text-[var(--min-mint-ink)]">
+                        <span
+                          className={`hidden rounded-full px-2.5 py-1 text-[12.5px] font-bold tabular-nums sm:inline ${
+                            hasIssueTone
+                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                              : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                          }`}
+                        >
                           {rep.score} 分
                         </span>
                       ) : null}
+                      {canAuditSpecial &&
+                      rectifyTask &&
+                      rectifyStatus !== 'overdue_pending_audit' &&
+                      rectifyStatus !== 'escalated_special' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = forceOverdueRectifyTaskForTest(rep.id, 2, rep)
+                            if (updated) {
+                              toast('已模拟超期 2 小时，可直接测试专项巡检流程', 'warning')
+                            }
+                          }}
+                          className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-amber-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--min-amber-ink)] transition hover:opacity-90 active:scale-95"
+                        >
+                          一键超期
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => setExpandedId(expanded ? null : rep.id)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[var(--neutral-3)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition-transform active:scale-[0.985]"
+                        onClick={() => setExpandedId(rep.id)}
+                        className="inline-flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-[var(--neutral-3)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition hover:opacity-90 active:scale-[0.985] sm:min-h-0 sm:flex-none"
                       >
-                        <span>{expanded ? '收起资料' : '查看资料'}</span>
-                        <Ico
-                          name="chevron-down"
-                          size={12}
-                          className={expanded ? 'rotate-180 transition-transform' : 'transition-transform'}
-                        />
+                        <span>查看资料</span>
+                        <Ico name="chevron-right" size={12} />
                       </button>
                       {scope.canApproveBypass ? (
                         <button
                           type="button"
                           aria-label="删除记录"
                           onClick={() => handleDelete(rep)}
-                          className="grid h-8 w-8 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-3)] hover:text-rose-500 active:scale-95"
+                          className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-3)] hover:text-rose-500 active:scale-95 sm:h-8 sm:w-8"
                         >
                           <Ico name="trash" size={13} />
                         </button>
@@ -734,143 +1002,97 @@ export function CompliancePatrolBoard({
                   <p className="mt-2.5 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
                     {rep.summary}
                   </p>
-
-                  {expanded ? (
-                    <div className="mt-3.5 space-y-3 border-t border-[var(--line-soft)] pt-3.5">
-                      {rep.checkInType !== 'none_required' ? (
-                        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--neutral-3)] px-3 py-2 text-[11.5px] text-[var(--ink-2)]">
-                          {rep.checkInAt ? <span>打卡时间：{rep.checkInAt}</span> : null}
-                          {rep.checkInAddress ? <span>定位：{rep.checkInAddress}</span> : null}
-                          {rep.bypassReason ? <span>特批原因：{rep.bypassReason}</span> : null}
-                          {rep.bypassApprovedBy ? (
-                            <span>批准人：{rep.bypassApprovedBy}</span>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {rep.openingData ? (
-                        <div className="space-y-3">
-                          {rep.openingData.day === 'pre' ? (
-                            <>
-                              {(
-                                [
-                                  { title: '基础事项核对', items: rep.openingData.basicItems },
-                                  { title: '物料核对', items: rep.openingData.materialItems },
-                                  { title: '提前告知事项', items: rep.openingData.noticeItems }
-                                ] as const
-                              ).map((group) =>
-                                group.items.length > 0 ? (
-                                  <div key={group.title} className="space-y-1.5">
-                                    <h4 className="text-[12px] font-bold text-[var(--ink)]">
-                                      {group.title}
-                                    </h4>
-                                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                                      {group.items.map((item) => (
-                                        <div
-                                          key={item.id}
-                                          className="flex items-start justify-between gap-2 rounded-xl bg-[var(--neutral-3)] px-3 py-2 text-[12px]"
-                                        >
-                                          <span className="text-[var(--ink)]">{item.title}</span>
-                                          <span
-                                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                                              item.checked
-                                                ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                                                : 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                            }`}
-                                          >
-                                            {item.checked ? '已完成' : '未完成'}
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                ) : null
-                              )}
-
-                              {rep.openingData.planText ? (
-                                <div className="space-y-1">
-                                  <h4 className="text-[12px] font-bold text-[var(--ink)]">
-                                    明日下店安排
-                                  </h4>
-                                  <pre className="whitespace-pre-wrap rounded-xl bg-[var(--neutral-3)] p-3 font-sans text-[12px] leading-relaxed text-[var(--ink-2)]">
-                                    {rep.openingData.planText}
-                                  </pre>
-                                </div>
-                              ) : null}
-                            </>
-                          ) : rep.openingData.daySummary ? (
-                            <div className="rounded-xl bg-[var(--neutral-3)] p-3 text-[12px] leading-relaxed text-[var(--ink-2)]">
-                              {rep.openingData.daySummary}
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {rep.checklist && rep.checklist.length > 0 ? (
-                        <GroupedChecklistViewer checklist={rep.checklist} />
-                      ) : null}
-
-                      {rep.opportunities || rep.issues ? (
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {rep.opportunities ? (
-                            <div className="rounded-xl bg-[var(--neutral-3)] p-3 text-[12px]">
-                              <div className="font-bold text-[var(--ink)]">经营机会点</div>
-                              <p className="mt-1 text-[var(--ink-2)]">{rep.opportunities}</p>
-                            </div>
-                          ) : null}
-                          {rep.issues ? (
-                            <div className="rounded-xl bg-[var(--neutral-3)] p-3 text-[12px]">
-                              <div className="font-bold text-[var(--ink)]">问题清单</div>
-                              <p className="mt-1 text-[var(--ink-2)]">{rep.issues}</p>
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {rep.photos.length > 0 ? (
-                        <div className="space-y-1.5">
-                          <h4 className="text-[12px] font-bold text-[var(--ink)]">
-                            现场照片 / 截图（{rep.photos.length}）
-                          </h4>
-                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                            {rep.photos.map((src, idx) => (
-                              <img
-                                key={idx}
-                                src={src}
-                                alt={`巡检附件 ${idx + 1}`}
-                                className="aspect-square w-full rounded-xl object-cover"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-
-                      {rep.storeSignatureDataUrl ? (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <h4 className="text-[12px] font-bold text-[var(--ink)]">
-                              门店{rep.storeSignerRole ?? '店长'}签字确认
-                            </h4>
-                            {rep.storeSignedAt ? (
-                              <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
-                                {rep.storeSignedAt}
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="inline-flex items-center justify-center rounded-2xl bg-[var(--neutral-3)]/70 px-4 py-2.5">
-                            <img
-                              src={rep.storeSignatureDataUrl}
-                              alt="门店签字凭证"
-                              className="h-[88px] max-w-[260px] object-contain dark:invert"
-                            />
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
                 </article>
               )
             })}
+          </div>
+        )
+      ) : viewTab === 'closed' ? (
+        visibleClosedReports.length === 0 ? (
+          <EmptyCard text="暂无已闭环巡检记录" />
+        ) : (
+          <div className="space-y-3">
+            {visibleClosedReports
+              .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+              .map((rep) => {
+                const expanded = expandedId === rep.id
+                const cat = PATROL_CATEGORY_BY_KEY[rep.category]
+                const rectifyTask = rectifyByReportId.get(rep.id)
+                const effStatus = rectifyTask ? getEffectiveRectifyStatus(rectifyTask) : null
+                const closedLabel =
+                  effStatus === 'audit_dismissed'
+                    ? '稽核已核销'
+                    : effStatus === 'approved'
+                      ? '已整改闭环'
+                      : '全项达标'
+                const closeNote = rectifyTask?.reviewNote || rectifyTask?.auditNote
+                return (
+                  <article
+                    key={rep.id}
+                    className={`rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)] transition ${
+                      expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
+                    }`}
+                  >
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${categoryBadgeClass(rep.category)}`}
+                          >
+                            {cat.stageName}
+                          </span>
+                          <h3 className="truncate text-[14.5px] font-bold text-[var(--ink)]">
+                            {rep.storeName}
+                          </h3>
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                            {closedLabel}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] tabular-nums text-[var(--ink-3)]">
+                          <span>督导：{rep.inspectorName}</span>
+                          <span>区域：{rep.region}</span>
+                          <span>巡检日期：{rep.patrolDate}</span>
+                          {rectifyTask?.reviewedAt ? (
+                            <span>闭环：{rectifyTask.reviewedAt.slice(0, 10)}</span>
+                          ) : (
+                            <span>提交：{rep.submittedAt}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+                        {rep.score !== undefined ? (
+                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
+                            {rep.score} 分
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(rep.id)}
+                          className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1 rounded-xl bg-[var(--neutral-3)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition hover:opacity-90 active:scale-[0.985] sm:min-h-0"
+                        >
+                          <span>查看资料</span>
+                          <Ico name="chevron-right" size={12} />
+                        </button>
+                        {scope.canApproveBypass ? (
+                          <button
+                            type="button"
+                            aria-label="删除记录"
+                            onClick={() => handleDelete(rep)}
+                            className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-3)] hover:text-rose-500 active:scale-95 sm:h-8 sm:w-8"
+                          >
+                            <Ico name="trash" size={13} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
+                      {closeNote ? `${closeNote} · ` : ''}
+                      {rep.summary}
+                    </p>
+                  </article>
+                )
+              })}
           </div>
         )
       ) : viewTab === 'issues' ? (
@@ -882,10 +1104,14 @@ export function CompliancePatrolBoard({
             .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
             .map((issue) => {
               const resolved = resolvedIds.has(issue.id)
+              const issueRectifyTask = rectifyByReportId.get(issue.reportId)
+              const issueRectifyBadge = issueRectifyTask
+                ? rectifyStatusBadgeMeta(getEffectiveRectifyStatus(issueRectifyTask))
+                : null
               return (
                 <div
                   key={issue.id}
-                  className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)]"
+                  className="flex flex-col gap-2.5 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)] sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -897,12 +1123,19 @@ export function CompliancePatrolBoard({
                       <span className="rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
                         {issue.group}
                       </span>
+                      {issueRectifyBadge ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${issueRectifyBadge.className}`}
+                        >
+                          {issueRectifyBadge.label}
+                        </span>
+                      ) : null}
                       <span className="text-[13px] font-bold text-[var(--ink)]">
                         {issue.storeName}
                       </span>
                     </div>
                     <p
-                      className={`mt-1.5 text-[12.5px] leading-relaxed ${
+                      className={`mt-1.5 whitespace-pre-line text-[12.5px] leading-relaxed ${
                         resolved ? 'text-[var(--ink-3)] line-through' : 'text-[var(--ink)]'
                       }`}
                     >
@@ -916,7 +1149,7 @@ export function CompliancePatrolBoard({
                   <button
                     type="button"
                     onClick={() => toggleIssueResolved(issue.id)}
-                    className={`shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-transform active:scale-[0.985] ${
+                    className={`w-full shrink-0 rounded-xl px-3 py-2 text-[12px] font-semibold transition-transform active:scale-[0.985] sm:w-auto sm:py-1.5 sm:text-[11.5px] ${
                       resolved
                         ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
                         : 'bg-[var(--neutral-3)] text-[var(--ink)]'
@@ -941,7 +1174,7 @@ export function CompliancePatrolBoard({
               return (
                 <div
                   key={s.storeName}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)]"
+                  className="flex flex-col gap-2.5 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -997,7 +1230,7 @@ export function CompliancePatrolBoard({
             return (
               <div
                 key={sup.inspectorName}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)]"
+                className="flex flex-col gap-2.5 rounded-2xl bg-[var(--neutral-2)] p-3.5 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -1050,14 +1283,18 @@ export function CompliancePatrolBoard({
         const totalItems =
           viewTab === 'reports'
             ? displayEntries.length
-            : viewTab === 'issues'
-              ? visibleIssues.length
-              : viewTab === 'stores'
-                ? visibleStores.length
-                : visibleSupervisors.length
+            : viewTab === 'closed'
+              ? visibleClosedReports.length
+              : viewTab === 'issues'
+                ? visibleIssues.length
+                : viewTab === 'stores'
+                  ? visibleStores.length
+                  : visibleSupervisors.length
         const totalPages = Math.ceil(totalItems / PAGE_SIZE)
-        if (totalPages <= 1) return null
-        const safePage = Math.min(currentPage, totalPages)
+        const hasMoreRemote =
+          dataMode === 'all' && reportsMeta.total > allReports.length
+        if (totalPages <= 1 && !hasMoreRemote) return null
+        const safePage = Math.min(currentPage, Math.max(1, totalPages))
         const pages: Array<number | 'ellipsis'> = []
         for (let p = 1; p <= totalPages; p++) {
           if (p === 1 || p === totalPages || Math.abs(p - safePage) <= 1) {
@@ -1068,9 +1305,23 @@ export function CompliancePatrolBoard({
         }
         return (
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="font-mono text-[12px] tabular-nums text-[var(--ink-3)]">
-              共 {totalItems} 条 · 第 {safePage} / {totalPages} 页
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[12px] tabular-nums text-[var(--ink-3)]">
+                共 {totalItems} 条 · 第 {safePage} / {Math.max(1, totalPages)} 页
+              </span>
+              {hasMoreRemote ? (
+                <button
+                  type="button"
+                  disabled={reportsMeta.loadingMore}
+                  onClick={() => void loadMorePatrolReports()}
+                  className="inline-flex h-7 items-center rounded-full bg-[var(--min-blue-soft)] px-2.5 text-[11.5px] font-semibold text-[var(--min-blue-ink)] transition hover:opacity-85 disabled:opacity-50"
+                >
+                  {reportsMeta.loadingMore
+                    ? '加载中…'
+                    : `加载更多历史（${allReports.length}/${reportsMeta.total}）`}
+                </button>
+              ) : null}
+            </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -1115,6 +1366,56 @@ export function CompliancePatrolBoard({
           </div>
         )
       })()}
+
+      {(() => {
+        const flatReports =
+          viewTab === 'closed'
+            ? visibleClosedReports
+            : displayEntries.flatMap((entry) =>
+                entry.kind === 'opening_group'
+                  ? Object.values(entry.stages).filter((r): r is PatrolReportRecord => Boolean(r))
+                  : [entry.report]
+              )
+        const activeIdx = expandedId ? flatReports.findIndex((r) => r.id === expandedId) : -1
+        const activeDrawerReport =
+          activeIdx >= 0
+            ? flatReports[activeIdx]
+            : expandedId
+              ? (scopedAllReports.find((r) => r.id === expandedId) ?? null)
+              : null
+        const prevReport = activeIdx > 0 ? flatReports[activeIdx - 1] : null
+        const nextReport =
+          activeIdx >= 0 && activeIdx < flatReports.length - 1
+            ? flatReports[activeIdx + 1]
+            : null
+        return (
+          <PatrolReportDetailDrawer
+            report={activeDrawerReport}
+            rectifyTask={
+              activeDrawerReport ? rectifyByReportId.get(activeDrawerReport.id) : undefined
+            }
+            canDelete={scope.canApproveBypass}
+            hasPrev={Boolean(prevReport)}
+            hasNext={Boolean(nextReport)}
+            onPrev={prevReport ? () => setExpandedId(prevReport.id) : undefined}
+            onNext={nextReport ? () => setExpandedId(nextReport.id) : undefined}
+            onDelete={handleDelete}
+            onClose={() => setExpandedId(null)}
+          />
+        )
+      })()}
+
+      <PatrolDeleteConfirmModal
+        open={Boolean(pendingDeleteReport)}
+        title="确认删除巡检报告？"
+        description={
+          pendingDeleteReport
+            ? `删除「${pendingDeleteReport.storeName}」（${pendingDeleteReport.patrolDate}）的巡检报告后，关联的整改单也将一并清除且无法恢复。`
+            : ''
+        }
+        onCancel={() => setPendingDeleteReport(null)}
+        onConfirm={confirmDeleteReport}
+      />
     </div>
   )
 }

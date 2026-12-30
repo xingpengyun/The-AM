@@ -6,6 +6,17 @@ import {
   PatrolInspectFormModal,
   type PatrolTargetStore
 } from '@/components/PatrolInspectFormModal'
+import { refreshCloudStateIfChanged } from '@/api/cloud-sync'
+import {
+  getEffectiveOnlineTaskStatus,
+  useOnlinePatrolTasks
+} from '@/data/online-patrol-tasks'
+import {
+  clearActivePatrolFormSession,
+  hasOfflinePatrolDraft,
+  loadActivePatrolFormSession,
+  saveActivePatrolFormSession
+} from '@/data/patrol-drafts'
 import { useStoresStore } from '@/data/stores'
 import { quyuSupervisorStore } from '@/data/peixun-gantt'
 import { buildSyncedQuyuLanes } from '@/lib/quyu-access'
@@ -38,8 +49,7 @@ import {
   BACKDROP_TRANSITION,
   BACKDROP_VARIANTS,
   MODAL_VARIANTS,
-  SPRING_PANEL,
-  SPRING_PILL
+  SPRING_PANEL
 } from '@/lib/motion'
 
 export type MobileInspectionRole = 'supervisor' | 'store_admin'
@@ -163,20 +173,22 @@ export default function MobileInspectionPanel({
   const checkIns = usePatrolCheckIns()
   const patrolReports = usePatrolReports()
   const patrolVisits = usePatrolVisits()
+  const onlinePatrolTasks = useOnlinePatrolTasks()
 
   const [activeModule, setActiveModule] = useState<PatrolCategory>('opening')
   const [viewMode, setViewMode] = useState<'work' | 'reports'>('work')
   const [expandedSummaryId, setExpandedSummaryId] = useState<string | null>(null)
+  const [showAllSubmitted, setShowAllSubmitted] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [remoteSearchStores, setRemoteSearchStores] = useState<PatrolStoreCardItem[]>([])
   const [remoteSearching, setRemoteSearching] = useState(false)
 
-  /* 巡检表单弹窗 */
+  /* 巡检表单弹窗（未提交时刷新/切回继续停留在当前界面） */
   const [formTarget, setFormTarget] = useState<{
     category: PatrolCategory
     store: PatrolTargetStore
     checkIn?: PatrolCheckInRecord
-  } | null>(null)
+  } | null>(() => (accessRole === 'supervisor' ? loadActivePatrolFormSession() : null))
 
   /* 申请上级批准弹窗 */
   const [bypassTarget, setBypassTarget] = useState<{
@@ -240,7 +252,7 @@ export default function MobileInspectionPanel({
     const seen = new Set<string>()
     const list: PatrolStoreCardItem[] = []
     for (const item of ganttItems) {
-      if (item.taskKind === 'inspection' || item.taskKind === 'teaching') continue
+      if (item.taskKind === 'inspection' || item.taskKind === 'teaching' || item.taskKind === 'special') continue
       if (!itemBelongsToMe(item)) continue
       if (seen.has(item.storeId)) continue
       seen.add(item.storeId)
@@ -268,12 +280,12 @@ export default function MobileInspectionPanel({
     return list
   }, [ganttItems, myLaneIds, isFullScope, storeById, laneNameById, inspectorName])
 
-  /* 2. 线下巡检门店列表：优先显示已排期的线下巡检任务；若无排期则显示名下营业中门店 */
+  /* 2. 线下巡检门店列表：包含已排期的例行巡检与专项巡检任务；若无排期则显示名下营业中门店 */
   const offlineStores = useMemo<PatrolStoreCardItem[]>(() => {
     const seen = new Set<string>()
     const list: PatrolStoreCardItem[] = []
     for (const item of ganttItems) {
-      if (item.taskKind !== 'inspection') continue
+      if (item.taskKind !== 'inspection' && item.taskKind !== 'special') continue
       if (!itemBelongsToMe(item)) continue
       if (seen.has(item.storeId)) continue
       seen.add(item.storeId)
@@ -292,7 +304,7 @@ export default function MobileInspectionPanel({
         scheduledDate: item.startDate || todayIsoDate(),
         scheduleRange: item.startDate,
         supervisorName: laneNameById.get(item.trainingStoreId) || item.assignees[0],
-        statusTag: '已排期巡检'
+        statusTag: item.taskKind === 'special' ? '专项巡检' : '已排期巡检'
       })
     }
 
@@ -318,25 +330,40 @@ export default function MobileInspectionPanel({
     return list
   }, [ganttItems, allStoreRecords, myLaneIds, isFullScope, storeById, laneNameById, inspectorName])
 
-  /* 3. 线上巡检门店列表：无需打卡，直接巡检 */
+  /* 3. 线上巡检门店列表：仅来自线下巡检闭环满 7 天后自动生成的待巡检任务 */
   const onlineStores = useMemo<PatrolStoreCardItem[]>(() => {
+    const uname = (inspectorUsername ?? '').trim().toLowerCase()
     const dname = inspectorName.trim()
-    return allStoreRecords
-      .filter((s) => s.status === '营业中' || s.status === '筹备中')
-      .filter((s) => isFullScope || !s.regionalManager?.trim() || s.regionalManager.trim() === dname)
-      .map((s) => {
-        const region = [s.province, s.city].filter(Boolean).join(' · ') || s.warehouse || '未分区'
-        return {
-          id: s.id,
-          name: s.name,
-          region,
-          address: s.address && s.address !== '-' ? s.address : region,
-          scheduledDate: todayIsoDate(),
-          supervisorName: s.regionalManager || undefined,
-          statusTag: s.status
-        }
+    const seen = new Set<string>()
+    const list: PatrolStoreCardItem[] = []
+    for (const task of onlinePatrolTasks) {
+      if (getEffectiveOnlineTaskStatus(task) !== 'ready') continue
+      const s = storeById.get(task.storeId)
+      const matchInspector =
+        isFullScope ||
+        (uname && task.inspectorUsername?.trim().toLowerCase() === uname) ||
+        (dname && task.inspectorName.trim() === dname) ||
+        (dname && s?.regionalManager?.trim() === dname)
+      if (!matchInspector) continue
+      const dedupeKey = task.storeId || task.storeName
+      if (seen.has(dedupeKey)) continue
+      seen.add(dedupeKey)
+      const region =
+        task.region ||
+        (s ? [s.province, s.city].filter(Boolean).join(' · ') : '') ||
+        '待完善区域'
+      list.push({
+        id: s?.id || task.storeId,
+        name: s?.name || task.storeName,
+        region,
+        address: s?.address && s.address !== '-' ? s.address : region,
+        scheduledDate: task.scheduledDate || todayIsoDate(),
+        supervisorName: task.inspectorName || s?.regionalManager || undefined,
+        statusTag: '待线上巡检'
       })
-  }, [allStoreRecords, isFullScope, inspectorName])
+    }
+    return list
+  }, [onlinePatrolTasks, storeById, isFullScope, inspectorUsername, inspectorName])
 
   const moduleCounts: Record<PatrolCategory, number> = {
     opening: openingStores.length,
@@ -344,9 +371,9 @@ export default function MobileInspectionPanel({
     online: onlineStores.length
   }
 
-  /* 线下巡检 / 线上巡检：不展开全量门店，仅在用户输入关键字时向后端检索拉取 */
+  /* 仅线下巡检向后端检索全量门店；开店巡检与线上巡检严格基于已生成任务过滤 */
   useEffect(() => {
-    if (activeModule === 'opening') {
+    if (activeModule !== 'offline') {
       setRemoteSearchStores([])
       setRemoteSearching(false)
       return
@@ -420,18 +447,19 @@ export default function MobileInspectionPanel({
   }, [activeModule, searchKeyword, storeById])
 
   const currentList = useMemo(() => {
-    if (activeModule !== 'opening') {
+    if (activeModule === 'offline') {
       return remoteSearchStores
     }
+    const base = activeModule === 'online' ? onlineStores : openingStores
     const q = searchKeyword.trim().toLowerCase()
-    if (!q) return openingStores
-    return openingStores.filter(
+    if (!q) return base
+    return base.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.region.toLowerCase().includes(q) ||
         s.address.toLowerCase().includes(q)
     )
-  }, [activeModule, openingStores, remoteSearchStores, searchKeyword])
+  }, [activeModule, openingStores, onlineStores, remoteSearchStores, searchKeyword])
 
   /* 移动端「已提交」仅展示当前账号本人提交的巡检记录 */
   const myReports = useMemo(() => {
@@ -444,6 +472,19 @@ export default function MobileInspectionPanel({
       return Boolean(dname && r.inspectorName.trim() === dname)
     })
   }, [patrolReports, inspectorUsername, inspectorName])
+
+  /* 默认仅显示近 7 天记录（若全部早于 7 天则兜底展示最近 10 条），避免列表无限膨胀 */
+  const recentMyReports = useMemo(() => {
+    const cutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000
+    const within7Days = myReports.filter((r) => {
+      const ts = Date.parse((r.submittedAt || r.patrolDate).replace(' ', 'T'))
+      return Number.isNaN(ts) || ts >= cutoffMs
+    })
+    return within7Days.length > 0 ? within7Days : myReports.slice(0, 10)
+  }, [myReports])
+
+  const displayedReports = showAllSubmitted ? myReports : recentMyReports
+  const olderReportCount = Math.max(0, myReports.length - recentMyReports.length)
 
   if (accessRole === 'store_admin') {
     const matchedStore =
@@ -720,7 +761,7 @@ export default function MobileInspectionPanel({
       onNotice?.('请先完成打卡，或点击「申请」经上级批准后再进入')
       return
     }
-    setFormTarget({
+    const nextTarget = {
       category,
       store: {
         id: store.id,
@@ -730,73 +771,91 @@ export default function MobileInspectionPanel({
         scheduledDate: store.scheduledDate
       },
       checkIn
-    })
+    }
+    setFormTarget(nextTarget)
+    if (accessRole === 'supervisor') {
+      saveActivePatrolFormSession(nextTarget)
+    }
   }
 
   const overlayPositionClass = mode === 'responsive' ? 'fixed inset-0' : 'absolute inset-0'
 
+  const activeTabIndex =
+    viewMode === 'reports'
+      ? 3
+      : Math.max(0, PATROL_CATEGORIES.findIndex((c) => c.key === activeModule))
+
   return (
     <div className="space-y-4 pt-1">
-      {/* 顶栏操作（右侧已提交入口） */}
-      <div className="brand-top-header flex items-center justify-end gap-2 px-0.5">
+      {/* 统一四档切换：开店 / 线下 / 线上 / 已提交（纯 CSS 滑块锁死容器坐标） */}
+      <div
+        role="tablist"
+        aria-label="巡店板块"
+        className="relative grid grid-cols-4 rounded-[15px] bg-[var(--ios-surface-2)] p-1"
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            width: 'calc((100% - 8px) / 4)',
+            transform: `translate3d(${activeTabIndex * 100}%, 0, 0)`
+          }}
+          className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-[11px] bg-[var(--ios-surface)] shadow-[0_2px_8px_rgba(15,23,42,0.07)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        />
+        {PATROL_CATEGORIES.map((cat) => {
+          const active = viewMode === 'work' && activeModule === cat.key
+          const shortLabel = cat.moduleLabel.replace('巡检', '')
+          return (
+            <button
+              key={cat.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setViewMode('work')
+                setActiveModule(cat.key)
+                setSearchKeyword('')
+                setRemoteSearchStores([])
+              }}
+              className={`relative z-10 flex items-center justify-center gap-1 whitespace-nowrap rounded-[11px] py-2 text-[12px] font-semibold transition-colors active:scale-[0.985] ${
+                active ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-3)]'
+              }`}
+            >
+              <span>{shortLabel}</span>
+              <span
+                className={`font-mono text-[10.5px] font-semibold tabular-nums ${
+                  active ? 'text-[var(--ios-orange)]' : 'text-[var(--ios-ink-3)]/80'
+                }`}
+              >
+                {moduleCounts[cat.key]}
+              </span>
+            </button>
+          )
+        })}
         <button
           type="button"
-          onClick={() => setViewMode((v) => (v === 'work' ? 'reports' : 'work'))}
-          className={`brand-top-action inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-all active:scale-[0.985] ${
-            viewMode === 'reports'
-              ? 'bg-[var(--ios-lime)] text-[var(--ios-lime-ink,#ffffff)]'
-              : 'bg-[var(--ios-surface-2)] text-[var(--ios-ink)]'
+          role="tab"
+          aria-selected={viewMode === 'reports'}
+          onClick={() => {
+            setViewMode('reports')
+            void refreshCloudStateIfChanged().catch(() => undefined)
+          }}
+          className={`relative z-10 flex items-center justify-center gap-1 whitespace-nowrap rounded-[11px] py-2 text-[12px] font-semibold transition-colors active:scale-[0.985] ${
+            viewMode === 'reports' ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-3)]'
           }`}
         >
-          <Ico name="clipboard" size={12} />
-          <span>{viewMode === 'reports' ? '返回巡店' : `已提交 (${myReports.length})`}</span>
+          <span>已提交</span>
+          <span
+            className={`font-mono text-[10.5px] font-semibold tabular-nums ${
+              viewMode === 'reports' ? 'text-[var(--ios-orange)]' : 'text-[var(--ios-ink-3)]/80'
+            }`}
+          >
+            {myReports.length}
+          </span>
         </button>
       </div>
 
       {viewMode === 'work' ? (
         <>
-          {/* 三大板块切换：克制 iOS 浮起白胶囊分段器 */}
-          <div
-            role="tablist"
-            aria-label="巡店三大板块"
-            className="grid grid-cols-3 gap-1 rounded-[15px] bg-[var(--ios-surface-2)] p-1"
-          >
-            {PATROL_CATEGORIES.map((cat) => {
-              const active = activeModule === cat.key
-              return (
-                <button
-                  key={cat.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                  setActiveModule(cat.key)
-                  setSearchKeyword('')
-                  setRemoteSearchStores([])
-                }}
-                  className={`relative flex items-center justify-center gap-1 rounded-[11px] py-2 text-[12.5px] font-semibold transition-colors active:scale-[0.985] ${
-                    active ? 'text-[var(--ios-ink)]' : 'text-[var(--ios-ink-3)]'
-                  }`}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="mobile-patrol-module-pill"
-                      transition={SPRING_PILL}
-                      className="absolute inset-0 rounded-[11px] bg-[var(--ios-surface)] shadow-[0_2px_8px_rgba(15,23,42,0.07)]"
-                    />
-                  ) : null}
-                  <span className="relative z-10">{cat.moduleLabel}</span>
-                  <span
-                    className={`relative z-10 font-mono text-[10.5px] font-semibold tabular-nums ${
-                      active ? 'text-[var(--ios-orange)]' : 'text-[var(--ios-ink-3)]/80'
-                    }`}
-                  >
-                    {moduleCounts[cat.key]}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
 
           {/* 搜索栏（线下巡检与线上巡检常驻搜索框，按需从后端拉取；开店巡检超过3家或搜索时显示） */}
           {activeModule !== 'opening' || currentList.length > 3 || searchKeyword ? (
@@ -815,16 +874,16 @@ export default function MobileInspectionPanel({
           ) : null}
 
           {/* 门店任务列表 */}
-          {activeModule !== 'opening' && !searchKeyword.trim() ? (
+          {activeModule === 'offline' && !searchKeyword.trim() ? (
             <div className="ios-card flex min-h-[200px] flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--ios-surface-2)] text-[var(--ios-orange)]">
                 <Ico name="search" size={20} />
               </div>
               <p className="text-[14px] font-semibold text-[var(--ios-ink)]">
-                搜索门店开始{activeModule === 'offline' ? '线下巡检' : '线上巡检'}
+                搜索门店开始线下巡检
               </p>
             </div>
-          ) : activeModule !== 'opening' && remoteSearching ? (
+          ) : activeModule === 'offline' && remoteSearching ? (
             <div className="ios-card flex min-h-[160px] items-center justify-center rounded-[22px] px-6 py-10 text-[13px] text-[var(--ios-ink-3)]">
               正在检索门店…
             </div>
@@ -836,7 +895,11 @@ export default function MobileInspectionPanel({
               <p className="text-[14px] font-semibold text-[var(--ios-ink)]">
                 {activeModule === 'opening'
                   ? '暂无分配给您的开店巡检门店'
-                  : '未找到匹配门店'}
+                  : activeModule === 'online'
+                    ? searchKeyword.trim()
+                      ? `未找到已生成线上巡检的「${searchKeyword.trim()}」`
+                      : '暂无待处理的线上巡检任务'
+                    : '未找到匹配门店'}
               </p>
             </div>
           ) : (
@@ -1016,7 +1079,10 @@ export default function MobileInspectionPanel({
                           <Ico name={unlocked ? 'clipboard' : 'lock'} size={13} />
                           <span>
                             {unlocked
-                              ? `进入${PATROL_CATEGORY_BY_KEY[activeModule].moduleLabel}`
+                              ? activeModule === 'offline' &&
+                                hasOfflinePatrolDraft(store.id, store.name, store.scheduledDate)
+                                ? '继续填写线下巡检'
+                                : `进入${PATROL_CATEGORY_BY_KEY[activeModule].moduleLabel}`
                               : '签到后进入'}
                           </span>
                         </button>
@@ -1040,12 +1106,12 @@ export default function MobileInspectionPanel({
       ) : (
         /* ==================== 已提交报告记录（只读状态 + 一键总结复制群发话术） ==================== */
         <div className="space-y-3">
-          {myReports.length === 0 ? (
+          {displayedReports.length === 0 ? (
             <div className="ios-card rounded-[22px] px-5 py-10 text-center text-[13px] text-[var(--ios-ink-3)]">
               暂无已提交巡检报告
             </div>
           ) : (
-            myReports.map((rep) => {
+            displayedReports.map((rep) => {
               const cat = PATROL_CATEGORY_BY_KEY[rep.category]
               const isSummaryOpen = expandedSummaryId === rep.id
               const failedCount = (rep.checklist ?? []).filter(
@@ -1132,6 +1198,15 @@ export default function MobileInspectionPanel({
               )
             })
           )}
+          {olderReportCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowAllSubmitted((v) => !v)}
+              className="flex h-10 w-full items-center justify-center rounded-[14px] bg-[var(--ios-surface-2)] text-[12px] font-semibold text-[var(--ios-ink-3)] transition active:scale-[0.985]"
+            >
+              {showAllSubmitted ? '仅看近 7 天' : `查看更早记录 (${olderReportCount})`}
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -1145,8 +1220,12 @@ export default function MobileInspectionPanel({
         inspectorUsername={inspectorUsername}
         checkInRecord={formTarget?.checkIn}
         overlayPositionClass={overlayPositionClass}
-        onClose={() => setFormTarget(null)}
+        onClose={() => {
+          clearActivePatrolFormSession()
+          setFormTarget(null)
+        }}
         onSubmitted={(rep) => {
+          clearActivePatrolFormSession()
           const stageLabel = PATROL_CATEGORY_BY_KEY[rep.category].stageName
           onNotice?.(`「${rep.storeName}」已提交至巡店后台 · ${stageLabel}`)
         }}

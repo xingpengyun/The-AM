@@ -19,6 +19,10 @@ import MarqueeBarTitle from '@/components/MarqueeBarTitle'
 import AnimatedLockIcon from '@/components/AnimatedLockIcon'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
+  assignSpecialTaskSchedule,
+  unassignSpecialTaskScheduleByGanttItemId
+} from '@/data/patrol-rectify'
+import {
   usePatrolCheckIns,
   usePatrolReports,
   usePatrolVisits
@@ -1025,6 +1029,9 @@ export function PeixunGanttBoard({
     scheduleStore.deleteItem(modal.id)
     cleanupTeachingSupportTags(deletedItem)
     cleanupLinkedQuyuTeachingItems(deletedItem)
+    if (deletedItem?.taskKind === 'special') {
+      unassignSpecialTaskScheduleByGanttItemId(deletedItem.id)
+    }
     setModal(null)
     toast(`已删除该条${labels.scheduleNoun}`, 'info')
   }
@@ -1040,6 +1047,9 @@ export function PeixunGanttBoard({
 
     scheduleStore.deleteItem(modal.id)
     cleanupTeachingSupportTags(targetItem)
+    if (targetItem?.taskKind === 'special') {
+      unassignSpecialTaskScheduleByGanttItemId(targetItem.id)
+    }
     setModal(null)
 
     const leaderName = (
@@ -1096,13 +1106,15 @@ export function PeixunGanttBoard({
   ): boolean =>
     isQuyuSupervisorBoard &&
     item?.taskKind !== 'inspection' &&
-    item?.taskKind !== 'teaching'
+    item?.taskKind !== 'teaching' &&
+    item?.taskKind !== 'special'
 
   const resolveItemToneClass = (
     item: Pick<PeixunGanttItem, 'tone' | 'taskKind'>
   ): string => {
     if (item.tone) return `is-tone-${item.tone}`
     if (isQuyuSupervisorBoard) {
+      if (item.taskKind === 'special') return 'is-tone-coral'
       if (item.taskKind === 'inspection') return 'is-tone-emerald'
       if (item.taskKind === 'teaching') return 'is-tone-violet'
       return 'is-tone-sky'
@@ -1114,6 +1126,7 @@ export function PeixunGanttBoard({
     item: Pick<PeixunGanttItem, 'taskKind'>
   ): string => {
     if (!isQuyuSupervisorBoard) return ''
+    if (item.taskKind === 'special') return ' is-kind-special'
     if (item.taskKind === 'inspection') return ' is-kind-inspection'
     if (item.taskKind === 'teaching') return ' is-kind-teaching'
     return ' is-kind-opening'
@@ -1122,6 +1135,7 @@ export function PeixunGanttBoard({
   const resolveKindPillMeta = (
     item: Pick<PeixunGanttItem, 'taskKind'>
   ): { cls: string; label: string } => {
+    if (item.taskKind === 'special') return { cls: 'is-special', label: '专项' }
     if (item.taskKind === 'inspection') return { cls: 'is-inspection', label: '巡检' }
     if (item.taskKind === 'teaching') return { cls: 'is-teaching', label: '教学' }
     return { cls: 'is-opening', label: '开店' }
@@ -1771,16 +1785,23 @@ export function PeixunGanttBoard({
                           storeName?: string
                           primaryItemId?: string | null
                           spanDays?: number
-                          taskKind?: 'opening' | 'inspection'
+                          taskKind?: 'opening' | 'inspection' | 'special'
+                          rectifyTaskId?: string
+                          reportId?: string
+                          description?: string
                         }
                         if (!payload.storeId || !payload.storeName) return
+                        const isSpecial = payload.taskKind === 'special'
                         const isInspection = payload.taskKind === 'inspection' || isInspectionDrag
-                        if (readOnly && !isInspection) return
+                        if (readOnly && !isInspection && !isSpecial) return
                         const dayIdx = resolveDropDayIdx(e.clientX, e.currentTarget)
                         const row = resolveDropRow(e.clientY, e.currentTarget)
                         const startDate =
                           timelineRange.days[dayIdx]?.iso ?? timelineRange.startIso
-                        const span = Math.max(1, payload.spanDays ?? (isInspection ? 1 : 7))
+                        const span = Math.max(
+                          1,
+                          payload.spanDays ?? (isInspection || isSpecial ? 1 : 7)
+                        )
                         const endDate = addDaysISO(startDate, span - 1)
                         const saved = scheduleStore.upsertStoreSchedule({
                           itemId: payload.primaryItemId || undefined,
@@ -1790,17 +1811,36 @@ export function PeixunGanttBoard({
                           startDate,
                           endDate,
                           row,
-                          ...(isInspection
+                          ...(isSpecial
                             ? {
-                                title: `巡检 · ${payload.storeName}`,
-                                description: '例行门店巡检任务',
-                                tone: 'emerald' as const,
-                                tags: ['巡检'],
+                                title: `专项 · ${payload.storeName}`,
+                                description: payload.description || '超期未整改专项巡检',
+                                tone: 'coral' as const,
+                                tags: ['专项巡检'],
                                 assignees: [ts.name.slice(0, 2) || '督导'],
-                                taskKind: 'inspection' as const
+                                taskKind: 'special' as const,
+                                rectifyTaskId: payload.rectifyTaskId,
+                                reportId: payload.reportId
                               }
-                            : {})
+                            : isInspection
+                              ? {
+                                  title: `巡检 · ${payload.storeName}`,
+                                  description: '例行门店巡检任务',
+                                  tone: 'emerald' as const,
+                                  tags: ['巡检'],
+                                  assignees: [ts.name.slice(0, 2) || '督导'],
+                                  taskKind: 'inspection' as const
+                                }
+                              : {})
                         })
+                        if (isSpecial && payload.rectifyTaskId) {
+                          assignSpecialTaskSchedule(payload.rectifyTaskId, {
+                            laneId: ts.id,
+                            supervisorName: ts.name,
+                            date: saved.startDate,
+                            ganttItemId: saved.id
+                          })
+                        }
                         const conflict = checkScheduleCapacityConflict({
                           trainingStoreId: ts.id,
                           startDate: saved.startDate,

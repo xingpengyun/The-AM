@@ -1,7 +1,7 @@
 import { upload } from '@vercel/blob/client'
 import { apiUrl } from '@/api/client'
 
-export type CloudUploadFolder = 'drawings' | 'videos' | 'courses'
+export type CloudUploadFolder = 'drawings' | 'videos' | 'courses' | 'patrol'
 
 export interface CloudUploadResult {
   url: string
@@ -10,9 +10,9 @@ export interface CloudUploadResult {
 
 const FOUR_MB = 4 * 1024 * 1024
 
-/** 培训管理板块的视频与课件文件统一走腾讯云 COS，其他模块继续走 Vercel Blob */
+/** 培训管理与巡检照片统一走腾讯云 COS，其他模块继续走 Vercel Blob */
 function shouldUseTencentCos(folder: CloudUploadFolder): boolean {
-  return folder === 'videos' || folder === 'courses'
+  return folder === 'videos' || folder === 'courses' || folder === 'patrol'
 }
 
 interface CosPresignResponse {
@@ -78,7 +78,7 @@ function putFileWithProgress(
 
 async function uploadToTencentCos(
   file: File | Blob,
-  folder: 'videos' | 'courses',
+  folder: 'videos' | 'courses' | 'patrol',
   rawName: string,
   options?: CloudUploadOptions
 ): Promise<CloudUploadResult | null> {
@@ -134,7 +134,12 @@ export async function uploadCloudFile(
 
   try {
     if (shouldUseTencentCos(folder)) {
-      return await uploadToTencentCos(file, folder as 'videos' | 'courses', rawName, options)
+      return await uploadToTencentCos(
+        file,
+        folder as 'videos' | 'courses' | 'patrol',
+        rawName,
+        options
+      )
     }
 
     const pathname = `${folder}/${Date.now()}-${sanitizeFileName(rawName)}`

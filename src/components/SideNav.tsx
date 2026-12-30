@@ -13,6 +13,7 @@ import {
   canAccessModule,
   canAccessOverview,
   canAccessStores,
+  canViewOperationLogs,
   devSwitchAccount,
   getSession,
   isExternalSession,
@@ -370,6 +371,21 @@ export default function SideNav({ collapsed, onNavigateMobile }: SideNavProps) {
                     >
                       <Ico name="users" size={14} className="shrink-0 text-[var(--text-muted)]" />
                       <span>人员权限</span>
+                    </button>
+                  ) : null}
+                  {canViewOperationLogs(session) ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false)
+                        navigate('/settings/logs')
+                        onNavigateMobile?.()
+                      }}
+                      className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-surface-hover)]"
+                    >
+                      <Ico name="history" size={14} className="shrink-0 text-[var(--text-muted)]" />
+                      <span>操作日志</span>
                     </button>
                   ) : null}
                   {isDevEnv && devAccounts.length > 1 ? (

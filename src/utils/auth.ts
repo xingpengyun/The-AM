@@ -15,6 +15,7 @@
  */
 
 import { normalizeProvinceName } from '@/data/china-regions'
+import { recordOperationLog } from '@/data/operation-logs'
 import { defaultDepartmentKey, departmentByKey, isDepartmentKey } from '@/data/org'
 import {
   findStoreStaffByPhone,
@@ -624,6 +625,12 @@ export function isAnyAdmin(
   )
 }
 
+/** 操作日志仅限部门主管及以上（原始管理员 / 部门管理）查看 */
+export function canViewOperationLogs(session?: Session | null): boolean {
+  const s = session === undefined ? getSession() : session
+  return Boolean(s && !s.isExternal && (s.role === 'admin' || s.role === 'dept_admin'))
+}
+
 export function roleLabel(role?: AccountRole): string {
   if (role === 'admin') return '原始管理员'
   if (role === 'dept_admin') return '部门管理'
@@ -1041,6 +1048,13 @@ export async function createMemberAccount(input: CreateMemberInput): Promise<Acc
       taskIds: account.taskIds
     })
   })
+  recordOperationLog({
+    module: 'account',
+    action: '新增成员账号',
+    target: `${name} (${phone})`,
+    detail: roleLabel(targetRole),
+    level: 'info'
+  })
   return toSummary(account)
 }
 
@@ -1094,6 +1108,13 @@ export function setAccountRole(
   }
   accounts[index] = updated
   writeAccounts(accounts)
+  recordOperationLog({
+    module: 'account',
+    action: '变更账号角色',
+    target: `${updated.displayName} (${updated.username})`,
+    detail: `${roleLabel(current.role)} → ${roleLabel(nextRole)}`,
+    level: 'warning'
+  })
   return toSummary(updated)
 }
 
@@ -1120,6 +1141,17 @@ export function setAccountPermission(
     method: 'PATCH',
     body: JSON.stringify({ status: permission })
   })
+  recordOperationLog({
+    module: 'account',
+    action:
+      permission === 'active'
+        ? '开通账号'
+        : permission === 'disabled'
+          ? '停用账号'
+          : '设为待审核',
+    target: `${updated.displayName} (${updated.username})`,
+    level: permission === 'disabled' ? 'danger' : 'warning'
+  })
   return toSummary(updated)
 }
 
@@ -1141,6 +1173,13 @@ export function deleteAccount(username: string): void {
   assertOperatorForTarget(target)
 
   writeAccounts(accounts.filter((_, i) => i !== index))
+  recordOperationLog({
+    module: 'account',
+    action: '删除成员账号',
+    target: `${target.displayName} (${target.username})`,
+    detail: roleLabel(target.role),
+    level: 'danger'
+  })
   void backendRequest(`/api/users/${encodeURIComponent(target.username)}`, {
     method: 'DELETE'
   })
@@ -1183,6 +1222,13 @@ export function updateAccountDepartments(
   }
   accounts[index] = updated
   writeAccounts(accounts)
+  recordOperationLog({
+    module: 'account',
+    action: '调整部门权限',
+    target: `${updated.displayName} (${updated.username})`,
+    detail: uniqueDepts.map((k) => departmentByKey[k]?.name ?? k).join('、'),
+    level: 'warning'
+  })
   return toSummary(updated)
 }
 
@@ -1245,6 +1291,13 @@ export function updateAccountModules(
   }
   accounts[index] = updated
   writeAccounts(accounts)
+  recordOperationLog({
+    module: 'account',
+    action: '调整模块权限',
+    target: `${updated.displayName} (${updated.username})`,
+    detail: sanitizeModules(modules).join('、') || '无',
+    level: 'warning'
+  })
   return toSummary(updated)
 }
 
@@ -1488,6 +1541,12 @@ export async function adminResetAccountPassword(
   accounts[index] = updated
   writeAccounts(accounts)
   resetFailure(updated.username)
+  recordOperationLog({
+    module: 'account',
+    action: '重置成员密码',
+    target: `${updated.displayName} (${updated.username})`,
+    level: 'warning'
+  })
   return toSummary(updated)
 }
 

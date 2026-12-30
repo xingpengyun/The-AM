@@ -10,6 +10,7 @@ import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import { getCustomerCases, type CustomerCase } from '@/data/customer-pipeline'
 import { formatHandoverValue, L9A_HANDOVER_SECTIONS } from '@/data/handover-form'
 import { pushLeadAssignNotification } from '@/data/notifications'
+import { recordOperationLog } from '@/data/operation-logs'
 import { peixunScheduleStore, quyuSupervisorStore } from '@/data/peixun-gantt'
 import type { PageResult } from '@/services/api'
 import { backendRequest } from '@/services/backendClient'
@@ -282,6 +283,13 @@ export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
     id: `st-${Date.now().toString(36)}`
   }
   commit([created, ...memoryStores])
+  recordOperationLog({
+    module: 'store',
+    action: '新增门店档案',
+    target: created.name,
+    detail: `${created.province} ${created.city}`,
+    level: 'info'
+  })
   inFlightStoreWrites += 1
   void backendRequest<StoreRecord>('/api/stores', {
     method: 'POST',
@@ -295,6 +303,13 @@ export function addStoreRecord(input: Omit<StoreRecord, 'id'>): StoreRecord {
 export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): void {
   const prev = memoryStores.find((item) => item.id === id)
   commit(memoryStores.map((item) => (item.id === id ? { ...item, ...patch, id } : item)))
+  recordOperationLog({
+    module: 'store',
+    action: '修改门店档案',
+    target: patch.name,
+    detail: `${patch.province} ${patch.city}`,
+    level: 'warning'
+  })
   if (patch.openedAt && patch.openedAt.trim() !== (prev?.openedAt ?? '').trim()) {
     quyuSupervisorStore.syncOpeningDateForStore(id, patch.openedAt)
   }
@@ -307,6 +322,15 @@ export function updateStoreRecord(id: string, patch: Omit<StoreRecord, 'id'>): v
 export function deleteStoreRecord(id: string): void {
   const removed = memoryStores.find((item) => item.id === id)
   commit(memoryStores.filter((item) => item.id !== id))
+  if (removed) {
+    recordOperationLog({
+      module: 'store',
+      action: '删除门店档案',
+      target: removed.name,
+      detail: `${removed.province} ${removed.city}`,
+      level: 'danger'
+    })
+  }
   peixunScheduleStore.deleteItemsByStore(id, removed?.name)
   quyuSupervisorStore.deleteItemsByStore(id, removed?.name)
   void backendRequest<{ id: string }>(`/api/stores/${encodeURIComponent(id)}`, {

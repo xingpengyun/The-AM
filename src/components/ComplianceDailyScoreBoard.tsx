@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import ComplianceIssueFrequencyPanel, {
+  type IssueRangeOption
+} from '@/components/patrol/ComplianceIssueFrequencyPanel'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import {
-  PATROL_CATEGORY_BY_KEY,
+  isSelfCheckReport,
   usePatrolAccessScope,
   usePatrolReports,
   type PatrolCategory
 } from '@/data/patrol-reports'
-import { SPRING_PILL } from '@/lib/motion'
 
+type BoardMode = 'score' | 'issues'
 type Granularity = 'day' | 'week'
 type RangeOption = '14d' | '21d' | '30d'
-type SourceFilter = 'all' | 'offline' | 'online'
-type GroupByOption = 'store' | 'category'
 type VerdictFilter = 'all' | 'excellent' | 'good' | 'alert'
 
 interface DailyStoreScore {
@@ -22,6 +22,7 @@ interface DailyStoreScore {
   score: number
   inspectorName: string
   date: string
+  reportId?: string
   isReal?: boolean
 }
 
@@ -52,15 +53,6 @@ interface ChartBucket {
   details: DailyStoreScore[]
 }
 
-const SERIES_PALETTE = [
-  '#8B5CF6', // Violet
-  '#4F46E5', // Indigo
-  '#38BDF8', // Sky
-  '#FBBF24', // Amber
-  '#34D399', // Emerald
-  '#E879F9' // Fuchsia
-] as const
-
 /* 复刻参考图柔和糖果 5 色阶（80-100 分 5 个层级，一档一色）+ 80 以下统一珊瑚红 */
 const POS_TIERS = [
   { key: 't1', label: '80-84', min: 80, max: 84, color: '#8B5CF6' }, // 紫罗兰（达标）
@@ -85,17 +77,6 @@ const RANGE_LABELS: Record<RangeOption, string> = {
   '14d': '近 14 天',
   '21d': '近 21 天',
   '30d': '近 30 天'
-}
-
-const SOURCE_LABELS: Record<SourceFilter, string> = {
-  all: '全部类型',
-  offline: '线下巡检',
-  online: '线上巡检'
-}
-
-const GROUP_LABELS: Record<GroupByOption, string> = {
-  store: '按门店',
-  category: '按类型'
 }
 
 const VERDICT_LABELS: Record<VerdictFilter, string> = {
@@ -197,17 +178,21 @@ function FilterDropdown<T extends string>({
   )
 }
 
-export default function ComplianceDailyScoreBoard() {
+export interface ComplianceDailyScoreBoardProps {
+  onSelectStore?: (storeName: string, reportId?: string) => void
+}
+
+export default function ComplianceDailyScoreBoard({
+  onSelectStore
+}: ComplianceDailyScoreBoardProps = {}) {
   const scope = usePatrolAccessScope()
   const patrolReports = usePatrolReports()
   const { inspections: legacyInspections } = useInspectionTrainingStore()
 
+  const [boardMode, setBoardMode] = useState<BoardMode>('score')
   const [granularity, setGranularity] = useState<Granularity>('day')
   const [range, setRange] = useState<RangeOption>('30d')
-  const [source, setSource] = useState<SourceFilter>('all')
-  const effectiveSource: SourceFilter =
-    source === 'offline' || source === 'online' ? source : 'all'
-  const [groupBy, setGroupBy] = useState<GroupByOption>('store')
+  const [issueRange, setIssueRange] = useState<IssueRangeOption>('30d')
   const [verdict, setVerdict] = useState<VerdictFilter>('all')
   const [activeBucketKey, setActiveBucketKey] = useState<string | null>(null)
   const [hoveredBucketKey, setHoveredBucketKey] = useState<string | null>(null)
@@ -232,9 +217,9 @@ export default function ComplianceDailyScoreBoard() {
     const dateSet = new Set(dateSequence)
     const seenStoreDate = new Set<string>()
 
-    /* 1. 督导在巡店模块真实提交的报告（开店报告无评分，不计入每日巡店评分） */
+    /* 1. 督导在巡店模块真实提交的线下巡检报告（开店/线上巡检与门店自检无此项评分） */
     for (const rep of patrolReports) {
-      if (rep.category === 'opening') continue
+      if (rep.category !== 'offline' || isSelfCheckReport(rep)) continue
       const d = (rep.patrolDate || rep.submittedAt.slice(0, 10)).slice(0, 10)
       if (!dateSet.has(d)) continue
       const score = rep.score ?? 92
@@ -245,6 +230,7 @@ export default function ComplianceDailyScoreBoard() {
         score,
         inspectorName: rep.inspectorName,
         date: d,
+        reportId: rep.id,
         isReal: true
       })
     }
@@ -272,32 +258,22 @@ export default function ComplianceDailyScoreBoard() {
   const filteredEntries = useMemo(() => {
     return allScoreEntries.filter((e) => {
       if (!scope.matchesStoreName(e.storeName, e.inspectorName)) return false
-      if (effectiveSource !== 'all' && e.category !== effectiveSource) return false
       if (verdict === 'excellent' && e.score < 90) return false
       if (verdict === 'good' && (e.score < 80 || e.score >= 90)) return false
       if (verdict === 'alert' && e.score >= 80) return false
       return true
     })
-  }, [allScoreEntries, scope, effectiveSource, verdict])
+  }, [allScoreEntries, scope, verdict])
 
-  /* 图例序列定义：按门店时展示上方 5 个分值层级色块，按类型时展示巡检类型 */
-  const seriesDefs = useMemo(() => {
-    if (groupBy === 'category') {
-      return [
-        { key: 'offline', label: '线下巡检', color: SERIES_PALETTE[1] },
-        { key: 'online', label: '线上巡检', color: SERIES_PALETTE[4] }
-      ]
-    }
-    return POS_TIERS.map((t) => ({
-      key: t.key,
-      label: t.label,
-      color: t.color
-    }))
-  }, [groupBy])
-
-  const seriesColorMap = useMemo(
-    () => new Map(seriesDefs.map((s) => [s.key, s.color])),
-    [seriesDefs]
+  /* 图例序列定义：展示 5 个分值层级色块 */
+  const seriesDefs = useMemo(
+    () =>
+      POS_TIERS.map((t) => ({
+        key: t.key,
+        label: t.label,
+        color: t.color
+      })),
+    []
   )
 
   /* 聚合为日 / 周柱状桶 */
@@ -340,11 +316,8 @@ export default function ComplianceDailyScoreBoard() {
 
       const segMap = new Map<string, { sum: number; count: number; label: string }>()
       for (const item of passedItems) {
-        const sKey = groupBy === 'category' ? item.category : item.storeName
-        const sLabel =
-          groupBy === 'category'
-            ? PATROL_CATEGORY_BY_KEY[item.category].stageName
-            : item.storeName
+        const sKey = item.storeName
+        const sLabel = item.storeName
         const cur = segMap.get(sKey) ?? { sum: 0, count: 0, label: sLabel }
         cur.sum += item.score
         cur.count += 1
@@ -354,10 +327,7 @@ export default function ComplianceDailyScoreBoard() {
       const segments = Array.from(segMap.entries())
         .map(([sKey, val]) => {
           const avg = Math.round(val.sum / val.count)
-          const color =
-            groupBy === 'category'
-              ? (seriesColorMap.get(sKey) ?? SERIES_PALETTE[1])
-              : scoreBandColor(avg)
+          const color = scoreBandColor(avg)
           return {
             seriesKey: sKey,
             label: val.label,
@@ -409,7 +379,7 @@ export default function ComplianceDailyScoreBoard() {
       })
     }
     return out
-  }, [granularity, dateSequence, filteredEntries, groupBy, seriesColorMap])
+  }, [granularity, dateSequence, filteredEntries])
 
   /* 顶部 KPI & 底部 4 项统计 */
   const stats = useMemo(() => {
@@ -529,7 +499,7 @@ export default function ComplianceDailyScoreBoard() {
       aria-label="每日巡店评分看板"
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-[20px] bg-[var(--neutral-2)] shadow-[var(--shadow-sm)]"
     >
-      {/* 1. 顶栏：图标 + 标题 + 日/周切换 */}
+      {/* 1. 顶栏：图标 + 标题 + 评分/问题频次切换 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line-soft)] px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink)]">
@@ -541,47 +511,55 @@ export default function ComplianceDailyScoreBoard() {
           </div>
           <div className="min-w-0">
             <h3 className="truncate text-[14px] font-bold tracking-tight text-[var(--ink)]">
-              每日巡店评分
+              {boardMode === 'issues' ? '问题频次统计' : '每日巡店评分'}
             </h3>
             <p className="truncate text-[11px] text-[var(--ink-3)]">
-              各门店巡检得分与异常监测
+              {boardMode === 'issues'
+                ? '高频异常排行，定位下次巡检重点'
+                : '各门店线下巡检得分与异常监测'}
             </p>
           </div>
         </div>
 
-        <div className="grid shrink-0 grid-cols-2 rounded-xl bg-[var(--neutral-3)] p-0.5">
+        <div className="inline-flex shrink-0 items-center rounded-xl bg-[var(--neutral-3)] p-0.5">
           {(
             [
-              { key: 'day', label: '日' },
-              { key: 'week', label: '周' }
+              { key: 'score', label: '评分' },
+              { key: 'issues', label: '问题频次' }
             ] as const
           ).map((item) => {
-            const active = granularity === item.key
+            const active = boardMode === item.key
             return (
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setGranularity(item.key)}
-                className={`relative rounded-[9px] px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                  active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                onClick={() => setBoardMode(item.key)}
+                className={`cursor-pointer whitespace-nowrap rounded-[9px] px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                  active
+                    ? 'bg-[var(--neutral-2)] text-[var(--ink)] shadow-xs'
+                    : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
                 }`}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="compliance-daily-granularity"
-                    transition={SPRING_PILL}
-                    className="absolute inset-0 rounded-[9px] bg-[var(--neutral-2)] shadow-xs"
-                  />
-                ) : null}
-                <span className="relative z-10">{item.label}</span>
+                {item.label}
               </button>
             )
           })}
         </div>
       </div>
 
-      {/* 2. 四列筛选条 */}
-      <div className="grid grid-cols-2 divide-y divide-[var(--line-soft)] border-b border-[var(--line-soft)] sm:grid-cols-4 sm:divide-x sm:divide-y-0 px-2 py-1.5">
+      {boardMode === 'issues' ? (
+        <ComplianceIssueFrequencyPanel
+          range={issueRange}
+          onRangeChange={(next) => {
+            setIssueRange(next)
+            if (next === '30d') setRange('30d')
+          }}
+          onSelectStore={onSelectStore}
+        />
+      ) : (
+        <>
+      {/* 2. 双列筛选条 */}
+      <div className="grid grid-cols-2 divide-x divide-[var(--line-soft)] border-b border-[var(--line-soft)] px-2 py-1.5">
         <FilterDropdown
           label="日期范围"
           value={range}
@@ -591,25 +569,6 @@ export default function ComplianceDailyScoreBoard() {
             { value: '30d', label: RANGE_LABELS['30d'] }
           ]}
           onChange={setRange}
-        />
-        <FilterDropdown
-          label="巡检类型"
-          value={effectiveSource}
-          options={[
-            { value: 'all', label: SOURCE_LABELS.all },
-            { value: 'offline', label: SOURCE_LABELS.offline },
-            { value: 'online', label: SOURCE_LABELS.online }
-          ]}
-          onChange={setSource}
-        />
-        <FilterDropdown
-          label="分组维度"
-          value={groupBy}
-          options={[
-            { value: 'store', label: GROUP_LABELS.store },
-            { value: 'category', label: GROUP_LABELS.category }
-          ]}
-          onChange={setGroupBy}
         />
         <FilterDropdown
           label="评分状态"
@@ -635,11 +594,34 @@ export default function ComplianceDailyScoreBoard() {
               {RANGE_LABELS[range]}平均分
             </span>
           </div>
-          <div className="flex items-baseline gap-1.5 text-[11.5px]">
-            <span className="font-mono font-bold tabular-nums text-[var(--ink)]">
-              {stats.passRate}%
-            </span>
-            <span className="text-[var(--ink-3)]">达标率 (≥80)</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-baseline gap-1.5 text-[11.5px]">
+              <span className="font-mono font-bold tabular-nums text-[var(--ink)]">
+                {stats.passRate}%
+              </span>
+              <span className="text-[var(--ink-3)]">达标率</span>
+            </div>
+            <div className="inline-flex shrink-0 items-center rounded-lg bg-[var(--neutral-3)] p-0.5">
+              {(
+                [
+                  { key: 'day', label: '日' },
+                  { key: 'week', label: '周' }
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setGranularity(item.key)}
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                    granularity === item.key
+                      ? 'bg-[var(--neutral-2)] text-[var(--ink)] shadow-xs'
+                      : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -904,10 +886,7 @@ export default function ComplianceDailyScoreBoard() {
                     <span
                       className="inline-block h-2 w-2 shrink-0 rounded-[2px]"
                       style={{
-                        backgroundColor:
-                          groupBy === 'category' && item.score >= 80
-                            ? (seriesColorMap.get(item.category) ?? SERIES_PALETTE[1])
-                            : scoreBandColor(item.score)
+                        backgroundColor: scoreBandColor(item.score)
                       }}
                     />
                     <span className="truncate">{item.storeName}</span>
@@ -944,30 +923,37 @@ export default function ComplianceDailyScoreBoard() {
           ) : (
             <div className="space-y-1.5">
               {focusedBucket.details.map((item, idx) => (
-                <div
+                <button
                   key={`${item.storeName}-${item.date}-${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--neutral-3)]/70 px-2.5 py-1.5 text-[11.5px]"
+                  type="button"
+                  onClick={() => onSelectStore?.(item.storeName, item.reportId)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-[var(--neutral-3)]/70 px-2.5 py-1.5 text-left text-[11.5px] transition hover:bg-[var(--neutral-3)] active:scale-[0.99]"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium text-[var(--ink)]">
                       {item.storeName}
                     </span>
                     <span className="shrink-0 rounded-full bg-[var(--neutral-2)] px-1.5 py-0.2 text-[10px] text-[var(--ink-3)]">
-                      {PATROL_CATEGORY_BY_KEY[item.category].stageName}
+                      线下巡检
                     </span>
                   </div>
-                  <span
-                    className={`shrink-0 font-mono font-bold tabular-nums ${
-                      item.score < 80
-                        ? 'text-rose-500'
-                        : item.score >= 90
-                          ? 'text-emerald-500'
-                          : 'text-[var(--ink)]'
-                    }`}
-                  >
-                    {item.score} 分
-                  </span>
-                </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        item.score < 80
+                          ? 'text-rose-500'
+                          : item.score >= 90
+                            ? 'text-emerald-500'
+                            : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {item.score} 分
+                    </span>
+                    {onSelectStore ? (
+                      <Ico name="chevron-right" size={12} className="text-[var(--ink-3)]" />
+                    ) : null}
+                  </div>
+                </button>
               ))}
             </div>
           )}
@@ -1001,6 +987,8 @@ export default function ComplianceDailyScoreBoard() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </section>
   )
 }

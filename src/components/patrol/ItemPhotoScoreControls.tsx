@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import Ico from '@/components/Ico'
 import { toast } from '@/lib/toast'
 
@@ -85,7 +86,7 @@ export function PhotoRequirementBadge({
   return (
     <span className="inline-flex h-[26px] items-center gap-1.5 rounded-[8px] bg-[var(--neutral-1)] px-2.5 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)] dark:bg-white/[0.06]">
       <Ico name="camera" size={11} className="text-[var(--primary)]" />
-      <span>{photoCount} 张</span>
+      <span>{photoCount > 1 ? `1~${photoCount} 张` : '1 张'}</span>
     </span>
   )
 }
@@ -169,9 +170,34 @@ export function ItemPhotoScoreControls({
   const scores = value.scoreOptions ?? []
   const allowNA = Boolean(value.allowNotApplicable)
 
-  const isPurePassFail = scores.length > 0 && scores.every((v) => v === 0)
+  const isPurePassFail = scores.length === 0 || scores.every((v) => v === 0)
+  const hasScoreValues = !isPurePassFail && !hideScoreInputs
   const passVal = isPurePassFail ? 0 : scores.length >= 1 ? scores[0] : 1
   const failVal = isPurePassFail ? 0 : scores.length >= 2 ? scores[scores.length - 1] : 0
+
+  const lastScoresRef = useRef<[number, number]>([1, 0])
+  if (!isPurePassFail) {
+    lastScoresRef.current = [passVal, failVal]
+  }
+
+  const toggleScoreEnabled = () => {
+    if (isPurePassFail) {
+      const [prevPass, prevFail] = lastScoresRef.current
+      const next: [number, number] =
+        prevPass === 0 && prevFail === 0 ? [1, 0] : [prevPass, prevFail]
+      onChange({
+        ...value,
+        scoreMode: 'pass_fail',
+        scoreOptions: next
+      })
+    } else {
+      onChange({
+        ...value,
+        scoreMode: 'pass_fail',
+        scoreOptions: [0, 0]
+      })
+    }
+  }
 
   const updateScore = (which: 'pass' | 'fail', raw: string) => {
     const num = parseScoreInput(raw)
@@ -240,8 +266,8 @@ export function ItemPhotoScoreControls({
             >
               −
             </button>
-            <span className="min-w-[34px] text-center font-mono text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)]">
-              {count} 张
+            <span className="min-w-[44px] text-center font-mono text-[11.5px] font-semibold tabular-nums text-[var(--min-ink)]">
+              {count > 1 ? `1~${count} 张` : '1 张'}
             </span>
             <button
               type="button"
@@ -254,13 +280,32 @@ export function ItemPhotoScoreControls({
         ) : null}
       </div>
 
-      {/* 对 / 错 按钮设置 */}
+      {/* 设分值开关 + 对 / 错 按钮设置 */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] font-medium text-[var(--min-ink-2)]">
-          {hideScoreInputs ? '判定方式' : '打分按钮'}
-        </span>
+        {!hideScoreInputs ? (
+          <>
+            <span className="text-[12px] font-medium text-[var(--min-ink-2)]">设分值</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hasScoreValues}
+              onClick={toggleScoreEnabled}
+              className={`relative inline-flex h-5.5 w-10 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                hasScoreValues ? 'bg-[var(--primary)]' : 'bg-[var(--neutral-5)]'
+              }`}
+            >
+              <span
+                className={`h-4.5 w-4.5 rounded-full bg-white shadow-xs transition-transform ${
+                  hasScoreValues ? 'translate-x-[18px]' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </>
+        ) : (
+          <span className="text-[12px] font-medium text-[var(--min-ink-2)]">判定方式</span>
+        )}
 
-        {hideScoreInputs ? (
+        {!hasScoreValues ? (
           <div className="inline-flex h-7 items-center rounded-[8px] bg-[var(--neutral-3)]/70 p-[2px] text-[11.5px] font-semibold dark:bg-[#121215]">
             <span className="inline-flex h-full items-center rounded-[6px] bg-[var(--surface)] px-2.5 text-[var(--primary)] shadow-[0_1px_2px_rgba(15,23,42,0.08)] dark:bg-[#25252c] dark:text-[#93A4FF] dark:shadow-none">
               对

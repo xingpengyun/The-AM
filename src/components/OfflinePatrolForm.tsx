@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
-import { motion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Ico from '@/components/Ico'
+import { resolveItemSubCategory } from '@/components/patrol/SelfCheckConfigEditor'
 import {
   formatWatermarkTimestamp,
   WatermarkCameraModal
 } from '@/components/patrol/WatermarkCameraModal'
-import { QSC_CATEGORIES, type QscCategoryKey } from '@/data/offline-qsc-items'
-import { isSpecialDishVisibleForStore, usePatrolConfig } from '@/data/patrol-config'
+import type { QscCategoryDef } from '@/data/offline-qsc-items'
+import {
+  DEFAULT_OFFLINE_MAJOR_CATEGORIES,
+  DIRECT_SUB_CATEGORY,
+  isSpecialDishVisibleForStore,
+  usePatrolConfig
+} from '@/data/patrol-config'
+import {
+  loadOfflinePatrolDraft,
+  saveOfflinePatrolDraft
+} from '@/data/patrol-drafts'
 import type { PatrolChecklistItem } from '@/data/patrol-reports'
-import { SPRING_PILL } from '@/lib/motion'
 
-export type OfflinePatrolTab =
-  | 'qsc'
-  | 'storage'
-  | 'food_safety'
-  | 'redline'
-  | 'ledger'
-  | 'food_safety_risk'
-  | 'special'
+export type OfflinePatrolTab = string
 
 export interface OfflinePatrolSnapshot {
   selectedOppIds: string[]
@@ -28,6 +29,9 @@ export interface OfflinePatrolSnapshot {
   score: number
   checklist: PatrolChecklistItem[]
   photos: string[]
+  missingPhotoItems: Array<{ id: string; name: string }>
+  missingNoteItems: Array<{ id: string; name: string }>
+  answeredCount: number
 }
 
 export interface OfflinePatrolFormProps {
@@ -35,6 +39,7 @@ export interface OfflinePatrolFormProps {
   storeName: string
   patrolDate: string
   quickFillSeed?: number
+  focusItemTarget?: { id: string; reason?: 'photo' | 'note'; nonce: number } | null
   onSnapshotChange: (snapshot: OfflinePatrolSnapshot) => void
 }
 
@@ -42,7 +47,7 @@ interface UnifiedCheckItem {
   id: string
   section: OfflinePatrolTab
   sectionLabel: string
-  subCategory?: QscCategoryKey
+  subCategory?: string
   subCategoryLabel?: string
   name: string
   standard: string
@@ -59,10 +64,22 @@ interface ItemEntryState {
   notApplicable?: boolean
   /** 企业红线专用：是否触发违规（任意一项违规整份巡检总分归零） */
   redlineViolated?: boolean
-  /** 纯对错不计分项（scoreOptions 全为 0）专用：是否判定为错 */
-  pureFailed?: boolean
+  /** 企业红线显式选择结果（未选时保持 undefined） */
+  redlineResult?: 'pass' | 'fail'
+  /** 纯对错不计分项（scoreOptions 全为 0）显式选择结果（未选时保持 undefined） */
+  pureResult?: 'pass' | 'fail'
   note: string
   photos: string[]
+}
+
+const EMPTY_ENTRY: ItemEntryState = {
+  selectedScore: undefined,
+  notApplicable: false,
+  redlineViolated: false,
+  redlineResult: undefined,
+  pureResult: undefined,
+  note: '',
+  photos: []
 }
 
 const BRAND_WATERMARK_NAME = '云阿蛮'
@@ -143,157 +160,161 @@ export function OfflinePatrolForm({
   storeName,
   patrolDate,
   quickFillSeed = 0,
+  focusItemTarget = null,
   onSnapshotChange
 }: OfflinePatrolFormProps) {
   const patrolConfig = usePatrolConfig()
   const showSpecialTab = isSpecialDishVisibleForStore(patrolConfig, storeId, storeName)
 
-  const [activeTab, setActiveTab] = useState<OfflinePatrolTab>('qsc')
-  const [qscCategory, setQscCategory] = useState<QscCategoryKey>('brand')
   const [keyword, setKeyword] = useState('')
-  const [entries, setEntries] = useState<Record<string, ItemEntryState>>({})
+  const [entries, setEntries] = useState<Record<string, ItemEntryState>>(
+    () => loadOfflinePatrolDraft(storeId, storeName, patrolDate) ?? {}
+  )
   const [cameraTarget, setCameraTarget] = useState<{
     itemId: string
     replaceIndex?: number
   } | null>(null)
+  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
+  const [highlightedReason, setHighlightedReason] = useState<'photo' | 'note'>('photo')
+  const draftKeyRef = useRef(`${storeId ?? ''}|${storeName}|${patrolDate}`)
+  const skipNextSaveRef = useRef(false)
 
+  /* 提交校验缺照片时自动清空搜索过滤、平滑滚到对应检查项并持续高亮直到补拍或设为不适用 */
   useEffect(() => {
-    if (!showSpecialTab && activeTab === 'special') {
-      setActiveTab('qsc')
+    if (!focusItemTarget?.id) return
+    const targetId = focusItemTarget.id
+    setKeyword('')
+    setHighlightedReason(focusItemTarget.reason ?? 'photo')
+    setHighlightedItemId(targetId)
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        document
+          .getElementById(`offline-patrol-item-${targetId}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 60)
     }
-  }, [showSpecialTab, activeTab])
+  }, [focusItemTarget])
 
-  const qscCategories = useMemo(
+  /* 切换门店或日期时读取对应草稿 */
+  useEffect(() => {
+    const nextKey = `${storeId ?? ''}|${storeName}|${patrolDate}`
+    if (draftKeyRef.current !== nextKey) {
+      draftKeyRef.current = nextKey
+      skipNextSaveRef.current = true
+      setEntries(loadOfflinePatrolDraft(storeId, storeName, patrolDate) ?? {})
+    }
+  }, [storeId, storeName, patrolDate])
+
+  /* 填写过程实时暂存，防止误退或刷新丢失 */
+  useEffect(() => {
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
+    const currKey = `${storeId ?? ''}|${storeName}|${patrolDate}`
+    if (draftKeyRef.current !== currKey) return
+    saveOfflinePatrolDraft(storeId, storeName, patrolDate, entries)
+  }, [storeId, storeName, patrolDate, entries])
+
+  const offlineMajors = useMemo<QscCategoryDef[]>(
     () =>
-      patrolConfig.offlineQscCategories.length > 0
-        ? patrolConfig.offlineQscCategories
-        : QSC_CATEGORIES,
-    [patrolConfig.offlineQscCategories]
+      patrolConfig.offlineMajorCategories?.length > 0
+        ? patrolConfig.offlineMajorCategories
+        : DEFAULT_OFFLINE_MAJOR_CATEGORIES,
+    [patrolConfig.offlineMajorCategories]
   )
 
-  useEffect(() => {
-    if (!qscCategories.some((c) => c.key === qscCategory) && qscCategories[0]) {
-      setQscCategory(qscCategories[0].key)
-    }
-  }, [qscCategories, qscCategory])
-
   const tabs = useMemo<Array<{ key: OfflinePatrolTab; label: string }>>(() => {
-    const base: Array<{ key: OfflinePatrolTab; label: string }> = [
-      { key: 'qsc', label: 'QSC管控' },
-      { key: 'storage', label: '储存规范' },
-      { key: 'food_safety', label: '食安管理' },
-      { key: 'redline', label: '企业红线' },
-      { key: 'ledger', label: '台账' },
-      { key: 'food_safety_risk', label: '食安风险' }
-    ]
+    const base = offlineMajors.map((m) => ({ key: m.key, label: m.label }))
     if (showSpecialTab) {
       base.push({ key: 'special', label: '专项重点' })
     }
     return base
-  }, [showSpecialTab])
+  }, [offlineMajors, showSpecialTab])
+
+  const qscCategories = patrolConfig.offlineQscCategories
 
   /* 统一汇总所有板块检查项（与巡店后台配置实时同步） */
   const allItems = useMemo<UnifiedCheckItem[]>(() => {
     const list: UnifiedCheckItem[] = []
     const catLabelMap = new Map(qscCategories.map((c) => [c.key, c.label]))
 
-    for (const item of patrolConfig.offlineQscItems) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
-      list.push({
-        id: item.id,
-        section: 'qsc',
-        sectionLabel: 'QSC管控',
-        subCategory: item.category,
-        subCategoryLabel: catLabelMap.get(item.category) ?? item.categoryLabel,
-        name: item.title,
-        standard: item.standard || item.title,
-        requirePhoto: Boolean(item.requirePhoto ?? item.needPhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 48
-      })
-    }
+    for (const major of offlineMajors) {
+      if (major.key === 'qsc') {
+        for (const item of patrolConfig.offlineQscItems) {
+          const scores =
+            item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
+          const isDirect = !item.category || item.category === DIRECT_SUB_CATEGORY
+          list.push({
+            id: item.id,
+            section: 'qsc',
+            sectionLabel: major.label,
+            subCategory:
+              qscCategories.length > 0
+                ? isDirect
+                  ? DIRECT_SUB_CATEGORY
+                  : item.category
+                : undefined,
+            subCategoryLabel:
+              qscCategories.length > 0 && !isDirect
+                ? (catLabelMap.get(item.category) ?? item.categoryLabel)
+                : undefined,
+            name: item.title,
+            standard: item.standard || item.title,
+            requirePhoto: Boolean(item.requirePhoto ?? item.needPhoto),
+            photoCount: item.photoCount ?? 1,
+            scoreOptions: scores,
+            allowNotApplicable: item.allowNotApplicable ?? true,
+            rectifyHours: item.rectifyHours ?? 48
+          })
+        }
+        continue
+      }
 
-    for (const item of patrolConfig.offlineStorage) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
-      list.push({
-        id: item.id,
-        section: 'storage',
-        sectionLabel: '储存规范',
-        name: item.group,
-        standard: item.title,
-        requirePhoto: Boolean(item.requirePhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 48
-      })
-    }
+      const rawList =
+        major.key === 'storage'
+          ? patrolConfig.offlineStorage
+          : major.key === 'food_safety'
+            ? patrolConfig.offlineFoodSafety
+            : major.key === 'redline'
+              ? patrolConfig.offlineRedline
+              : major.key === 'ledger'
+                ? patrolConfig.offlineLedger
+                : major.key === 'food_safety_risk'
+                  ? patrolConfig.offlineFoodSafetyRisk
+                  : (patrolConfig.offlineCustomChecklists?.[major.key] ?? [])
 
-    for (const item of patrolConfig.offlineFoodSafety) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
-      list.push({
-        id: item.id,
-        section: 'food_safety',
-        sectionLabel: '食安管理',
-        name: item.group,
-        standard: item.title,
-        requirePhoto: Boolean(item.requirePhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 48
-      })
-    }
+      const subCats = patrolConfig.offlineSubCategories?.[major.key] ?? []
+      const subLabelMap = new Map(subCats.map((c) => [c.key, c.label]))
+      const isRedline = major.key === 'redline'
+      const defaultScores = isRedline ? [0] : [1, 0]
+      const defaultHours = isRedline || major.key === 'food_safety_risk' ? 24 : 48
 
-    for (const item of patrolConfig.offlineRedline) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [0]
-      list.push({
-        id: item.id,
-        section: 'redline',
-        sectionLabel: '企业红线',
-        name: item.group,
-        standard: item.title,
-        requirePhoto: Boolean(item.requirePhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 24,
-        rectifyPhotoGuide: item.rectifyPhotoGuide
-      })
-    }
-
-    for (const item of patrolConfig.offlineLedger) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
-      list.push({
-        id: item.id,
-        section: 'ledger',
-        sectionLabel: '台账',
-        name: item.group,
-        standard: item.title,
-        requirePhoto: Boolean(item.requirePhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 48
-      })
-    }
-
-    for (const item of patrolConfig.offlineFoodSafetyRisk) {
-      const scores = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : [1, 0]
-      list.push({
-        id: item.id,
-        section: 'food_safety_risk',
-        sectionLabel: '食安风险',
-        name: item.group,
-        standard: item.title,
-        requirePhoto: Boolean(item.requirePhoto),
-        photoCount: item.photoCount ?? 1,
-        scoreOptions: scores,
-        allowNotApplicable: item.allowNotApplicable ?? true,
-        rectifyHours: item.rectifyHours ?? 24
-      })
+      for (const item of rawList) {
+        const scores =
+          item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : defaultScores
+        const resolvedSub =
+          subCats.length > 0 ? resolveItemSubCategory(item, subCats) : undefined
+        const isDirect = resolvedSub === DIRECT_SUB_CATEGORY
+        list.push({
+          id: item.id,
+          section: major.key,
+          sectionLabel: major.label,
+          subCategory: resolvedSub,
+          subCategoryLabel:
+            resolvedSub && !isDirect ? subLabelMap.get(resolvedSub) : undefined,
+          name: item.group,
+          standard: item.title,
+          requirePhoto: Boolean(item.requirePhoto),
+          photoCount: item.photoCount ?? 1,
+          scoreOptions: scores,
+          allowNotApplicable: item.allowNotApplicable ?? true,
+          rectifyHours: item.rectifyHours ?? defaultHours,
+          ...(isRedline && item.rectifyPhotoGuide
+            ? { rectifyPhotoGuide: item.rectifyPhotoGuide }
+            : {})
+        })
+      }
     }
 
     if (showSpecialTab) {
@@ -317,13 +338,15 @@ export function OfflinePatrolForm({
 
     return list
   }, [
+    offlineMajors,
     patrolConfig.offlineQscItems,
     patrolConfig.offlineStorage,
     patrolConfig.offlineFoodSafety,
     patrolConfig.offlineRedline,
     patrolConfig.offlineLedger,
     patrolConfig.offlineFoodSafetyRisk,
-    patrolConfig.offlineSpecialDishes,
+    patrolConfig.offlineCustomChecklists,
+    patrolConfig.offlineSubCategories,
     qscCategories,
     showSpecialTab
   ])
@@ -332,7 +355,7 @@ export function OfflinePatrolForm({
   useEffect(() => {
     if (!quickFillSeed) return
     const next: Record<string, ItemEntryState> = {}
-    let photoBudget = 0
+    const sharedDemoPhoto = makeDemoWatermarkPhoto(storeName, '现场核验')
     const issueSamples = [
       '现场核查发现台面边缘有轻微水渍，已通知当班店长现场清理复检。',
       '冷藏区个别物料效期标签字迹模糊，已现场更换新效期贴。',
@@ -343,25 +366,30 @@ export function OfflinePatrolForm({
     for (let i = 0; i < allItems.length; i++) {
       const item = allItems[i]!
       if (item.section === 'redline') {
+        const redlinePhotos = item.requirePhoto && sharedDemoPhoto ? [sharedDemoPhoto] : []
         next[item.id] = {
           selectedScore: 0,
           notApplicable: false,
           redlineViolated: false,
+          redlineResult: 'pass',
           note: '',
-          photos: []
+          photos: redlinePhotos
         }
         continue
       }
 
       const maxPos = defaultScoreOf(item.scoreOptions)
+      const isPurePassFail =
+        item.scoreOptions.length > 0 && item.scoreOptions.every((v) => v === 0)
       const isMockIssue = issueIdx < issueSamples.length && (i === 1 || i === 10 || i === 45)
       const isMockNA = i === 2 && item.allowNotApplicable
       const demoPhotos: string[] = []
-      if (item.requirePhoto && !isMockNA && (isMockIssue || photoBudget < 3)) {
-        const photo = makeDemoWatermarkPhoto(storeName, item.name)
+      if (item.requirePhoto && !isMockNA) {
+        const photo = isMockIssue
+          ? makeDemoWatermarkPhoto(storeName, item.name)
+          : sharedDemoPhoto
         if (photo) {
           demoPhotos.push(photo)
-          photoBudget += 1
         }
       }
 
@@ -370,6 +398,7 @@ export function OfflinePatrolForm({
           selectedScore: undefined,
           notApplicable: true,
           redlineViolated: false,
+          pureResult: undefined,
           note: '',
           photos: []
         }
@@ -378,6 +407,7 @@ export function OfflinePatrolForm({
           selectedScore: 0,
           notApplicable: false,
           redlineViolated: false,
+          pureResult: isPurePassFail ? 'fail' : undefined,
           note: issueSamples[issueIdx++]!,
           photos: demoPhotos
         }
@@ -386,6 +416,7 @@ export function OfflinePatrolForm({
           selectedScore: maxPos,
           notApplicable: false,
           redlineViolated: false,
+          pureResult: isPurePassFail ? 'pass' : undefined,
           note: '',
           photos: demoPhotos
         }
@@ -395,28 +426,25 @@ export function OfflinePatrolForm({
   }, [quickFillSeed, allItems, storeName])
 
   const getEntry = (item: UnifiedCheckItem): ItemEntryState => {
-    const existing = entries[item.id]
-    if (existing) return existing
-    return {
-      selectedScore: defaultScoreOf(item.scoreOptions),
-      notApplicable: false,
-      redlineViolated: false,
-      note: '',
-      photos: []
-    }
+    return entries[item.id] ?? EMPTY_ENTRY
   }
 
   const updateEntry = (item: UnifiedCheckItem, patch: Partial<ItemEntryState>) => {
     setEntries((prev) => {
-      const curr = prev[item.id] ?? {
-        selectedScore: defaultScoreOf(item.scoreOptions),
-        notApplicable: false,
-        redlineViolated: false,
-        note: '',
-        photos: []
-      }
+      const curr = prev[item.id] ?? EMPTY_ENTRY
       return { ...prev, [item.id]: { ...curr, ...patch } }
     })
+    if (highlightedItemId === item.id) {
+      if (patch.notApplicable) {
+        setHighlightedItemId(null)
+      } else if (
+        highlightedReason === 'note' &&
+        patch.note !== undefined &&
+        patch.note.trim().length >= 3
+      ) {
+        setHighlightedItemId(null)
+      }
+    }
   }
 
   const redlineViolationCount = useMemo(() => {
@@ -436,19 +464,16 @@ export function OfflinePatrolForm({
   useEffect(() => {
     let rawScore = 0
     let violatedRedlineCount = 0
+    let answeredCount = 0
     const issueLines: string[] = []
     const specialLines: string[] = []
     const allPhotos: string[] = []
+    const missingPhotoItems: Array<{ id: string; name: string }> = []
+    const missingNoteItems: Array<{ id: string; name: string }> = []
     const checklist: PatrolChecklistItem[] = []
 
     for (const item of allItems) {
-      const st = entries[item.id] ?? {
-        selectedScore: defaultScoreOf(item.scoreOptions),
-        notApplicable: false,
-        redlineViolated: false,
-        note: '',
-        photos: []
-      }
+      const st = entries[item.id] ?? EMPTY_ENTRY
       const maxPos = Math.max(0, ...item.scoreOptions.filter((v) => v > 0))
       const scoreVal = st.notApplicable ? 0 : (st.selectedScore ?? 0)
       if (item.section !== 'special' && item.section !== 'redline') {
@@ -457,7 +482,7 @@ export function OfflinePatrolForm({
       const isRedlineHit =
         item.section === 'redline' &&
         !st.notApplicable &&
-        (Boolean(st.redlineViolated) || scoreVal < 0)
+        (st.redlineResult === 'fail' || Boolean(st.redlineViolated) || scoreVal < 0)
       if (isRedlineHit) {
         violatedRedlineCount += 1
       }
@@ -467,13 +492,27 @@ export function OfflinePatrolForm({
         item.scoreOptions.length > 0 &&
         item.scoreOptions.every((v) => v === 0)
 
+      const isJudged =
+        item.section === 'redline'
+          ? st.redlineResult !== undefined
+          : isPurePassFail
+            ? st.pureResult !== undefined
+            : st.selectedScore !== undefined
+
+      if (!st.notApplicable && item.requirePhoto && isJudged && st.photos.length < 1) {
+        missingPhotoItems.push({ id: item.id, name: item.name })
+      }
+      if (isJudged || st.notApplicable || st.note.trim().length > 0 || st.photos.length > 0) {
+        answeredCount += 1
+      }
+
       const isFailed =
         isRedlineHit ||
         (!st.notApplicable &&
           item.section !== 'redline' &&
           (isPurePassFail
-            ? Boolean(st.pureFailed)
-            : (maxPos > 0 && scoreVal < maxPos) || scoreVal < 0))
+            ? st.pureResult === 'fail'
+            : st.selectedScore !== undefined && ((maxPos > 0 && scoreVal < maxPos) || scoreVal < 0)))
 
       if (isRedlineHit) {
         issueLines.push(
@@ -481,8 +520,13 @@ export function OfflinePatrolForm({
         )
       } else if (isFailed) {
         issueLines.push(
-          `[${item.sectionLabel}] ${item.name}（${scoreVal}分）${st.note.trim() ? `：${st.note.trim()}` : ''}`
+          isPurePassFail
+            ? `[${item.sectionLabel}] ${item.name}（错）${st.note.trim() ? `：${st.note.trim()}` : ''}`
+            : `[${item.sectionLabel}] ${item.name}（${scoreVal}分）${st.note.trim() ? `：${st.note.trim()}` : ''}`
         )
+      }
+      if (isFailed && st.note.trim().length < 3) {
+        missingNoteItems.push({ id: item.id, name: item.name })
       }
       if (item.section === 'special' && (st.note.trim() || st.photos.length > 0 || isFailed)) {
         specialLines.push(
@@ -504,7 +548,7 @@ export function OfflinePatrolForm({
         rectifyHours: item.rectifyHours,
         ...(item.rectifyPhotoGuide ? { rectifyPhotoGuide: item.rectifyPhotoGuide } : {}),
         scoreOptions: item.scoreOptions,
-        selectedScore: st.notApplicable ? undefined : scoreVal,
+        selectedScore: st.notApplicable || isPurePassFail ? undefined : st.selectedScore,
         allowNotApplicable: item.allowNotApplicable,
         notApplicable: st.notApplicable,
         photos: st.photos.length > 0 ? [...st.photos] : undefined
@@ -528,22 +572,112 @@ export function OfflinePatrolForm({
       summaryText,
       score: totalScore,
       checklist,
-      photos: allPhotos
+      photos: allPhotos,
+      missingPhotoItems,
+      missingNoteItems,
+      answeredCount
     })
   }, [allItems, entries, storeName, patrolDate, onSnapshotChange])
 
-  const visibleItems = useMemo(() => {
+  const groupedSections = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    return allItems.filter((item) => {
-      if (item.section !== activeTab) return false
-      if (activeTab === 'qsc' && item.subCategory !== qscCategory) return false
-      if (!q) return true
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.standard.toLowerCase().includes(q)
-      )
-    })
-  }, [allItems, activeTab, qscCategory, keyword])
+    const filtered = !q
+      ? allItems
+      : allItems.filter(
+          (item) =>
+            item.name.toLowerCase().includes(q) ||
+            item.standard.toLowerCase().includes(q) ||
+            item.sectionLabel.toLowerCase().includes(q) ||
+            (item.subCategoryLabel?.toLowerCase().includes(q) ?? false)
+        )
+
+    const out: Array<{
+      key: string
+      label: string
+      subGroups: Array<{
+        key: string
+        label: string
+        items: Array<UnifiedCheckItem & { globalIndex: number }>
+      }>
+    }> = []
+
+    let seq = 0
+    for (const major of tabs) {
+      const majorItems = filtered.filter((item) => item.section === major.key)
+      if (majorItems.length === 0) continue
+
+      const subDefs =
+        major.key === 'qsc'
+          ? qscCategories
+          : major.key === 'special'
+            ? []
+            : (patrolConfig.offlineSubCategories?.[major.key] ?? [])
+
+      const subGroups: Array<{
+        key: string
+        label: string
+        items: Array<UnifiedCheckItem & { globalIndex: number }>
+      }> = []
+
+      if (subDefs.length === 0) {
+        subGroups.push({
+          key: `${major.key}__all`,
+          label: '',
+          items: majorItems.map((it) => ({ ...it, globalIndex: ++seq }))
+        })
+      } else {
+        const directItems = majorItems.filter(
+          (it) => !it.subCategory || it.subCategory === DIRECT_SUB_CATEGORY
+        )
+        const namedGroups: Array<{ key: string; label: string; items: UnifiedCheckItem[] }> = []
+        const seenKeys = new Set<string>()
+        for (const sub of subDefs) {
+          const matched = majorItems.filter((it) => it.subCategory === sub.key)
+          if (matched.length > 0) {
+            namedGroups.push({ key: sub.key, label: sub.label, items: matched })
+            seenKeys.add(sub.key)
+          }
+        }
+        const extraMatched = majorItems.filter(
+          (it) =>
+            it.subCategory &&
+            it.subCategory !== DIRECT_SUB_CATEGORY &&
+            !seenKeys.has(it.subCategory)
+        )
+        for (const it of extraMatched) {
+          const fallbackLabel = it.subCategoryLabel || it.subCategory!
+          const existing = namedGroups.find((g) => g.key === it.subCategory)
+          if (existing) existing.items.push(it)
+          else namedGroups.push({ key: it.subCategory!, label: fallbackLabel, items: [it] })
+        }
+
+        if (namedGroups.length > 0 && directItems.length > 0) {
+          subGroups.push({
+            key: `${major.key}__direct`,
+            label: '通用',
+            items: directItems.map((it) => ({ ...it, globalIndex: ++seq }))
+          })
+        } else if (directItems.length > 0) {
+          subGroups.push({
+            key: `${major.key}__direct`,
+            label: '',
+            items: directItems.map((it) => ({ ...it, globalIndex: ++seq }))
+          })
+        }
+        for (const grp of namedGroups) {
+          subGroups.push({
+            key: grp.key,
+            label: grp.label,
+            items: grp.items.map((it) => ({ ...it, globalIndex: ++seq }))
+          })
+        }
+      }
+
+      out.push({ key: major.key, label: major.label, subGroups })
+    }
+
+    return out
+  }, [allItems, tabs, keyword, qscCategories, patrolConfig.offlineSubCategories])
 
   const handlePhotoCaptured = (dataUrl: string) => {
     if (!cameraTarget) return
@@ -561,95 +695,63 @@ export function OfflinePatrolForm({
       nextPhotos.push(dataUrl)
     }
     updateEntry(item, { photos: nextPhotos })
+    if (highlightedItemId === item.id) {
+      setHighlightedItemId(null)
+    }
   }
 
+  const sectionProgress = useMemo(() => {
+    const counts = new Map<string, { done: number; total: number }>()
+    let totalDone = 0
+    for (const item of allItems) {
+      const st = entries[item.id] ?? EMPTY_ENTRY
+      const answered = Boolean(
+        st.notApplicable ||
+          st.selectedScore !== undefined ||
+          st.pureResult !== undefined ||
+          st.redlineResult !== undefined
+      )
+      const cur = counts.get(item.section) ?? { done: 0, total: 0 }
+      cur.total += 1
+      if (answered) {
+        cur.done += 1
+        totalDone += 1
+      }
+      counts.set(item.section, cur)
+    }
+    return { counts, totalDone, total: allItems.length }
+  }, [allItems, entries])
+
   return (
-    <div className="space-y-3.5">
-      {/* 顶部 4 大板块分段导航（与巡店后台 100% 同源，命中指定下发门店时追加专项重点） */}
-      <div
-        role="tablist"
-        aria-label="线下巡检板块"
-        className={`grid gap-1 rounded-[15px] bg-[var(--ios-surface-2,var(--neutral-3))] p-1 ${
-          tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
-        }`}
-      >
-        {tabs.map((t) => {
-          const active = activeTab === t.key
-          return (
+    <div className="space-y-4">
+      {/* 紧凑搜索框 + 总进度 */}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Ico
+            name="search"
+            size={14}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ios-ink-3,var(--min-ink-3))]"
+          />
+          <input
+            type="text"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="搜索大类、子分类、检查项或标准…"
+            className="h-9.5 w-full rounded-[12px] bg-[var(--ios-surface,var(--surface))] pr-7 pl-8.5 text-[12.5px] text-[var(--ios-ink,var(--min-ink))] placeholder:text-[var(--ios-ink-3,var(--min-ink-3))] focus:outline-none focus:ring-2 focus:ring-[var(--primary,#4f46e5)]/25"
+          />
+          {keyword ? (
             <button
-              key={t.key}
               type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setActiveTab(t.key)
-                setKeyword('')
-              }}
-              className={`relative rounded-[11px] py-2 text-[12px] font-semibold transition-colors ${
-                active
-                  ? 'text-white'
-                  : 'text-[var(--ios-ink-2,var(--min-ink-2))]'
-              }`}
+              onClick={() => setKeyword('')}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[14px] text-[var(--ios-ink-3,var(--min-ink-3))]"
             >
-              {active ? (
-                <motion.span
-                  layoutId="mobile-offline-section-pill"
-                  transition={SPRING_PILL}
-                  className="absolute inset-0 rounded-[11px] bg-[var(--primary,#4f46e5)]"
-                />
-              ) : null}
-              <span className="relative z-10">{t.label}</span>
+              ×
             </button>
-          )
-        })}
-      </div>
-
-      {/* 子分类切换（与巡检后台配置的 QSC 二级分类实时同步） */}
-      {activeTab === 'qsc' ? (
-        <div className="flex flex-wrap gap-1.5">
-          {qscCategories.map((cat) => {
-            const active = qscCategory === cat.key
-            return (
-              <button
-                key={cat.key}
-                type="button"
-                onClick={() => setQscCategory(cat.key)}
-                className={`rounded-[12px] px-3 py-2 text-center text-[12px] font-semibold transition active:scale-95 ${
-                  active
-                    ? 'bg-[var(--primary,#4f46e5)]/14 text-[var(--primary,#4f46e5)]'
-                    : 'bg-[var(--ios-surface,var(--surface))] text-[var(--ios-ink-2,var(--min-ink-2))]'
-                }`}
-              >
-                {cat.label}
-              </button>
-            )
-          })}
+          ) : null}
         </div>
-      ) : null}
-
-      {/* 轻量搜索框 */}
-      <div className="relative">
-        <Ico
-          name="search"
-          size={14}
-          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--ios-ink-3,var(--min-ink-3))]"
-        />
-        <input
-          type="text"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder="搜索检查项或标准细则…"
-          className="h-9.5 w-full rounded-[13px] bg-[var(--ios-surface,var(--surface))] pr-8 pl-9 text-[12.5px] text-[var(--ios-ink,var(--min-ink))] placeholder:text-[var(--ios-ink-3,var(--min-ink-3))] focus:outline-none focus:ring-2 focus:ring-[var(--primary,#4f46e5)]/25"
-        />
-        {keyword ? (
-          <button
-            type="button"
-            onClick={() => setKeyword('')}
-            className="absolute top-1/2 right-3 -translate-y-1/2 text-[14px] text-[var(--ios-ink-3,var(--min-ink-3))]"
-          >
-            ×
-          </button>
-        ) : null}
+        <span className="shrink-0 whitespace-nowrap rounded-[10px] bg-[var(--ios-surface,var(--surface))] px-2.5 py-2 font-mono text-[11px] font-semibold tabular-nums text-[var(--ios-ink-2,var(--min-ink-2))]">
+          {sectionProgress.totalDone}/{sectionProgress.total}
+        </span>
       </div>
 
       {/* 触发企业红线时的总分归零告警条（仅真正触发违规时展示） */}
@@ -662,45 +764,106 @@ export function OfflinePatrolForm({
         </div>
       ) : null}
 
-      {/* 检查项卡片列表：检查项名称 + 评分按钮 + 默认淡色显示细则的输入框 + 现场水印拍照 */}
-      <div className="space-y-3">
-        {visibleItems.length === 0 ? (
-          <div className="ios-card rounded-[20px] py-10 text-center text-[12.5px] text-[var(--ios-ink-3,var(--min-ink-3))]">
+      {/* 从上往下顺序填写：大类标题 + 子分类标题 + 检查项卡片 */}
+      <div className="space-y-5">
+        {groupedSections.length === 0 ? (
+          <div className="ios-card rounded-[18px] py-10 text-center text-[12.5px] text-[var(--ios-ink-3,var(--min-ink-3))]">
             暂无匹配的检查项
           </div>
         ) : (
-          visibleItems.map((item, idx) => {
-            const st = getEntry(item)
+          groupedSections.map((sec) => {
+            const stat = sectionProgress.counts.get(sec.key) ?? { done: 0, total: 0 }
             return (
-              <div
-                key={item.id}
-                className="ios-card space-y-3 rounded-[20px] p-4"
-              >
-                {/* 第一行：序号 + 检查项名称 + 拍照进度 */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <span className="shrink-0 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--ios-ink-3,var(--min-ink-3))]">
-                      {String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <h4 className="text-[14.5px] leading-[1.45] font-bold text-[var(--ios-ink,var(--min-ink))]">
-                      {item.name}
-                    </h4>
-                  </div>
-                  {item.requirePhoto && !st.notApplicable ? (
-                    <span
-                      className={`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${
-                        st.photos.length >= item.photoCount
-                          ? 'text-emerald-500'
-                          : 'text-[var(--ios-ink-3,var(--min-ink-3))]'
-                      }`}
-                    >
-                      拍照 {st.photos.length}/{item.photoCount}
-                    </span>
-                  ) : null}
+              <section key={sec.key} className="space-y-3">
+                {/* 一级大类标题栏 */}
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--ios-border,var(--line-soft))] px-1 pb-2">
+                  <h3 className="text-[15.5px] font-bold tracking-tight text-[var(--ios-ink,var(--min-ink))]">
+                    {sec.label}
+                  </h3>
+                  <span className="shrink-0 rounded-full bg-[var(--ios-surface,var(--surface))] px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--ios-ink-2,var(--min-ink-2))]">
+                    {stat.done}/{stat.total}
+                  </span>
                 </div>
 
-                {/* 第二行：评分选择按钮（企业红线为 合规 / 违规归零 / 不适用；其余板块按后台分值配置） */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* 二级子分类分组 */}
+                <div className="space-y-3.5">
+                  {sec.subGroups.map((sub) => (
+                    <div key={sub.key} className="space-y-2.5">
+                      {sub.label ? (
+                        <div className="flex items-center justify-between gap-2 px-1 pt-0.5">
+                          <span className="text-[12.5px] font-semibold text-[var(--primary,#4f46e5)]">
+                            {sub.label}
+                          </span>
+                          <span className="font-mono text-[11px] tabular-nums text-[var(--ios-ink-3,var(--min-ink-3))]">
+                            {sub.items.length} 项
+                          </span>
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-2.5">
+                        {sub.items.map((item) => {
+                          const st = getEntry(item)
+                          const isPurePassFailItem =
+                            item.section !== 'redline' &&
+                            item.scoreOptions.length > 0 &&
+                            item.scoreOptions.every((v) => v === 0)
+                          const isJudged =
+                            item.section === 'redline'
+                              ? st.redlineResult !== undefined
+                              : isPurePassFailItem
+                                ? st.pureResult !== undefined
+                                : st.selectedScore !== undefined
+                          const photoSatisfied = st.photos.length >= 1
+                          const photoFull = st.photos.length >= item.photoCount
+                          const photoMissing =
+                            isJudged && !st.notApplicable && item.requirePhoto && st.photos.length < 1
+                          const maxPosItem = item.scoreOptions.length > 0 ? Math.max(...item.scoreOptions) : 0
+                          const isRedlineHitItem =
+                            item.section === 'redline' &&
+                            !st.notApplicable &&
+                            (st.redlineResult === 'fail' || Boolean(st.redlineViolated) || (st.selectedScore ?? 0) < 0)
+                          const isItemFailed =
+                            isRedlineHitItem ||
+                            (!st.notApplicable &&
+                              item.section !== 'redline' &&
+                              (isPurePassFailItem
+                                ? st.pureResult === 'fail'
+                                : st.selectedScore !== undefined &&
+                                  ((maxPosItem > 0 && st.selectedScore < maxPosItem) || st.selectedScore < 0)))
+                          const noteMissing = isItemFailed && st.note.trim().length < 3
+                          const isHighlighted = highlightedItemId === item.id
+                          return (
+                            <div
+                              key={item.id}
+                              id={`offline-patrol-item-${item.id}`}
+                              className={`ios-card space-y-2.5 rounded-[18px] p-3.5 transition-all duration-200 ${
+                                isHighlighted ? 'patrol-item-highlight' : ''
+                              }`}
+                            >
+                              {/* 第一行：满宽序号 + 检查项标题 */}
+                              <div className="flex items-start justify-between gap-2">
+                                <h4 className="min-w-0 flex-1 text-[14.5px] leading-[1.45] font-bold text-[var(--ios-ink,var(--min-ink))]">
+                                  <span className="mr-1.5 font-mono text-[12px] font-semibold tabular-nums text-[var(--ios-ink-3,var(--min-ink-3))]">
+                                    {String(item.globalIndex).padStart(2, '0')}
+                                  </span>
+                                  {item.name}
+                                </h4>
+                                {isHighlighted ? (
+                                  <span className="shrink-0 whitespace-nowrap rounded-full bg-rose-500 px-2 py-0.5 text-[10.5px] font-bold text-white">
+                                    {photoMissing ? '缺照片' : noteMissing ? '至少3字' : '待完善'}
+                                  </span>
+                                ) : null}
+                              </div>
+
+                {/* 第三行：独立检查标准说明 */}
+                {item.standard ? (
+                  <p className="whitespace-pre-line text-[12px] leading-[1.55] text-[var(--ios-ink-3,var(--min-ink-3))]">
+                    {item.standard}
+                  </p>
+                ) : null}
+
+                {/* 第四行：评分选择按钮（企业红线为 合规 / 违规归零 / 不适用；其余板块按后台分值配置） */}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   {item.section === 'redline' ? (
                     <>
                       <button
@@ -708,12 +871,13 @@ export function OfflinePatrolForm({
                         onClick={() =>
                           updateEntry(item, {
                             redlineViolated: false,
+                            redlineResult: 'pass',
                             notApplicable: false,
                             selectedScore: 0
                           })
                         }
-                        className={`min-h-[34px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
-                          !st.notApplicable && !st.redlineViolated
+                        className={`h-9 min-w-[58px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && st.redlineResult === 'pass'
                             ? 'bg-emerald-500 text-white'
                             : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
                         }`}
@@ -725,12 +889,13 @@ export function OfflinePatrolForm({
                         onClick={() =>
                           updateEntry(item, {
                             redlineViolated: true,
+                            redlineResult: 'fail',
                             notApplicable: false,
                             selectedScore: 0
                           })
                         }
-                        className={`min-h-[34px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
-                          !st.notApplicable && st.redlineViolated
+                        className={`h-9 min-w-[58px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && st.redlineResult === 'fail'
                             ? 'bg-rose-500 text-white'
                             : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
                         }`}
@@ -744,13 +909,13 @@ export function OfflinePatrolForm({
                         type="button"
                         onClick={() =>
                           updateEntry(item, {
-                            pureFailed: false,
+                            pureResult: 'pass',
                             notApplicable: false,
                             selectedScore: 0
                           })
                         }
-                        className={`min-h-[34px] min-w-[54px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
-                          !st.notApplicable && !st.pureFailed
+                        className={`h-9 min-w-[58px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && st.pureResult === 'pass'
                             ? 'bg-emerald-500 text-white'
                             : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
                         }`}
@@ -761,13 +926,13 @@ export function OfflinePatrolForm({
                         type="button"
                         onClick={() =>
                           updateEntry(item, {
-                            pureFailed: true,
+                            pureResult: 'fail',
                             notApplicable: false,
                             selectedScore: 0
                           })
                         }
-                        className={`min-h-[34px] min-w-[54px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
-                          !st.notApplicable && st.pureFailed
+                        className={`h-9 min-w-[58px] rounded-[11px] px-3.5 text-[12.5px] font-semibold transition active:scale-95 ${
+                          !st.notApplicable && st.pureResult === 'fail'
                             ? 'bg-rose-500 text-white'
                             : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
                         }`}
@@ -785,7 +950,7 @@ export function OfflinePatrolForm({
                           onClick={() =>
                             updateEntry(item, { selectedScore: val, notApplicable: false })
                           }
-                          className={`min-h-[34px] min-w-[54px] rounded-[11px] px-3 font-mono text-[12.5px] font-bold tabular-nums transition active:scale-95 ${
+                          className={`h-9 min-w-[58px] rounded-[11px] px-3 font-mono text-[12.5px] font-bold tabular-nums transition active:scale-95 ${
                             selected
                               ? selectedScoreBtnClass(val)
                               : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
@@ -803,10 +968,12 @@ export function OfflinePatrolForm({
                         updateEntry(item, {
                           notApplicable: true,
                           redlineViolated: false,
+                          redlineResult: undefined,
+                          pureResult: undefined,
                           selectedScore: undefined
                         })
                       }
-                      className={`min-h-[34px] rounded-[11px] px-3 text-[12.5px] font-semibold transition active:scale-95 ${
+                      className={`h-9 rounded-[11px] px-3 text-[12.5px] font-semibold transition active:scale-95 ${
                         st.notApplicable
                           ? 'bg-[var(--ios-ink,var(--min-ink))] text-[var(--ios-bg,var(--surface))]'
                           : 'bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]'
@@ -815,37 +982,64 @@ export function OfflinePatrolForm({
                       不适用
                     </button>
                   ) : null}
+                  {item.requirePhoto && !st.notApplicable ? (
+                    <button
+                      type="button"
+                      disabled={photoFull}
+                      onClick={() => {
+                        if (!photoFull) setCameraTarget({ itemId: item.id })
+                      }}
+                      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] px-3 font-mono text-[12px] font-semibold tabular-nums transition active:scale-95 ${
+                        photoSatisfied
+                          ? 'bg-emerald-500/14 text-emerald-600 dark:text-emerald-300'
+                          : photoMissing
+                            ? 'bg-rose-500/14 text-rose-600 dark:text-rose-300'
+                            : 'bg-[var(--primary,#4f46e5)]/12 text-[var(--primary,#4f46e5)]'
+                      } ${photoFull ? 'cursor-default opacity-90' : ''}`}
+                    >
+                      <Ico name="camera" size={13} />
+                      <span>
+                        {photoSatisfied ? '已拍' : photoMissing ? '必拍' : '拍照'} {st.photos.length}/{item.photoCount}
+                      </span>
+                    </button>
+                  ) : null}
                 </div>
 
-                {/* 第三行：检查标准/细则默认淡色显示在输入框中，编辑输入后自动替换 */}
+                {/* 第五行：紧凑现场备注输入（问题项必填至少 3 个字） */}
                 <textarea
-                  rows={Math.min(4, Math.max(2, Math.ceil(item.standard.length / 26)))}
+                  rows={2}
                   value={st.note}
                   onChange={(e) => updateEntry(item, { note: e.target.value })}
-                  placeholder={item.standard}
-                  className="w-full resize-none rounded-[12px] bg-[var(--ios-surface-2,var(--neutral-3))]/75 px-3 py-2.5 text-[13px] leading-[1.55] text-[var(--ios-ink,var(--min-ink))] placeholder:text-[var(--ios-ink-3,var(--min-ink-3))]/75 focus:outline-none focus:ring-2 focus:ring-[var(--primary,#4f46e5)]/30"
+                  placeholder={
+                    isItemFailed ? '请填写问题描述（至少 3 个字）…' : '补充说明（选填）…'
+                  }
+                  className={`w-full resize-none rounded-[12px] px-3 py-2 text-[12.5px] leading-[1.5] text-[var(--ios-ink,var(--min-ink))] placeholder:text-[var(--ios-ink-3,var(--min-ink-3))]/75 focus:outline-none focus:ring-2 ${
+                    isHighlighted && noteMissing
+                      ? 'bg-rose-500/[0.08] ring-1 ring-rose-500/60 focus:ring-rose-500/50'
+                      : 'bg-[var(--ios-surface-2,var(--neutral-3))]/75 focus:ring-[var(--primary,#4f46e5)]/30'
+                  }`}
                 />
 
-                {/* 第四行：强制现场水印拍照（选不适用时自动免拍，支持重拍修改与删除） */}
-                {item.requirePhoto && !st.notApplicable ? (
-                  <div className="grid grid-cols-3 gap-2">
+                {/* 第六行：仅在已有照片时展示紧凑 4 列缩略图 */}
+                {st.photos.length > 0 && !st.notApplicable ? (
+                  <div className="grid grid-cols-4 gap-2">
                     {st.photos.map((src, pIdx) => (
                       <div
                         key={pIdx}
-                        className="relative aspect-square overflow-hidden rounded-[13px] bg-[var(--ios-surface-2,var(--neutral-3))]"
+                        className="relative aspect-square overflow-hidden rounded-[11px] bg-[var(--ios-surface-2,var(--neutral-3))]"
                       >
                         <img
                           src={src}
                           alt={`${item.name} 照片 ${pIdx + 1}`}
                           className="h-full w-full object-cover"
                         />
-                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/60 px-1.5 py-1 text-[10.5px] font-semibold text-white">
+                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                           <button
                             type="button"
                             onClick={() =>
                               setCameraTarget({ itemId: item.id, replaceIndex: pIdx })
                             }
-                            className="px-1 active:opacity-70"
+                            className="px-0.5 active:opacity-70"
                           >
                             重拍
                           </button>
@@ -856,26 +1050,36 @@ export function OfflinePatrolForm({
                                 photos: st.photos.filter((_, i) => i !== pIdx)
                               })
                             }
-                            className="px-1 text-rose-300 active:opacity-70"
+                            className="px-0.5 text-rose-300 active:opacity-70"
                           >
                             删除
                           </button>
                         </div>
                       </div>
                     ))}
-                    {st.photos.length < item.photoCount ? (
+                    {item.requirePhoto && st.photos.length < item.photoCount ? (
                       <button
                         type="button"
                         onClick={() => setCameraTarget({ itemId: item.id })}
-                        className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[13px] border border-dashed border-[var(--ios-border,var(--neutral-7))] bg-[var(--ios-surface-2,var(--neutral-3))]/55 text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-95"
+                        aria-label={`补拍 ${item.name}`}
+                        className="flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[11px] bg-[var(--ios-surface-2,var(--neutral-3))]/80 text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-95"
                       >
-                        <Ico name="camera" size={20} />
-                        <span className="text-[11px] font-semibold">现场拍照</span>
+                        <span className="text-[18px] leading-none font-medium">+</span>
+                        <span className="font-mono text-[10px] font-semibold tabular-nums">
+                          {st.photos.length}/{item.photoCount}
+                        </span>
                       </button>
                     ) : null}
                   </div>
                 ) : null}
               </div>
+            )
+          })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )
           })
         )}

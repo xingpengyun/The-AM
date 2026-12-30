@@ -42,6 +42,7 @@ function titleFor(pathname: string): string {
   if (pathname === '/register') return '云阿蛮 · 注册'
   if (pathname === '/settings') return '云阿蛮 · 设置'
   if (pathname === '/settings/permissions') return '云阿蛮 · 人员权限'
+  if (pathname === '/settings/logs') return '云阿蛮 · 操作日志'
   const deptKey = pathname.match(/^\/dept\/([^/]+)/)?.[1]
   const dept = isDepartmentKey(deptKey) ? departmentByKey[deptKey] : null
   const stage = stageOfParam(pathname.match(/^\/dept\/[^/]+\/stage\/([^/]+)/)?.[1])

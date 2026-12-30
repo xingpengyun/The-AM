@@ -1,10 +1,13 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Ico from '@/components/Ico'
+import { WatermarkCameraModal } from '@/components/patrol/WatermarkCameraModal'
 import {
   formatDeadlineCountdown,
   getEffectiveRectifyStatus,
+  submitStoreItemRectify,
   submitStoreRectifyPhotos,
   usePatrolRectifyTasks,
+  type PatrolRectifyItemEntry,
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
 import {
@@ -93,24 +96,33 @@ export function buildRectifyTasksFromReports(
 
   const tasks: StoreRectifyTask[] = []
   for (const rep of scoped.slice(0, 30)) {
-    const failedItems = (rep.checklist ?? [])
-      .filter((item) => !item.passed && !item.notApplicable)
-      .map((item) => (item.note ? `${item.title}（${item.note}）` : item.title))
-    const issueLines = [
-      ...(rep.issues
-        ? rep.issues
-            .split(/[\n；;]+/)
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : []),
-      ...failedItems
-    ]
+    const failedList = (rep.checklist ?? []).filter((item) => !item.passed && !item.notApplicable)
+    const failedItems = failedList.map((item) => {
+      const hourTag =
+        typeof item.rectifyHours === 'number'
+          ? item.rectifyHours <= 0
+            ? ' · 立即整改'
+            : ` · 限${item.rectifyHours}h`
+          : ''
+      const base = item.note ? `${item.title}（${item.note}）` : item.title
+      return `${base}${hourTag}`
+    })
+    const issueLines =
+      failedItems.length > 0
+        ? failedItems
+        : rep.issues
+          ? rep.issues
+              .split(/[\n；;]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : []
     const needsRectify = issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85)
     if (!needsRectify) continue
     const catMeta = PATROL_CATEGORY_BY_KEY[rep.category]
-    const minHours = (rep.checklist ?? [])
-      .filter((c) => !c.passed && !c.notApplicable && typeof c.rectifyHours === 'number')
-      .reduce((min, c) => Math.min(min, c.rectifyHours!), 48)
+    const hoursList = failedList
+      .map((c) => c.rectifyHours)
+      .filter((h): h is number => typeof h === 'number' && Number.isFinite(h) && h >= 0)
+    const minHours = hoursList.length > 0 ? Math.min(...hoursList) : 48
     tasks.push({
       id: `patrol-${rep.id}`,
       reportId: rep.id,
@@ -123,7 +135,7 @@ export function buildRectifyTasksFromReports(
       summary: rep.summary || '督导已完成本次巡检，请按要求落实整改并上传凭证。',
       issues: issueLines,
       opportunities: rep.opportunities || undefined,
-      deadline: `${minHours} 小时内`,
+      deadline: minHours <= 0 ? '立即整改' : `${minHours} 小时内`,
       report: rep
     })
   }
@@ -157,9 +169,18 @@ export default function MobileStoreRectifyView({
   )
 
   const [selectedId, setSelectedId] = useState<string | null>(initialTaskId ?? null)
-  const [note, setNote] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
+  const [itemDrafts, setItemDrafts] = useState<Record<string, { note: string; photos: string[] }>>({})
+  const [cameraTargetItemId, setCameraTargetItemId] = useState<string | null>(null)
+  const [uploadTargetItemId, setUploadTargetItemId] = useState<string | null>(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const workflowTasks = usePatrolRectifyTasks()
+  const workflowByReportId = useMemo(
+    () => new Map<string, PatrolRectifyTask>(workflowTasks.map((t) => [t.reportId, t])),
+    [workflowTasks]
+  )
 
   const selected = useMemo(
     () => tasks.find((t) => t.id === selectedId) ?? null,
@@ -168,13 +189,44 @@ export default function MobileStoreRectifyView({
 
   function openTask(task: StoreRectifyTask): void {
     const existing = rectifyMap[task.id]
+    const wf = workflowByReportId.get(task.reportId)
     setSelectedId(task.id)
-    setNote(existing?.note ?? '')
-    setPhotos(existing?.photos ?? [])
+    setPhotos(existing?.photos ?? wf?.storePhotos ?? [])
+    const nextDrafts: Record<string, { note: string; photos: string[] }> = {}
+    for (const entry of wf?.itemRectifications ?? []) {
+      nextDrafts[entry.itemId] = {
+        note: entry.storeNote ?? '',
+        photos: entry.storePhotos ? [...entry.storePhotos] : []
+      }
+    }
+    setItemDrafts(nextDrafts)
   }
 
   function handlePickPhotos(files: FileList | null): void {
     if (!files || files.length === 0) return
+    const targetItem = uploadTargetItemId
+    if (targetItem) {
+      const curLen = itemDrafts[targetItem]?.photos.length ?? 0
+      const list = Array.from(files).slice(0, Math.max(0, 4 - curLen))
+      for (const file of list) {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setItemDrafts((prev) => {
+              const cur = prev[targetItem] ?? { note: '', photos: [] }
+              if (cur.photos.length >= 4) return prev
+              return {
+                ...prev,
+                [targetItem]: { ...cur, photos: [...cur.photos, reader.result as string] }
+              }
+            })
+          }
+        }
+        reader.readAsDataURL(file)
+      }
+      setUploadTargetItemId(null)
+      return
+    }
     const list = Array.from(files).slice(0, Math.max(0, 4 - photos.length))
     for (const file of list) {
       const reader = new FileReader()
@@ -187,36 +239,42 @@ export default function MobileStoreRectifyView({
     }
   }
 
+  function handleSubmitItem(itemId: string, itemTitle: string): void {
+    if (!selected?.report) return
+    const draft = itemDrafts[itemId] ?? { note: '', photos: [] }
+    if (draft.photos.length === 0) {
+      toast(`请先为「${itemTitle}」拍摄或上传整改照片`, 'warning')
+      return
+    }
+    submitStoreItemRectify(
+      selected.reportId,
+      itemId,
+      { photos: draft.photos, note: '', submittedBy: operatorName },
+      selected.report
+    )
+    toast(`「${itemTitle}」整改已提交`, 'success')
+  }
+
   function handleSubmitRectify(): void {
     if (!selected) return
     if (photos.length === 0) {
       toast('请至少上传 1 张整改照片凭证', 'warning')
       return
     }
-    if (!note.trim()) {
-      toast('请填写整改落实说明', 'error')
-      return
-    }
     saveRectifySubmission({
       taskId: selected.id,
-      note: note.trim(),
+      note: '',
       photos,
       submittedBy: operatorName,
       submittedAt: formatNow()
     })
     submitStoreRectifyPhotos(
       selected.reportId,
-      { photos, note: note.trim(), submittedBy: operatorName },
+      { photos, note: '', submittedBy: operatorName },
       selected.report
     )
     toast('整改照片已回传，等待督导确认', 'success')
   }
-
-  const workflowTasks = usePatrolRectifyTasks()
-  const workflowByReportId = useMemo(
-    () => new Map<string, PatrolRectifyTask>(workflowTasks.map((t) => [t.reportId, t])),
-    [workflowTasks]
-  )
 
   if (selected) {
     const submitted = rectifyMap[selected.id]
@@ -269,118 +327,246 @@ export default function MobileStoreRectifyView({
             </p>
           </div>
 
-          {selected.issues.length > 0 ? (
-            <div className="space-y-2 rounded-2xl bg-[#FFF1F2] p-3.5 dark:bg-[#E11D48]/12">
-              <span className="text-[12px] font-bold text-[#BE123C] dark:text-[#FDA4AF]">
-                待整改扣分项
-              </span>
-              <ol className="list-decimal space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-[#24252C] dark:text-white/90">
-                {selected.issues.map((issue, idx) => (
-                  <li key={`${selected.id}-iss-${idx}`}>{issue}</li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              handlePickPhotos(e.target.files)
+              e.target.value = ''
+            }}
+          />
 
           {(() => {
-            const guides =
-              wf?.photoGuides && wf.photoGuides.length > 0
-                ? wf.photoGuides
-                : (selected.report?.checklist ?? [])
-                    .filter(
-                      (c) =>
-                        !c.notApplicable &&
-                        !c.passed &&
-                        typeof c.rectifyPhotoGuide === 'string' &&
-                        c.rectifyPhotoGuide.trim()
+            const checklistFailed = (selected.report?.checklist ?? []).filter(
+              (c) =>
+                !c.notApplicable &&
+                (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+            )
+            if (checklistFailed.length > 0) {
+              const entryByItemId = new Map<string, PatrolRectifyItemEntry>(
+                (wf?.itemRectifications ?? []).map((e) => [e.itemId, e])
+              )
+              return (
+                <div className="space-y-3">
+                  {checklistFailed.map((item, idx) => {
+                    const entry = entryByItemId.get(item.id)
+                    const itemStatus = entry?.status ?? 'pending'
+                    const hours = typeof item.rectifyHours === 'number' ? item.rectifyHours : 48
+                    const cd = entry?.deadlineAt ? formatDeadlineCountdown(entry.deadlineAt) : null
+                    const pillCls =
+                      itemStatus === 'approved'
+                        ? 'bg-[#E5F7F0] text-[#059669] dark:bg-[#10B981]/20 dark:text-[#6EE7B7]'
+                        : itemStatus === 'submitted'
+                          ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-[#637BFF]/20 dark:text-[#9BB0FF]'
+                          : itemStatus === 'rejected'
+                            ? 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
+                            : 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#F59E0B]/20 dark:text-[#FCD34D]'
+                    const pillText =
+                      itemStatus === 'approved'
+                        ? '已整改完成'
+                        : itemStatus === 'submitted'
+                          ? '待督导确认'
+                          : itemStatus === 'rejected'
+                            ? '已退回重改'
+                            : cd
+                              ? `${hours <= 0 ? '立即' : `限${hours}h`} · ${cd.label}`
+                              : hours <= 0
+                                ? '立即整改'
+                                : `限 ${hours} 小时内`
+                    const draft = itemDrafts[item.id] ?? { note: '', photos: [] }
+                    return (
+                      <div
+                        key={item.id}
+                        className="space-y-2.5 rounded-2xl bg-[#F5F4FA] p-3.5 dark:bg-white/[0.05]"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="text-[11px] font-semibold text-[#6E6A7C] dark:text-white/55">
+                            {String(idx + 1).padStart(2, '0')} · {item.group}
+                          </span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums ${pillCls}`}>
+                            {pillText}
+                          </span>
+                        </div>
+                        <p className="text-[13.5px] font-semibold text-[#24252C] dark:text-white">
+                          {item.title}
+                        </p>
+                        {item.note ? (
+                          <p className="text-[12px] text-[#E11D48] dark:text-[#FDA4AF]">
+                            巡检问题：{item.note}
+                          </p>
+                        ) : null}
+                        {item.rectifyPhotoGuide?.trim() ? (
+                          <p className="rounded-xl bg-[#EEF2FF] px-2.5 py-1.5 text-[11.5px] text-[#4F46E5] dark:bg-[#637BFF]/14 dark:text-[#A5B4FC]">
+                            拍照指引：{item.rectifyPhotoGuide.trim()}
+                          </p>
+                        ) : null}
+                        {itemStatus === 'rejected' && entry?.reviewNote ? (
+                          <p className="rounded-xl bg-[#FFE4E6] px-2.5 py-1.5 text-[11.5px] text-[#BE123C] dark:bg-[#E11D48]/18 dark:text-[#FDA4AF]">
+                            督导退回：{entry.reviewNote}
+                          </p>
+                        ) : null}
+                        {itemStatus === 'approved' ? (
+                          <div className="space-y-1.5 rounded-xl bg-[#E5F7F0] p-2.5 text-[12px] text-[#059669] dark:bg-[#10B981]/15 dark:text-[#6EE7B7]">
+                            <div className="font-semibold">
+                              已由 {entry?.reviewedBy ?? '督导'} 确认通过
+                            </div>
+                            {entry?.storeNote ? <p>{entry.storeNote}</p> : null}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-[#6E6A7C] dark:text-white/55">
+                                整改照片（{draft.photos.length}/4）
+                              </span>
+                              {draft.photos.length < 4 ? (
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCameraTargetItemId(item.id)
+                                      setCameraOpen(true)
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full bg-[#5F33E1]/12 px-2.5 py-1 text-[11px] font-semibold text-[#5F33E1] dark:text-[#C4B5FD]"
+                                  >
+                                    <Ico name="camera" size={11} />
+                                    <span>现场拍照</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUploadTargetItemId(item.id)
+                                      fileInputRef.current?.click()
+                                    }}
+                                    className="text-[11px] font-semibold text-[#5F33E1] dark:text-[#C4B5FD]"
+                                  >
+                                    + 相册上传
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                            {draft.photos.length > 0 ? (
+                              <div className="grid grid-cols-4 gap-1.5">
+                                {draft.photos.map((src, pIdx) => (
+                                  <div key={pIdx} className="relative aspect-square overflow-hidden rounded-lg">
+                                    <img src={src} alt={`整改图 ${pIdx + 1}`} className="h-full w-full object-cover" />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setItemDrafts((prev) => ({
+                                          ...prev,
+                                          [item.id]: {
+                                            note: prev[item.id]?.note ?? '',
+                                            photos: (prev[item.id]?.photos ?? []).filter(
+                                              (_, i) => i !== pIdx
+                                            )
+                                          }
+                                        }))
+                                      }
+                                      aria-label="删除照片"
+                                      className="absolute right-1 top-1 grid h-4.5 w-4.5 place-items-center rounded-full bg-black/60 text-[10px] text-white"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => handleSubmitItem(item.id, item.title)}
+                              className="w-full rounded-[12px] bg-[#5F33E1] py-2 text-[12.5px] font-bold text-white transition active:scale-[0.985]"
+                            >
+                              {itemStatus === 'submitted' ? '更新本项整改' : '提交本项整改'}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     )
-                    .map((c) => ({ title: c.title, guide: c.rectifyPhotoGuide!.trim() }))
-            if (guides.length === 0) return null
+                  })}
+                </div>
+              )
+            }
+
             return (
-              <div className="space-y-2 rounded-2xl bg-[#EEF2FF] p-3.5 dark:bg-[#637BFF]/14">
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#4F46E5] dark:text-[#A5B4FC]">
-                  <Ico name="camera" size={13} />
-                  <span>整改拍照指引</span>
-                </span>
-                <ul className="space-y-1.5 text-[12px] leading-relaxed text-[#24252C] dark:text-white/90">
-                  {guides.map((g, idx) => (
-                    <li key={`${selected.id}-guide-${idx}`}>
-                      <span className="font-semibold">{g.title}：</span>
-                      <span>{g.guide}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <>
+                {selected.issues.length > 0 ? (
+                  <div className="space-y-2 rounded-2xl bg-[#FFF1F2] p-3.5 dark:bg-[#E11D48]/12">
+                    <span className="text-[12px] font-bold text-[#BE123C] dark:text-[#FDA4AF]">
+                      待整改扣分项
+                    </span>
+                    <ol className="list-decimal space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-[#24252C] dark:text-white/90">
+                      {selected.issues.map((issue, idx) => (
+                        <li key={`${selected.id}-iss-${idx}`}>{issue}</li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : null}
+
+                <div className="space-y-2 pt-1">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-[#24252C] dark:text-white">
+                        整改凭证照片（{photos.length}/4）
+                      </span>
+                      {photos.length < 4 ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCameraTargetItemId(null)
+                              setCameraOpen(true)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#5F33E1]/12 px-2.5 py-1 text-[11.5px] font-semibold text-[#5F33E1] dark:text-[#C4B5FD]"
+                          >
+                            <Ico name="camera" size={12} />
+                            <span>现场拍照</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadTargetItemId(null)
+                              fileInputRef.current?.click()
+                            }}
+                            className="text-[11.5px] font-semibold text-[#5F33E1] dark:text-[#C4B5FD]"
+                          >
+                            + 相册上传
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                    {photos.length > 0 ? (
+                      <div className="grid grid-cols-4 gap-2">
+                        {photos.map((src, idx) => (
+                          <div key={idx} className="relative aspect-square overflow-hidden rounded-xl">
+                            <img src={src} alt={`整改图 ${idx + 1}`} className="h-full w-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                              className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-[11px] text-white"
+                              aria-label="删除照片"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSubmitRectify}
+                  className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.45)] transition active:scale-[0.985]"
+                >
+                  {submitted ? '更新整改提交' : '提交整改完成'}
+                </button>
+              </>
             )
           })()}
-
-          <div className="space-y-2 pt-1">
-            <label className="block space-y-1.5">
-              <span className="text-[12px] font-semibold text-[#24252C] dark:text-white">
-                整改落实说明
-              </span>
-              <textarea
-                rows={3}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="填写各项扣分问题的整改措施与完成情况..."
-                className="w-full resize-none rounded-2xl bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#24252C] outline-none focus:ring-2 focus:ring-[#5F33E1]/30 dark:bg-white/[0.06] dark:text-white"
-              />
-            </label>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold text-[#24252C] dark:text-white">
-                  整改凭证照片（{photos.length}/4）
-                </span>
-                {photos.length < 4 ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="text-[11.5px] font-semibold text-[#5F33E1] dark:text-[#C4B5FD]"
-                  >
-                    + 上传照片
-                  </button>
-                ) : null}
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  handlePickPhotos(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-              {photos.length > 0 ? (
-                <div className="grid grid-cols-4 gap-2">
-                  {photos.map((src, idx) => (
-                    <div key={idx} className="relative aspect-square overflow-hidden rounded-xl">
-                      <img src={src} alt={`整改图 ${idx + 1}`} className="h-full w-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                        className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-[11px] text-white"
-                        aria-label="删除照片"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSubmitRectify}
-            className="w-full rounded-[14px] bg-[#5F33E1] py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-8px_rgba(95,51,225,0.45)] transition active:scale-[0.985]"
-          >
-            {submitted ? '更新整改提交' : '提交整改完成'}
-          </button>
 
           {submitted ? (
             <p className="text-center text-[11px] text-[#6E6A7C] dark:text-white/50">
@@ -388,6 +574,32 @@ export default function MobileStoreRectifyView({
             </p>
           ) : null}
         </div>
+
+        <WatermarkCameraModal
+          open={cameraOpen}
+          brandName="云阿蛮"
+          storeName={selected.storeName}
+          onCapture={(dataUrl) => {
+            if (cameraTargetItemId) {
+              setItemDrafts((prev) => {
+                const cur = prev[cameraTargetItemId] ?? { note: '', photos: [] }
+                if (cur.photos.length >= 4) return prev
+                return {
+                  ...prev,
+                  [cameraTargetItemId]: { ...cur, photos: [...cur.photos, dataUrl] }
+                }
+              })
+            } else {
+              setPhotos((prev) => (prev.length >= 4 ? prev : [...prev, dataUrl]))
+            }
+            setCameraOpen(false)
+            setCameraTargetItemId(null)
+          }}
+          onClose={() => {
+            setCameraOpen(false)
+            setCameraTargetItemId(null)
+          }}
+        />
       </div>
     )
   }
@@ -421,6 +633,27 @@ export default function MobileStoreRectifyView({
         <div className="space-y-3">
           {tasks.map((task) => {
             const sub = rectifyMap[task.id]
+            const wf = workflowByReportId.get(task.reportId)
+            const eff = wf ? getEffectiveRectifyStatus(wf) : sub ? 'submitted' : 'pending'
+            const cd = wf ? formatDeadlineCountdown(wf.deadlineAt) : null
+            const badgeText =
+              eff === 'approved'
+                ? '已整改完成'
+                : eff === 'submitted'
+                  ? '待督导确认'
+                  : eff === 'overdue_pending_audit' || eff === 'escalated_special'
+                    ? (cd?.label ?? '已超期')
+                    : cd
+                      ? cd.label
+                      : `限 ${task.deadline}`
+            const badgeCls =
+              eff === 'approved'
+                ? 'bg-[#E5F7F0] text-[#059669] dark:bg-[#10B981]/20 dark:text-[#6EE7B7]'
+                : eff === 'submitted'
+                  ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-[#637BFF]/20 dark:text-[#9BB0FF]'
+                  : eff === 'overdue_pending_audit' || eff === 'escalated_special'
+                    ? 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
+                    : 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#F59E0B]/20 dark:text-[#FCD34D]'
             return (
               <button
                 key={task.id}
@@ -429,14 +662,8 @@ export default function MobileStoreRectifyView({
                 className="w-full space-y-2 rounded-[18px] bg-white p-4 text-left shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] transition-transform active:scale-[0.985] dark:bg-[#1A1A1D]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                      sub
-                        ? 'bg-[#E5F7F0] text-[#059669] dark:bg-[#10B981]/20 dark:text-[#6EE7B7]'
-                        : 'bg-[#FFE4E6] text-[#E11D48] dark:bg-[#E11D48]/20 dark:text-[#FDA4AF]'
-                    }`}
-                  >
-                    {sub ? '已提交整改' : '待整改'}
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${badgeCls}`}>
+                    {badgeText}
                   </span>
                   <span className="text-[10.5px] tabular-nums text-[#6E6A7C] dark:text-white/45">
                     {task.timeLabel}

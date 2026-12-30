@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 
@@ -200,7 +200,6 @@ export function BudgetDonut({
   const lift = useRef<Spring[]>(cats.map(() => ({ x: 0, v: 0, to: 0 })))
   const hov = useRef<Spring[]>(cats.map(() => ({ x: 0, v: 0, to: 0 })))
   const drop = useRef<Spring[]>(cats.map(() => ({ x: 1, v: 0, to: 1 })))
-  const uid = useId()
   const [view, setView] = useState<View>('3D')
   const solid = view === '3D'
   const tip = useRef<Spring>({ x: solid ? 1 : 0, v: 0, to: solid ? 1 : 0 })
@@ -443,13 +442,7 @@ export function BudgetDonut({
               className="bdg-seg-opt"
               onClick={() => setView(x)}
             >
-              {view === x && (
-                <motion.span
-                  layoutId={`${uid}-thumb`}
-                  className="bdg-seg-thumb"
-                  transition={{ type: 'spring', stiffness: 380, damping: 39 }}
-                />
-              )}
+              {view === x && <span aria-hidden="true" className="bdg-seg-thumb" />}
               <span className="bdg-seg-text">{x}</span>
             </button>
           ))}
@@ -461,7 +454,11 @@ export function BudgetDonut({
         onPointerLeave={() => point(null)}
         onClick={() => sel !== null && pick(null)}
       >
-        <svg viewBox={`0 0 ${PLOT} ${H}`} className="mx-auto block w-full max-w-[232px]" aria-hidden>
+        <svg
+          viewBox={`0 0 ${PLOT} ${H}`}
+          className={compact ? 'mx-auto block w-full max-w-[144px]' : 'mx-auto block w-full max-w-[232px]'}
+          aria-hidden
+        >
           {walls.map(({ i, k, d }) => (
             <path key={`w${i}${k}`} className="bdg-wall" d={d} {...sliceProps(i)} />
           ))}

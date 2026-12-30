@@ -9,7 +9,7 @@ import {
   type PhotoScoreFields
 } from '@/components/patrol/ItemPhotoScoreControls'
 import type { QscCategoryDef } from '@/data/offline-qsc-items'
-import type { PatrolTemplateItem } from '@/data/patrol-config'
+import { DIRECT_SUB_CATEGORY, type PatrolTemplateItem } from '@/data/patrol-config'
 import { toast } from '@/lib/toast'
 
 export function resolveItemSubCategory(
@@ -17,6 +17,7 @@ export function resolveItemSubCategory(
   subCategories: QscCategoryDef[]
 ): string {
   if (subCategories.length === 0) return ''
+  if (item.subCategory === DIRECT_SUB_CATEGORY) return DIRECT_SUB_CATEGORY
   if (item.subCategory && subCategories.some((c) => c.key === item.subCategory)) {
     return item.subCategory
   }
@@ -41,6 +42,8 @@ export interface SelfCheckConfigEditorProps {
   enableRectifyPhotoGuide?: boolean
   /** 仅保留纯对/错判定（门店自检/周清：隐藏分值与整改时效） */
   simplePassFailOnly?: boolean
+  /** 允许删除当前分类下的最后一项（例如存在其他一级分类时） */
+  allowDeleteLast?: boolean
   onChange: (next: PatrolTemplateItem[]) => void
   onCommitSave: () => void
 }
@@ -53,6 +56,7 @@ export function SelfCheckConfigEditor({
   activeSubCategoryLabel,
   enableRectifyPhotoGuide = false,
   simplePassFailOnly = false,
+  allowDeleteLast = false,
   onChange,
   onCommitSave
 }: SelfCheckConfigEditorProps) {
@@ -122,11 +126,11 @@ export function SelfCheckConfigEditor({
     const group = newGroup.trim() || (activeSubCategoryLabel ?? '')
     const title = newTitle.trim()
     if (!group) {
-      toast('请输入检查分组', 'warning')
+      toast(simplePassFailOnly ? '请输入检查项' : '请输入检查分组', 'warning')
       return
     }
     if (!title) {
-      toast('请输入核查标准内容', 'warning')
+      toast(simplePassFailOnly ? '请输入检查标准/细则' : '请输入核查标准内容', 'warning')
       return
     }
     const created: PatrolTemplateItem = {
@@ -135,12 +139,11 @@ export function SelfCheckConfigEditor({
       title,
       requirePhoto: Boolean(newPhotoScore.requirePhoto),
       photoCount: newPhotoScore.requirePhoto ? (newPhotoScore.photoCount ?? 1) : 1,
-      scoreOptions: simplePassFailOnly
-        ? [0, 0]
-        : newPhotoScore.scoreOptions && newPhotoScore.scoreOptions.length > 0
+      scoreOptions:
+        newPhotoScore.scoreOptions && newPhotoScore.scoreOptions.length > 0
           ? [...newPhotoScore.scoreOptions]
-          : undefined,
-      scoreMode: simplePassFailOnly ? 'pass_fail' : newPhotoScore.scoreMode,
+          : [0, 0],
+      scoreMode: newPhotoScore.scoreMode ?? 'pass_fail',
       allowNotApplicable: Boolean(newPhotoScore.allowNotApplicable),
       ...(simplePassFailOnly ? {} : { rectifyHours: newPhotoScore.rectifyHours ?? 48 }),
       ...(activeSubCategory ? { subCategory: activeSubCategory } : {})
@@ -160,16 +163,21 @@ export function SelfCheckConfigEditor({
         }`}
       >
         <span>#</span>
-        <span>检查分组</span>
-        <span>核查标准内容</span>
+        <span>{simplePassFailOnly ? '检查项' : '检查分组'}</span>
+        <span>{simplePassFailOnly ? '检查标准/细则' : '核查标准内容'}</span>
         <span>拍照要求</span>
-        <span>{simplePassFailOnly ? '判定方式' : '打分按钮'}</span>
+        <span>判定 / 分值</span>
         {!simplePassFailOnly ? <span>整改时效</span> : null}
         <span className="text-right">操作</span>
       </div>
 
       {/* 列表项 */}
       <div className="divide-y divide-[var(--line-soft)]">
+        {visibleEntries.length === 0 ? (
+          <div className="py-8 text-center text-[12.5px] text-[var(--min-ink-3)]">
+            暂无检查项，可在下方直接添加
+          </div>
+        ) : null}
         {visibleEntries.map(({ item, rawIdx }, idx) => {
           const isEditing = editingId === item.id
           const needPhoto = Boolean(item.requirePhoto)
@@ -181,26 +189,26 @@ export function SelfCheckConfigEditor({
                 key={item.id}
                 className="my-3 rounded-[14px] bg-[var(--surface)] p-4 shadow-[0_10px_28px_-6px_rgba(15,23,42,0.11),0_2px_8px_-2px_rgba(15,23,42,0.06)] dark:bg-[#1f1f27] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
               >
-                <div className="grid items-center gap-2.5 sm:grid-cols-[28px_148px_minmax(0,1fr)_auto]">
-                  <span className="inline-flex h-6 w-7 items-center justify-center rounded-[7px] bg-[var(--primary)]/10 font-mono text-[11px] font-bold tabular-nums text-[var(--primary)]">
+                <div className="grid items-start gap-2.5 sm:grid-cols-[28px_148px_minmax(0,1fr)_auto]">
+                  <span className="mt-1.5 inline-flex h-6 w-7 items-center justify-center rounded-[7px] bg-[var(--primary)]/10 font-mono text-[11px] font-bold tabular-nums text-[var(--primary)]">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <input
                     type="text"
                     value={item.group}
-                    aria-label="检查分组"
+                    aria-label={simplePassFailOnly ? '检查项' : '检查分组'}
                     onChange={(e) => updateItem(rawIdx, { group: e.target.value })}
-                    placeholder="检查分组"
+                    placeholder={simplePassFailOnly ? '检查项' : '检查分组'}
                     className="h-9 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none dark:bg-[#1f1f23]"
                   />
-                  <input
-                    type="text"
+                  <textarea
+                    rows={Math.min(8, Math.max(2, item.title.split('\n').length))}
                     autoFocus
                     value={item.title}
-                    aria-label="核查标准内容"
+                    aria-label={simplePassFailOnly ? '检查标准/细则' : '核查标准内容'}
                     onChange={(e) => updateItem(rawIdx, { title: e.target.value })}
-                    placeholder="核查标准内容"
-                    className="h-9 min-w-0 rounded-[9px] border border-[var(--primary)]/60 bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+                    placeholder={simplePassFailOnly ? '检查标准/细则' : '核查标准内容'}
+                    className="min-h-[38px] min-w-0 resize-y rounded-[9px] border border-[var(--primary)]/60 bg-[var(--surface)] px-3 py-2 text-[12.5px] leading-[1.55] text-[var(--min-ink)] focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
                   />
                   <button
                     type="button"
@@ -225,14 +233,9 @@ export function SelfCheckConfigEditor({
                       allowNotApplicable: item.allowNotApplicable,
                       rectifyHours: item.rectifyHours ?? 48
                     }}
-                    hideScoreInputs={simplePassFailOnly}
                     hideRectifyHours={simplePassFailOnly}
                     onChange={(patch) => updateItem(rawIdx, patch)}
-                    onCopyPrevious={
-                      !simplePassFailOnly && rawIdx > 0
-                        ? () => copyPrevScoresToItem(rawIdx)
-                        : undefined
-                    }
+                    onCopyPrevious={rawIdx > 0 ? () => copyPrevScoresToItem(rawIdx) : undefined}
                   />
                   {enableRectifyPhotoGuide ? (
                     <div className="flex flex-col gap-1.5 pt-0.5 sm:flex-row sm:items-center sm:gap-2.5">
@@ -272,7 +275,7 @@ export function SelfCheckConfigEditor({
                 {item.group}
               </span>
               <div className="min-w-0 text-left">
-                <p className="text-[12.5px] leading-[1.55] text-[var(--min-ink-2)]">
+                <p className="whitespace-pre-line text-[12.5px] leading-[1.55] text-[var(--min-ink-2)]">
                   {item.title}
                 </p>
                 {enableRectifyPhotoGuide && item.rectifyPhotoGuide?.trim() ? (
@@ -286,7 +289,7 @@ export function SelfCheckConfigEditor({
                 <PhotoRequirementBadge requirePhoto={needPhoto} photoCount={count} />
               </div>
               <ScoreButtonBadges
-                scoreOptions={simplePassFailOnly ? [0, 0] : item.scoreOptions}
+                scoreOptions={item.scoreOptions}
                 scoreMode={item.scoreMode}
                 allowNotApplicable={item.allowNotApplicable}
               />
@@ -324,7 +327,7 @@ export function SelfCheckConfigEditor({
                 </button>
                 <button
                   type="button"
-                  disabled={items.length <= 1}
+                  disabled={!allowDeleteLast && items.length <= 1}
                   onClick={() => setPendingDelete({ idx: rawIdx, item })}
                   aria-label="删除"
                   className="grid h-7 w-7 place-items-center rounded-[7px] text-[var(--min-ink-3)] transition hover:bg-rose-500/10 hover:text-rose-500 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-25"
@@ -339,26 +342,26 @@ export function SelfCheckConfigEditor({
 
       {/* 底部新增区域 */}
       <div className="space-y-2.5 rounded-[14px] bg-[var(--neutral-1)] p-3.5 dark:bg-[#141416]">
-        <div className="grid items-center gap-2.5 sm:grid-cols-[152px_minmax(0,1fr)_auto]">
+        <div className="grid items-start gap-2.5 sm:grid-cols-[152px_minmax(0,1fr)_auto]">
           <input
             type="text"
             value={newGroup}
             onChange={(e) => setNewGroup(e.target.value)}
-            placeholder="输入检查分组"
+            placeholder={simplePassFailOnly ? '输入检查项' : '输入检查分组'}
             className="h-9 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
           />
-          <input
-            type="text"
+          <textarea
+            rows={Math.min(6, Math.max(1, newTitle.split('\n').length))}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault()
                 handleAdd()
               }
             }}
             placeholder={placeholderText}
-            className="h-9 min-w-0 rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 text-[12.5px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
+            className="min-h-[36px] min-w-0 resize-y rounded-[9px] border border-[var(--neutral-8)] bg-[var(--surface)] px-3 py-2 text-[12.5px] leading-[1.5] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/15 dark:bg-[#1f1f23]"
           />
           <button
             type="button"
@@ -372,10 +375,9 @@ export function SelfCheckConfigEditor({
 
         <ItemPhotoScoreControls
           value={newPhotoScore}
-          hideScoreInputs={simplePassFailOnly}
           hideRectifyHours={simplePassFailOnly}
           onChange={setNewPhotoScore}
-          onCopyPrevious={!simplePassFailOnly && items.length > 0 ? copyLastScoresToNew : undefined}
+          onCopyPrevious={items.length > 0 ? copyLastScoresToNew : undefined}
         />
       </div>
 

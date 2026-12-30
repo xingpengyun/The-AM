@@ -31,7 +31,9 @@ export interface AppNotification {
 const STORAGE_KEY = 'bonbon.notifications.v1'
 const PATROL_MAIL_STATE_KEY = 'bonbon:patrol-mail-state:v1'
 const LEGACY_PATROL_READ_KEY = 'bonbon:topbar-patrol-notice-read:v1'
-const PROCESSED_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const PROCESSED_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_NOTIFICATIONS = 120
+const MAX_DELETED_PATROL_MAIL_IDS = 200
 
 let cachedRaw: string | null = null
 let cachedList: AppNotification[] = []
@@ -48,6 +50,15 @@ function isExpiredProcessed(item: AppNotification, nowMs: number): boolean {
   return nowMs - stamp >= PROCESSED_TTL_MS
 }
 
+function pruneNotifications(list: AppNotification[], nowMs = Date.now()): AppNotification[] {
+  const fresh = list.filter((item) => !isExpiredProcessed(item, nowMs))
+  if (fresh.length <= MAX_NOTIFICATIONS) return fresh
+  const unread = fresh.filter((item) => !item.read)
+  const read = fresh.filter((item) => item.read)
+  const keepReadCount = Math.max(0, MAX_NOTIFICATIONS - unread.length)
+  return [...unread, ...read.slice(0, keepReadCount)]
+}
+
 function readAll(): AppNotification[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -59,8 +70,7 @@ function readAll(): AppNotification[] {
     }
     const parsed: unknown = JSON.parse(raw)
     const rawList = Array.isArray(parsed) ? (parsed as AppNotification[]) : []
-    const nowMs = Date.now()
-    const pruned = rawList.filter((item) => !isExpiredProcessed(item, nowMs))
+    const pruned = pruneNotifications(rawList, Date.now())
     if (pruned.length !== rawList.length) {
       const nextRaw = JSON.stringify(pruned)
       window.localStorage.setItem(STORAGE_KEY, nextRaw)
@@ -147,10 +157,36 @@ export function pushLeadAssignNotification(input: {
   assignedBy: string
   dept: DepartmentKey
 }): AppNotification {
+  const kind = input.kind ?? 'lead_assign'
+  const recipientKey = input.recipientName.trim()
+  const nowIso = new Date().toISOString()
+  const current = readAll()
+  const existingIdx = current.findIndex(
+    (n) =>
+      !n.read &&
+      n.recipientName.trim() === recipientKey &&
+      n.caseId === input.caseId &&
+      (n.kind ?? 'lead_assign') === kind
+  )
+  if (existingIdx >= 0) {
+    const updated: AppNotification = {
+      ...current[existingIdx],
+      customerTitle: input.customerTitle,
+      note: input.note?.trim() || undefined,
+      assignedBy: input.assignedBy,
+      targetPath: input.targetPath ?? current[existingIdx].targetPath,
+      targetRole: input.targetRole ?? current[existingIdx].targetRole,
+      dept: input.dept,
+      createdAt: nowIso
+    }
+    const rest = current.filter((_, i) => i !== existingIdx)
+    writeAll(pruneNotifications([updated, ...rest]))
+    return updated
+  }
   const item: AppNotification = {
     id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     recipientName: input.recipientName,
-    kind: input.kind ?? 'lead_assign',
+    kind,
     targetRole: input.targetRole,
     targetPath: input.targetPath,
     caseId: input.caseId,
@@ -158,11 +194,10 @@ export function pushLeadAssignNotification(input: {
     note: input.note?.trim() || undefined,
     assignedBy: input.assignedBy,
     dept: input.dept,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
     read: false
   }
-  const current = readAll()
-  writeAll([item, ...current])
+  writeAll(pruneNotifications([item, ...current]))
   return item
 }
 
@@ -178,6 +213,17 @@ export function markNotificationRead(id: string): void {
     return item
   })
   if (changed) writeAll(next)
+}
+
+export function removeNotificationsByCaseIds(caseIds: string[]): void {
+  if (caseIds.length === 0) return
+  const targetSet = new Set(caseIds.filter(Boolean))
+  if (targetSet.size === 0) return
+  const current = readAll()
+  const next = current.filter((item) => !targetSet.has(item.caseId))
+  if (next.length !== current.length) {
+    writeAll(next)
+  }
 }
 
 export function markCaseNotificationsRead(caseId: string, kind?: NotificationKind): void {
@@ -283,12 +329,13 @@ export function readPatrolMailState(): PatrolMailState {
         nextProcessed[id] = ts
       }
     }
+    const cappedDeleted = Array.from(deletedSet).slice(-MAX_DELETED_PATROL_MAIL_IDS)
     const normalized: PatrolMailState = {
       processedAt: nextProcessed,
-      deletedIds: Array.from(deletedSet)
+      deletedIds: cappedDeleted
     }
     const serialized = JSON.stringify(normalized)
-    if (expired || !raw) {
+    if (expired || !raw || cappedDeleted.length !== deletedSet.size) {
       window.localStorage.setItem(PATROL_MAIL_STATE_KEY, serialized)
     }
     cachedPatrolRaw = serialized
@@ -348,7 +395,7 @@ export function deletePatrolMails(ids: string[]): void {
   }
   writePatrolMailState({
     processedAt: nextProcessed,
-    deletedIds: Array.from(nextDeleted)
+    deletedIds: Array.from(nextDeleted).slice(-MAX_DELETED_PATROL_MAIL_IDS)
   })
 }
 

@@ -18,6 +18,7 @@ import LoginView from '@/views/LoginView'
 const RegisterView = lazy(() => import('@/views/RegisterView'))
 const SettingsView = lazy(() => import('@/views/SettingsView'))
 const PermissionsView = lazy(() => import('@/views/PermissionsView'))
+const OperationLogsView = lazy(() => import('@/views/OperationLogsView'))
 const DeptOverview = lazy(() => import('@/views/DeptOverview'))
 const OverviewView = lazy(() => import('@/views/OverviewView'))
 const DeptTodo = lazy(() => import('@/views/DeptTodo'))
@@ -47,6 +48,7 @@ import {
   canAccessModule,
   canAccessOverview,
   canAccessStores,
+  canViewOperationLogs,
   getSession,
   isAnyAdmin,
   isExternalSession,
@@ -126,6 +128,22 @@ function AdminGuard({ children }: { children: ReactNode }) {
     }
   }, [denied])
   if (denied) return <Navigate to="/home" replace />
+  return <>{children}</>
+}
+
+/* 操作日志仅限部门主管及以上（原始管理员 / 部门管理）访问 */
+function DeptLeaderGuard({ children }: { children: ReactNode }) {
+  const session = getSession()
+  const external = isExternalSession(session)
+  const denied = !canViewOperationLogs(session)
+  const notified = useRef(false)
+  useEffect(() => {
+    if (denied && !notified.current) {
+      notified.current = true
+      toast('仅部门主管及以上可查看操作日志', 'warning')
+    }
+  }, [denied])
+  if (denied) return <Navigate to={external ? '/course-manage' : '/home'} replace />
   return <>{children}</>
 }
 
@@ -307,6 +325,10 @@ export default function AppRoutes() {
           <Route
             path="/settings/permissions"
             element={<AdminGuard><PermissionsView /></AdminGuard>}
+          />
+          <Route
+            path="/settings/logs"
+            element={<DeptLeaderGuard><OperationLogsView /></DeptLeaderGuard>}
           />
           <Route path="*" element={<RestoreRoute />} />
         </Route>

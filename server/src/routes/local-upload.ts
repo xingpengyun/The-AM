@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 
-type UploadFolder = 'videos' | 'courses' | 'drawings'
+type UploadFolder = 'videos' | 'courses' | 'drawings' | 'patrol'
 
 interface CosUploadBody {
   folder?: string
@@ -16,7 +16,7 @@ interface CosUploadBody {
   size?: number
 }
 
-const ALLOWED_FOLDERS = new Set<UploadFolder>(['videos', 'courses', 'drawings'])
+const ALLOWED_FOLDERS = new Set<UploadFolder>(['videos', 'courses', 'drawings', 'patrol'])
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]+$/
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024
 
@@ -82,7 +82,7 @@ export async function localUploadRoutes(app: FastifyInstance) {
     if (!isValidFolder(folder)) {
       return reply.code(400).send({
         ok: false,
-        error: '仅允许 videos / courses / drawings 目录上传'
+        error: '仅允许 videos / courses / drawings / patrol 目录上传'
       })
     }
 

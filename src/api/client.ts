@@ -32,8 +32,14 @@ export interface CloudHealthResult {
 export interface CloudStateResult {
   ok: boolean
   configured: boolean
+  rev?: number
   count?: number
   entries?: Record<string, string>
+}
+
+export interface CloudVersionResult {
+  ok: boolean
+  rev?: number
 }
 
 export async function checkCloudHealth(timeoutMs = 2500): Promise<CloudHealthResult> {
@@ -61,9 +67,33 @@ export async function checkCloudHealth(timeoutMs = 2500): Promise<CloudHealthRes
 
 export type CloudSyncScope = 'full' | 'auth' | 'external'
 
+export async function fetchCloudStateVersion(timeoutMs = 3000): Promise<CloudVersionResult> {
+  if (typeof fetch !== 'function') return { ok: false }
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(apiUrl('/api/state/version'), {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal
+    })
+    if (!res.ok) return { ok: false }
+    const data = (await res.json()) as Partial<CloudVersionResult>
+    return {
+      ok: Boolean(data.ok),
+      rev: typeof data.rev === 'number' ? data.rev : undefined
+    }
+  } catch {
+    return { ok: false }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 export async function fetchCloudState(
-  timeoutMs = 3000,
-  scope: CloudSyncScope = 'full'
+  timeoutMs = 15000,
+  scope: CloudSyncScope = 'full',
+  keys?: string[]
 ): Promise<CloudStateResult> {
   if (typeof fetch !== 'function') return { ok: false, configured: false }
   const controller = new AbortController()
@@ -71,9 +101,15 @@ export async function fetchCloudState(
   const started = performance.now()
   try {
     const useCosDirect = Boolean(COS_LEARNER_STATE_URL) && (IS_STANDALONE_LEARNER || scope === 'external')
+    const query = new URLSearchParams()
+    if (scope !== 'full') query.set('scope', scope)
+    if (keys && keys.length > 0 && !useCosDirect) {
+      query.set('keys', keys.join(','))
+    }
+    const qs = query.toString()
     const url = useCosDirect
       ? `${COS_LEARNER_STATE_URL}${COS_LEARNER_STATE_URL.includes('?') ? '&' : '?'}t=${Date.now()}`
-      : apiUrl(`/api/state${scope === 'full' ? '' : `?scope=${encodeURIComponent(scope)}`}`)
+      : apiUrl(`/api/state${qs ? `?${qs}` : ''}`)
     const res = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
@@ -92,7 +128,7 @@ export async function fetchCloudState(
     }
     const data = (await res.json()) as Partial<CloudStateResult>
     const count = typeof data.count === 'number' ? data.count : 0
-    if (scope === 'full') {
+    if (scope === 'full' && (!keys || keys.length === 0)) {
       const entryKeys =
         data.entries && typeof data.entries === 'object' ? Object.keys(data.entries) : []
       emitApiTrace({
@@ -113,6 +149,7 @@ export async function fetchCloudState(
     return {
       ok: Boolean(data.ok),
       configured: Boolean(data.configured),
+      rev: typeof data.rev === 'number' ? data.rev : undefined,
       count,
       entries: data.entries && typeof data.entries === 'object' ? data.entries : {}
     }

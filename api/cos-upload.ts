@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 
-type CosFolder = 'videos' | 'courses'
+type CosFolder = 'videos' | 'courses' | 'patrol'
 
 interface CosUploadRequestBody {
   folder?: string
@@ -9,7 +9,7 @@ interface CosUploadRequestBody {
   size?: number
 }
 
-const ALLOWED_FOLDERS = new Set<CosFolder>(['videos', 'courses'])
+const ALLOWED_FOLDERS = new Set<CosFolder>(['videos', 'courses', 'patrol'])
 /** 腾讯云 COS 简单上传（PUT Object）单文件上限为 5GB */
 const MAX_COS_PUT_SIZE_BYTES = 5 * 1024 * 1024 * 1024
 /** 预签名链接有效期（秒）：30 分钟，满足大视频上传耗时 */
@@ -58,7 +58,10 @@ function buildSafeObjectKey(folder: CosFolder, filename: string, prefix: string)
   const rand = randomBytes(4).toString('hex')
   const filePart = rawBase ? `${Date.now()}-${rand}-${rawBase}` : `${Date.now()}-${rand}`
   const finalName = safeExt ? `${filePart}.${safeExt}` : filePart
-  const segments = [prefix, 'training', folder, dateDir, finalName].filter(Boolean)
+  const segments =
+    folder === 'patrol'
+      ? [prefix, 'patrol', dateDir, finalName].filter(Boolean)
+      : [prefix, 'training', folder, dateDir, finalName].filter(Boolean)
   return segments.join('/')
 }
 
@@ -110,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
     const folder = body.folder as CosFolder
     if (!ALLOWED_FOLDERS.has(folder)) {
       return Response.json(
-        { ok: false, error: '仅允许培训管理板块的 videos / courses 目录上传至腾讯云 COS' },
+        { ok: false, error: '仅允许 videos / courses / patrol 目录上传至腾讯云 COS' },
         { status: 400 }
       )
     }
