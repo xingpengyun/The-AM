@@ -231,16 +231,20 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
     [mySelfCheckReports, currentWeekRange]
   )
 
-  /* 督导线下巡检提交给本门店的只读报告（超级管理员预览时若未绑定门店则展示最近线下巡检报告） */
+  /* 督导线下/线上巡检提交给本门店的只读报告（排除开店内部筹备与自检；超级管理员预览时若未绑定门店则展示最近报告） */
   const supervisorOfflineReports = useMemo(() => {
-    const offlineOnly = allReports.filter(
-      (r) => !isSelfCheckReport(r) && r.category === 'offline'
+    const storeVisible = allReports.filter(
+      (r) => !isSelfCheckReport(r) && (r.category === 'offline' || r.category === 'online')
     )
     if (session?.role === 'admin' && !session?.storeName) {
-      return offlineOnly.slice(0, 20)
+      return storeVisible.slice(0, 20)
     }
-    return offlineOnly.filter(
-      (r) => r.storeId === targetStore.id || r.storeName === targetStore.name
+    const norm = (v?: string) => (v ?? '').trim().replace(/[（(]/g, '(').replace(/[）)]/g, ')').replace(/\s+/g, '')
+    const targetNorm = norm(targetStore.name)
+    return storeVisible.filter(
+      (r) =>
+        (targetStore.id && r.storeId === targetStore.id) ||
+        (targetNorm && norm(r.storeName) === targetNorm)
     )
   }, [allReports, session?.role, session?.storeName, targetStore.id, targetStore.name])
 
@@ -248,7 +252,16 @@ export function StoreSelfCheckPanel({ onNotice }: StoreSelfCheckPanelProps) {
     setChecklist((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item
-        const next = { ...item, selectedScore: score, notApplicable: false, judged: true, passed: score >= 0 }
+        const opts = item.scoreOptions && item.scoreOptions.length > 0 ? item.scoreOptions : []
+        const maxPos = opts.length > 0 ? Math.max(...opts) : 0
+        const isPassed = maxPos > 0 ? score >= maxPos : score >= 0
+        const next = {
+          ...item,
+          selectedScore: score,
+          notApplicable: false,
+          judged: true,
+          passed: isPassed
+        }
         if (highlightedItemId === id && (!next.requirePhoto || (next.photos?.length ?? 0) >= 1)) {
           setHighlightedItemId(null)
         }

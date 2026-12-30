@@ -848,7 +848,7 @@ export function CompliancePatrolBoard({
                   <OpeningStoreTimelineCard
                     key={entry.id}
                     group={entry}
-                    canDelete={scope.canApproveBypass}
+                    canDelete={scope.canDeleteReport}
                     onDeleteReport={handleDelete}
                   />
                 )
@@ -874,95 +874,109 @@ export function CompliancePatrolBoard({
               const rectifyBadge = rectifyStatus
                 ? rectifyStatusBadgeMeta(rectifyStatus)
                 : null
-              const hasIssueTone =
-                isRedline ||
-                (rep.score !== undefined && rep.score < 80) ||
-                failedItems.length > 0
+              const score = rep.score
+              const scoreBlockCls =
+                isRedline || (score !== undefined && score < 80)
+                  ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                  : score !== undefined && score >= 90
+                    ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                    : 'bg-[var(--neutral-3)]/85 text-[var(--ink)]'
+              const compactTime = (rep.submittedAt || rep.patrolDate || '')
+                .replace(/^\d{4}-/, '')
+                .slice(0, 11)
+              const failedPreview = failedItems
+                .slice(0, 2)
+                .map((c) => c.title)
+                .join('、')
+              const isTemplateSummary = /巡检完成（\d{4}-\d{2}-\d{2}）/.test(rep.summary ?? '')
 
               return (
                 <article
                   key={rep.id}
-                  className={`rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)] transition ${
+                  onClick={() => setExpandedId(rep.id)}
+                  className={`group cursor-pointer rounded-2xl bg-[var(--neutral-2)] px-4 py-3 shadow-[var(--shadow-sm)] transition hover:shadow-md ${
                     expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
                   }`}
                 >
-                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="flex items-center gap-3.5">
+                    {score !== undefined ? (
+                      <div
+                        className={`flex h-12 w-13 shrink-0 flex-col items-center justify-center rounded-xl ${scoreBlockCls}`}
+                      >
+                        <span className="font-mono text-[20px] leading-none font-bold tabular-nums">
+                          {score}
+                        </span>
+                        <span className="mt-0.5 text-[10px] font-semibold opacity-75">
+                          {isRedline ? '红线' : '分'}
+                        </span>
+                      </div>
+                    ) : null}
+
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2 sm:hidden">
-                        <h3 className="min-w-0 flex-1 truncate text-[15px] font-bold text-[var(--ink)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate text-[15px] font-bold tracking-[-0.01em] text-[var(--ink)]">
                           {rep.storeName}
                         </h3>
-                        {rep.score !== undefined ? (
-                          <span
-                            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 font-mono text-[12px] font-bold tabular-nums ${
-                              hasIssueTone
-                                ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                                : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                            }`}
-                          >
-                            {rep.score} 分
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:mt-0 sm:gap-2">
-                        <span
-                          className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${categoryBadgeClass(rep.category)}`}
-                        >
-                          {cat.stageName}
-                        </span>
                         {rep.openingData?.dayLabel ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
+                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
                             {rep.openingData.dayLabel}
                           </span>
                         ) : null}
-                        <h3 className="hidden truncate text-[14.5px] font-bold text-[var(--ink)] sm:inline">
-                          {rep.storeName}
-                        </h3>
-                        <span
-                          className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${checkBadge.className}`}
-                        >
-                          {checkBadge.label}
-                        </span>
                         {isRedline ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-coral-ink)]">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
                             触发企业红线
                           </span>
                         ) : failedItems.length > 0 ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
-                            不合规 {failedItems.length} 项
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                            {failedItems.length} 项不合规
                           </span>
                         ) : null}
                         {rectifyBadge ? (
                           <span
-                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${rectifyBadge.className}`}
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${rectifyBadge.className}`}
                           >
                             {rectifyBadge.label}
                           </span>
                         ) : null}
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] tabular-nums text-[var(--ink-3)]">
-                        <span>督导：{rep.inspectorName}</span>
-                        <span>区域：{rep.region}</span>
-                        <span>巡检日期：{rep.patrolDate}</span>
-                        <span>提交时间：{rep.submittedAt}</span>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
+                        <span className="font-medium text-[var(--ink-2)]">{rep.inspectorName}</span>
+                        <span>·</span>
+                        <span>{rep.region}</span>
+                        <span>·</span>
+                        <span>{compactTime}</span>
+                        <span>·</span>
+                        <span>{cat.stageName}</span>
+                        <span>·</span>
+                        <span>{checkBadge.label}</span>
                       </div>
+
+                      {failedPreview ? (
+                        <div className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                          <span className="font-medium text-[var(--ink-3)]">扣分项：</span>
+                          <span>{failedPreview}</span>
+                          {failedItems.length > 2 ? (
+                            <span className="ml-1 text-[var(--ink-3)]">
+                              等 {failedItems.length} 项
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : !isTemplateSummary && rep.summary ? (
+                        <p className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                          {rep.summary}
+                        </p>
+                      ) : null}
                     </div>
 
-                    <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5 sm:justify-end sm:border-0 sm:pt-0">
-                      {rep.score !== undefined ? (
-                        <span
-                          className={`hidden rounded-full px-2.5 py-1 text-[12.5px] font-bold tabular-nums sm:inline ${
-                            hasIssueTone
-                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
-                              : 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
-                          }`}
-                        >
-                          {rep.score} 分
-                        </span>
-                      ) : null}
+                    <div
+                      className="flex shrink-0 items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {canAuditSpecial &&
                       rectifyTask &&
+                      rectifyStatus !== 'approved' &&
+                      rectifyStatus !== 'audit_dismissed' &&
                       rectifyStatus !== 'overdue_pending_audit' &&
                       rectifyStatus !== 'escalated_special' ? (
                         <button
@@ -973,7 +987,7 @@ export function CompliancePatrolBoard({
                               toast('已模拟超期 2 小时，可直接测试专项巡检流程', 'warning')
                             }
                           }}
-                          className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-amber-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--min-amber-ink)] transition hover:opacity-90 active:scale-95"
+                          className="hidden shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--ink-3)] transition hover:bg-[var(--min-amber-soft)] hover:text-[var(--min-amber-ink)] active:scale-[0.985] sm:inline-flex"
                         >
                           一键超期
                         </button>
@@ -981,27 +995,23 @@ export function CompliancePatrolBoard({
                       <button
                         type="button"
                         onClick={() => setExpandedId(rep.id)}
-                        className="inline-flex min-h-[34px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-[var(--neutral-3)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition hover:opacity-90 active:scale-[0.985] sm:min-h-0 sm:flex-none"
+                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[var(--neutral-3)]/80 px-3 text-[12px] font-semibold text-[var(--ink)] transition group-hover:bg-[var(--neutral-3)] active:scale-[0.985]"
                       >
-                        <span>查看资料</span>
+                        <span>详情</span>
                         <Ico name="chevron-right" size={12} />
                       </button>
-                      {scope.canApproveBypass ? (
+                      {scope.canDeleteReport ? (
                         <button
                           type="button"
                           aria-label="删除记录"
                           onClick={() => handleDelete(rep)}
-                          className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-3)] hover:text-rose-500 active:scale-95 sm:h-8 sm:w-8"
+                          className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-xl text-[var(--ink-3)] transition hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)] active:scale-[0.985]"
                         >
                           <Ico name="trash" size={13} />
                         </button>
                       ) : null}
                     </div>
                   </div>
-
-                  <p className="mt-2.5 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
-                    {rep.summary}
-                  </p>
                 </article>
               )
             })}
@@ -1011,7 +1021,7 @@ export function CompliancePatrolBoard({
         visibleClosedReports.length === 0 ? (
           <EmptyCard text="暂无已闭环巡检记录" />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {visibleClosedReports
               .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
               .map((rep) => {
@@ -1026,52 +1036,70 @@ export function CompliancePatrolBoard({
                       ? '已整改闭环'
                       : '全项达标'
                 const closeNote = rectifyTask?.reviewNote || rectifyTask?.auditNote
+                const score = rep.score
+                const scoreBlockCls =
+                  score !== undefined && score < 80
+                    ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                    : score !== undefined && score >= 90
+                      ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                      : 'bg-[var(--neutral-3)]/85 text-[var(--ink)]'
+                const timeText = (rectifyTask?.reviewedAt?.slice(0, 10) || rep.patrolDate || '')
+                  .replace(/^\d{4}-/, '')
                 return (
                   <article
                     key={rep.id}
-                    className={`rounded-2xl bg-[var(--neutral-2)] p-4 shadow-[var(--shadow-sm)] transition ${
+                    onClick={() => setExpandedId(rep.id)}
+                    className={`group cursor-pointer rounded-2xl bg-[var(--neutral-2)] px-4 py-3 shadow-[var(--shadow-sm)] transition hover:shadow-md ${
                       expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
                     }`}
                   >
-                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                          <span
-                            className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${categoryBadgeClass(rep.category)}`}
-                          >
-                            {cat.stageName}
+                    <div className="flex items-center gap-3.5">
+                      {score !== undefined ? (
+                        <div
+                          className={`flex h-12 w-13 shrink-0 flex-col items-center justify-center rounded-xl ${scoreBlockCls}`}
+                        >
+                          <span className="font-mono text-[20px] leading-none font-bold tabular-nums">
+                            {score}
                           </span>
-                          <h3 className="truncate text-[14.5px] font-bold text-[var(--ink)]">
+                          <span className="mt-0.5 text-[10px] font-semibold opacity-75">分</span>
+                        </div>
+                      ) : null}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-[15px] font-bold tracking-[-0.01em] text-[var(--ink)]">
                             {rep.storeName}
                           </h3>
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-mint-ink)]">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
                             {closedLabel}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] tabular-nums text-[var(--ink-3)]">
-                          <span>督导：{rep.inspectorName}</span>
-                          <span>区域：{rep.region}</span>
-                          <span>巡检日期：{rep.patrolDate}</span>
-                          {rectifyTask?.reviewedAt ? (
-                            <span>闭环：{rectifyTask.reviewedAt.slice(0, 10)}</span>
-                          ) : (
-                            <span>提交：{rep.submittedAt}</span>
-                          )}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
+                          <span className="font-medium text-[var(--ink-2)]">{rep.inspectorName}</span>
+                          <span>·</span>
+                          <span>{rep.region}</span>
+                          <span>·</span>
+                          <span>{timeText}</span>
+                          <span>·</span>
+                          <span>{cat.stageName}</span>
                         </div>
+                        {closeNote ? (
+                          <p className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                            {closeNote}
+                          </p>
+                        ) : null}
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
-                        {rep.score !== undefined ? (
-                          <span className="rounded-full bg-[var(--min-mint-soft)] px-2.5 py-1 text-[12px] font-bold tabular-nums text-[var(--min-mint-ink)]">
-                            {rep.score} 分
-                          </span>
-                        ) : null}
+                      <div
+                        className="flex shrink-0 items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
                           onClick={() => setExpandedId(rep.id)}
-                          className="inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1 rounded-xl bg-[var(--neutral-3)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] transition hover:opacity-90 active:scale-[0.985] sm:min-h-0"
+                          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[var(--neutral-3)]/80 px-3 text-[12px] font-semibold text-[var(--ink)] transition group-hover:bg-[var(--neutral-3)] active:scale-[0.985]"
                         >
-                          <span>查看资料</span>
+                          <span>详情</span>
                           <Ico name="chevron-right" size={12} />
                         </button>
                         {scope.canApproveBypass ? (
@@ -1079,17 +1107,13 @@ export function CompliancePatrolBoard({
                             type="button"
                             aria-label="删除记录"
                             onClick={() => handleDelete(rep)}
-                            className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-xl bg-[var(--neutral-3)] text-[var(--ink-3)] hover:text-rose-500 active:scale-95 sm:h-8 sm:w-8"
+                            className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-xl text-[var(--ink-3)] transition hover:bg-[var(--min-coral-soft)] hover:text-[var(--min-coral-ink)] active:scale-[0.985]"
                           >
                             <Ico name="trash" size={13} />
                           </button>
                         ) : null}
                       </div>
                     </div>
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-[var(--ink-2)]">
-                      {closeNote ? `${closeNote} · ` : ''}
-                      {rep.summary}
-                    </p>
                   </article>
                 )
               })}
@@ -1394,7 +1418,7 @@ export function CompliancePatrolBoard({
             rectifyTask={
               activeDrawerReport ? rectifyByReportId.get(activeDrawerReport.id) : undefined
             }
-            canDelete={scope.canApproveBypass}
+            canDelete={scope.canDeleteReport}
             hasPrev={Boolean(prevReport)}
             hasNext={Boolean(nextReport)}
             onPrev={prevReport ? () => setExpandedId(prevReport.id) : undefined}

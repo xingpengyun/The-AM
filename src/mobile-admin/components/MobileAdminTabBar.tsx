@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
+import { springSnappy } from '@/lib/motion'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -115,47 +117,48 @@ export default function MobileAdminTabBar() {
         onClick={() => {
           if (location.pathname !== tab.to) navigate(tab.to)
         }}
-        className="relative flex h-full flex-col items-center justify-center gap-1 select-none transition-transform duration-150 active:scale-90"
+        className="relative flex h-full flex-col items-center justify-center gap-1 select-none transition-transform duration-150 active:scale-[0.9]"
       >
-        {isActive ? (
-          <span
-            aria-hidden="true"
+        <motion.span
+          animate={{ scale: isActive ? 1.06 : 1, y: isActive ? -1 : 0 }}
+          transition={springSnappy}
+          className="relative z-10 flex items-center justify-center"
+        >
+          <Ico
+            name={tab.icon}
+            size={20}
+            strokeWidth={isActive ? 2.15 : 1.75}
+            weight={isActive ? 'fill' : 'regular'}
             className={cn(
-              'pointer-events-none absolute top-2.5 h-8 w-8 rounded-full blur-md',
-              isDark ? 'bg-white/[0.14]' : 'bg-[#2563EB]/[0.18]'
+              'transition-colors duration-150',
+              isActive
+                ? 'text-[var(--primary)]'
+                : isDark
+                  ? 'text-white/44'
+                  : 'text-[#8490A4]'
             )}
           />
-        ) : null}
-        <Ico
-          name={tab.icon}
-          size={20}
-          strokeWidth={isActive ? 2.15 : 1.75}
-          weight={isActive ? 'fill' : 'regular'}
-          className={cn(
-            'relative z-10 transition-colors',
-            isActive
-              ? isDark
-                ? 'text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.65)]'
-                : 'text-[#2563EB]'
-              : isDark
-                ? 'text-[#5A657E]'
-                : 'text-[#94A3B8]'
-          )}
-        />
+        </motion.span>
         <span
           className={cn(
-            'relative z-10 text-[10px] leading-none font-medium tracking-[0.01em]',
+            'relative z-10 text-[10px] leading-none font-semibold tracking-[0.01em] transition-colors duration-150',
             isActive
-              ? isDark
-                ? 'text-white/95'
-                : 'text-[#2563EB]'
+              ? 'text-[var(--primary)]'
               : isDark
-                ? 'text-[#5A657E]'
-                : 'text-[#94A3B8]'
+                ? 'text-white/44'
+                : 'text-[#8490A4]'
           )}
         >
           {tab.label}
         </span>
+        {isActive ? (
+          <motion.span
+            layoutId="m-admin-tab-dot"
+            transition={springSnappy}
+            aria-hidden="true"
+            className="absolute bottom-1.5 h-[3px] w-4 rounded-full bg-[var(--primary)]"
+          />
+        ) : null}
       </button>
     )
   }
@@ -165,17 +168,17 @@ export default function MobileAdminTabBar() {
       <nav
         aria-label="移动端管理主导航"
         className={cn(
-          'fixed inset-x-0 bottom-0 z-40 transform-gpu rounded-t-[28px] [-webkit-tap-highlight-color:transparent]',
+          'fixed inset-x-0 bottom-0 z-40 transform-gpu rounded-t-[26px] backdrop-blur-[22px] backdrop-saturate-[180%] [-webkit-tap-highlight-color:transparent]',
           isDark
-            ? 'border-t border-white/[0.08] bg-[#09090b] shadow-[0_-16px_40px_rgba(0,0,0,0.78)]'
-            : 'border-t border-black/[0.05] bg-white shadow-[0_-12px_36px_-12px_rgba(15,23,42,0.10)]'
+            ? 'bg-[#121215]/86 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_-16px_40px_rgba(0,0,0,0.72)]'
+            : 'bg-white/84 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_-10px_32px_-12px_rgba(15,23,42,0.1)]'
         )}
         style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="mx-auto grid h-[64px] max-w-xl grid-cols-5 items-center px-2">
+        <div className="mx-auto grid h-[62px] max-w-xl grid-cols-5 items-center px-2">
           {leftTabs.map(renderTabButton)}
 
-          {/* 居中可自定义电光蓝发光主按钮（短按直达，长按自定义） */}
+          {/* 居中可自定义品牌主按钮（短按直达，长按自定义） */}
           <div className="relative flex h-full items-center justify-center">
             <button
               type="button"
@@ -191,17 +194,14 @@ export default function MobileAdminTabBar() {
                 setPickerOpen(true)
               }}
               onClick={handleCenterClick}
-              style={{
-                background: 'linear-gradient(145deg, #60A5FA 0%, #2E7CF6 50%, #1D4ED8 100%)'
-              }}
               className={cn(
-                'relative -mt-6 grid h-[54px] w-[54px] place-items-center rounded-full text-white transition-transform duration-150 select-none active:scale-90',
+                'relative -mt-5 grid h-[52px] w-[52px] place-items-center rounded-full bg-[var(--primary)] text-white transition-transform duration-150 select-none active:scale-[0.9]',
                 isDark
-                  ? 'shadow-[0_10px_28px_rgba(46,124,246,0.7),0_0_0_4px_rgba(12,17,30,0.94)]'
-                  : 'shadow-[0_12px_28px_-4px_rgba(37,99,235,0.58),0_0_0_4px_rgba(255,255,255,0.92)]'
+                  ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_10px_24px_-6px_rgba(79,110,247,0.6),0_0_0_4px_rgba(18,18,21,0.92)]'
+                  : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_10px_24px_-6px_rgba(59,91,219,0.45),0_0_0_4px_rgba(255,255,255,0.94)]'
               )}
             >
-              <Ico name={activeOption?.icon ?? 'plus'} size={22} strokeWidth={2.2} />
+              <Ico name={activeOption?.icon ?? 'plus'} size={21} strokeWidth={2.2} />
             </button>
           </div>
 
@@ -229,12 +229,10 @@ export default function MobileAdminTabBar() {
                 className={cn(
                   'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[16px] px-3.5 py-2.5 text-left transition active:scale-[0.985]',
                   selected
-                    ? isDark
-                      ? 'bg-[#2563EB]/22 text-white ring-1 ring-[#60A5FA]/40'
-                      : 'bg-[#2563EB]/10 text-[#1E293B] ring-1 ring-[#2563EB]/30'
+                    ? 'bg-[var(--brand-soft)] text-[var(--ink)]'
                     : isDark
                       ? 'bg-white/[0.04] text-white/90'
-                      : 'bg-slate-100/80 text-[#1E293B]'
+                      : 'bg-[var(--neutral-3)]/65 text-[var(--ink)]'
                 )}
               >
                 <div className="flex min-w-0 items-center gap-3">
@@ -242,28 +240,21 @@ export default function MobileAdminTabBar() {
                     className={cn(
                       'grid h-9 w-9 shrink-0 place-items-center rounded-full',
                       selected
-                        ? 'bg-[#2563EB] text-white'
+                        ? 'bg-[var(--primary)] text-white'
                         : isDark
-                          ? 'bg-white/[0.08] text-[#93C5FD]'
-                          : 'bg-white text-[#2563EB]'
+                          ? 'bg-white/[0.08] text-[var(--primary)]'
+                          : 'bg-white text-[var(--primary)] shadow-xs'
                     )}
                   >
                     <Ico name={opt.icon} size={17} />
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-[14px] font-semibold">{opt.label}</div>
-                    <div
-                      className={cn(
-                        'truncate text-[11.5px]',
-                        isDark ? 'text-white/50' : 'text-slate-500'
-                      )}
-                    >
-                      {opt.desc}
-                    </div>
+                    <div className="truncate text-[11.5px] text-[var(--ink-3)]">{opt.desc}</div>
                   </div>
                 </div>
                 {selected ? (
-                  <Ico name="check" size={16} className="shrink-0 text-[#2563EB]" />
+                  <Ico name="check" size={16} className="shrink-0 text-[var(--primary)]" />
                 ) : null}
               </button>
             )

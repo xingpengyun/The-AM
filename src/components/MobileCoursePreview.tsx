@@ -405,13 +405,19 @@ export default function MobileCoursePreview({
   const [, setInboxReadTick] = useState(0)
   const inboxUnreadCount = useMobileInboxUnreadCount(session?.storeName)
   const allPatrolReports = usePatrolReports()
-  const storePatrolReports = useMemo(
-    () =>
-      allPatrolReports.filter(
-        (r) => !isSelfCheckReport(r) && (!session?.storeName || r.storeName === session.storeName)
-      ),
-    [allPatrolReports, session?.storeName]
-  )
+  const storePatrolReports = useMemo(() => {
+    const storeFacing = allPatrolReports.filter(
+      (r) => !isSelfCheckReport(r) && (r.category === 'offline' || r.category === 'online')
+    )
+    if (!session?.storeName) {
+      /* 仅超级管理员预览时展示最近报告，其他未绑定门店的内部/外部账号不越权泄露全国巡检 */
+      return session?.role === 'admin' ? storeFacing.slice(0, 30) : []
+    }
+    const norm = (v?: string) =>
+      (v ?? '').trim().replace(/^云阿蛮[·.\-\s]*/, '').replace(/[（(]/g, '(').replace(/[）)]/g, ')').replace(/\s+/g, '').toLowerCase()
+    const target = norm(session.storeName)
+    return storeFacing.filter((r) => norm(r.storeName) === target)
+  }, [allPatrolReports, session?.storeName, session?.role])
   const [addedCourseIds, setAddedCourseIds] = useState<string[] | null>(readAddedCourseIds)
   const [studyHistory, setStudyHistory] = useState<StudyHistoryEntry[]>(readStudyHistory)
   const checkedDaysOwner = session?.username ?? 'guest'

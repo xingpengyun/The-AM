@@ -7,6 +7,7 @@ import {
   usePatrolRectifyTasks,
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
+import { usePatrolAccessScope } from '@/data/patrol-reports'
 import {
   formatDateISO,
   type GanttScheduleStore,
@@ -76,13 +77,29 @@ export function QuyuSpecialTaskPanel({
     return ids
   }, [allItems])
 
+  const patrolScope = usePatrolAccessScope()
   const pendingTasks = useMemo<PatrolRectifyTask[]>(() => {
     const q = searchQuery.trim().toLowerCase()
+    const myLaneNames = new Set(assignableLanes.map((l) => l.name.trim()))
     return rectifyTasks.filter((task) => {
       if (task.status !== 'escalated_special') return false
       if (scheduledRectifyIds.has(task.id)) return false
       if (task.specialGanttItemId && scheduledGanttIds.has(task.specialGanttItemId)) {
         return false
+      }
+      if (patrolScope.level !== 'all') {
+        const assignedToVisibleLane = Boolean(
+          task.specialAssignedSupervisorName &&
+            myLaneNames.has(task.specialAssignedSupervisorName.trim())
+        )
+        const inScope = patrolScope.matchesStoreName(
+          task.storeName,
+          task.inspectorName,
+          task.storeId,
+          task.region,
+          task.inspectorUsername
+        )
+        if (!assignedToVisibleLane && !inScope) return false
       }
       if (!q) return true
       const hay = [task.storeName, task.region, task.inspectorName, ...task.issues]
@@ -91,7 +108,7 @@ export function QuyuSpecialTaskPanel({
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [rectifyTasks, scheduledRectifyIds, scheduledGanttIds, searchQuery])
+  }, [rectifyTasks, scheduledRectifyIds, scheduledGanttIds, searchQuery, patrolScope, assignableLanes])
 
   const openEditor = (task: PatrolRectifyTask) => {
     if (draft?.taskId === task.id) {

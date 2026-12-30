@@ -17,7 +17,34 @@ import {
 } from '@/data/notifications'
 import { recordOperationLog } from '@/data/operation-logs'
 import { scheduleOnlinePatrolAfterOfflineClose } from '@/data/online-patrol-tasks'
+import { getPatrolPassingScore } from '@/data/patrol-config'
+import { quyuSupervisorStore } from '@/data/peixun-gantt'
 import type { PatrolReportRecord } from '@/data/patrol-reports'
+
+const REJECT_GRACE_MS = 24 * 3600 * 1000
+const LOCKED_RECTIFY_STATUSES = new Set<RectifyWorkflowStatus>([
+  'approved',
+  'escalated_special',
+  'audit_dismissed'
+])
+
+function isReportSelfCheckLike(report: PatrolReportRecord): boolean {
+  return Boolean(
+    report.isSelfCheck ||
+      report.inspectorName?.includes('自检') ||
+      report.region === '门店自检'
+  )
+}
+
+function getPassingScoreThreshold(): number {
+  return getPatrolPassingScore()
+}
+
+function cleanupSpecialGanttItem(task: PatrolRectifyTask): void {
+  if (task.specialGanttItemId) {
+    quyuSupervisorStore.deleteItem(task.specialGanttItemId)
+  }
+}
 
 export type RectifyWorkflowStatus =
   | 'pending'
@@ -349,7 +376,7 @@ function summarizeItemRectifications(
  * 督导提交巡检报告后，自动检测不合格项并按最严整改时效下发门店整改任务。
  */
 export function createRectifyTaskForReport(report: PatrolReportRecord): PatrolRectifyTask | null {
-  if (report.isSelfCheck) return null
+  if (isReportSelfCheckLike(report)) return null
   const failedItems = (report.checklist ?? []).filter(
     (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
   )
@@ -364,7 +391,8 @@ export function createRectifyTaskForReport(report: PatrolReportRecord): PatrolRe
             .filter(Boolean)
         : []
   const uniqueIssues = Array.from(new Set(issueLines))
-  if (uniqueIssues.length === 0 && (report.score === undefined || report.score >= 85)) {
+  const passingScore = getPassingScoreThreshold()
+  if (uniqueIssues.length === 0 && (report.score === undefined || report.score >= passingScore)) {
     return null
   }
 
@@ -426,6 +454,8 @@ export function submitStoreItemRectify(
     task = createRectifyTaskForReport(fallbackReport) ?? undefined
   }
   if (!task) return null
+  /* 终态或已转专项的整改单不再允许门店上传覆写状态 */
+  if (LOCKED_RECTIFY_STATUSES.has(task.status)) return task
 
   const nowIso = new Date().toISOString()
   const baseItems =
@@ -473,11 +503,12 @@ export function submitStoreItemRectify(
     level: 'info'
   })
 
-  if (updated.inspectorName) {
+  if (updated.inspectorName || updated.inspectorUsername) {
     pushLeadAssignNotification({
-      recipientName: updated.inspectorName,
+      recipientName: updated.inspectorName || updated.inspectorUsername || '',
+      recipientUsername: updated.inspectorUsername,
       kind: 'lead_assign',
-      targetPath: `/m-admin/list?q=${encodeURIComponent(updated.storeName)}`,
+      targetPath: `/dept/quyu?stage=patrol_reports&store=${encodeURIComponent(updated.storeName)}&reportId=${encodeURIComponent(updated.reportId)}`,
       caseId: updated.id,
       customerTitle: `${updated.storeName} · 已回传单项整改`,
       note: `「${targetTitle}」已上传 ${payload.photos.length} 张整改照片，请及时核验`,
@@ -485,6 +516,7 @@ export function submitStoreItemRectify(
       dept: 'quyu'
     })
   }
+  void flushCloudSyncNow()
   return updated
 }
 
@@ -499,12 +531,21 @@ export function reviewItemRectify(
   const task = getRectifyTaskByReportId(reportId)
   if (!task || !task.itemRectifications || task.itemRectifications.length === 0) return null
 
-  const nowIso = new Date().toISOString()
+  const nowMs = Date.now()
+  const nowIso = new Date(nowMs).toISOString()
+  const minRejectDeadlineIso = new Date(nowMs + REJECT_GRACE_MS).toISOString()
   const nextItems = task.itemRectifications.map((entry) => {
     if (entry.itemId !== itemId) return entry
+    const currentDeadlineMs = Date.parse(entry.deadlineAt)
+    const extendedDeadlineAt =
+      decision === 'rejected' &&
+      (!Number.isFinite(currentDeadlineMs) || currentDeadlineMs < nowMs + REJECT_GRACE_MS)
+        ? minRejectDeadlineIso
+        : entry.deadlineAt
     return {
       ...entry,
       status: decision,
+      deadlineAt: extendedDeadlineAt,
       reviewedBy: reviewerName,
       reviewedAt: nowIso,
       reviewNote:
@@ -558,8 +599,21 @@ export function submitStoreRectifyPhotos(
     task = createRectifyTaskForReport(fallbackReport) ?? undefined
   }
   if (!task) return null
+  if (LOCKED_RECTIFY_STATUSES.has(task.status)) return task
 
   const nowIso = new Date().toISOString()
+  const syncedItems = task.itemRectifications?.map((entry) =>
+    entry.status === 'approved'
+      ? entry
+      : {
+          ...entry,
+          status: 'submitted' as const,
+          storePhotos: payload.photos.length > 0 ? [...payload.photos] : entry.storePhotos,
+          storeNote: payload.note.trim() || entry.storeNote,
+          storeSubmittedBy: payload.submittedBy,
+          storeSubmittedAt: nowIso
+        }
+  )
   const updated: PatrolRectifyTask = {
     ...task,
     status: 'submitted',
@@ -567,6 +621,7 @@ export function submitStoreRectifyPhotos(
     storeNote: payload.note.trim(),
     storeSubmittedBy: payload.submittedBy,
     storeSubmittedAt: nowIso,
+    ...(syncedItems ? { itemRectifications: syncedItems } : {}),
     updatedAt: nowIso
   }
   writeAll(readAll().map((t) => (t.id === updated.id ? updated : t)))
@@ -579,11 +634,12 @@ export function submitStoreRectifyPhotos(
     level: 'info'
   })
 
-  if (updated.inspectorName) {
+  if (updated.inspectorName || updated.inspectorUsername) {
     pushLeadAssignNotification({
-      recipientName: updated.inspectorName,
+      recipientName: updated.inspectorName || updated.inspectorUsername || '',
+      recipientUsername: updated.inspectorUsername,
       kind: 'lead_assign',
-      targetPath: `/m-admin/list?q=${encodeURIComponent(updated.storeName)}`,
+      targetPath: `/dept/quyu?stage=patrol_reports&store=${encodeURIComponent(updated.storeName)}&reportId=${encodeURIComponent(updated.reportId)}`,
       caseId: updated.id,
       customerTitle: `${updated.storeName} · 已回传整改照片`,
       note: `门店已提交 ${payload.photos.length} 张整改照片，请及时确认是否整改完成`,
@@ -591,6 +647,7 @@ export function submitStoreRectifyPhotos(
       dept: 'quyu'
     })
   }
+  void flushCloudSyncNow()
   return updated
 }
 
@@ -646,23 +703,39 @@ export function rejectRectifyTask(
 ): PatrolRectifyTask | null {
   const task = getRectifyTaskByReportId(reportId)
   if (!task) return null
-  const nowIso = new Date().toISOString()
+  const nowMs = Date.now()
+  const nowIso = new Date(nowMs).toISOString()
+  const minRejectDeadlineIso = new Date(nowMs + REJECT_GRACE_MS).toISOString()
+  const currentDeadlineMs = Date.parse(task.deadlineAt)
+  const extendedDeadlineAt =
+    !Number.isFinite(currentDeadlineMs) || currentDeadlineMs < nowMs + REJECT_GRACE_MS
+      ? minRejectDeadlineIso
+      : task.deadlineAt
   const noteText = reason.trim() || '整改照片不符合标准，请重新整改后上传'
   const updated: PatrolRectifyTask = {
     ...task,
     status: 'pending',
+    deadlineAt: extendedDeadlineAt,
     reviewedBy: reviewerName,
     reviewedAt: nowIso,
     reviewNote: noteText,
     ...(task.itemRectifications
       ? {
-          itemRectifications: task.itemRectifications.map((entry) => ({
-            ...entry,
-            status: entry.status === 'approved' ? ('approved' as const) : ('rejected' as const),
-            reviewedBy: entry.status === 'approved' ? entry.reviewedBy : reviewerName,
-            reviewedAt: entry.status === 'approved' ? entry.reviewedAt : nowIso,
-            reviewNote: entry.status === 'approved' ? entry.reviewNote : noteText
-          }))
+          itemRectifications: task.itemRectifications.map((entry) => {
+            if (entry.status === 'approved') return entry
+            const entryMs = Date.parse(entry.deadlineAt)
+            return {
+              ...entry,
+              status: 'rejected' as const,
+              deadlineAt:
+                !Number.isFinite(entryMs) || entryMs < nowMs + REJECT_GRACE_MS
+                  ? minRejectDeadlineIso
+                  : entry.deadlineAt,
+              reviewedBy: reviewerName,
+              reviewedAt: nowIso,
+              reviewNote: noteText
+            }
+          })
         }
       : {}),
     updatedAt: nowIso
@@ -812,10 +885,12 @@ export function auditDismissOverdueTask(
 ): PatrolRectifyTask | null {
   const task = getRectifyTaskByReportId(reportId)
   if (!task) return null
+  cleanupSpecialGanttItem(task)
   const nowIso = new Date().toISOString()
   const updated: PatrolRectifyTask = {
     ...task,
     status: 'audit_dismissed',
+    specialGanttItemId: undefined,
     auditBy: auditorName,
     auditAt: nowIso,
     auditNote: note?.trim() || '稽核评估后暂不转入专项应用',
@@ -880,12 +955,14 @@ export function completeOverdueRectifyTask(
 ): PatrolRectifyTask | null {
   const task = getRectifyTaskByReportId(reportId)
   if (!task) return null
+  cleanupSpecialGanttItem(task)
   const nowIso = new Date().toISOString()
   const prefix = resolutionType === 'fined' ? '已缴罚款' : '已补整改'
   const reviewNote = note?.trim() ? `${prefix}：${note.trim()}` : prefix
   const updated: PatrolRectifyTask = {
     ...task,
     status: 'approved',
+    specialGanttItemId: undefined,
     reviewedBy: operatorName,
     reviewedAt: nowIso,
     reviewNote,
@@ -964,6 +1041,57 @@ export function forceOverdueRectifyTaskForTest(
   return updated
 }
 
+/** 督导完成门店线下专项巡检提交新报告后，自动闭环原已转专项的超期整改单并清理甘特图排班 */
+export function completeEscalatedSpecialForStore(params: {
+  storeId?: string
+  storeName: string
+  newReportId: string
+  inspectorName: string
+}): number {
+  const nameKey = params.storeName.trim()
+  const current = readAll()
+  const nowIso = new Date().toISOString()
+  let closedCount = 0
+  const next = current.map((task) => {
+    if (task.status !== 'escalated_special') return task
+    if (task.reportId === params.newReportId) return task
+    const matchId = Boolean(params.storeId && task.storeId && task.storeId === params.storeId)
+    const matchName = Boolean(nameKey && task.storeName.trim() === nameKey)
+    if (!matchId && !matchName) return task
+    cleanupSpecialGanttItem(task)
+    closedCount += 1
+    const reviewNote = `已完成专项复检（报告 ${params.newReportId}）`
+    const updated: PatrolRectifyTask = {
+      ...task,
+      status: 'approved',
+      specialGanttItemId: undefined,
+      reviewedBy: params.inspectorName,
+      reviewedAt: nowIso,
+      reviewNote,
+      ...(task.itemRectifications
+        ? {
+            itemRectifications: task.itemRectifications.map((entry) => ({
+              ...entry,
+              status: 'approved' as const,
+              reviewedBy: params.inspectorName,
+              reviewedAt: nowIso,
+              reviewNote
+            }))
+          }
+        : {}),
+      updatedAt: nowIso
+    }
+    persistTaskRemote(updated)
+    markCaseNotificationsRead(updated.id)
+    markPatrolMailsProcessed([`patrol-alert-${updated.reportId}`])
+    return updated
+  })
+  if (closedCount > 0) {
+    writeAll(next)
+  }
+  return closedCount
+}
+
 /** 级联删除某份巡检报告对应的整改任务与关联通知 */
 export function deleteRectifyTasksByReportId(
   reportId: string,
@@ -973,6 +1101,7 @@ export function deleteRectifyTasksByReportId(
   const removedIds: string[] = []
   const next = current.filter((t) => {
     if (t.reportId === reportId) {
+      cleanupSpecialGanttItem(t)
       removedIds.push(t.id)
       return false
     }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
 import type { DepartmentKey } from '@/types/domain'
-import type { Session } from '@/utils/auth'
+import { getSession, type Session } from '@/utils/auth'
 
 export type NotificationKind =
   | 'lead_assign'
@@ -14,6 +14,7 @@ export type NotificationTargetRole = 'zhaoshang_leader' | 'kefu_team'
 export interface AppNotification {
   id: string
   recipientName: string
+  recipientUsername?: string
   kind?: NotificationKind
   targetRole?: NotificationTargetRole
   targetPath?: string
@@ -24,7 +25,7 @@ export interface AppNotification {
   dept: DepartmentKey
   createdAt: string
   read: boolean
-  /** 标记为已处理的时间戳，满 30 天后自动清理 */
+  /** 标记为已处理的时间戳，满 7 天后自动清理 */
   processedAt?: string
 }
 
@@ -113,13 +114,21 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+export type NotificationSessionLike = Pick<
+  Session,
+  'displayName' | 'role' | 'department' | 'departments' | 'quyuRole'
+> & { username?: string }
+
 export function notificationMatchesSession(
   item: AppNotification,
-  session: Pick<Session, 'displayName' | 'role' | 'department' | 'departments' | 'quyuRole'> | null
+  session: NotificationSessionLike | null
 ): boolean {
   if (!session) return false
+  const uname = session.username?.trim().toLowerCase()
+  if (uname && item.recipientUsername?.trim().toLowerCase() === uname) return true
   const name = session.displayName.trim()
-  if (name && item.recipientName === name) return true
+  if (name && item.recipientName.trim() === name) return true
+  if (uname && item.recipientName.trim().toLowerCase() === uname) return true
   if (item.targetRole === 'zhaoshang_leader') {
     return (
       session.role === 'admin' ||
@@ -148,6 +157,7 @@ export function notificationMatchesSession(
 
 export function pushLeadAssignNotification(input: {
   recipientName: string
+  recipientUsername?: string
   kind?: NotificationKind
   targetRole?: NotificationTargetRole
   targetPath?: string
@@ -159,18 +169,22 @@ export function pushLeadAssignNotification(input: {
 }): AppNotification {
   const kind = input.kind ?? 'lead_assign'
   const recipientKey = input.recipientName.trim()
+  const recipientUname = input.recipientUsername?.trim().toLowerCase() || undefined
   const nowIso = new Date().toISOString()
   const current = readAll()
   const existingIdx = current.findIndex(
     (n) =>
       !n.read &&
-      n.recipientName.trim() === recipientKey &&
+      (n.recipientName.trim() === recipientKey ||
+        (recipientUname && n.recipientUsername?.trim().toLowerCase() === recipientUname)) &&
       n.caseId === input.caseId &&
       (n.kind ?? 'lead_assign') === kind
   )
   if (existingIdx >= 0) {
     const updated: AppNotification = {
       ...current[existingIdx],
+      recipientName: input.recipientName,
+      recipientUsername: recipientUname ?? current[existingIdx].recipientUsername,
       customerTitle: input.customerTitle,
       note: input.note?.trim() || undefined,
       assignedBy: input.assignedBy,
@@ -186,6 +200,7 @@ export function pushLeadAssignNotification(input: {
   const item: AppNotification = {
     id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     recipientName: input.recipientName,
+    ...(recipientUname ? { recipientUsername: recipientUname } : {}),
     kind,
     targetRole: input.targetRole,
     targetPath: input.targetPath,
@@ -264,7 +279,7 @@ export function deleteNotification(id: string): void {
 }
 
 export function clearProcessedNotificationsForSession(
-  session: Pick<Session, 'displayName' | 'role' | 'department' | 'departments' | 'quyuRole'> | null
+  session: NotificationSessionLike | null
 ): void {
   if (!session) return
   const current = readAll()
@@ -274,85 +289,144 @@ export function clearProcessedNotificationsForSession(
   if (next.length !== current.length) writeAll(next)
 }
 
-/* ---------------- 巡检预警邮件的已处理 / 30 天过期 / 手动删除状态（PC 与移动共享） ---------------- */
+/* ---------------- 巡检预警邮件的已处理 / 7 天过期 / 手动删除状态（按账号隔离，PC 与移动共享） ---------------- */
 
 export interface PatrolMailState {
   processedAt: Record<string, number>
   deletedIds: string[]
 }
 
+interface PatrolMailStoreEnvelope {
+  byUser: Record<string, PatrolMailState>
+}
+
 const patrolStateListeners = new Set<() => void>()
 let cachedPatrolRaw: string | null = null
+let cachedPatrolUserKey: string | null = null
 let cachedPatrolState: PatrolMailState = { processedAt: {}, deletedIds: [] }
+
+function currentPatrolMailUserKey(): string {
+  const s = getSession()
+  const uname = s?.username?.trim().toLowerCase()
+  return uname || '__guest__'
+}
 
 function emitPatrolState(): void {
   patrolStateListeners.forEach((fn) => fn())
 }
 
-export function readPatrolMailState(): PatrolMailState {
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key === PATROL_MAIL_STATE_KEY) {
+      cachedPatrolRaw = null
+      emitPatrolState()
+    }
+  })
+  window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
+    cachedPatrolRaw = null
+    emitPatrolState()
+  })
+}
+
+function normalizeUserMailState(rawState?: Partial<PatrolMailState>): {
+  state: PatrolMailState
+  changed: boolean
+} {
+  const baseProcessed =
+    rawState?.processedAt && typeof rawState.processedAt === 'object' ? rawState.processedAt : {}
+  const baseDeleted = Array.isArray(rawState?.deletedIds)
+    ? rawState.deletedIds.filter((x): x is string => typeof x === 'string')
+    : []
+  const nowMs = Date.now()
+  let changed = false
+  const nextProcessed: Record<string, number> = {}
+  const deletedSet = new Set(baseDeleted)
+  for (const [id, ts] of Object.entries(baseProcessed)) {
+    if (typeof ts === 'number' && nowMs - ts >= PROCESSED_TTL_MS) {
+      deletedSet.add(id)
+      changed = true
+    } else if (typeof ts === 'number') {
+      nextProcessed[id] = ts
+    }
+  }
+  const cappedDeleted = Array.from(deletedSet).slice(-MAX_DELETED_PATROL_MAIL_IDS)
+  if (cappedDeleted.length !== deletedSet.size) changed = true
+  return {
+    state: { processedAt: nextProcessed, deletedIds: cappedDeleted },
+    changed
+  }
+}
+
+function readPatrolMailEnvelope(): { envelope: PatrolMailStoreEnvelope; raw: string | null } {
   try {
     const raw = window.localStorage.getItem(PATROL_MAIL_STATE_KEY)
-    if (raw === cachedPatrolRaw && raw !== null) return cachedPatrolState
-    let state: PatrolMailState = { processedAt: {}, deletedIds: [] }
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PatrolMailState>
-      state = {
-        processedAt:
-          parsed.processedAt && typeof parsed.processedAt === 'object' ? parsed.processedAt : {},
-        deletedIds: Array.isArray(parsed.deletedIds)
-          ? parsed.deletedIds.filter((x): x is string => typeof x === 'string')
-          : []
-      }
-    } else {
-      /* 兼容旧版巡检已读列表 */
+    if (!raw) {
       const legacyRaw = window.localStorage.getItem(LEGACY_PATROL_READ_KEY)
       if (legacyRaw) {
         const legacyIds = JSON.parse(legacyRaw)
         if (Array.isArray(legacyIds)) {
           const now = Date.now()
+          const processedAt: Record<string, number> = {}
           for (const id of legacyIds) {
-            if (typeof id === 'string') state.processedAt[id] = now
+            if (typeof id === 'string') processedAt[id] = now
+          }
+          const userKey = currentPatrolMailUserKey()
+          return {
+            envelope: { byUser: { [userKey]: { processedAt, deletedIds: [] } } },
+            raw: null
           }
         }
       }
+      return { envelope: { byUser: {} }, raw: null }
     }
+    const parsed = JSON.parse(raw) as Partial<PatrolMailStoreEnvelope> & Partial<PatrolMailState>
+    if (parsed.byUser && typeof parsed.byUser === 'object') {
+      return { envelope: { byUser: { ...parsed.byUser } }, raw }
+    }
+    /* 旧版全局共享格式：仅保留为空隔离结构，不再让单人历史污染全员 */
+    return { envelope: { byUser: {} }, raw }
+  } catch {
+    return { envelope: { byUser: {} }, raw: null }
+  }
+}
 
-    const nowMs = Date.now()
-    let expired = false
-    const nextProcessed: Record<string, number> = {}
-    const deletedSet = new Set(state.deletedIds)
-    for (const [id, ts] of Object.entries(state.processedAt)) {
-      if (typeof ts === 'number' && nowMs - ts >= PROCESSED_TTL_MS) {
-        deletedSet.add(id)
-        expired = true
-      } else if (typeof ts === 'number') {
-        nextProcessed[id] = ts
-      }
+export function readPatrolMailState(): PatrolMailState {
+  try {
+    const userKey = currentPatrolMailUserKey()
+    const raw = window.localStorage.getItem(PATROL_MAIL_STATE_KEY)
+    if (raw === cachedPatrolRaw && userKey === cachedPatrolUserKey && raw !== null) {
+      return cachedPatrolState
     }
-    const cappedDeleted = Array.from(deletedSet).slice(-MAX_DELETED_PATROL_MAIL_IDS)
-    const normalized: PatrolMailState = {
-      processedAt: nextProcessed,
-      deletedIds: cappedDeleted
-    }
-    const serialized = JSON.stringify(normalized)
-    if (expired || !raw || cappedDeleted.length !== deletedSet.size) {
+    const { envelope } = readPatrolMailEnvelope()
+    const { state, changed } = normalizeUserMailState(envelope.byUser[userKey])
+    if (changed || !raw) {
+      envelope.byUser[userKey] = state
+      const serialized = JSON.stringify(envelope)
       window.localStorage.setItem(PATROL_MAIL_STATE_KEY, serialized)
+      cachedPatrolRaw = serialized
+    } else {
+      cachedPatrolRaw = raw
     }
-    cachedPatrolRaw = serialized
-    cachedPatrolState = normalized
-    return normalized
+    cachedPatrolUserKey = userKey
+    cachedPatrolState = state
+    return state
   } catch {
     return { processedAt: {}, deletedIds: [] }
   }
 }
 
 function writePatrolMailState(next: PatrolMailState): void {
+  const userKey = currentPatrolMailUserKey()
   try {
-    const raw = JSON.stringify(next)
+    const { envelope } = readPatrolMailEnvelope()
+    envelope.byUser[userKey] = next
+    const raw = JSON.stringify(envelope)
     window.localStorage.setItem(PATROL_MAIL_STATE_KEY, raw)
     cachedPatrolRaw = raw
+    cachedPatrolUserKey = userKey
     cachedPatrolState = next
   } catch {
+    cachedPatrolUserKey = userKey
     cachedPatrolState = next
   }
   emitPatrolState()
@@ -400,7 +474,7 @@ export function deletePatrolMails(ids: string[]): void {
 }
 
 export function useNotificationsFor(
-  session: Pick<Session, 'displayName' | 'role' | 'department' | 'departments' | 'quyuRole'> | null
+  session: NotificationSessionLike | null
 ): {
   all: AppNotification[]
   unread: AppNotification[]

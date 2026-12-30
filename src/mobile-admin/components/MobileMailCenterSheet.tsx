@@ -23,11 +23,60 @@ import {
   getEffectiveRectifyStatus,
   usePatrolRectifyTasks
 } from '@/data/patrol-rectify'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { isSelfCheckReport, usePatrolAccessScope, usePatrolReports } from '@/data/patrol-reports'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { allowedDepartmentsOf, type Session } from '@/utils/auth'
+import { type Session } from '@/utils/auth'
+
+/** 供移动端首页铃铛复用的未处理巡检/自检预警数量，确保与邮件中心完全一致 */
+export function useMobilePatrolAlertCount(): number {
+  const patrolReports = usePatrolReports()
+  const rectifyTasks = usePatrolRectifyTasks()
+  const patrolScope = usePatrolAccessScope()
+  const patrolMailState = usePatrolMailState()
+
+  return useMemo(() => {
+    if (patrolScope.level === 'none') return 0
+    const rectifyByReportId = new Map(rectifyTasks.map((t) => [t.reportId, t]))
+    const deletedPatrolSet = new Set(patrolMailState.deletedIds)
+    const passingScore = getPatrolPassingScore()
+    let patrolCount = 0
+    let selfCheckCount = 0
+    let pending = 0
+    for (const rep of patrolReports) {
+      const isSelf = isSelfCheckReport(rep)
+      if (isSelf && !patrolScope.canSeeSelfCheck) continue
+      if (isSelf && selfCheckCount >= 40) continue
+      if (!isSelf && patrolCount >= 80) continue
+      const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
+      if (!matched) continue
+      const failedCount = (rep.checklist ?? []).filter(
+        (item) => !item.passed && !item.notApplicable
+      ).length
+      const hasAlert = isSelf
+        ? isSelfCheckHasIssue(rep)
+        : failedCount > 0 ||
+          Boolean(rep.issues?.trim()) ||
+          (typeof rep.score === 'number' && rep.score < passingScore)
+      if (!hasAlert) continue
+      const pid = `${isSelf ? 'selfcheck' : 'patrol'}-alert-${rep.id}`
+      if (deletedPatrolSet.has(pid)) continue
+      if (isSelf) selfCheckCount += 1
+      else patrolCount += 1
+      const wf = rectifyByReportId.get(rep.id)
+      const eff = wf ? getEffectiveRectifyStatus(wf) : null
+      const autoClosed = isSelf
+        ? Boolean(rep.supervisorConfirmedAt)
+        : eff === 'approved' || eff === 'audit_dismissed'
+      if (!autoClosed && !patrolMailState.processedAt[pid]) {
+        pending += 1
+      }
+    }
+    return pending
+  }, [patrolReports, rectifyTasks, patrolScope, patrolMailState])
+}
 import MobileBottomSheet from './MobileBottomSheet'
 
 function formatShortTime(raw: string): string {
@@ -202,23 +251,18 @@ export default function MobileMailCenterSheet({
       }
     }
 
-    const allowedDepts = allowedDepartmentsOf(session)
-    const canOpenComplianceBoard = Boolean(
-      session &&
-        (session.role === 'admin' ||
-          allowedDepts === null ||
-          allowedDepts.includes('compliance'))
-    )
-    const canSeePatrolAlerts = Boolean(
-      session &&
-        (canOpenComplianceBoard ||
-          session.department === 'quyu' ||
-          session.departments?.includes('quyu'))
-    )
+    const canSeePatrolAlerts = patrolScope.level !== 'none'
+    const passingScore = getPatrolPassingScore()
 
     if (canSeePatrolAlerts) {
-      for (const rep of patrolReports.slice(0, 40)) {
+      let patrolAlertAdded = 0
+      let selfCheckAlertAdded = 0
+      for (const rep of patrolReports) {
         const isSelf = isSelfCheckReport(rep)
+        /* 合规管理部不需要接收门店自检/周清异常推送 */
+        if (isSelf && !patrolScope.canSeeSelfCheck) continue
+        if (isSelf && selfCheckAlertAdded >= 40) continue
+        if (!isSelf && patrolAlertAdded >= 80) continue
         const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
         if (!matched) continue
         const failedCount = (rep.checklist ?? []).filter(
@@ -228,7 +272,7 @@ export default function MobileMailCenterSheet({
           ? isSelfCheckHasIssue(rep)
           : failedCount > 0 ||
             Boolean(rep.issues?.trim()) ||
-            (typeof rep.score === 'number' && rep.score < 85)
+            (typeof rep.score === 'number' && rep.score < passingScore)
         if (!hasAlert) continue
         const pid = `${isSelf ? 'selfcheck' : 'patrol'}-alert-${rep.id}`
         if (deletedPatrolSet.has(pid)) continue
@@ -239,6 +283,9 @@ export default function MobileMailCenterSheet({
         const autoClosed = isSelf
           ? Boolean(rep.supervisorConfirmedAt)
           : eff === 'approved' || eff === 'audit_dismissed'
+        if (isSelf) selfCheckAlertAdded += 1
+        else patrolAlertAdded += 1
+        const tabParam = isSelf ? 'selfcheck' : 'patrol'
         list.push({
           id: pid,
           source: 'patrol',
@@ -253,7 +300,7 @@ export default function MobileMailCenterSheet({
           timeLabel: formatShortTime(timeIso),
           processed: Boolean(patrolMailState.processedAt[pid]) || autoClosed,
           tag: isSelf ? '自检异常' : '巡检异常',
-          targetUrl: `/m-admin/list?q=${encodeURIComponent(rep.storeName)}`
+          targetUrl: `/m-admin/list?tab=${tabParam}&q=${encodeURIComponent(rep.storeName)}`
         })
       }
     }
@@ -296,7 +343,16 @@ export default function MobileMailCenterSheet({
       return
     }
 
-    navigate(item.targetUrl)
+    /* 移动端内打开巡检整改/专项类通知时优先停留在移动壳，避免跳出 PC 布局 */
+    let destUrl = item.targetUrl
+    if (destUrl.startsWith('/dept/quyu?stage=patrol_reports') || destUrl.startsWith('/dept/compliance')) {
+      const storeMatch = destUrl.match(/[?&]store=([^&]+)/)
+      const storeQuery = storeMatch ? decodeURIComponent(storeMatch[1]) : ''
+      destUrl = storeQuery
+        ? `/m-admin/list?tab=patrol&q=${encodeURIComponent(storeQuery)}`
+        : '/m-admin/list?tab=patrol'
+    }
+    navigate(destUrl)
   }
 
   function handleDeleteProcessedItem(item: MobileMailRow): void {

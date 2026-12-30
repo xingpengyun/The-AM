@@ -31,8 +31,10 @@ import {
 import {
   applyCheckInBypass,
   isPatrolUnlocked,
+  isSelfCheckReport,
   PATROL_CATEGORIES,
   PATROL_CATEGORY_BY_KEY,
+  usePatrolAccessScope,
   patrolCheckInKey,
   recordGpsCheckIn,
   recordPatrolCheckOut,
@@ -160,8 +162,15 @@ export default function MobileInspectionPanel({
   onNotice
 }: MobileInspectionPanelProps) {
   const session = getSession()
+  const patrolScope = usePatrolAccessScope()
   const quyuRole = resolveQuyuRole(session)
-  const isFullScope = session?.role === 'admin' || quyuRole === 'gm'
+  const rawDepts = session?.departments?.length
+    ? session.departments
+    : session?.department
+      ? [session.department]
+      : []
+  const isComplianceDept = rawDepts.includes('compliance')
+  const isFullScope = session?.role === 'admin' || isComplianceDept || quyuRole === 'gm'
   const inspectorUsername = session?.username
   const inspectorKey = inspectorUsername || inspectorName
 
@@ -406,6 +415,18 @@ export default function MobileInspectionPanel({
         if (res?.ok && Array.isArray(res.data?.items)) {
           const mapped: PatrolStoreCardItem[] = res.data.items
             .filter((s) => s.status !== '闭店')
+            .filter((s) => {
+              if (isFullScope) return true
+              const localMatch = storeById.get(s.id)
+              const region = [s.province || localMatch?.province, s.city || localMatch?.city]
+                .filter(Boolean)
+                .join(' · ')
+              const mgr = s.regionalManager || localMatch?.regionalManager
+              return (
+                offlineStores.some((o) => o.id === s.id) ||
+                patrolScope.matchesStoreName(s.name, mgr, s.id, region)
+              )
+            })
             .map((s) => {
               const localMatch = storeById.get(s.id)
               const region =
@@ -444,7 +465,7 @@ export default function MobileInspectionPanel({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeModule, searchKeyword, storeById])
+  }, [activeModule, searchKeyword, storeById, isFullScope, offlineStores, patrolScope])
 
   const currentList = useMemo(() => {
     if (activeModule === 'offline') {
@@ -508,9 +529,10 @@ export default function MobileInspectionPanel({
         }
     const selfReports = patrolReports.filter(
       (r) =>
-        r.storeId === selfStore.id ||
-        r.storeName === selfStore.name ||
-        (inspectorUsername && r.inspectorUsername === inspectorUsername)
+        isSelfCheckReport(r) &&
+        (r.storeId === selfStore.id ||
+          r.storeName === selfStore.name ||
+          (inspectorUsername && r.inspectorUsername === inspectorUsername))
     )
     const selfOverlayClass = mode === 'responsive' ? 'fixed' : 'absolute'
 

@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ContextMeter } from '@/components/ContextMeter'
 import Ico from '@/components/Ico'
 import {
   isSelfCheckReport,
@@ -14,7 +15,6 @@ const ISSUE_RANGE_LABELS: Record<IssueRangeOption, string> = {
   '90d': '近一季度'
 }
 
-const CURVE_COLOR = '#F43F5E'
 const MAX_CHART_ITEMS = 7
 
 interface DropdownOption<T extends string> {
@@ -95,25 +95,6 @@ function LocalDropdown<T extends string>({
   )
 }
 
-interface Pt {
-  x: number
-  y: number
-}
-
-function buildSmoothPath(pts: Pt[], minY: number, maxY: number): string {
-  if (pts.length === 0) return ''
-  if (pts.length === 1) return `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
-  const clamp = (v: number) => Math.min(maxY, Math.max(minY, v))
-  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`
-  for (let i = 0; i < pts.length - 1; i += 1) {
-    const p0 = pts[i]
-    const p1 = pts[i + 1]
-    const cx = (p0.x + p1.x) * 0.5
-    d += ` C ${cx.toFixed(2)} ${clamp(p0.y).toFixed(2)}, ${cx.toFixed(2)} ${clamp(p1.y).toFixed(2)}, ${p1.x.toFixed(2)} ${clamp(p1.y).toFixed(2)}`
-  }
-  return d
-}
-
 function formatCutoffIso(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() - (days - 1))
@@ -177,14 +158,12 @@ export default function ComplianceIssueFrequencyPanel({
   onRangeChange: (val: IssueRangeOption) => void
   onSelectStore?: (storeName: string, reportId?: string) => void
 }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const scope = usePatrolAccessScope()
   const patrolReports = usePatrolReports()
   const [regionFilter, setRegionFilter] = useState<string>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [itemFilter, setItemFilter] = useState<string>('all')
   const [detailRegionFilter, setDetailRegionFilter] = useState<string>('all')
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
 
   const rangeDays = range === '7d' ? 7 : range === '90d' ? 90 : 30
 
@@ -359,78 +338,17 @@ export default function ComplianceIssueFrequencyPanel({
     }))
   }, [isSingleItemMode, activeItem, rankedItems])
 
-  /* 图表几何参数 */
-  const chartW = 420
-  const chartH = 204
-  const padL = 26
-  const padR = 30
-  const padT = 26
-  const padB = 28
-  const plotW = chartW - padL - padR
-  const plotH = chartH - padT - padB
-  const baseY = padT + plotH
-
-  const yMax = useMemo(() => {
-    const raw = Math.max(1, ...chartNodes.map((n) => n.count))
-    return Math.ceil(raw * 1.2)
-  }, [chartNodes])
-
-  const yTicks = useMemo(() => {
-    if (yMax <= 4) return Array.from({ length: yMax + 1 }, (_, i) => i)
-    return [0, Math.round(yMax / 2), yMax]
-  }, [yMax])
-
-  const pts = useMemo<Pt[]>(() => {
-    const count = Math.max(1, chartNodes.length)
-    return chartNodes.map((n, i) => ({
-      x: count === 1 ? padL + plotW * 0.5 : padL + (i / (count - 1)) * plotW,
-      y: baseY - (Math.max(0, n.count) / yMax) * plotH
-    }))
-  }, [chartNodes, padL, plotW, baseY, plotH, yMax])
-
-  const linePath = useMemo(() => buildSmoothPath(pts, padT, baseY), [pts, padT, baseY])
-  const areaPath = useMemo(
-    () =>
-      pts.length >= 2
-        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(2)} ${baseY.toFixed(2)} L ${pts[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
-        : '',
-    [linePath, pts, baseY]
-  )
-
-  const selectedNodeIdx = useMemo(() => {
-    if (isSingleItemMode) {
-      if (detailRegionFilter === 'all') return 0
-      const idx = chartNodes.findIndex((n) => n.key === detailRegionFilter)
-      return idx >= 0 ? idx : 0
-    }
-    return 0
-  }, [isSingleItemMode, detailRegionFilter, chartNodes])
-
-  const focusedIdx = hoverIdx ?? selectedNodeIdx
-  const focusedNode = chartNodes[focusedIdx] ?? null
-  const focusedPt = pts[focusedIdx] ?? null
-  const isTooltipLeft = (focusedPt?.x ?? 0) > chartW * 0.54
-
-  const gradId = `issue-rank-area-${uid}`
-  const glowId = `issue-rank-glow-${uid}`
-
   const heroDenominator = isSingleItemMode && activeItem ? activeItem.count : totalHits
 
-  const handleSvgMove = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (pts.length === 0) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const svgX = ((e.clientX - rect.left) / rect.width) * chartW
-    let best = 0
-    let bestDist = Infinity
-    for (let i = 0; i < pts.length; i += 1) {
-      const dist = Math.abs(pts[i].x - svgX)
-      if (dist < bestDist) {
-        bestDist = dist
-        best = i
-      }
-    }
-    setHoverIdx(best)
-  }
+  const meterItems = useMemo(
+    () =>
+      chartNodes.map((node) => ({
+        id: node.key,
+        name: isSingleItemMode ? shortRegionName(node.fullLabel) : node.shortLabel,
+        value: node.count
+      })),
+    [chartNodes, isSingleItemMode]
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -473,207 +391,46 @@ export default function ComplianceIssueFrequencyPanel({
         </div>
       </div>
 
-      {/* 顶部摘要 KPI */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-3.5 pb-1">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-[26px] leading-none font-bold tracking-tight tabular-nums text-[var(--ink)]">
-            {isSingleItemMode && activeItem ? activeItem.count : totalHits}
-          </span>
-          <span className="text-[11.5px] text-[var(--ink-3)]">
-            {isSingleItemMode && activeItem
-              ? `次 · 占比 ${totalHits > 0 ? Math.round((activeItem.count / totalHits) * 100) : 0}%`
-              : `${regionFilter === 'all' ? ISSUE_RANGE_LABELS[range] : `${shortRegionName(regionFilter)} · ${ISSUE_RANGE_LABELS[range]}`}异常次`}
-          </span>
-        </div>
-        {isSingleItemMode && activeItem?.topRegions[0] ? (
-          <div className="flex min-w-0 items-baseline gap-1.5 text-[11.5px]">
-            <span className="shrink-0 text-[var(--ink-3)]">最高发</span>
-            <span className="truncate font-bold text-[#F43F5E]">
-              {shortRegionName(activeItem.topRegions[0].name)}
-            </span>
-            <span className="shrink-0 font-mono font-semibold tabular-nums text-[var(--ink-2)]">
-              {activeItem.topRegions[0].count}次
-            </span>
-          </div>
-        ) : topItem ? (
-          <div className="flex min-w-0 items-baseline gap-1.5 text-[11.5px]">
-            <span className="shrink-0 text-[var(--ink-3)]">最多</span>
-            <span className="max-w-[116px] truncate font-bold text-[#F43F5E]">
-              {topItem.title}
-            </span>
-            <span className="shrink-0 font-mono font-semibold tabular-nums text-[var(--ink-2)]">
-              {topItem.count}次 ({totalHits > 0 ? Math.round((topItem.count / totalHits) * 100) : 0}%)
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      {/* 单线发光排行趋势图 */}
-      <div className="relative px-2 pt-1 pb-2">
+      {/* ContextMeter 风格：滚轮大数字 + 分段占比条 / 点阵 + 联动标签 */}
+      <div className="relative p-3">
         {chartNodes.length === 0 ? (
-          <div className="flex min-h-[196px] flex-col items-center justify-center rounded-2xl bg-[var(--neutral-1)] px-4 py-10 text-center">
+          <div className="flex min-h-[176px] flex-col items-center justify-center rounded-[20px] bg-[var(--neutral-1)] px-4 py-10 text-center">
             <div className="mb-2 grid h-10 w-10 place-items-center rounded-2xl bg-[var(--neutral-3)] text-[var(--ink-3)]">
               <Ico name="pulse" size={18} />
             </div>
             <p className="text-[13px] font-semibold text-[var(--ink)]">当前筛选暂无异常问题</p>
           </div>
         ) : (
-          <div className="relative">
-            <svg
-              viewBox={`0 0 ${chartW} ${chartH}`}
-              className="h-[204px] w-full cursor-pointer select-none overflow-visible"
-              onMouseMove={handleSvgMove}
-              onMouseLeave={() => setHoverIdx(null)}
-              onClick={() => {
-                if (!focusedNode) return
-                if (isSingleItemMode) {
-                  setDetailRegionFilter((prev) =>
-                    prev === focusedNode.key ? 'all' : focusedNode.key
-                  )
-                } else {
-                  setItemFilter(focusedNode.key)
-                }
-              }}
-            >
-              <defs>
-                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={CURVE_COLOR} stopOpacity="0.28" />
-                  <stop offset="100%" stopColor={CURVE_COLOR} stopOpacity="0.01" />
-                </linearGradient>
-                <filter id={glowId} x="-15%" y="-25%" width="130%" height="150%">
-                  <feGaussianBlur stdDeviation="2.6" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {/* 水平虚线网格 + 右侧次数刻度 */}
-              {yTicks.map((val) => {
-                const y = baseY - (val / yMax) * plotH
-                return (
-                  <g key={val}>
-                    <line
-                      x1={padL - 10}
-                      x2={chartW - padR + 4}
-                      y1={y}
-                      y2={y}
-                      stroke="var(--line-soft)"
-                      strokeDasharray={val === 0 ? undefined : '2.5 3.5'}
-                      opacity={val === 0 ? 0.9 : 0.7}
-                    />
-                    <text
-                      x={chartW - padR + 10}
-                      y={y + 3.5}
-                      fontSize="9.5"
-                      fill="var(--ink-3)"
-                      className="font-mono tabular-nums"
-                    >
-                      {val}
-                    </text>
-                  </g>
-                )
-              })}
-
-              {/* 渐变面积填充 */}
-              {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
-
-              {/* 平滑发光曲线 */}
-              <path
-                d={linePath}
-                fill="none"
-                stroke={CURVE_COLOR}
-                strokeWidth={2.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter={`url(#${glowId})`}
-              />
-
-              {/* 节点 + 垂直虚线 + 次数 + 短标签 */}
-              {chartNodes.map((node, i) => {
-                const pt = pts[i]
-                if (!pt) return null
-                const isActive = i === focusedIdx
-                return (
-                  <g key={node.key}>
-                    <line
-                      x1={pt.x}
-                      x2={pt.x}
-                      y1={pt.y}
-                      y2={baseY}
-                      stroke={CURVE_COLOR}
-                      strokeWidth={isActive ? 1.2 : 0.8}
-                      strokeDasharray="2.5 3"
-                      opacity={isActive ? 0.55 : 0.18}
-                    />
-                    {isActive ? (
-                      <circle cx={pt.x} cy={pt.y} r={8.5} fill={CURVE_COLOR} opacity={0.2} />
-                    ) : null}
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isActive ? 4.4 : 3.2}
-                      fill={isActive ? CURVE_COLOR : 'var(--neutral-2)'}
-                      stroke={CURVE_COLOR}
-                      strokeWidth={2}
-                    />
-                    <text
-                      x={pt.x}
-                      y={pt.y - 10}
-                      textAnchor="middle"
-                      fontSize={isActive ? '11.5' : '10.5'}
-                      fontWeight={700}
-                      fill={isActive ? CURVE_COLOR : 'var(--ink)'}
-                      className="font-mono tabular-nums"
-                    >
-                      {node.count}
-                    </text>
-                    <text
-                      x={pt.x}
-                      y={chartH - 7}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight={isActive ? 700 : 500}
-                      fill={isActive ? 'var(--ink)' : 'var(--ink-3)'}
-                    >
-                      {node.shortLabel}
-                    </text>
-                  </g>
-                )
-              })}
-            </svg>
-
-            {/* 悬停详情浮层 */}
-            {hoverIdx !== null && focusedNode ? (
-              <div
-                style={{
-                  top: 6,
-                  left: isTooltipLeft ? 10 : undefined,
-                  right: isTooltipLeft ? undefined : 36
-                }}
-                className="pointer-events-none absolute z-20 max-w-[190px] rounded-xl bg-[var(--neutral-2)]/95 px-3 py-2 text-[11px] shadow-[0_10px_28px_-8px_rgba(15,23,42,0.28)] backdrop-blur-md"
-              >
-                <div className="font-bold text-[var(--ink)]">
-                  #{hoverIdx + 1} {isSingleItemMode ? shortRegionName(focusedNode.fullLabel) : focusedNode.fullLabel}
-                </div>
-                <div className="mt-0.5 font-mono tabular-nums text-[#F43F5E]">
-                  {focusedNode.count} 次（占比{' '}
-                  {heroDenominator > 0 ? Math.round((focusedNode.count / heroDenominator) * 100) : 0}%）
-                </div>
-                {focusedNode.subRegions && focusedNode.subRegions.length > 0 ? (
-                  <div className="mt-1 space-y-0.5 border-t border-[var(--line-soft)] pt-1 text-[10.5px] text-[var(--ink-2)]">
-                    {focusedNode.subRegions.slice(0, 3).map((reg) => (
-                      <div key={reg.name} className="flex items-center justify-between gap-3">
-                        <span className="truncate">{shortRegionName(reg.name)}</span>
-                        <span className="font-mono font-semibold tabular-nums">{reg.count}次</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          <ContextMeter
+            fluid
+            showStyleToggle
+            style="Bar"
+            title={
+              isSingleItemMode && activeItem
+                ? `${activeItem.title}`
+                : `${regionFilter === 'all' ? ISSUE_RANGE_LABELS[range] : `${shortRegionName(regionFilter)} · ${ISSUE_RANGE_LABELS[range]}`}高频异常`
+            }
+            items={meterItems}
+            total={heroDenominator}
+            totalLabel={
+              isSingleItemMode && activeItem
+                ? `次 · 占比 ${totalHits > 0 ? Math.round((activeItem.count / totalHits) * 100) : 0}%`
+                : `次 · 共 ${rankedItems.length} 类`
+            }
+            formatValue={(v) => `${Math.round(v)}`}
+            selectedId={
+              isSingleItemMode
+                ? (detailRegionFilter === 'all' ? null : detailRegionFilter)
+                : null
+            }
+            onSelect={(id) => {
+              if (isSingleItemMode) {
+                setDetailRegionFilter((prev) => (prev === id ? 'all' : id))
+              } else {
+                setItemFilter(id)
+              }
+            }}
+          />
         )}
       </div>
 
@@ -684,12 +441,23 @@ export default function ComplianceIssueFrequencyPanel({
             <span className="min-w-0 truncate text-[12px] font-bold text-[var(--ink)]">
               「{activeItem.title}」涉及门店
             </span>
-            <span className="shrink-0 text-[11px] tabular-nums text-[var(--ink-3)]">
-              {activeItem.stores.size} 家 / {activeItem.count} 次
-            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {isSingleItemMode && detailRegionFilter !== 'all' ? (
+                <button
+                  type="button"
+                  onClick={() => setDetailRegionFilter('all')}
+                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)]"
+                >
+                  显示全部
+                </button>
+              ) : null}
+              <span className="text-[11px] tabular-nums text-[var(--ink-3)]">
+                {activeRecords.length} 条 / {activeItem.count} 次
+              </span>
+            </div>
           </div>
 
-          {activeItem.topRegions.length > 1 ? (
+          {!isSingleItemMode && activeItem.topRegions.length > 1 ? (
             <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
@@ -711,7 +479,7 @@ export default function ComplianceIssueFrequencyPanel({
                     onClick={() => setDetailRegionFilter(reg.name)}
                     className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums transition ${
                       active
-                        ? 'bg-[#F43F5E] text-white'
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                         : 'bg-[var(--neutral-3)]/80 text-[var(--ink-2)] hover:text-[var(--ink)]'
                     }`}
                   >

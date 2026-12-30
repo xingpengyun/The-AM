@@ -46,20 +46,9 @@ export default function MobileAdminLayout() {
       style={{ overscrollBehaviorY: 'contain' }}
       className={cn(
         'mobile-admin-shell relative min-h-[100dvh] w-full overflow-x-clip [-webkit-tap-highlight-color:transparent]',
-        isDark ? 'bg-[#080B14] text-[#F8FAFC]' : 'bg-[#EDF1F8] text-[#0F172A]'
+        isDark ? 'bg-[#09090B] text-[#F1F3F7]' : 'bg-[#F4F5F7] text-[#14181F]'
       )}
     >
-      {/* 氛围光场层：为上层毛玻璃卡片提供细腻柔和的透光底色 */}
-      <div
-        aria-hidden="true"
-        style={{
-          background: isDark
-            ? 'radial-gradient(ellipse 90% 42% at 50% -6%, rgba(46, 124, 246, 0.22) 0%, transparent 72%), radial-gradient(circle 240px at 86% 52%, rgba(139, 92, 246, 0.14) 0%, transparent 74%), radial-gradient(circle 200px at 14% 72%, rgba(244, 63, 94, 0.08) 0%, transparent 74%)'
-            : 'radial-gradient(ellipse 90% 42% at 50% -6%, rgba(59, 130, 246, 0.15) 0%, transparent 72%), radial-gradient(circle 260px at 88% 54%, rgba(139, 92, 246, 0.11) 0%, transparent 74%), radial-gradient(circle 220px at 12% 76%, rgba(14, 165, 233, 0.09) 0%, transparent 74%)'
-        }}
-        className="pointer-events-none fixed inset-0 z-0"
-      />
-
       {/* 顶部安全区占位 */}
       <div
         className="w-full shrink-0"
@@ -78,7 +67,7 @@ export default function MobileAdminLayout() {
         className="relative z-10 mx-auto w-full max-w-xl px-4"
         style={{
           paddingTop: '12px',
-          paddingBottom: 'calc(108px + env(safe-area-inset-bottom, 0px))'
+          paddingBottom: 'calc(104px + env(safe-area-inset-bottom, 0px))'
         }}
       >
         <motion.div
@@ -86,6 +75,7 @@ export default function MobileAdminLayout() {
           initial={PAGE_TRANSITION_VARIANTS.initial}
           animate={PAGE_TRANSITION_VARIANTS.animate}
           transition={PAGE_TRANSITION}
+          className="will-change-[transform,opacity]"
         >
           <Outlet />
         </motion.div>

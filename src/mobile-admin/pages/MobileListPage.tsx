@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
+import { springSnappy } from '@/lib/motion'
 import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import {
   approveRectifyTask,
   formatDeadlineCountdown,
@@ -36,10 +39,11 @@ function hasPatrolRectification(rep: PatrolReportRecord): boolean {
     rep.checklist?.filter(
       (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
     ).length ?? 0
+  const passingScore = getPatrolPassingScore()
   return (
     failedItems > 0 ||
     Boolean(rep.issues?.trim()) ||
-    (rep.score !== undefined && rep.score < 85)
+    (rep.score !== undefined && rep.score < passingScore)
   )
 }
 
@@ -74,12 +78,19 @@ export default function MobileListPage() {
     () => new URLSearchParams(location.search).get('q') ?? '',
     [location.search]
   )
-  const [tab, setTab] = useState<TodoTabKey>('all')
+  const initialTab = useMemo<TodoTabKey | null>(() => {
+    const raw = new URLSearchParams(location.search).get('tab')
+    if (raw === 'patrol') return 'patrol'
+    if (raw === 'selfcheck' || raw === 'self_check') return 'self_check'
+    return null
+  }, [location.search])
+  const [tab, setTab] = useState<TodoTabKey>(() => initialTab ?? 'all')
   const [keyword, setKeyword] = useState(initialQuery)
 
   useEffect(() => {
     if (initialQuery) setKeyword(initialQuery)
-  }, [initialQuery])
+    if (initialTab) setTab(initialTab)
+  }, [initialQuery, initialTab])
   const [activeReport, setActiveReport] = useState<PatrolReportRecord | null>(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -94,6 +105,8 @@ export default function MobileListPage() {
 
     for (const rep of allReports) {
       const isSelf = isSelfCheckReport(rep)
+      /* 合规管理部不需要看门店自检/周清待办 */
+      if (isSelf && !scope.canSeeSelfCheck) continue
       const allowed = isSelf ? scope.matchesSelfCheck(rep) : scope.matchesReport(rep)
       if (!allowed) continue
       if (isSelf) {
@@ -179,9 +192,7 @@ export default function MobileListPage() {
     [filteredItems, visibleCount]
   )
 
-  const cardSurface = isDark
-    ? 'bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_34px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-    : 'bg-white/82 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_14px_32px_-18px_rgba(15,23,42,0.12)] backdrop-blur-2xl'
+  const cardSurface = 'm-surface-card'
 
   const activeFailedItems = useMemo(
     () => (activeReport ? failedChecklistOf(activeReport) : []),
@@ -203,21 +214,16 @@ export default function MobileListPage() {
           </span>
         </div>
 
-        <span
-          className={cn(
-            'truncate rounded-full px-2.5 py-1 text-[11px] font-semibold',
-            isDark ? 'bg-white/[0.06] text-[#93C5FD]' : 'bg-[#2563EB]/10 text-[#2563EB]'
-          )}
-        >
+        <span className="truncate rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary)]">
           {scope.label}
         </span>
       </header>
 
-      {/* 三档类型筛选 */}
+      {/* 三档类型筛选（带弹簧滑动底块） */}
       <div
         className={cn(
           'grid grid-cols-3 gap-1 rounded-[14px] p-1',
-          isDark ? 'bg-white/[0.05]' : 'bg-slate-900/[0.05]'
+          isDark ? 'bg-[#1c1c21]' : 'bg-[#E6E8EE]'
         )}
       >
         {(
@@ -234,17 +240,28 @@ export default function MobileListPage() {
               type="button"
               onClick={() => setTab(item.key)}
               className={cn(
-                'h-9 cursor-pointer rounded-[11px] text-[12px] font-semibold tabular-nums transition active:scale-95',
+                'relative h-9 cursor-pointer rounded-[11px] text-[12px] font-semibold tabular-nums transition-colors active:scale-95',
                 active
                   ? isDark
-                    ? 'bg-[#2563EB] text-white'
-                    : 'bg-white text-[#0F172A] shadow-xs'
-                  : isDark
-                    ? 'text-[#94A3B8]'
-                    : 'text-[#64748B]'
+                    ? 'text-white'
+                    : 'text-[var(--ink)]'
+                  : 'text-[var(--ink-3)]'
               )}
             >
-              {item.label}
+              {active ? (
+                <motion.span
+                  layoutId="m-list-tab-pill"
+                  transition={springSnappy}
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute inset-0 rounded-[11px]',
+                    isDark
+                      ? 'bg-[var(--primary)] shadow-xs'
+                      : 'bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                  )}
+                />
+              ) : null}
+              <span className="relative z-10">{item.label}</span>
             </button>
           )
         })}
@@ -252,22 +269,13 @@ export default function MobileListPage() {
 
       {/* 搜索条 */}
       <div className={cn('flex items-center gap-2.5 rounded-[16px] px-3.5 py-2.5', cardSurface)}>
-        <Ico
-          name="search"
-          size={15}
-          className={cn('shrink-0', isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]')}
-        />
+        <Ico name="search" size={15} className="shrink-0 text-[var(--primary)]" />
         <input
           type="search"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder="搜索门店、区域或待整改问题…"
-          className={cn(
-            'w-full bg-transparent text-[14px] outline-none placeholder:text-[13px]',
-            isDark
-              ? 'text-white placeholder:text-white/40'
-              : 'text-[#24252C] placeholder:text-[#6E6A7C]'
-          )}
+          className="w-full bg-transparent text-[14px] text-[var(--ink)] outline-none placeholder:text-[13px] placeholder:text-[var(--ink-3)]"
         />
       </div>
 
@@ -275,22 +283,21 @@ export default function MobileListPage() {
       {displayList.length === 0 ? (
         <div
           className={cn(
-            'rounded-[20px] p-10 text-center text-[13px]',
-            isDark ? 'text-white/50' : 'text-[#64748B]',
+            'rounded-[20px] p-10 text-center text-[13px] text-[var(--ink-3)]',
             cardSurface
           )}
         >
           当前区域暂无待跟进的整改项
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {displayList.map(({ report, kind, failedCount, categoryLabel }) => (
             <button
               key={report.id}
               type="button"
               onClick={() => setActiveReport(report)}
               className={cn(
-                'w-full cursor-pointer rounded-[20px] p-4 text-left transition-transform active:scale-[0.985]',
+                'm-virt-card w-full cursor-pointer rounded-[20px] p-4 text-left transition-transform duration-150 active:scale-[0.985]',
                 cardSurface
               )}
             >
@@ -419,7 +426,7 @@ export default function MobileListPage() {
                   setActiveReport(null)
                   navigate(target)
                 }}
-                className="h-11 rounded-[14px] bg-[#2563EB] text-[13.5px] font-semibold text-white active:scale-95"
+                className="h-11 rounded-[14px] bg-[var(--primary)] text-[13.5px] font-semibold text-white transition-transform active:scale-95"
               >
                 {isSelfCheckReport(activeReport) ? '前往自检看板' : '前往现场巡店'}
               </button>

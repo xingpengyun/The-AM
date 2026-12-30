@@ -668,13 +668,21 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
   /* 邮件通知等深链携带 ?store=...&reportId=... 时，定位门店并直接展开右侧报告详情抽屉 */
   useEffect(() => {
     if (isGlobal || !dept || (!reportIdQuery && !storeQuery)) return
-    if (dept.key === 'compliance' || (dept.key === 'quyu' && stageQuery === 'patrol_reports')) {
+    if (
+      dept.key === 'compliance' ||
+      (dept.key === 'quyu' && (stageQuery === 'patrol_reports' || stageQuery === 'self_check'))
+    ) {
       if (dept.key === 'compliance') {
         setCompliancePatrolCategory(null)
       }
       if (dept.key === 'quyu') {
-        setQuyuPatrolBoardActive(true)
-        setQuyuSelfCheckActive(false)
+        if (stageQuery === 'self_check') {
+          setQuyuSelfCheckActive(true)
+          setQuyuPatrolBoardActive(false)
+        } else {
+          setQuyuPatrolBoardActive(true)
+          setQuyuSelfCheckActive(false)
+        }
       }
       setFocusedPatrolStore({
         storeName: storeQuery ?? '',
@@ -686,7 +694,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
         resolveDeptStageKey(dept.key, stageQuery, deptStages) ?? defaultStageKey
       const nextStage =
         dept.key === 'quyu'
-          ? 'patrol_reports'
+          ? stageQuery === 'self_check'
+            ? 'self_check'
+            : 'patrol_reports'
           : resolvedStage
             ? routeStageKeyOf(dept.key, resolvedStage, deptStages)
             : null
@@ -1578,6 +1588,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               <div className="min-w-0 overflow-x-hidden px-3 pt-3 pb-24 sm:p-5">
                 <ComplianceSelfCheckBoard
                   scopeOverride={quyuSelfCheckScopeOverride}
+                  focusStoreTarget={focusedPatrolStore}
                   rightPanel={
                     <SelfCheckSubmissionMatrix scopeOverride={quyuSelfCheckScopeOverride} />
                   }
@@ -1592,6 +1603,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 <ComplianceOverdueSpecialSection
                   className="mt-4 overflow-hidden rounded-2xl bg-[var(--neutral-2)] shadow-[var(--shadow-sm)]"
                   scopeOverride={quyuSelfCheckScopeOverride}
+                  focusStoreTarget={focusedPatrolStore}
                   hideWhenEmpty
                 />
               </div>
@@ -1608,7 +1620,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                       className="min-flow-canvas"
                     >
                       <PeixunStoreSidebar
-                        preparingStores={isQuyuSupervisorView ? preparingStores : ganttPreparingStores}
+                        preparingStores={ganttPreparingStores}
                         selectedStoreId={selectedPeixunStoreId}
                         onSelectStore={setSelectedPeixunStoreId}
                         items={ganttVisibleItems}
@@ -1844,7 +1856,10 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
               {isComplianceS8Board ? (
                 compliancePatrolCategory !== 'online' &&
                 compliancePatrolCategory !== 'opening' ? (
-                  <ComplianceOverdueSpecialSection activeCategory={compliancePatrolCategory} />
+                  <ComplianceOverdueSpecialSection
+                    activeCategory={compliancePatrolCategory}
+                    focusStoreTarget={focusedPatrolStore}
+                  />
                 ) : null
               ) : selectedTask && dept ? (
                 <DeptPipelineRecords

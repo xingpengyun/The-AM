@@ -22,25 +22,34 @@ import {
   MODAL_VARIANTS,
   SPRING_PANEL
 } from '@/lib/motion'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { toast } from '@/lib/toast'
 
 export type SelfCheckFilterKey = 'all' | 'passed' | 'issues'
 export type SelfCheckShiftFilterKey = 'all' | 'open' | 'close'
 
 export function isSelfCheckHasIssue(rep: PatrolReportRecord): boolean {
-  const failedItems = rep.checklist?.filter((c) => !c.passed || (c.selectedScore !== undefined && c.selectedScore < 0)).length ?? 0
+  const failedItems =
+    rep.checklist?.filter(
+      (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
+    ).length ?? 0
   const usesCustomScoring = Boolean(rep.checklist?.some((c) => c.selectedScore !== undefined))
   if (usesCustomScoring) {
     return failedItems > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 0)
   }
-  return failedItems > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 80)
+  const passingScore = getPatrolPassingScore()
+  return (
+    failedItems > 0 ||
+    Boolean(rep.issues?.trim()) ||
+    (rep.score !== undefined && rep.score < passingScore)
+  )
 }
 
 function resolveReportShift(rep: PatrolReportRecord): 'open' | 'close' {
   if (rep.selfCheckShift === 'close') return 'close'
   if (rep.selfCheckShift === 'open') return 'open'
   const text = `${rep.summary} ${rep.issues ?? ''}`
-  return /收档|闭店/.test(text) ? 'close' : 'open'
+  return /周清|收档|闭店/.test(text) ? 'close' : 'open'
 }
 
 function resolveDisplayChecklist(rep: PatrolReportRecord): PatrolChecklistItem[] {
@@ -70,6 +79,7 @@ export function ComplianceSelfCheckBoard({
   filter = 'all',
   headerRight,
   scopeOverride,
+  focusStoreTarget = null,
   rightPanel
 }: {
   filter?: SelfCheckFilterKey
@@ -78,6 +88,7 @@ export function ComplianceSelfCheckBoard({
     label: string
     matchesSelfCheck: (r: PatrolReportRecord) => boolean
   }
+  focusStoreTarget?: { storeName: string; reportId?: string; openDrawer?: boolean; nonce: number } | null
   rightPanel?: ReactNode
 }) {
   const scope = usePatrolAccessScope()
@@ -128,8 +139,9 @@ export function ComplianceSelfCheckBoard({
       const hasIssue = isSelfCheckHasIssue(rep)
       if (effectiveFilter === 'passed' && hasIssue) return false
       if (effectiveFilter === 'issues' && !hasIssue) return false
-      if (shiftFilter === 'open' && rep.selfCheckShift === 'close') return false
-      if (shiftFilter === 'close' && rep.selfCheckShift !== 'close') return false
+      const shift = resolveReportShift(rep)
+      if (shiftFilter === 'open' && shift === 'close') return false
+      if (shiftFilter === 'close' && shift !== 'close') return false
       if (!q) return true
       return (
         rep.storeName.toLowerCase().includes(q) ||
@@ -139,6 +151,26 @@ export function ComplianceSelfCheckBoard({
       )
     })
   }, [selfCheckReports, activeSelfCheckReports, dataMode, effectiveFilter, shiftFilter, searchQuery])
+
+  useEffect(() => {
+    if (!focusStoreTarget) return
+    const matched =
+      (focusStoreTarget.reportId
+        ? selfCheckReports.find((r) => r.id === focusStoreTarget.reportId)
+        : undefined) ??
+      (focusStoreTarget.storeName
+        ? selfCheckReports.find((r) => r.storeName === focusStoreTarget.storeName)
+        : undefined)
+    if (!matched) return
+    if (isSelfCheckArchivedNextDay(matched, todayIso)) {
+      setDataMode('all')
+    }
+    setShiftFilter('all')
+    setSearchQuery(matched.storeName)
+    if (focusStoreTarget.openDrawer) {
+      setViewingReport(matched)
+    }
+  }, [focusStoreTarget, selfCheckReports, todayIso])
 
   const handleDelete = (rep: PatrolReportRecord) => {
     setPendingDeleteReport(rep)
@@ -390,7 +422,7 @@ export function ComplianceSelfCheckBoard({
               style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
             >
               <div>
-                {scope.canApproveBypass ? (
+                {scope.canDeleteReport ? (
                   <button
                     type="button"
                     onClick={() => handleDelete(viewingReport)}

@@ -19,14 +19,34 @@ import {
   scheduleOnlinePatrolAfterOfflineClose
 } from '@/data/online-patrol-tasks'
 import {
+  completeEscalatedSpecialForStore,
   createRectifyTaskForReport,
   deleteRectifyTasksByReportId,
   getEffectiveRectifyStatus,
   usePatrolRectifyTasks,
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { useStoresStore, type StoreRecord } from '@/data/stores'
 import { getSession, listQuyuAccounts, resolveQuyuRole } from '@/utils/auth'
+
+/** 门店名归一化：忽略首尾空白、内部多余空格、全半角括号与品牌前缀，避免严格相等漏显 */
+export function normalizeStoreNameForMatch(name?: string | null): string {
+  return (name ?? '')
+    .trim()
+    .replace(/^云阿蛮[·.\-\s]*/, '')
+    .replace(/[（(]/g, '(')
+    .replace(/[）)]/g, ')')
+    .replace(/\s+/g, '')
+    .toLowerCase()
+}
+
+function shortProvinceNameForMatch(prov: string): string {
+  return prov.replace(
+    /(壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区|省|市)$/,
+    ''
+  )
+}
 
 export type PatrolCategory = 'opening' | 'offline' | 'online'
 
@@ -228,7 +248,14 @@ export function isPatrolReportArchivedNextDay(
   const failedCount = (rep.checklist ?? []).filter(
     (c) => !c.passed && !c.notApplicable
   ).length
-  if (failedCount > 0 || Boolean(rep.issues?.trim())) return false
+  const passingScore = getPatrolPassingScore()
+  if (
+    failedCount > 0 ||
+    Boolean(rep.issues?.trim()) ||
+    (typeof rep.score === 'number' && rep.score < passingScore)
+  ) {
+    return false
+  }
   const submitDate = extractIsoDatePart(rep.submittedAt || rep.patrolDate)
   return Boolean(submitDate && submitDate < todayIso)
 }
@@ -512,6 +539,15 @@ export function submitPatrolReport(
   /* 督导提交巡检报告后，有问题自动按配置的整改时效下发门店整改任务 */
   const createdRectify = createRectifyTaskForReport(record)
   const selfCheck = isSelfCheckReport(record)
+  if (!selfCheck && record.category === 'offline') {
+    /* 若该门店存在已转专项的超期整改单，本次线下复检提交后自动闭环并清理甘特图排班 */
+    completeEscalatedSpecialForStore({
+      storeId: record.storeId,
+      storeName: record.storeName,
+      newReportId: record.id,
+      inspectorName: record.inspectorName
+    })
+  }
   if (!selfCheck && record.category === 'offline' && !createdRectify) {
     /* 无异常的线下巡检当场闭环，自动在 7 天后生成线上巡检 */
     scheduleOnlinePatrolAfterOfflineClose({
@@ -533,7 +569,9 @@ export function submitPatrolReport(
   }
   const isWeekly =
     selfCheck &&
-    (record.summary.includes('周清') || record.region.includes('周清'))
+    (record.selfCheckShift === 'close' ||
+      record.summary.includes('周清') ||
+      record.region.includes('周清'))
   const failCount = (record.checklist ?? []).filter(
     (item) => !item.passed && !item.notApplicable
   ).length
@@ -979,16 +1017,28 @@ export function isPatrolUnlocked(record: PatrolCheckInRecord | undefined): boole
  * - 区域主管（region_admin / regional_manager）：看所管区域门店及名下督导
  * - 区域督导（staff / supervisor）：仅看自己提交的数据
  */
-export type PatrolScopeLevel = 'all' | 'region' | 'self'
+export type PatrolScopeLevel = 'all' | 'region' | 'self' | 'none'
 
 export interface PatrolAccessScope {
   level: PatrolScopeLevel
   label: string
   canApproveBypass: boolean
+  /** 仅超管与真正隶属合规管理部的成员具备合规稽核处置权（销单/转专项/改模板） */
+  canAuditCompliance: boolean
+  /** 门店自检与周清归区域部与超管管理，合规管理部（非超管/非区域）不看也不收推送 */
+  canSeeSelfCheck: boolean
+  /** 仅超管、合规主管、区域 GM 允许删除巡检记录 */
+  canDeleteReport: boolean
   matchesReport: (r: PatrolReportRecord) => boolean
   matchesSelfCheck: (r: PatrolReportRecord) => boolean
   matchesCheckIn: (c: PatrolCheckInRecord) => boolean
-  matchesStoreName: (storeName: string, inspectorName?: string) => boolean
+  matchesStoreName: (
+    storeName: string,
+    inspectorName?: string,
+    storeId?: string,
+    regionText?: string,
+    inspectorUsername?: string
+  ) => boolean
 }
 
 export function usePatrolAccessScope(): PatrolAccessScope {
@@ -1001,13 +1051,29 @@ export function usePatrolAccessScope(): PatrolAccessScope {
     for (const s of stores) {
       storeById.set(s.id, s)
       storeByName.set(s.name, s)
+      const norm = normalizeStoreNameForMatch(s.name)
+      if (norm && !storeByName.has(norm)) storeByName.set(norm, s)
+    }
+
+    const resolveStore = (storeId?: string, storeName?: string): StoreRecord | undefined => {
+      if (storeId) {
+        const hit = storeById.get(storeId)
+        if (hit) return hit
+      }
+      if (storeName) {
+        return storeByName.get(storeName) ?? storeByName.get(normalizeStoreNameForMatch(storeName))
+      }
+      return undefined
     }
 
     if (!session) {
       return {
-        level: 'self',
-        label: '仅本人',
+        level: 'none',
+        label: '无权限',
         canApproveBypass: false,
+        canAuditCompliance: false,
+        canSeeSelfCheck: false,
+        canDeleteReport: false,
         matchesReport: () => false,
         matchesSelfCheck: () => false,
         matchesCheckIn: () => false,
@@ -1015,30 +1081,60 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       }
     }
 
-    const isComplianceDept =
-      session.department === 'compliance' ||
-      Boolean(session.departments?.includes('compliance'))
+    const isSuper = session.role === 'admin'
+    const rawDepts = session.departments?.length
+      ? session.departments
+      : session.department
+        ? [session.department]
+        : []
+    const isComplianceDept = rawDepts.includes('compliance')
+    const isQuyuDept = rawDepts.includes('quyu')
     const quyuRole = resolveQuyuRole(session)
 
-    /* 1. 管理员 / 稽核部（合规管理部） / 部门主管 / 区域运营领导：看全部 */
+    /* 非超管且既不属于合规部也不属于区域部的其他部门账号（含其 dept_admin）：禁止越权访问巡检与自检 */
+    if (!isSuper && !isComplianceDept && !isQuyuDept) {
+      return {
+        level: 'none',
+        label: '非巡检部门',
+        canApproveBypass: false,
+        canAuditCompliance: false,
+        canSeeSelfCheck: false,
+        canDeleteReport: false,
+        matchesReport: () => false,
+        matchesSelfCheck: () => false,
+        matchesCheckIn: () => false,
+        matchesStoreName: () => false
+      }
+    }
+
+    /* 1. 超级管理员 / 合规管理部 / 区域运营部总经理（dept_admin/gm）：看全部巡检报告 */
     if (
-      session.role === 'admin' ||
+      isSuper ||
       isComplianceDept ||
-      session.role === 'dept_admin' ||
-      quyuRole === 'gm'
+      quyuRole === 'gm' ||
+      (session.role === 'dept_admin' && isQuyuDept)
     ) {
-      const label =
-        session.role === 'admin'
-          ? '全区权限'
-          : isComplianceDept
-            ? '稽核部 · 全部数据'
-            : '部门主管 · 全部数据'
+      const canSeeSelfCheck = isSuper || isQuyuDept
+      const canAuditCompliance = isSuper || isComplianceDept
+      const canDeleteReport =
+        isSuper ||
+        (isComplianceDept && session.role === 'dept_admin') ||
+        quyuRole === 'gm' ||
+        (isQuyuDept && session.role === 'dept_admin')
+      const label = isSuper
+        ? '全区权限'
+        : isComplianceDept
+          ? '稽核部 · 全部数据'
+          : '区域部 · 全部数据'
       return {
         level: 'all',
         label,
         canApproveBypass: true,
+        canAuditCompliance,
+        canSeeSelfCheck,
+        canDeleteReport,
         matchesReport: () => true,
-        matchesSelfCheck: () => true,
+        matchesSelfCheck: () => canSeeSelfCheck,
         matchesCheckIn: () => true,
         matchesStoreName: () => true
       }
@@ -1066,8 +1162,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       )
 
       const storeInRegion = (storeId?: string, storeName?: string, regionText?: string): boolean => {
-        const s = (storeId ? storeById.get(storeId) : undefined) ??
-          (storeName ? storeByName.get(storeName) : undefined)
+        const s = resolveStore(storeId, storeName)
         if (s) {
           if (s.regionalManager?.trim() === myDisplayName) return true
           if (managedProvinces.size > 0 && s.province) {
@@ -1077,7 +1172,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         }
         if (regionText && managedProvinces.size > 0) {
           for (const prov of managedProvinces) {
-            const short = prov.replace(/(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$/, '')
+            const short = shortProvinceNameForMatch(prov)
             if (short && regionText.includes(short)) return true
           }
         }
@@ -1104,17 +1199,20 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         level: 'region',
         label: `区域主管 · ${myDisplayName}区域`,
         canApproveBypass: true,
+        canAuditCompliance: false,
+        canSeeSelfCheck: true,
+        canDeleteReport: false,
         matchesReport: (r) =>
           matchByPersonOrStore(r.inspectorUsername, r.inspectorName, r.storeId, r.storeName, r.region),
         matchesSelfCheck: (r) => storeInRegion(r.storeId, r.storeName, r.region),
         matchesCheckIn: (c) =>
           matchByPersonOrStore(c.inspectorUsername, c.inspectorName, c.storeId, c.storeName, c.region),
-        matchesStoreName: (storeName, inspectorName) =>
-          matchByPersonOrStore(undefined, inspectorName, undefined, storeName)
+        matchesStoreName: (storeName, inspectorName, storeId, regionText, inspectorUsername) =>
+          matchByPersonOrStore(inspectorUsername, inspectorName, storeId, storeName, regionText)
       }
     }
 
-    /* 3. 区域督导 / 普通成员：巡店报告看本人，门店自检看自己所属区域 */
+    /* 3. 区域督导：巡店报告看本人，门店自检看自己所属区域 */
     const quyuAccounts = listQuyuAccounts()
     const myAccount = quyuAccounts.find(
       (a) => a.username.trim().toLowerCase() === myUsername
@@ -1136,9 +1234,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       storeName?: string,
       regionText?: string
     ): boolean => {
-      const s =
-        (storeId ? storeById.get(storeId) : undefined) ??
-        (storeName ? storeByName.get(storeName) : undefined)
+      const s = resolveStore(storeId, storeName)
       if (s) {
         if (managerDisplayName && s.regionalManager?.trim() === managerDisplayName) return true
         if (s.regionalManager?.trim() === myDisplayName) return true
@@ -1149,7 +1245,7 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       }
       if (regionText && supManagedProvinces.size > 0) {
         for (const prov of supManagedProvinces) {
-          const short = prov.replace(/(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区)$/, '')
+          const short = shortProvinceNameForMatch(prov)
           if (short && regionText.includes(short)) return true
         }
       }
@@ -1170,12 +1266,17 @@ export function usePatrolAccessScope(): PatrolAccessScope {
       level: 'self',
       label: `区域督导 · 本区域`,
       canApproveBypass: false,
+      canAuditCompliance: false,
+      canSeeSelfCheck: true,
+      canDeleteReport: false,
       matchesReport: (r) => matchSelf(r.inspectorUsername, r.inspectorName),
       matchesSelfCheck: (r) =>
         matchSelf(r.inspectorUsername, r.inspectorName) ||
         storeInSupervisorRegion(r.storeId, r.storeName, r.region),
       matchesCheckIn: (c) => matchSelf(c.inspectorUsername, c.inspectorName),
-      matchesStoreName: (_storeName, inspectorName) => matchSelf(undefined, inspectorName)
+      matchesStoreName: (storeName, inspectorName, storeId, regionText, inspectorUsername) =>
+        matchSelf(inspectorUsername, inspectorName) ||
+        (!inspectorName && !inspectorUsername && storeInSupervisorRegion(storeId, storeName, regionText))
     }
   }, [session, stores])
 }

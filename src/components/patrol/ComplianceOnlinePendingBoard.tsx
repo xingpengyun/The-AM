@@ -8,31 +8,32 @@ import {
 } from '@/data/online-patrol-tasks'
 import { usePatrolAccessScope } from '@/data/patrol-reports'
 import { toast } from '@/lib/toast'
-import { allowedDepartmentsOf, getSession } from '@/utils/auth'
 
 type OnlineFilterKey = 'all' | 'ready' | 'waiting'
 
 export default function ComplianceOnlinePendingBoard() {
-  const session = getSession()
   const scope = usePatrolAccessScope()
   const tasks = useOnlinePatrolTasks()
   const [filter, setFilter] = useState<OnlineFilterKey>('all')
   const [keyword, setKeyword] = useState('')
 
-  const allowedDepts = allowedDepartmentsOf(session)
-  const canManage = Boolean(
-    session &&
-      (session.role === 'admin' ||
-        allowedDepts === null ||
-        allowedDepts.includes('compliance'))
-  )
+  const canManage = scope.canAuditCompliance
 
   const scopedActive = useMemo(() => {
     const nowMs = Date.now()
     return tasks
       .filter((task) => {
         if (task.status === 'completed') return false
-        if (scope.level !== 'all' && !scope.matchesStoreName(task.storeName, task.inspectorName)) {
+        if (
+          scope.level !== 'all' &&
+          !scope.matchesStoreName(
+            task.storeName,
+            task.inspectorName,
+            task.storeId,
+            task.region,
+            task.inspectorUsername
+          )
+        ) {
           return false
         }
         return true

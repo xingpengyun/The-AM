@@ -10,11 +10,14 @@ import {
 import {
   PATROL_CATEGORY_BY_KEY,
   isSelfCheckReport,
+  normalizeStoreNameForMatch,
   usePatrolReports,
   type PatrolReportRecord
 } from '@/data/patrol-reports'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { useTrainingExamStore, type ExamAssignment, type ExamSubmission } from '@/data/training-exam'
 import { toast } from '@/lib/toast'
+import { getSession } from '@/utils/auth'
 
 const INBOX_READ_KEY = 'aman:mobile-inbox-read:v1'
 const INBOX_ARCHIVED_KEY = 'aman:mobile-inbox-archived:v1'
@@ -118,11 +121,19 @@ function buildMessages(
       examAssignmentId: a.id
     }))
 
-  const nonSelfCheck = reports.filter((rep) => !isSelfCheckReport(rep))
-  const scoped = storeFilter
-    ? nonSelfCheck.filter((rep) => rep.storeName === storeFilter)
-    : nonSelfCheck
+  /* 门店收件箱仅展示与门店直接相关的线下/线上巡检（排除自检与内部开店筹备） */
+  const storeFacing = reports.filter(
+    (rep) => !isSelfCheckReport(rep) && (rep.category === 'offline' || rep.category === 'online')
+  )
+  const session = getSession()
+  const normStoreFilter = normalizeStoreNameForMatch(storeFilter)
+  const scoped = normStoreFilter
+    ? storeFacing.filter((rep) => normalizeStoreNameForMatch(rep.storeName) === normStoreFilter)
+    : session?.role === 'admin'
+      ? storeFacing
+      : []
 
+  const passingScore = getPatrolPassingScore()
   const patrolMessages: InboxMessageItem[] =
     scoped.length === 0
       ? []
@@ -151,7 +162,9 @@ function buildMessages(
                 : []
           const wf = workflowByReportId.get(rep.id)
           const needsRectify =
-            issueLines.length > 0 || (typeof rep.score === 'number' && rep.score < 85) || Boolean(wf)
+            issueLines.length > 0 ||
+            (typeof rep.score === 'number' && rep.score < passingScore) ||
+            Boolean(wf)
           const catMeta = PATROL_CATEGORY_BY_KEY[rep.category]
           const itemHours = failedList
             .map((c) => c.rectifyHours)

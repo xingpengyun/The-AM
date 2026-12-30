@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import {
+  auditConfirmEscalateToSpecial,
   buildOverdueFineNoticeScript,
   completeOverdueRectifyTask,
   formatDeadlineCountdown,
@@ -24,13 +26,24 @@ import {
   SPRING_PANEL
 } from '@/lib/motion'
 import { toast } from '@/lib/toast'
-import { allowedDepartmentsOf, getSession } from '@/utils/auth'
+import { getSession, listAccounts } from '@/utils/auth'
+
+export type OverdueScoreBand = 'all' | 'rectify' | 'pass' | 'excellent'
 
 export interface ComplianceOverdueSpecialSectionProps {
   className?: string
   activeCategory?: PatrolCategory | null
   scopeOverride?: Pick<PatrolAccessScope, 'label' | 'matchesReport'>
   hideWhenEmpty?: boolean
+  focusStoreTarget?: { storeName: string; reportId?: string; nonce: number } | null
+}
+
+function scoreMatchesBand(score: number | undefined, band: OverdueScoreBand): boolean {
+  if (band === 'all') return true
+  if (typeof score !== 'number') return false
+  if (band === 'rectify') return score < 80
+  if (band === 'pass') return score >= 80 && score < 90
+  return score >= 90
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -61,7 +74,8 @@ export function ComplianceOverdueSpecialSection({
   className = 'dept-node-info',
   activeCategory,
   scopeOverride,
-  hideWhenEmpty = false
+  hideWhenEmpty = false,
+  focusStoreTarget = null
 }: ComplianceOverdueSpecialSectionProps) {
   const session = getSession()
   const rawScope = usePatrolAccessScope()
@@ -72,25 +86,23 @@ export function ComplianceOverdueSpecialSection({
   const allReports = usePatrolReports()
   const rectifyTasks = usePatrolRectifyTasks()
 
-  const allowedDepts = allowedDepartmentsOf(session)
-  const canAudit = Boolean(
-    session &&
-      (session.role === 'admin' ||
-        allowedDepts === null ||
-        allowedDepts.includes('compliance'))
-  )
+  const canAudit = rawScope.canAuditCompliance
   const operatorName = session?.displayName || session?.username || '合规稽核'
 
   const [keyword, setKeyword] = useState('')
+  const [scoreBand, setScoreBand] = useState<OverdueScoreBand>('all')
   const [currentPage, setCurrentPage] = useState(1)
   const PAGE_SIZE = 10
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
-  const [resolutionType, setResolutionType] = useState<'rectified' | 'fined'>('fined')
+  const [resolutionType, setResolutionType] = useState<'rectified' | 'fined' | 'special'>('fined')
+  const [specialSupervisor, setSpecialSupervisor] = useState('')
   const [resolutionNote, setResolutionNote] = useState('')
+  const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [keyword, activeCategory])
+  }, [keyword, scoreBand, activeCategory])
 
   const reportById = useMemo(
     () => new Map<string, PatrolReportRecord>(allReports.map((r) => [r.id, r])),
@@ -103,15 +115,30 @@ export function ComplianceOverdueSpecialSection({
       report?: PatrolReportRecord
     }> = []
 
+    const myDisplayName = session?.displayName?.trim() || ''
     for (const task of rectifyTasks) {
       const status = getEffectiveRectifyStatus(task)
       if (status !== 'overdue_pending_audit' && status !== 'escalated_special') continue
+      const isAssignedToMe = Boolean(
+        myDisplayName && task.specialAssignedSupervisorName?.trim() === myDisplayName
+      )
       const report = reportById.get(task.reportId)
       if (report) {
-        if (!scope.matchesReport(report)) continue
+        if (!isAssignedToMe && !scope.matchesReport(report)) continue
         if (activeCategory && report.category !== activeCategory) continue
       } else if (scope.level !== 'all') {
-        if (!scope.matchesStoreName(task.storeName, task.inspectorName)) continue
+        if (
+          !isAssignedToMe &&
+          !scope.matchesStoreName(
+            task.storeName,
+            task.inspectorName,
+            task.storeId,
+            task.region,
+            task.inspectorUsername
+          )
+        ) {
+          continue
+        }
       }
       list.push({ task, report })
     }
@@ -119,16 +146,96 @@ export function ComplianceOverdueSpecialSection({
     return list.sort((a, b) => b.task.updatedAt.localeCompare(a.task.updatedAt))
   }, [rectifyTasks, reportById, scope, activeCategory])
 
+  const bandCounts = useMemo(() => {
+    let rectify = 0
+    let pass = 0
+    let excellent = 0
+    for (const { report } of overdueRows) {
+      if (typeof report?.score !== 'number') continue
+      if (report.score < 80) rectify += 1
+      else if (report.score < 90) pass += 1
+      else excellent += 1
+    }
+    return { all: overdueRows.length, rectify, pass, excellent }
+  }, [overdueRows])
+
   const filteredRows = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    if (!q) return overdueRows
-    return overdueRows.filter(({ task }) => {
-      const hay = [task.storeName, task.region, task.inspectorName, ...task.issues]
+    return overdueRows.filter(({ task, report }) => {
+      if (!scoreMatchesBand(report?.score, scoreBand)) return false
+      if (!q) return true
+      const hay = [
+        task.storeName,
+        task.region,
+        task.inspectorName,
+        task.specialAssignedSupervisorName ?? '',
+        ...task.issues
+      ]
         .join(' ')
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [overdueRows, keyword])
+  }, [overdueRows, keyword, scoreBand])
+
+  useEffect(() => {
+    if (!focusStoreTarget) return
+    const targetName = focusStoreTarget.storeName.trim()
+    const targetReportId = focusStoreTarget.reportId?.trim()
+    const matched =
+      (targetReportId
+        ? overdueRows.find((r) => r.task.reportId === targetReportId)
+        : undefined) ??
+      overdueRows.find((r) => r.task.storeName === targetName)
+
+    if (!matched) return
+
+    setKeyword('')
+    setScoreBand('all')
+    const idx = overdueRows.findIndex((r) => r.task.id === matched.task.id)
+    if (idx >= 0) {
+      setCurrentPage(Math.floor(idx / PAGE_SIZE) + 1)
+    }
+    setHighlightedTaskId(matched.task.id)
+    const scrollTimer = window.setTimeout(() => {
+      rowRefs.current.get(matched.task.id)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest'
+      })
+    }, 60)
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedTaskId((prev) => (prev === matched.task.id ? null : prev))
+    }, 3600)
+    return () => {
+      window.clearTimeout(scrollTimer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [focusStoreTarget, overdueRows])
+
+  const supervisorOptions = useMemo(() => {
+    const names = new Set<string>()
+    for (const acc of listAccounts()) {
+      if (acc.permission === 'disabled' || acc.permission === 'pending') continue
+      const isQuyu =
+        !acc.departments ||
+        acc.departments.includes('quyu') ||
+        acc.departments.includes('compliance')
+      if (!isQuyu) continue
+      const name = (acc.displayName || acc.username).trim()
+      if (name) names.add(name)
+    }
+    for (const { task } of overdueRows) {
+      if (task.inspectorName?.trim()) names.add(task.inspectorName.trim())
+      if (task.specialAssignedSupervisorName?.trim()) {
+        names.add(task.specialAssignedSupervisorName.trim())
+      }
+    }
+    return [
+      { value: '', label: '暂不指定（入专项池待排班）' },
+      ...Array.from(names)
+        .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+        .map((n) => ({ value: n, label: n }))
+    ]
+  }, [overdueRows])
 
   const selectedRow = useMemo(
     () => overdueRows.find((r) => r.task.id === selectedTaskId) ?? null,
@@ -145,9 +252,13 @@ export function ComplianceOverdueSpecialSection({
   }, [selectedRow])
 
   const openDetail = (taskId: string) => {
+    const row = overdueRows.find((r) => r.task.id === taskId)
     setSelectedTaskId(taskId)
-    setResolutionType('fined')
-    setResolutionNote('')
+    setResolutionType(row?.task.status === 'escalated_special' ? 'special' : 'fined')
+    setSpecialSupervisor(
+      row?.task.specialAssignedSupervisorName || row?.task.inspectorName || ''
+    )
+    setResolutionNote(row?.task.status === 'escalated_special' ? row.task.auditNote || '' : '')
   }
 
   const handleCopyScript = async (row: { task: PatrolRectifyTask; report?: PatrolReportRecord }) => {
@@ -164,6 +275,26 @@ export function ComplianceOverdueSpecialSection({
 
   const handleComplete = () => {
     if (!selectedRow) return
+    if (resolutionType === 'special') {
+      const supervisorName = specialSupervisor.trim() || undefined
+      const updated = auditConfirmEscalateToSpecial(
+        selectedRow.task.reportId,
+        operatorName,
+        resolutionNote,
+        supervisorName ? { supervisorName } : undefined
+      )
+      if (updated) {
+        setSelectedTaskId(null)
+        setResolutionNote('')
+        toast(
+          supervisorName
+            ? `已指派 ${supervisorName} 跟进专项巡检`
+            : '已转入专项巡检待排班',
+          'success'
+        )
+      }
+      return
+    }
     const updated = completeOverdueRectifyTask(
       selectedRow.task.reportId,
       operatorName,
@@ -211,9 +342,29 @@ export function ComplianceOverdueSpecialSection({
                   <h3 className="truncate text-[16px] font-bold text-[var(--ink)]">
                     {selectedRow.task.storeName}
                   </h3>
+                  {typeof selectedRow.report?.score === 'number' ? (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${
+                        selectedRow.report.score < 80
+                          ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                          : selectedRow.report.score >= 90
+                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                            : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                      }`}
+                    >
+                      {selectedRow.report.score} 分
+                    </span>
+                  ) : null}
                   <span className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
                     {formatDeadlineCountdown(selectedRow.task.deadlineAt).label}
                   </span>
+                  {selectedRow.task.status === 'escalated_special' ? (
+                    <span className="rounded-full bg-[var(--min-lavender-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                      {selectedRow.task.specialAssignedSupervisorName
+                        ? `已派专项 · ${selectedRow.task.specialAssignedSupervisorName}`
+                        : '已转专项'}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[12px] tabular-nums text-[var(--ink-3)]">
                   <span>{selectedRow.task.region}</span>
@@ -259,20 +410,21 @@ export function ComplianceOverdueSpecialSection({
 
               {canAudit ? (
                 <div className="space-y-3 border-t border-[var(--line-soft)] pt-3.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[12px] font-bold text-[var(--ink-2)]">处理结果</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] font-bold text-[var(--ink-2)]">处理方式</span>
                     <div className="inline-flex rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold">
                       {(
                         [
                           { key: 'fined', label: '已缴罚款' },
-                          { key: 'rectified', label: '已补整改' }
+                          { key: 'rectified', label: '已补整改' },
+                          { key: 'special', label: '指派专项' }
                         ] as const
                       ).map((opt) => (
                         <button
                           key={opt.key}
                           type="button"
                           onClick={() => setResolutionType(opt.key)}
-                          className={`rounded-full px-3 py-1 transition ${
+                          className={`rounded-full px-3 py-1 transition active:scale-[0.985] ${
                             resolutionType === opt.key
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -284,11 +436,30 @@ export function ComplianceOverdueSpecialSection({
                     </div>
                   </div>
 
+                  {resolutionType === 'special' ? (
+                    <div className="space-y-1.5">
+                      <span className="text-[11.5px] font-semibold text-[var(--ink-3)]">
+                        指派督导
+                      </span>
+                      <HandoverSelect
+                        value={specialSupervisor}
+                        options={supervisorOptions}
+                        onChange={setSpecialSupervisor}
+                        placeholder="选择负责专项巡检的督导"
+                        ariaLabel="选择负责专项巡检的督导"
+                      />
+                    </div>
+                  ) : null}
+
                   <textarea
                     rows={3}
                     value={resolutionNote}
                     onChange={(e) => setResolutionNote(e.target.value)}
-                    placeholder="填写整改核实或罚款收款备注…"
+                    placeholder={
+                      resolutionType === 'special'
+                        ? '填写专项巡检重点核查要求…'
+                        : '填写整改核实或罚款收款备注…'
+                    }
                     className="w-full resize-none rounded-2xl bg-[var(--neutral-1)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/25 dark:bg-white/[0.05]"
                   />
                 </div>
@@ -310,9 +481,9 @@ export function ComplianceOverdueSpecialSection({
                 <button
                   type="button"
                   onClick={handleComplete}
-                  className="h-9 cursor-pointer rounded-full bg-[var(--primary)] px-5 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-95"
+                  className="h-9 cursor-pointer rounded-full bg-[var(--primary)] px-5 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-[0.985]"
                 >
-                  完成闭环
+                  {resolutionType === 'special' ? '确认指派专项' : '完成闭环'}
                 </button>
               ) : null}
             </footer>
@@ -334,25 +505,63 @@ export function ComplianceOverdueSpecialSection({
           </div>
         </div>
 
-        <div className="dept-rec-search">
-          <Ico name="search" size={13} />
-          <input
-            type="search"
-            value={keyword}
-            placeholder="搜索门店 / 区域 / 督导…"
-            aria-label="搜索超期未整改门店"
-            onChange={(e) => setKeyword(e.target.value)}
-          />
-          {keyword ? (
-            <button
-              type="button"
-              className="dept-rec-search-clear"
-              aria-label="清空搜索"
-              onClick={() => setKeyword('')}
-            >
-              ×
-            </button>
-          ) : null}
+        <div className="mt-3 mb-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="dept-rec-search !mt-0 w-full sm:w-[320px]">
+            <Ico name="search" size={13} />
+            <input
+              type="search"
+              value={keyword}
+              placeholder="搜索门店 / 区域 / 督导…"
+              aria-label="搜索超期未整改门店"
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            {keyword ? (
+              <button
+                type="button"
+                className="dept-rec-search-clear"
+                aria-label="清空搜索"
+                onClick={() => setKeyword('')}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="按巡检分数段筛选"
+            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full bg-[var(--neutral-3)] p-0.5"
+          >
+            {(
+              [
+                { key: 'all', label: '全部', count: bandCounts.all },
+                { key: 'rectify', label: '待整改 <80', count: bandCounts.rectify },
+                { key: 'pass', label: '达标 80-89', count: bandCounts.pass },
+                { key: 'excellent', label: '优秀 90+', count: bandCounts.excellent }
+              ] as const
+            ).map((item) => {
+              const active = scoreBand === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setScoreBand(item.key)}
+                  className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold tabular-nums transition active:scale-[0.985] ${
+                    active
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[var(--shadow-sm)]'
+                      : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <span className={active ? 'opacity-85' : 'text-[var(--ink-3)]'}>
+                    {item.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         <div className="dept-rec-list">
@@ -370,24 +579,54 @@ export function ComplianceOverdueSpecialSection({
                     .slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
                     .map(({ task, report }) => {
                       const countdown = formatDeadlineCountdown(task.deadlineAt)
+                      const isHighlighted = highlightedTaskId === task.id
+                      const score = report?.score
                       return (
                         <button
                           key={task.id}
+                          ref={(el) => {
+                            if (el) rowRefs.current.set(task.id, el)
+                            else rowRefs.current.delete(task.id)
+                          }}
                           type="button"
                           onClick={() => openDetail(task.id)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--neutral-2)] px-4 py-3 text-left shadow-[var(--shadow-sm)] transition hover:shadow-md active:scale-[0.99]"
+                          className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:shadow-md active:scale-[0.985] ${
+                            isHighlighted
+                              ? 'bg-[var(--min-blue-soft)] shadow-[var(--shadow-md)]'
+                              : 'bg-[var(--neutral-2)] shadow-[var(--shadow-sm)]'
+                          }`}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="truncate text-[14px] font-bold text-[var(--ink)]">
                                 {task.storeName}
                               </span>
+                              {typeof score === 'number' ? (
+                                <span
+                                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold tabular-nums ${
+                                    score < 80
+                                      ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                                      : score >= 90
+                                        ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                                        : 'bg-[var(--min-blue-soft)] text-[var(--min-blue-ink)]'
+                                  }`}
+                                >
+                                  {score} 分
+                                </span>
+                              ) : null}
                               <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
                                 {countdown.label}
                               </span>
                               <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--ink-2)]">
                                 {Math.max(task.issues.length, 1)} 项未改
                               </span>
+                              {task.status === 'escalated_special' ? (
+                                <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                                  {task.specialAssignedSupervisorName
+                                    ? `专项 · ${task.specialAssignedSupervisorName}`
+                                    : '已派专项'}
+                                </span>
+                              ) : null}
                             </div>
                             <div className="mt-1 truncate text-[11.5px] tabular-nums text-[var(--ink-3)]">
                               {[task.region, task.inspectorName, report?.patrolDate]

@@ -182,13 +182,17 @@ export function completeOnlinePatrolTaskForStore(params: {
   completedBy?: string
 }): number {
   const current = readAll()
-  const nowIso = new Date().toISOString()
-  const nameKey = params.storeName.trim()
+  const nowMs = Date.now()
+  const nowIso = new Date(nowMs).toISOString()
+  const norm = (v?: string) =>
+    (v ?? '').trim().replace(/[（(]/g, '(').replace(/[）)]/g, ')').replace(/\s+/g, '').toLowerCase()
+  const nameKey = norm(params.storeName)
   let count = 0
   const next = current.map((task) => {
-    if (task.status !== 'pending') return task
-    const matchId = Boolean(params.storeId && task.storeId === params.storeId)
-    const matchName = Boolean(nameKey && task.storeName.trim() === nameKey)
+    /* 仅核销已到期的 ready 线上巡检任务，避免误杀尚未到期的 7 天后预约任务 */
+    if (getEffectiveOnlineTaskStatus(task, nowMs) !== 'ready') return task
+    const matchId = Boolean(params.storeId && task.storeId && task.storeId === params.storeId)
+    const matchName = Boolean(nameKey && norm(task.storeName) === nameKey)
     if (!matchId && !matchName) return task
     count += 1
     return {

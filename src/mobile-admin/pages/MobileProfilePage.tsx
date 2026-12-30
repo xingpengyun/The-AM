@@ -53,40 +53,33 @@ export default function MobileProfilePage() {
   const deptLabel = session?.department ? departmentByKey[session.department]?.name : '总部全局'
   const roleLabel = session ? (ROLE_LABELS[session.role] ?? '内部成员') : '未登录'
 
-  const cardSurface = isDark
-    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_38px_-18px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_38px_-20px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
+  const cardSurface = 'm-surface-card'
 
   return (
     <div className="space-y-5">
       <header className="pt-1 text-center">
-        <h1
-          className={cn(
-            'text-[14px] font-semibold tracking-[0.16em] uppercase',
-            isDark ? 'text-white/90' : 'text-[#1E293B]'
-          )}
-        >
+        <h1 className="text-[14px] font-semibold tracking-[0.16em] uppercase text-[var(--ink)]">
           我的
         </h1>
       </header>
 
-      {/* 黑白同构电光蓝光环头像名片卡 */}
-      <section className={cn('flex items-center gap-3.5 rounded-[24px] p-4', cardSurface)}>
+      {/* 无边框高质感个人名片卡 */}
+      <section className={cn('flex items-center gap-3.5 rounded-[22px] p-4', cardSurface)}>
         <div
           className={cn(
-            'grid h-12 w-12 shrink-0 place-items-center rounded-full text-[17px] font-bold ring-2',
+            'grid h-12 w-12 shrink-0 place-items-center rounded-full text-[17px] font-bold',
             isDark
-              ? 'bg-[#10172A] text-[#60A5FA] ring-[#2E7CF6]/80 shadow-[0_0_18px_rgba(46,124,246,0.45)]'
-              : 'bg-white text-[#2563EB] ring-[#2563EB]/65 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.28)]'
+              ? 'bg-[var(--primary)]/20 text-[var(--primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+              : 'bg-[var(--primary)] text-white shadow-[0_8px_18px_-6px_rgba(59,91,219,0.42)]'
           )}
         >
           {(session?.displayName ?? '管').slice(0, 1)}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[16.5px] font-bold tracking-[-0.01em]">
+          <div className="truncate text-[16.5px] font-bold tracking-[-0.01em] text-[var(--ink)]">
             {session?.displayName ?? '内部成员'}
           </div>
-          <div className={cn('mt-0.5 truncate text-[12px]', isDark ? 'text-[#7C88A1]' : 'text-[#64748B]')}>
+          <div className="mt-0.5 truncate text-[12px] text-[var(--ink-3)]">
             {roleLabel} · {deptLabel}
           </div>
         </div>

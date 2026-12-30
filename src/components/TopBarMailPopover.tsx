@@ -17,6 +17,7 @@ import {
   usePatrolMailState
 } from '@/data/notifications'
 import { getEffectiveRectifyStatus, usePatrolRectifyTasks } from '@/data/patrol-rectify'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { isSelfCheckReport, usePatrolAccessScope, usePatrolReports } from '@/data/patrol-reports'
 import { SPRING_PANEL, SPRING_PILL } from '@/lib/motion'
 import { toast } from '@/lib/toast'
@@ -137,16 +138,18 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
           allowedDepts === null ||
           allowedDepts.includes('compliance'))
     )
-    const canSeePatrolAlerts = Boolean(
-      session &&
-        (canOpenComplianceBoard ||
-          session.department === 'quyu' ||
-          session.departments?.includes('quyu'))
-    )
+    const canSeePatrolAlerts = patrolScope.level !== 'none'
+    const passingScore = getPatrolPassingScore()
 
     if (canSeePatrolAlerts) {
-      for (const rep of patrolReports.slice(0, 80)) {
+      let patrolAlertAdded = 0
+      let selfCheckAlertAdded = 0
+      for (const rep of patrolReports) {
         const isSelf = isSelfCheckReport(rep)
+        /* 合规管理部不需要接收门店自检/周清异常推送，仅区域部与超管接收 */
+        if (isSelf && !patrolScope.canSeeSelfCheck) continue
+        if (isSelf && selfCheckAlertAdded >= 40) continue
+        if (!isSelf && patrolAlertAdded >= 80) continue
         const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
         if (!matched) continue
         const failedCount = (rep.checklist ?? []).filter(
@@ -156,7 +159,7 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
           ? isSelfCheckHasIssue(rep)
           : failedCount > 0 ||
             Boolean(rep.issues?.trim()) ||
-            (typeof rep.score === 'number' && rep.score < 85)
+            (typeof rep.score === 'number' && rep.score < passingScore)
         if (!hasAlert) continue
         const pid = `${isSelf ? 'selfcheck' : 'patrol'}-alert-${rep.id}`
         if (deletedPatrolSet.has(pid)) continue
@@ -174,6 +177,8 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
           : canOpenComplianceBoard
             ? `/dept/compliance?stage=s8&store=${encodedStore}&reportId=${encodedReportId}`
             : `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedReportId}`
+        if (isSelf) selfCheckAlertAdded += 1
+        else patrolAlertAdded += 1
         list.push({
           id: pid,
           source: 'patrol',
@@ -231,8 +236,17 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
       setActiveLocationReviewFallback(item.locationReview)
       return
     }
-    const sep = item.targetUrl.includes('?') ? '&' : '?'
-    navigate(`${item.targetUrl}${sep}_focus=${Date.now()}`)
+    /* 兼容旧通知里硬编码的移动端路径，PC 端不跳进 /m-admin 壳 */
+    let destUrl = item.targetUrl
+    if (destUrl.startsWith('/m-admin/list')) {
+      const qMatch = destUrl.match(/[?&]q=([^&]+)/)
+      const storeQuery = qMatch ? decodeURIComponent(qMatch[1]) : ''
+      destUrl = storeQuery
+        ? `/dept/quyu?stage=patrol_reports&store=${encodeURIComponent(storeQuery)}`
+        : '/dept/quyu?stage=patrol_reports'
+    }
+    const sep = destUrl.includes('?') ? '&' : '?'
+    navigate(`${destUrl}${sep}_focus=${Date.now()}`)
   }
 
   function handleDeleteProcessedItem(item: MailRow): void {

@@ -943,6 +943,11 @@ export function getPatrolConfig(): PatrolConfigState {
   return readConfig()
 }
 
+export function getPatrolPassingScore(): number {
+  const score = readConfig().rules.passingScore
+  return typeof score === 'number' && Number.isFinite(score) ? score : 80
+}
+
 export function usePatrolConfig(): PatrolConfigState {
   return useSyncExternalStore(subscribe, readConfig, () => cachedConfig)
 }
@@ -1038,7 +1043,9 @@ export function buildChecklistFromConfig(
     ...(item.scoreMode ? { scoreMode: item.scoreMode } : {}),
     ...(item.allowNotApplicable ? { allowNotApplicable: true } : {}),
     ...(item.majorCategory ? { majorCategory: item.majorCategory } : {}),
-    ...(item.subCategory ? { subCategory: item.subCategory } : {})
+    ...(item.subCategory ? { subCategory: item.subCategory } : {}),
+    ...(typeof item.rectifyHours === 'number' ? { rectifyHours: item.rectifyHours } : {}),
+    ...(item.rectifyPhotoGuide ? { rectifyPhotoGuide: item.rectifyPhotoGuide } : {})
   }))
 }
 

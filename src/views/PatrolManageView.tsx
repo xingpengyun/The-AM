@@ -30,6 +30,7 @@ import {
   type OpeningCheckTemplateItem,
   type PatrolConfigState
 } from '@/data/patrol-config'
+import { usePatrolAccessScope } from '@/data/patrol-reports'
 import { SPRING_PILL } from '@/lib/motion'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
@@ -161,14 +162,28 @@ function cloneDraft(cfg: PatrolConfigState): Omit<PatrolConfigState, 'updatedAt'
 export default function PatrolManageView() {
   const navigate = useNavigate()
   const session = getSession()
+  const patrolScope = usePatrolAccessScope()
+  const canEditPatrolConfig =
+    patrolScope.canAuditCompliance ||
+    (patrolScope.level === 'all' && session?.role !== 'staff')
   const isMobileViewport = useIsMobileViewport()
   const isDark = useWorkspaceTheme() === 'dark'
   const savedConfig = usePatrolConfig()
   const rectifyTasks = usePatrolRectifyTasks()
   const overdueAuditCount = useMemo(
     () =>
-      rectifyTasks.filter((t) => getEffectiveRectifyStatus(t) === 'overdue_pending_audit').length,
-    [rectifyTasks]
+      rectifyTasks.filter((t) => {
+        if (getEffectiveRectifyStatus(t) !== 'overdue_pending_audit') return false
+        if (patrolScope.level === 'all') return true
+        return patrolScope.matchesStoreName(
+          t.storeName,
+          t.inspectorName,
+          t.storeId,
+          t.region,
+          t.inspectorUsername
+        )
+      }).length,
+    [rectifyTasks, patrolScope]
   )
 
   const [perspective, setPerspective] = useState<PatrolPerspective>('operations')
@@ -423,34 +438,36 @@ export default function PatrolManageView() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {dirty ? (
+        {canEditPatrolConfig ? (
+          <div className="flex items-center gap-2">
+            {dirty ? (
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--neutral-3)] px-3.5 text-[12.5px] font-semibold text-[var(--min-ink)] transition hover:opacity-90 active:scale-[0.985] dark:bg-[#242428]"
+              >
+                <span>撤销改动</span>
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={handleDiscardDraft}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--neutral-3)] px-3.5 text-[12.5px] font-semibold text-[var(--min-ink)] transition hover:opacity-90 active:scale-[0.985] dark:bg-[#242428]"
+              onClick={handleReset}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--neutral-7)] bg-[var(--surface)] px-3.5 text-[12.5px] font-semibold text-[var(--min-ink-2)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.985] dark:bg-[#1a1a1d] dark:hover:bg-[#242428]"
             >
-              <span>撤销改动</span>
+              <Ico name="refresh" size={13} />
+              <span>恢复默认</span>
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--neutral-7)] bg-[var(--surface)] px-3.5 text-[12.5px] font-semibold text-[var(--min-ink-2)] transition hover:bg-[var(--neutral-3)]/70 hover:text-[var(--min-ink)] active:scale-[0.985] dark:bg-[#1a1a1d] dark:hover:bg-[#242428]"
-          >
-            <Ico name="refresh" size={13} />
-            <span>恢复默认</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!dirty}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Ico name="send" size={13} />
-            <span>保存并下发</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!dirty}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-95 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Ico name="send" size={13} />
+              <span>保存并下发</span>
+            </button>
+          </div>
+        ) : null}
       </header>
 
       {/* 主体：左配置区 + 右概览区 */}

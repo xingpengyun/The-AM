@@ -18,6 +18,7 @@ import {
   type AppNotification
 } from '@/data/notifications'
 import { isSelfCheckHasIssue } from '@/components/patrol/ComplianceSelfCheckBoard'
+import { getPatrolPassingScore } from '@/data/patrol-config'
 import { departmentByKey, departments } from '@/data/org'
 import {
   getEffectiveRectifyStatus,
@@ -45,7 +46,8 @@ import MobileGlobalSearchSheet, {
   type MobileSearchTodoStore
 } from '../components/MobileGlobalSearchSheet'
 import MobileMailCenterSheet, {
-  resolveLocationReviewForNotification
+  resolveLocationReviewForNotification,
+  useMobilePatrolAlertCount
 } from '../components/MobileMailCenterSheet'
 
 const MobileStoreGeoCard = lazy(() => import('../components/MobileStoreGeoCard'))
@@ -113,8 +115,9 @@ export default function MobileHomePage() {
   )
   const locationReviews = useLocationReviews()
   const { all: myNotifications, unread: myUnreadNotifications } = useNotificationsFor(session)
+  const patrolAlertCount = useMobilePatrolAlertCount()
   const scope = allowedDepartmentsOf(session)
-  const isFullAccess = !scope || scope.length === 0
+  const isFullAccess = scope === null
   const canPatrol = canAccessModule('patrol', session)
   const canAcademy = canAccessModule('course_manage', session)
   const canTraining = canAccessModule('training', session)
@@ -124,8 +127,10 @@ export default function MobileHomePage() {
   /* 当前账号有权限查看的待办整改门店列表 */
   const searchTodoStores = useMemo<MobileSearchTodoStore[]>(() => {
     const list: MobileSearchTodoStore[] = []
+    const passingScore = getPatrolPassingScore()
     for (const rep of patrolReports) {
       const isSelf = isSelfCheckReport(rep)
+      if (isSelf && !patrolScope.canSeeSelfCheck) continue
       const allowed = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
       if (!allowed) continue
       if (isSelf) {
@@ -146,7 +151,9 @@ export default function MobileHomePage() {
           ).length ?? 0)
       const hasIssue = isSelf
         ? isSelfCheckHasIssue(rep)
-        : failedCount > 0 || Boolean(rep.issues?.trim()) || (rep.score !== undefined && rep.score < 85)
+        : failedCount > 0 ||
+          Boolean(rep.issues?.trim()) ||
+          (rep.score !== undefined && rep.score < passingScore)
       if (!hasIssue) continue
       list.push({
         id: rep.id,
@@ -162,7 +169,7 @@ export default function MobileHomePage() {
       })
     }
     return list.sort((a, b) => b.dateText.localeCompare(a.dateText))
-  }, [patrolReports, patrolScope])
+  }, [patrolReports, patrolScope, rectifyByReportId])
 
   /* 当前账号拥有的全部功能入口（严格按授权部门与模块过滤） */
   const searchQuickEntries = useMemo<MobileSearchQuickEntry[]>(() => {
@@ -376,7 +383,7 @@ export default function MobileHomePage() {
     return cards.sort((a, b) => b.time.localeCompare(a.time))
   }, [myUnreadNotifications, myLocationReviews, locationReviews, session])
 
-  const unreadPushCount = priorityPushes.length
+  const unreadPushCount = priorityPushes.length + patrolAlertCount
 
   function formatShortTime(iso: string): string {
     const d = new Date(iso)
@@ -406,22 +413,27 @@ export default function MobileHomePage() {
       ? pipelineStores
       : pipelineStores.filter((s) => scope?.includes(s.dept))
     const operatingCount = storeRecords.filter((s) => s.status === '营业中').length
-    const preparingCount = storeRecords.filter((s) => s.status !== '营业中').length
+    const preparingCount = storeRecords.filter(
+      (s) => s.status !== '营业中' && s.status !== '闭店' && s.status !== '异常'
+    ).length
     const totalStores = storeRecords.length
     const allowedDeptCount = isFullAccess ? departments.length : (scope?.length ?? 0)
     const primaryDept = isFullAccess ? 'quyu' : (scope?.[0] ?? 'quyu')
+    const scopedPatrolCount = patrolReports.filter(
+      (r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r)
+    ).length
 
     return {
       totalStores,
       operatingCount,
       preparingCount,
       inProgressCount: visiblePipeline.length,
-      patrolCount: patrolReports.length,
+      patrolCount: scopedPatrolCount,
       allowedDeptCount,
       primaryDept,
       primaryDeptName: departmentByKey[primaryDept]?.short ?? '工作台'
     }
-  }, [pipelineStores, storeRecords, patrolReports.length, isFullAccess, scope])
+  }, [pipelineStores, storeRecords, patrolReports, patrolScope, isFullAccess, scope])
 
   const trend = useMemo(() => buildMobileStoreTrend(storeRecords), [storeRecords])
 
@@ -556,25 +568,22 @@ export default function MobileHomePage() {
       : [])
   ]
 
-  const glassCircleBtn = isDark
-    ? 'border border-white/[0.08] bg-white/[0.06] text-[#CBD5E1] shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl'
-    : 'border border-white/90 bg-white/75 text-[#334155] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_20px_-10px_rgba(15,23,42,0.16)] backdrop-blur-xl'
+  const glassCircleBtn =
+    'm-surface-pill text-[var(--ink-2)] transition-transform duration-150 active:scale-90'
 
-  const glassTile = isDark
-    ? 'border border-white/[0.07] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_14px_30px_-16px_rgba(0,0,0,0.75)] backdrop-blur-xl'
-    : 'border border-white/90 bg-white/72 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_30px_-18px_rgba(15,23,42,0.12)] backdrop-blur-xl'
+  const glassTile = 'm-surface-card'
 
   return (
     <div className="space-y-4">
-      {/* 1. 顶栏：左侧光环头像 + 日期与姓名，右侧圆形毛玻璃快捷钮 */}
+      {/* 1. 顶栏：左侧光环头像 + 日期与姓名，右侧圆形快捷钮 */}
       <header className="flex items-center justify-between gap-3 px-0.5 pt-1">
         <div className="flex min-w-0 items-center gap-3">
           <div
             className={cn(
-              'grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold ring-2',
+              'grid h-11 w-11 shrink-0 place-items-center rounded-full text-[15px] font-bold',
               isDark
-                ? 'bg-[#10172A] text-[#60A5FA] ring-[#2E7CF6]/80 shadow-[0_0_18px_rgba(46,124,246,0.45)]'
-                : 'bg-white text-[#2563EB] ring-[#2563EB]/65 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.3)]'
+                ? 'bg-[var(--primary)]/20 text-[var(--primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                : 'bg-[var(--primary)] text-white shadow-[0_8px_18px_-6px_rgba(59,91,219,0.42)]'
             )}
           >
             {displayName.slice(0, 1)}
@@ -875,15 +884,15 @@ export default function MobileHomePage() {
             cx="274"
             cy="44"
             r="4.5"
-            fill={isDark ? '#080B14' : '#EDF1F8'}
-            stroke={isDark ? '#60A5FA' : '#2563EB'}
+            fill={isDark ? '#09090B' : '#F4F5F7'}
+            stroke="var(--primary)"
             strokeWidth="2.2"
           />
           <circle
             cx="274"
             cy="66"
             r="4.5"
-            fill={isDark ? '#080B14' : '#EDF1F8'}
+            fill={isDark ? '#09090B' : '#F4F5F7'}
             stroke={isDark ? '#FB7185' : '#E11D48'}
             strokeWidth="2.2"
           />
@@ -891,13 +900,13 @@ export default function MobileHomePage() {
 
         {/* 双线实时数据摘要（新增 / 闭店） */}
         <div className="mt-0.5 flex items-center justify-center gap-5 px-4 text-[11px] tabular-nums">
-          <span className={isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'}>
+          <span className="text-[var(--ink-3)]">
             {trend.latestLabel}新增{' '}
-            <b className={isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]'}>
+            <b className="text-[var(--primary)]">
               +{trend.latestOpened} 家
             </b>
           </span>
-          <span className={isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'}>
+          <span className="text-[var(--ink-3)]">
             闭店{' '}
             <b className={isDark ? 'text-[#FB7185]' : 'text-[#E11D48]'}>
               {trend.latestClosed} 家
@@ -906,7 +915,7 @@ export default function MobileHomePage() {
         </div>
       </div>
 
-      {/* 4. 4 格精简毛玻璃数据胶囊（替代卡通大色块） */}
+      {/* 4. 4 格精简实体数据卡片 */}
       <section className="grid grid-cols-4 gap-2">
         {quickCells.map((cell) => (
           <button
@@ -914,19 +923,14 @@ export default function MobileHomePage() {
             type="button"
             onClick={() => navigate(cell.to)}
             className={cn(
-              'flex flex-col items-center justify-center rounded-[18px] px-2 py-3 text-center transition-transform active:scale-95',
+              'flex flex-col items-center justify-center rounded-[18px] px-2 py-3 text-center transition-transform duration-150 active:scale-[0.95]',
               glassTile
             )}
           >
             <span className={cn('text-[19px] leading-none font-bold tabular-nums', cell.accent)}>
               {cell.value}
             </span>
-            <span
-              className={cn(
-                'mt-1.5 text-[10.5px] font-medium',
-                isDark ? 'text-[#8A94A8]' : 'text-[#64748B]'
-              )}
-            >
+            <span className="mt-1.5 text-[10.5px] font-medium text-[var(--ink-3)]">
               {cell.label}
             </span>
           </button>
@@ -938,9 +942,8 @@ export default function MobileHomePage() {
         fallback={
           <div
             className={cn(
-              'flex h-[280px] items-center justify-center rounded-[26px] text-[12px]',
-              glassTile,
-              isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'
+              'flex h-[280px] items-center justify-center rounded-[24px] text-[12px] text-[var(--ink-3)]',
+              glassTile
             )}
           >
             正在加载门店地理分布…
@@ -950,20 +953,8 @@ export default function MobileHomePage() {
         <MobileStoreGeoCard />
       </Suspense>
 
-      {/* 5. 底部大圆角毛玻璃抽屉面板（黑白同构） */}
-      <section
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle 190px at 80% 8%, rgba(99, 102, 241, 0.24) 0%, rgba(244, 63, 94, 0.08) 38%, rgba(15, 21, 36, 0.92) 76%)'
-            : 'radial-gradient(circle 190px at 80% 8%, rgba(59, 130, 246, 0.14) 0%, rgba(139, 92, 246, 0.07) 38%, rgba(255, 255, 255, 0.84) 76%)'
-        }}
-        className={cn(
-          'rounded-[28px] px-4 pb-4 pt-3 backdrop-blur-2xl',
-          isDark
-            ? 'border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_48px_-20px_rgba(0,0,0,0.88)]'
-            : 'border border-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_20px_44px_-22px_rgba(15,23,42,0.14)]'
-        )}
-      >
+      {/* 5. 底部大圆角实体业务面板（无边框高质感，零重毛玻璃掉帧） */}
+      <section className="m-surface-card rounded-[26px] px-4 pb-4 pt-3.5">
         <div className="mb-2 flex justify-center">
           <Ico
             name="chevron-down"

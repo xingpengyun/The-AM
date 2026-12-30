@@ -10,8 +10,9 @@ import {
   usePatrolRectifyTasks,
   type EffectiveRectifyStatus
 } from '@/data/patrol-rectify'
+import { usePatrolAccessScope } from '@/data/patrol-reports'
 import { toast } from '@/lib/toast'
-import { allowedDepartmentsOf, getSession } from '@/utils/auth'
+import { getSession } from '@/utils/auth'
 
 type FilterKey = 'overdue' | 'submitted' | 'escalated' | 'all'
 
@@ -52,26 +53,34 @@ function statusMeta(status: EffectiveRectifyStatus): { label: string; cls: strin
 
 export function OverdueAuditPanel() {
   const session = getSession()
+  const scope = usePatrolAccessScope()
   const tasks = usePatrolRectifyTasks()
   const [filter, setFilter] = useState<FilterKey>('overdue')
 
-  const allowedDepts = allowedDepartmentsOf(session)
-  const canAudit = Boolean(
-    session &&
-      (session.role === 'admin' ||
-        allowedDepts === null ||
-        allowedDepts.includes('compliance'))
-  )
+  const canAudit = scope.canAuditCompliance
   const operatorName = session?.displayName || session?.username || '管理员'
+  const myDisplayName = session?.displayName?.trim() || ''
 
   const enriched = useMemo(
     () =>
-      tasks.map((t) => ({
-        task: t,
-        effStatus: getEffectiveRectifyStatus(t),
-        countdown: formatDeadlineCountdown(t.deadlineAt)
-      })),
-    [tasks]
+      tasks
+        .filter((t) => {
+          if (scope.level === 'all') return true
+          if (myDisplayName && t.specialAssignedSupervisorName?.trim() === myDisplayName) return true
+          return scope.matchesStoreName(
+            t.storeName,
+            t.inspectorName,
+            t.storeId,
+            t.region,
+            t.inspectorUsername
+          )
+        })
+        .map((t) => ({
+          task: t,
+          effStatus: getEffectiveRectifyStatus(t),
+          countdown: formatDeadlineCountdown(t.deadlineAt)
+        })),
+    [tasks, scope, myDisplayName]
   )
 
   const counts = useMemo(() => {
@@ -203,8 +212,12 @@ export function OverdueAuditPanel() {
                   </div>
                 ) : null}
 
-                {/* 督导核验操作（门店已回传照片） */}
-                {effStatus === 'submitted' ? (
+                {/* 督导核验操作（门店已回传照片，限本单责任人/主管/合规稽核） */}
+                {effStatus === 'submitted' &&
+                (canAudit ||
+                  scope.level === 'all' ||
+                  scope.level === 'region' ||
+                  (myDisplayName && task.inspectorName?.trim() === myDisplayName)) ? (
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                     <button
                       type="button"

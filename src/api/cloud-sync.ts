@@ -78,12 +78,14 @@ const EXTERNAL_SYNC_KEYS = new Set([
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
   'bonbon:patrol-config:v1',
+  'bonbon.notifications.v1',
   INSPECTION_TRAINING_KEY
 ])
 
 const EXTERNAL_PUSH_KEYS = new Set([
   'bonbon:course-study-seconds',
-  'bonbon:item-study-seconds'
+  'bonbon:item-study-seconds',
+  'bonbon.notifications.v1'
 ])
 
 const AUTH_SYNC_KEYS = new Set([

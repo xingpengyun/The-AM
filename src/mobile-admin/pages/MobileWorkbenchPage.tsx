@@ -1,14 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import Ico from '@/components/Ico'
 import type { IconName } from '@/data/icons'
+import { springSnappy } from '@/lib/motion'
 import {
   customStageDisplayOf,
   departmentByKey,
   routeStageKeyOf,
   taskStagesOfDepartment
 } from '@/data/org'
-import { usePatrolReports } from '@/data/patrol-reports'
+import {
+  isSelfCheckReport,
+  usePatrolAccessScope,
+  usePatrolReports
+} from '@/data/patrol-reports'
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -69,17 +75,25 @@ function buildDeptSubFeatures(deptKey: DepartmentKey): DeptSubFeature[] {
   })
 
   if (deptKey === 'quyu') {
-    const selfCheckItem: DeptSubFeature = {
-      key: 'quyu-self-check',
-      label: '门店自检',
-      icon: 'clipboard',
-      to: '/dept/quyu?stage=self_check'
-    }
+    const quyuExtraItems: DeptSubFeature[] = [
+      {
+        key: 'quyu-patrol-reports',
+        label: '巡店报告',
+        icon: 'shield',
+        to: '/dept/quyu?stage=patrol_reports'
+      },
+      {
+        key: 'quyu-self-check',
+        label: '门店自检',
+        icon: 'clipboard',
+        to: '/dept/quyu?stage=self_check'
+      }
+    ]
     const otherIdx = deptStages.findIndex((st) => st.key === 's10')
     if (otherIdx >= 0) {
-      list.splice(otherIdx, 0, selfCheckItem)
+      list.splice(otherIdx, 0, ...quyuExtraItems)
     } else {
-      list.push(selfCheckItem)
+      list.push(...quyuExtraItems)
     }
   }
 
@@ -134,8 +148,13 @@ export default function MobileWorkbenchPage() {
   const session = getSession()
   const allStores = useStores()
   const patrolReports = usePatrolReports()
+  const patrolScope = usePatrolAccessScope()
+  const scopedPatrolCount = useMemo(
+    () => patrolReports.filter((r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r)).length,
+    [patrolReports, patrolScope]
+  )
   const scope = allowedDepartmentsOf(session)
-  const isFullAccess = !scope || scope.length === 0
+  const isFullAccess = scope === null
   const canAccessAcademy = canAccessModule('course_manage', session)
   const canAccessPatrol = canAccessModule('patrol', session)
   const { activeKey: shortcutKey, activeOption, options: shortcutOptions } = useMobileQuickShortcut()
@@ -213,21 +232,14 @@ export default function MobileWorkbenchPage() {
 
   const displayName = session?.displayName ?? '伙伴'
 
-  const glassPanel = isDark
-    ? 'border border-white/[0.08] bg-white/[0.045] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_44px_-20px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-    : 'border border-white/95 bg-white/76 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_20px_44px_-22px_rgba(15,23,42,0.14)] backdrop-blur-2xl'
+  const glassPanel = 'm-surface-card m-virt-card'
 
   return (
     <div className="space-y-5">
       {/* 顶部标题 + 自定义底栏快捷入口触发钮 */}
       <header className="flex items-center justify-between pt-1">
         <div className="w-10" aria-hidden="true" />
-        <h1
-          className={cn(
-            'text-[14px] font-semibold tracking-[0.16em] uppercase',
-            isDark ? 'text-white/90' : 'text-[#1E293B]'
-          )}
-        >
+        <h1 className="text-[14px] font-semibold tracking-[0.16em] uppercase text-[var(--ink)]">
           工作台
         </h1>
         <button
@@ -235,18 +247,13 @@ export default function MobileWorkbenchPage() {
           aria-label="自定义底栏快捷直达"
           title={activeOption ? `底栏快捷直达：${activeOption.label}` : '自定义底栏快捷直达'}
           onClick={() => setShortcutSheetOpen(true)}
-          className={cn(
-            'grid h-9 w-9 place-items-center rounded-full transition-transform active:scale-90',
-            isDark
-              ? 'border border-white/[0.08] bg-white/[0.06] text-[#93C5FD] backdrop-blur-xl'
-              : 'border border-white/95 bg-white/78 text-[#2563EB] shadow-[0_6px_16px_-8px_rgba(15,23,42,0.16)] backdrop-blur-xl'
-          )}
+          className="m-surface-pill grid h-9 w-9 place-items-center rounded-full text-[var(--primary)] transition-transform duration-150 active:scale-90"
         >
           <Ico name="sliders" size={16} />
         </button>
       </header>
 
-      {/* 置顶实体风毛玻璃卡片轮播（左侧虚线 `+` 可直接自定义底栏快捷直达） */}
+      {/* 置顶实体卡片轮播（左侧虚线 `+` 可直接自定义底栏快捷直达） */}
       {canAccessPatrol || canAccessAcademy ? (
         <section className="-mx-4 flex items-stretch gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
@@ -254,10 +261,10 @@ export default function MobileWorkbenchPage() {
             aria-label="自定义底栏快捷直达"
             onClick={() => setShortcutSheetOpen(true)}
             className={cn(
-              'grid w-[52px] shrink-0 place-items-center rounded-[20px] border border-dashed transition active:scale-95',
+              'grid w-[52px] shrink-0 place-items-center rounded-[20px] border border-dashed transition-transform duration-150 active:scale-95',
               isDark
-                ? 'border-white/20 bg-white/[0.025] text-white/70'
-                : 'border-slate-400/40 bg-white/55 text-[#475569] backdrop-blur-xl'
+                ? 'border-white/18 bg-white/[0.03] text-white/70'
+                : 'border-slate-400/45 bg-white/80 text-[var(--ink-2)]'
             )}
           >
             <Ico name="plus" size={20} />
@@ -272,7 +279,7 @@ export default function MobileWorkbenchPage() {
                   ? 'linear-gradient(145deg, #9F3E56 0%, #6D263C 55%, #3E1524 100%)'
                   : 'linear-gradient(145deg, #B54A65 0%, #843048 58%, #581C30 100%)'
               }}
-              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] border border-white/15 p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_16px_30px_-14px_rgba(132,48,72,0.52)] transition-transform active:scale-[0.97]"
+              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_14px_28px_-14px_rgba(132,48,72,0.48)] transition-transform duration-150 active:scale-[0.965]"
             >
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/90">
@@ -283,7 +290,7 @@ export default function MobileWorkbenchPage() {
               <div>
                 <div className="text-[11px] text-white/70">累计巡检</div>
                 <div className="mt-0.5 text-[21px] font-bold tabular-nums">
-                  {patrolReports.length} 次
+                  {scopedPatrolCount} 次
                 </div>
                 <div className="mt-2 text-[12.5px] font-semibold text-white">现场巡店</div>
               </div>
@@ -296,10 +303,10 @@ export default function MobileWorkbenchPage() {
               onClick={() => navigate('/course-manage')}
               style={{
                 background: isDark
-                  ? 'linear-gradient(145deg, rgba(46, 124, 246, 0.82) 0%, rgba(16, 185, 129, 0.58) 100%)'
-                  : 'linear-gradient(145deg, rgba(37, 99, 235, 0.88) 0%, rgba(14, 165, 233, 0.72) 55%, rgba(16, 185, 129, 0.72) 100%)'
+                  ? 'linear-gradient(145deg, #3B5BDB 0%, #1D4ED8 52%, #0F766E 100%)'
+                  : 'linear-gradient(145deg, #4F46E5 0%, #2563EB 54%, #0D9488 100%)'
               }}
-              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] border border-white/25 p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_16px_30px_-14px_rgba(37,99,235,0.45)] backdrop-blur-xl transition-transform active:scale-[0.97]"
+              className="flex h-[156px] w-[148px] shrink-0 flex-col justify-between rounded-[22px] p-4 text-left text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_14px_28px_-14px_rgba(59,91,219,0.45)] transition-transform duration-150 active:scale-[0.965]"
             >
               <div className="flex items-center justify-between">
                 <span className="rounded-full bg-white/18 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-white/95">
@@ -317,7 +324,7 @@ export default function MobileWorkbenchPage() {
         </section>
       ) : null}
 
-      {/* 分组筛选胶囊（仅跨多分组且部门 > 4 时显示） */}
+      {/* 分组筛选胶囊（带弹簧滑动背景指示器） */}
       {visibleGroupChips.length > 0 ? (
         <section className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {visibleGroupChips.map((chip) => {
@@ -328,15 +335,21 @@ export default function MobileWorkbenchPage() {
                 type="button"
                 onClick={() => setActiveGroup(chip.id)}
                 className={cn(
-                  'shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition active:scale-95',
+                  'relative shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors active:scale-95',
                   active
-                    ? 'bg-[#2563EB] text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.52)]'
-                    : isDark
-                      ? 'border border-white/[0.08] bg-white/[0.05] text-[#94A3B8] backdrop-blur-xl'
-                      : 'border border-white/90 bg-white/70 text-[#475569] backdrop-blur-xl'
+                    ? 'text-white'
+                    : 'm-surface-pill text-[var(--ink-2)]'
                 )}
               >
-                {chip.label}
+                {active ? (
+                  <motion.span
+                    layoutId="wb-group-pill"
+                    transition={springSnappy}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-[var(--primary)] shadow-[0_6px_16px_-4px_rgba(59,91,219,0.45)]"
+                  />
+                ) : null}
+                <span className="relative z-10">{chip.label}</span>
               </button>
             )
           })}

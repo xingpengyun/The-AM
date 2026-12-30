@@ -330,11 +330,12 @@ export function PatrolInspectFormModal({
       return
     }
 
+    const isSelfCheck = templateMode === 'self_check'
     const passedCount = checklist.filter((c) => c.passed).length
     const score =
       checklist.length > 0 ? Math.round((passedCount / checklist.length) * 100) : 100
 
-    if (category === 'offline') {
+    if (!isSelfCheck && category === 'offline') {
       const snap = offlineSnap
       const finalScore = snap?.score ?? 0
       const finalChecklist = snap?.checklist ?? checklist.map((c) => ({ ...c }))
@@ -370,7 +371,6 @@ export function PatrolInspectFormModal({
       return
     }
 
-    const isSelfCheck = templateMode === 'self_check'
     const defaultSummary =
       summary.trim() ||
       (passedCount === checklist.length
@@ -532,7 +532,7 @@ export function PatrolInspectFormModal({
                     onSnapshotChange={handleOpeningSnap}
                   />
                 )
-              ) : category === 'offline' ? (
+              ) : templateMode !== 'self_check' && category === 'offline' ? (
                 <OfflinePatrolForm
                   storeId={store.id}
                   storeName={store.name}

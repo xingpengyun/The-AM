@@ -334,14 +334,25 @@ export function StorePatrolReportView({
     }
   }
 
+  const canSubmitStoreRectify = Boolean(
+    session &&
+      (!session.isExternal ||
+        session.role === 'admin' ||
+        /店长|老板|加盟|管理|主管|负责人/.test(session.externalRole || ''))
+  )
+
   function handleSubmitItemRectify(item: PatrolChecklistItem): void {
     if (!selectedReport) return
+    if (!canSubmitStoreRectify) {
+      toast('仅店长或加盟商可提交门店整改凭证', 'warning')
+      return
+    }
     const draft = itemDrafts[item.id] ?? { note: '', photos: [] }
     if (draft.photos.length === 0) {
       toast(`请先为「${item.title}」拍摄或上传整改照片`, 'warning')
       return
     }
-    submitStoreItemRectify(
+    const updated = submitStoreItemRectify(
       selectedReport.id,
       item.id,
       {
@@ -351,16 +362,24 @@ export function StorePatrolReportView({
       },
       selectedReport
     )
+    if (updated && (updated.status === 'escalated_special' || updated.status === 'audit_dismissed')) {
+      toast('该整改单已进入稽核专项流程，暂不支持门店覆盖上传', 'warning')
+      return
+    }
     toast(`「${item.title}」整改已提交`, 'success')
   }
 
   function handleSubmitRectify(): void {
     if (!selectedReport) return
+    if (!canSubmitStoreRectify) {
+      toast('仅店长或加盟商可提交门店整改凭证', 'warning')
+      return
+    }
     if (rectifyPhotos.length === 0) {
       toast('请至少拍摄或上传 1 张整改凭证照片', 'warning')
       return
     }
-    submitStoreRectifyPhotos(
+    const updated = submitStoreRectifyPhotos(
       selectedReport.id,
       {
         photos: rectifyPhotos,
@@ -369,6 +388,10 @@ export function StorePatrolReportView({
       },
       selectedReport
     )
+    if (updated && (updated.status === 'escalated_special' || updated.status === 'audit_dismissed')) {
+      toast('该整改单已进入稽核专项流程，暂不支持门店覆盖上传', 'warning')
+      return
+    }
     toast('整改已提交，等待督导确认', 'success')
   }
 

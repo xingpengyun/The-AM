@@ -195,21 +195,21 @@ export default function AppLayout() {
       >
         {!isTabRoot ? (
           <header
-            className="sticky top-0 z-30 flex min-h-10 shrink-0 items-center gap-2 bg-[var(--paper)]/85 px-3 py-1 backdrop-blur-md"
-            style={{ paddingTop: 'max(4px, env(safe-area-inset-top, 0px))' }}
+            className="sticky top-0 z-30 flex min-h-11 shrink-0 items-center gap-2 bg-[var(--paper)]/82 px-3 py-1.5 backdrop-blur-[20px] backdrop-saturate-[180%] shadow-[0_1px_0_var(--line-soft)]"
+            style={{ paddingTop: 'max(6px, env(safe-area-inset-top, 0px))' }}
           >
             <button
               type="button"
               onClick={() => navigate('/workbench')}
-              className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface)] px-2.5 py-1 text-[13px] font-medium text-[var(--primary)] shadow-[0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 dark:bg-white/[0.08]"
+              className="m-surface-pill flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-[var(--primary)] transition-transform duration-150 active:scale-92"
             >
-              <Ico name="chevron-left" size={15} weight="bold" />
+              <Ico name="chevron-left" size={14} weight="bold" />
               <span>工作台</span>
             </button>
-            <div className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-[var(--ink)]">
+            <div className="min-w-0 flex-1 truncate text-center text-[14.5px] font-bold tracking-[-0.01em] text-[var(--ink)]">
               {shortTitle}
             </div>
-            <div className="w-16 shrink-0" aria-hidden="true" />
+            <div className="w-[74px] shrink-0" aria-hidden="true" />
           </header>
         ) : (
           <div
@@ -234,6 +234,7 @@ export default function AppLayout() {
             initial={PAGE_TRANSITION_VARIANTS.initial}
             animate={PAGE_TRANSITION_VARIANTS.animate}
             transition={PAGE_TRANSITION}
+            className="will-change-[transform,opacity]"
           >
             <Outlet />
           </motion.div>
@@ -277,6 +278,7 @@ export default function AppLayout() {
             initial={PAGE_TRANSITION_VARIANTS.initial}
             animate={PAGE_TRANSITION_VARIANTS.animate}
             transition={PAGE_TRANSITION}
+            className="will-change-[transform,opacity]"
           >
             <Outlet />
           </motion.div>

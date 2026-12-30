@@ -68,14 +68,14 @@ export const SPRING_PANEL = {
   ease: MOTION_EASE
 }
 
-/* 路由页面切换：轻量顺滑浮现（180ms，不拖沓） */
+/* 路由页面切换：超利落 GPU 合成层浮现（150ms，零拖沓） */
 export const PAGE_TRANSITION = {
-  duration: 0.18,
-  ease: MOTION_EASE
+  duration: 0.15,
+  ease: [0.22, 1, 0.36, 1] as const
 }
 
 export const PAGE_TRANSITION_VARIANTS = {
-  initial: { opacity: 0, y: 6 },
+  initial: { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 }
 } as const
 
