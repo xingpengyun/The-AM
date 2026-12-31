@@ -1,4 +1,3 @@
-import { upload } from '@vercel/blob/client'
 import { apiUrl } from '@/api/client'
 
 export type CloudUploadFolder = 'drawings' | 'videos' | 'courses' | 'patrol'
@@ -8,23 +7,11 @@ export interface CloudUploadResult {
   pathname: string
 }
 
-const FOUR_MB = 4 * 1024 * 1024
-
-/** 培训管理与巡检照片统一走腾讯云 COS，其他模块继续走 Vercel Blob */
-function shouldUseTencentCos(folder: CloudUploadFolder): boolean {
-  return folder === 'videos' || folder === 'courses' || folder === 'patrol'
-}
-
-interface CosPresignResponse {
+interface PresignResponse {
   ok?: boolean
   key?: string
   uploadUrl?: string
   publicUrl?: string
-}
-
-function sanitizeFileName(name: string): string {
-  const cleaned = name.trim().replace(/[\\/:*?"<>|]/g, '_')
-  return cleaned || `file-${Date.now()}`
 }
 
 export interface CloudUploadOptions {
@@ -59,7 +46,7 @@ function putFileWithProgress(
         resolve({
           ok: false,
           status: xhr.status,
-          errorText: `COS 返回 HTTP ${xhr.status}`
+          errorText: `文件存储返回 HTTP ${xhr.status}`
         })
       }
     }
@@ -76,9 +63,10 @@ function putFileWithProgress(
   })
 }
 
-async function uploadToTencentCos(
+/** 统一经后端 /api/cos-upload 签发上传地址（按后端配置自动选 阿里云 OSS / 腾讯云 COS / 本机磁盘） */
+async function uploadViaPresignedEndpoint(
   file: File | Blob,
-  folder: 'videos' | 'courses' | 'patrol',
+  folder: CloudUploadFolder,
   rawName: string,
   options?: CloudUploadOptions
 ): Promise<CloudUploadResult | null> {
@@ -94,24 +82,28 @@ async function uploadToTencentCos(
     })
   })
   if (!signRes.ok) {
-    options?.onError?.(`获取腾讯云签名失败（HTTP ${signRes.status}）`)
+    options?.onError?.(`获取上传签名失败（HTTP ${signRes.status}）`)
     return null
   }
 
-  const signData = (await signRes.json()) as CosPresignResponse
+  const signData = (await signRes.json()) as PresignResponse
   if (!signData.ok || !signData.uploadUrl || !signData.publicUrl || !signData.key) {
-    options?.onError?.('腾讯云签名返回异常')
+    options?.onError?.('文件存储签名返回异常')
     return null
   }
+
+  const targetUploadUrl = signData.uploadUrl.startsWith('http')
+    ? signData.uploadUrl
+    : apiUrl(signData.uploadUrl)
 
   const putResult = await putFileWithProgress(
-    signData.uploadUrl,
+    targetUploadUrl,
     file,
     contentType,
     options?.onProgress
   )
   if (!putResult.ok) {
-    options?.onError?.(putResult.errorText || `COS 上传失败（HTTP ${putResult.status}）`)
+    options?.onError?.(putResult.errorText || `文件上传失败（HTTP ${putResult.status}）`)
     return null
   }
 
@@ -133,28 +125,10 @@ export async function uploadCloudFile(
       : fallbackName?.trim() || `upload-${Date.now()}`
 
   try {
-    if (shouldUseTencentCos(folder)) {
-      return await uploadToTencentCos(
-        file,
-        folder as 'videos' | 'courses' | 'patrol',
-        rawName,
-        options
-      )
-    }
-
-    const pathname = `${folder}/${Date.now()}-${sanitizeFileName(rawName)}`
-    const blob = await upload(pathname, file, {
-      access: 'public',
-      handleUploadUrl: apiUrl('/api/upload'),
-      multipart: file.size > FOUR_MB
-    })
-    return {
-      url: blob.url,
-      pathname: blob.pathname
-    }
+    return await uploadViaPresignedEndpoint(file, folder, rawName, options)
   } catch (err) {
     options?.onError?.(err instanceof Error ? err.message : '上传请求异常')
-    /* 本地未连接云存储或离线时静默回落到本地 IndexedDB */
+    /* 离线或后端未启动时静默回落到本地 IndexedDB */
     return null
   }
 }

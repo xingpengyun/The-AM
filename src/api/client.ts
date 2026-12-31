@@ -1,7 +1,7 @@
 /*
  * 前端统一云端接口层
  * ------------------------------------------------------------------
- * 同域部署（如 Vercel）时 VITE_API_BASE_URL 为空；
+ * 同域部署（如阿里云 Nginx 反代）时 VITE_API_BASE_URL 为空；
  * 后续前后端分离只需配置 VITE_API_BASE_URL=https://api.example.com 即可切换后端地址。
  */
 
