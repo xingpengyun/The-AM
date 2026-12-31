@@ -1,0 +1,63 @@
+name: bonbon-admin
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: bonbon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bonbon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bonbon_prod_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bonbon_admin}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - bonbon_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-bonbon} -d ${POSTGRES_DB:-bonbon_admin}']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    container_name: bonbon-redis
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - bonbon_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: https://registry.npmmirror.com
+    container_name: bonbon-backend
+    restart: unless-stopped
+    env_file:
+      - ../server/.env
+    environment:
+      PORT: '3001'
+      HOST: '0.0.0.0'
+      DATABASE_URL: postgresql://${POSTGRES_USER:-bonbon}:${POSTGRES_PASSWORD:-bonbon_prod_password}@postgres:5432/${POSTGRES_DB:-bonbon_admin}?schema=public
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '127.0.0.1:3001:3001'
+    volumes:
+      - ../server/uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  bonbon_pg_data:
+  bonbon_redis_data:

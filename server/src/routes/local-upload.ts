@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, stat } from 'node:fs/promises'
 import { dirname, extname, resolve } from 'node:path'
@@ -19,6 +19,105 @@ interface CosUploadBody {
 const ALLOWED_FOLDERS = new Set<UploadFolder>(['videos', 'courses', 'drawings', 'patrol'])
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]+$/
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024
+const SIGN_EXPIRES_SECONDS = 1800
+
+function buildDateDir(): string {
+  const now = new Date()
+  return `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(
+    now.getUTCDate()
+  ).padStart(2, '0')}`
+}
+
+function buildObjectKey(folder: UploadFolder, finalName: string, prefix: string): string {
+  const dateDir = buildDateDir()
+  const segments =
+    folder === 'patrol'
+      ? [prefix, 'patrol', dateDir, finalName].filter(Boolean)
+      : [prefix, folder, dateDir, finalName].filter(Boolean)
+  return segments.join('/')
+}
+
+function trySignAliyunOss(params: {
+  folder: UploadFolder
+  finalName: string
+  contentType: string
+}): { ok: true; provider: 'aliyun-oss'; key: string; uploadUrl: string; publicUrl: string } | null {
+  const accessKeyId = process.env.OSS_ACCESS_KEY_ID?.trim()
+  const accessKeySecret = process.env.OSS_ACCESS_KEY_SECRET?.trim()
+  const bucket = process.env.OSS_BUCKET?.trim()
+  const rawRegion = process.env.OSS_REGION?.trim()
+  if (!accessKeyId || !accessKeySecret || !bucket || !rawRegion) return null
+
+  const region = rawRegion.startsWith('oss-') ? rawRegion : `oss-${rawRegion}`
+  const prefix = (process.env.OSS_PREFIX?.trim() ?? '').replace(/^\/+|\/+$/g, '')
+  const host = `${bucket}.${region}.aliyuncs.com`.toLowerCase()
+  const customBaseUrl = process.env.OSS_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
+  const publicBaseUrl = customBaseUrl || `https://${host}`
+
+  const objectKey = buildObjectKey(params.folder, params.finalName, prefix)
+  const expires = Math.floor(Date.now() / 1000) + SIGN_EXPIRES_SECONDS
+  const contentType = params.contentType || 'application/octet-stream'
+  const canonicalResource = `/${bucket}/${objectKey}`
+  const stringToSign = `PUT\n\n${contentType}\n${expires}\n${canonicalResource}`
+  const signature = createHmac('sha1', accessKeySecret).update(stringToSign).digest('base64')
+
+  const query = [
+    `OSSAccessKeyId=${encodeURIComponent(accessKeyId)}`,
+    `Expires=${expires}`,
+    `Signature=${encodeURIComponent(signature)}`
+  ].join('&')
+
+  return {
+    ok: true,
+    provider: 'aliyun-oss',
+    key: objectKey,
+    uploadUrl: `https://${host}/${objectKey}?${query}`,
+    publicUrl: `${publicBaseUrl}/${objectKey}`
+  }
+}
+
+function trySignTencentCos(params: {
+  folder: UploadFolder
+  finalName: string
+}): { ok: true; provider: 'tencent-cos'; key: string; uploadUrl: string; publicUrl: string } | null {
+  const secretId = process.env.COS_SECRET_ID?.trim()
+  const secretKey = process.env.COS_SECRET_KEY?.trim()
+  const bucket = process.env.COS_BUCKET?.trim()
+  const region = process.env.COS_REGION?.trim()
+  if (!secretId || !secretKey || !bucket || !region) return null
+
+  const prefix = (process.env.COS_PREFIX?.trim() ?? '').replace(/^\/+|\/+$/g, '')
+  const host = `${bucket}.cos.${region}.myqcloud.com`.toLowerCase()
+  const customBaseUrl = process.env.COS_PUBLIC_BASE_URL?.trim().replace(/\/+$/, '')
+  const publicBaseUrl = customBaseUrl || `https://${host}`
+
+  const objectKey = buildObjectKey(params.folder, params.finalName, prefix)
+  const now = Math.floor(Date.now() / 1000)
+  const keyTime = `${now - 60};${now + SIGN_EXPIRES_SECONDS}`
+  const signKey = createHmac('sha1', secretKey).update(keyTime).digest('hex')
+  const httpString = `put\n/${objectKey}\n\nhost=${encodeURIComponent(host)}\n`
+  const sha1HttpString = createHash('sha1').update(httpString).digest('hex')
+  const stringToSign = `sha1\n${keyTime}\n${sha1HttpString}\n`
+  const signature = createHmac('sha1', signKey).update(stringToSign).digest('hex')
+
+  const query = [
+    'q-sign-algorithm=sha1',
+    `q-ak=${encodeURIComponent(secretId)}`,
+    `q-sign-time=${keyTime}`,
+    `q-key-time=${keyTime}`,
+    'q-header-list=host',
+    'q-url-param-list=',
+    `q-signature=${signature}`
+  ].join('&')
+
+  return {
+    ok: true,
+    provider: 'tencent-cos',
+    key: objectKey,
+    uploadUrl: `https://${host}/${objectKey}?${query}`,
+    publicUrl: `${publicBaseUrl}/${objectKey}`
+  }
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const UPLOADS_ROOT = resolve(__dirname, '../../uploads')
@@ -97,6 +196,18 @@ export async function localUploadRoutes(app: FastifyInstance) {
     const rawName =
       typeof body.filename === 'string' && body.filename.trim() ? body.filename : 'file.bin'
     const finalName = buildSafeFilename(rawName)
+    const contentType =
+      typeof body.contentType === 'string' && body.contentType.trim()
+        ? body.contentType.trim()
+        : 'application/octet-stream'
+
+    // 优先使用阿里云 OSS，其次腾讯云 COS，未配置时自动回落本机磁盘
+    const ossSigned = trySignAliyunOss({ folder, finalName, contentType })
+    if (ossSigned) return ossSigned
+
+    const cosSigned = trySignTencentCos({ folder, finalName })
+    if (cosSigned) return cosSigned
+
     const key = `${folder}/${finalName}`
 
     return {
