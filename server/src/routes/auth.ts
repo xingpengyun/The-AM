@@ -226,7 +226,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         username: normalized,
         displayName: parsed.data.displayName,
         passwordHash,
-        role: 'member',
+        role: 'staff',
         department: parsed.data.department ?? null,
         status: 'pending'
       },

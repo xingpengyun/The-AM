@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Ico from '@/components/Ico'
 import { PatrolDeleteConfirmModal } from '@/components/patrol/PatrolDeleteConfirmModal'
 import { PatrolReportDetailDrawer } from '@/components/patrol/PatrolReportDetailDrawer'
@@ -14,7 +14,9 @@ import {
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
 import {
+  buildOpeningGroupStatusMap,
   deletePatrolReport,
+  getOpeningGroupKey,
   isPatrolReportArchivedNextDay,
   isSelfCheckReport,
   loadMorePatrolReports,
@@ -25,6 +27,7 @@ import {
   usePatrolReports,
   usePatrolReportsMeta,
   type OpeningDayKey,
+  type OpeningGroupStatus,
   type PatrolAccessScope,
   type PatrolCategory,
   type PatrolCheckInType,
@@ -49,8 +52,12 @@ type BoardViewTab = 'reports' | 'closed' | 'issues' | 'stores' | 'supervisors'
 
 function isPatrolReportClosed(
   rep: PatrolReportRecord,
-  rectifyTask?: PatrolRectifyTask
+  rectifyTask?: PatrolRectifyTask,
+  openingGroupMap?: Map<string, OpeningGroupStatus>
 ): boolean {
+  if (rep.category === 'opening') {
+    return Boolean(openingGroupMap?.get(getOpeningGroupKey(rep))?.isClosed)
+  }
   if (rectifyTask) {
     const eff = getEffectiveRectifyStatus(rectifyTask)
     return eff === 'approved' || eff === 'audit_dismissed'
@@ -59,6 +66,78 @@ function isPatrolReportClosed(
     (c) => !c.passed && !c.notApplicable
   ).length
   return failedCount === 0 && !rep.issues?.trim()
+}
+
+type BoardDisplayEntry =
+  | OpeningStoreGroup
+  | { kind: 'single_report'; id: string; report: PatrolReportRecord }
+
+function groupBoardEntries(reports: PatrolReportRecord[]): BoardDisplayEntry[] {
+  const openingByGroup = new Map<string, OpeningStoreGroup>()
+  const singleReports: Array<{
+    id: string
+    report: PatrolReportRecord
+    sortKey: string
+  }> = []
+
+  for (const rep of reports) {
+    if (rep.category !== 'opening') {
+      singleReports.push({
+        id: rep.id,
+        report: rep,
+        sortKey: rep.submittedAt
+      })
+      continue
+    }
+    const groupKey = getOpeningGroupKey(rep)
+    const dayKey: OpeningDayKey = rep.openingData?.day ?? 'pre'
+    const existing = openingByGroup.get(groupKey)
+    if (!existing) {
+      const stages: Partial<Record<OpeningDayKey, PatrolReportRecord>> = { [dayKey]: rep }
+      const group: OpeningStoreGroup = {
+        kind: 'opening_group',
+        id: `opening-store:${groupKey}`,
+        storeName: rep.storeName,
+        region: rep.region,
+        inspectorName: rep.inspectorName,
+        patrolDate: rep.patrolDate,
+        latestSubmittedAt: rep.submittedAt,
+        latestCheckInType: rep.checkInType,
+        stages,
+        submittedCount: 1
+      }
+      openingByGroup.set(groupKey, group)
+    } else {
+      const prevStageRep = existing.stages[dayKey]
+      if (!prevStageRep || rep.submittedAt > prevStageRep.submittedAt) {
+        existing.stages[dayKey] = rep
+      }
+      if (rep.submittedAt > existing.latestSubmittedAt) {
+        existing.latestSubmittedAt = rep.submittedAt
+        existing.latestCheckInType = rep.checkInType
+        existing.patrolDate = rep.patrolDate
+        existing.inspectorName = rep.inspectorName
+      }
+      existing.submittedCount = Object.keys(existing.stages).length
+    }
+  }
+
+  const combined: Array<{
+    sortKey: string
+    entry: BoardDisplayEntry
+  }> = [
+    ...Array.from(openingByGroup.values()).map((g) => ({
+      sortKey: g.latestSubmittedAt,
+      entry: g
+    })),
+    ...singleReports.map((r) => ({
+      sortKey: r.sortKey,
+      entry: { kind: 'single_report' as const, id: r.id, report: r.report }
+    }))
+  ]
+
+  combined.sort((a, b) => b.sortKey.localeCompare(a.sortKey))
+  return combined.map((c) => c.entry)
 }
 
 interface ExtractedIssue {
@@ -175,7 +254,6 @@ export function CompliancePatrolBoard({
   scopeOverride,
   focusStoreTarget
 }: CompliancePatrolBoardProps) {
-  const boardRootRef = useRef<HTMLDivElement | null>(null)
   const session = getSession()
   const rawScope = usePatrolAccessScope()
   const scope = useMemo<PatrolAccessScope>(
@@ -230,32 +308,78 @@ export function CompliancePatrolBoard({
     [allReports, scope, activeCategory]
   )
 
+  const openingGroupMap = useMemo(
+    () => buildOpeningGroupStatusMap(scopedAllReports),
+    [scopedAllReports]
+  )
+
   const scopedReports = useMemo(
     () =>
       dataMode === 'all'
         ? scopedAllReports
         : scopedAllReports.filter(
-            (r) => !isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+            (r) =>
+              !isPatrolReportArchivedNextDay(
+                r,
+                rectifyByReportId.get(r.id),
+                todayIso,
+                openingGroupMap
+              )
           ),
-    [scopedAllReports, dataMode, rectifyByReportId, todayIso]
+    [scopedAllReports, dataMode, rectifyByReportId, todayIso, openingGroupMap]
   )
 
-  const closedReports = useMemo(
+  const openReports = useMemo(
     () =>
-      scopedAllReports
-        .filter((r) => isPatrolReportClosed(r, rectifyByReportId.get(r.id)))
-        .sort((a, b) =>
-          (b.submittedAt || b.patrolDate).localeCompare(a.submittedAt || a.patrolDate)
-        ),
-    [scopedAllReports, rectifyByReportId]
+      scopedReports.filter(
+        (r) => !isPatrolReportClosed(r, rectifyByReportId.get(r.id), openingGroupMap)
+      ),
+    [scopedReports, rectifyByReportId, openingGroupMap]
   )
 
-  const visibleClosedReports = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    return closedReports.filter((rep) => {
+  const openDisplayEntries = useMemo(
+    () => groupBoardEntries(openReports),
+    [openReports]
+  )
+
+  const scopedDisplayEntries = useMemo(
+    () => groupBoardEntries(scopedReports),
+    [scopedReports]
+  )
+
+  const scopedAllDisplayEntries = useMemo(
+    () => groupBoardEntries(scopedAllReports),
+    [scopedAllReports]
+  )
+
+  const closedEntries = useMemo(() => {
+    const closed = scopedAllReports.filter((r) =>
+      isPatrolReportClosed(r, rectifyByReportId.get(r.id), openingGroupMap)
+    )
+    return groupBoardEntries(closed)
+  }, [scopedAllReports, rectifyByReportId, openingGroupMap])
+
+  const visibleClosedEntries = useMemo(() => {
+    const qLower = searchQuery.trim().toLowerCase()
+    return closedEntries.filter((entry) => {
+      if (entry.kind === 'opening_group') {
+        if (selectedStoreFilter && entry.storeName !== selectedStoreFilter) return false
+        if (selectedSupervisorFilter && entry.inspectorName !== selectedSupervisorFilter) {
+          return false
+        }
+        if (!qLower) return true
+        const stageSummaries = Object.values(entry.stages)
+          .map((s) => s?.summary ?? '')
+          .join(' ')
+        const hay = [entry.storeName, entry.region, entry.inspectorName, stageSummaries]
+          .join(' ')
+          .toLowerCase()
+        return hay.includes(qLower)
+      }
+      const rep = entry.report
       if (selectedStoreFilter && rep.storeName !== selectedStoreFilter) return false
       if (selectedSupervisorFilter && rep.inspectorName !== selectedSupervisorFilter) return false
-      if (!q) return true
+      if (!qLower) return true
       const task = rectifyByReportId.get(rep.id)
       const hay = [
         rep.storeName,
@@ -267,9 +391,9 @@ export function CompliancePatrolBoard({
       ]
         .join(' ')
         .toLowerCase()
-      return hay.includes(q)
+      return hay.includes(qLower)
     })
-  }, [closedReports, selectedStoreFilter, selectedSupervisorFilter, searchQuery, rectifyByReportId])
+  }, [closedEntries, selectedStoreFilter, selectedSupervisorFilter, searchQuery, rectifyByReportId])
 
   /* 2. 待审批免打卡申请（按权限裁剪） */
   const pendingApprovals = useMemo(() => {
@@ -328,6 +452,7 @@ export function CompliancePatrolBoard({
         opening: number
         offline: number
         online: number
+        openingKeys: Set<string>
         scoreSum: number
         scoreCount: number
         issueCount: number
@@ -342,13 +467,23 @@ export function CompliancePatrolBoard({
         opening: 0,
         offline: 0,
         online: 0,
+        openingKeys: new Set<string>(),
         scoreSum: 0,
         scoreCount: 0,
         issueCount: 0,
         lastDate: r.patrolDate
       }
-      cur.total += 1
-      cur[r.category] += 1
+      if (r.category === 'opening') {
+        const groupKey = getOpeningGroupKey(r)
+        if (!cur.openingKeys.has(groupKey)) {
+          cur.openingKeys.add(groupKey)
+          cur.total += 1
+          cur.opening += 1
+        }
+      } else {
+        cur.total += 1
+        cur[r.category] += 1
+      }
       if (r.score !== undefined) {
         cur.scoreSum += r.score
         cur.scoreCount += 1
@@ -371,6 +506,7 @@ export function CompliancePatrolBoard({
         opening: number
         offline: number
         online: number
+        openingKeys: Set<string>
         stores: Set<string>
         scoreSum: number
         scoreCount: number
@@ -385,14 +521,24 @@ export function CompliancePatrolBoard({
         opening: 0,
         offline: 0,
         online: 0,
+        openingKeys: new Set<string>(),
         stores: new Set<string>(),
         scoreSum: 0,
         scoreCount: 0,
         issueCount: 0,
         bypassCount: 0
       }
-      cur.total += 1
-      cur[r.category] += 1
+      if (r.category === 'opening') {
+        const groupKey = getOpeningGroupKey(r)
+        if (!cur.openingKeys.has(groupKey)) {
+          cur.openingKeys.add(groupKey)
+          cur.total += 1
+          cur.opening += 1
+        }
+      } else {
+        cur.total += 1
+        cur[r.category] += 1
+      }
       cur.stores.add(r.storeName)
       if (r.score !== undefined) {
         cur.scoreSum += r.score
@@ -415,7 +561,7 @@ export function CompliancePatrolBoard({
 
   const visibleReports = useMemo(
     () =>
-      scopedReports.filter((r) => {
+      openReports.filter((r) => {
         if (selectedStoreFilter && r.storeName !== selectedStoreFilter) return false
         if (selectedSupervisorFilter && r.inspectorName !== selectedSupervisorFilter) return false
         if (!q) return true
@@ -426,77 +572,14 @@ export function CompliancePatrolBoard({
           r.summary.toLowerCase().includes(q)
         )
       }),
-    [scopedReports, selectedStoreFilter, selectedSupervisorFilter, q]
+    [openReports, selectedStoreFilter, selectedSupervisorFilter, q]
   )
 
-  /* 开店报告按门店聚合成「一店一条 5 节点进度线」，其余类型保持单条记录 */
-  const displayEntries = useMemo(() => {
-    const openingByStore = new Map<string, OpeningStoreGroup>()
-    const singleReports: Array<{
-      id: string
-      report: PatrolReportRecord
-      sortKey: string
-    }> = []
-
-    for (const rep of visibleReports) {
-      if (rep.category !== 'opening') {
-        singleReports.push({
-          id: rep.id,
-          report: rep,
-          sortKey: rep.submittedAt
-        })
-        continue
-      }
-      const storeKey = rep.storeName
-      const dayKey: OpeningDayKey = rep.openingData?.day ?? 'pre'
-      const existing = openingByStore.get(storeKey)
-      if (!existing) {
-        const stages: Partial<Record<OpeningDayKey, PatrolReportRecord>> = { [dayKey]: rep }
-        const group: OpeningStoreGroup = {
-          kind: 'opening_group',
-          id: `opening-store:${storeKey}`,
-          storeName: rep.storeName,
-          region: rep.region,
-          inspectorName: rep.inspectorName,
-          patrolDate: rep.patrolDate,
-          latestSubmittedAt: rep.submittedAt,
-          latestCheckInType: rep.checkInType,
-          stages,
-          submittedCount: 1
-        }
-        openingByStore.set(storeKey, group)
-      } else {
-        const prevStageRep = existing.stages[dayKey]
-        if (!prevStageRep || rep.submittedAt > prevStageRep.submittedAt) {
-          existing.stages[dayKey] = rep
-        }
-        if (rep.submittedAt > existing.latestSubmittedAt) {
-          existing.latestSubmittedAt = rep.submittedAt
-          existing.latestCheckInType = rep.checkInType
-          existing.patrolDate = rep.patrolDate
-          existing.inspectorName = rep.inspectorName
-        }
-        existing.submittedCount = Object.keys(existing.stages).length
-      }
-    }
-
-    const combined: Array<{
-      sortKey: string
-      entry: OpeningStoreGroup | { kind: 'single_report'; id: string; report: PatrolReportRecord }
-    }> = [
-      ...Array.from(openingByStore.values()).map((g) => ({
-        sortKey: g.latestSubmittedAt,
-        entry: g
-      })),
-      ...singleReports.map((r) => ({
-        sortKey: r.sortKey,
-        entry: { kind: 'single_report' as const, id: r.id, report: r.report }
-      }))
-    ]
-
-    combined.sort((a, b) => b.sortKey.localeCompare(a.sortKey))
-    return combined.map((c) => c.entry)
-  }, [visibleReports])
+  /* 开店报告按门店/排班聚合成「一店一条 5 节点进度线」，其余类型保持单条记录 */
+  const displayEntries = useMemo(
+    () => groupBoardEntries(visibleReports),
+    [visibleReports]
+  )
 
   const visibleIssues = useMemo(
     () =>
@@ -572,7 +655,17 @@ export function CompliancePatrolBoard({
   const drillToReports = (opts: { store?: string; supervisor?: string }) => {
     setSelectedStoreFilter(opts.store ?? null)
     setSelectedSupervisorFilter(opts.supervisor ?? null)
-    setViewTab('reports')
+    const matchEntry = (entry: BoardDisplayEntry) => {
+      const storeName = entry.kind === 'opening_group' ? entry.storeName : entry.report.storeName
+      const inspectorName =
+        entry.kind === 'opening_group' ? entry.inspectorName : entry.report.inspectorName
+      if (opts.store && storeName !== opts.store) return false
+      if (opts.supervisor && inspectorName !== opts.supervisor) return false
+      return true
+    }
+    const hasOpen = openDisplayEntries.some(matchEntry)
+    const hasClosed = closedEntries.some(matchEntry)
+    setViewTab(!hasOpen && hasClosed ? 'closed' : 'reports')
   }
 
   useEffect(() => {
@@ -582,7 +675,13 @@ export function CompliancePatrolBoard({
           allReports.find((r) => r.id === focusStoreTarget.reportId))
       : undefined
     const targetName = matchedReport?.storeName || focusStoreTarget.storeName || ''
-    setViewTab('reports')
+    const targetIsClosed = matchedReport
+      ? isPatrolReportClosed(matchedReport, rectifyByReportId.get(matchedReport.id), openingGroupMap)
+      : !openReports.some((r) => r.storeName === targetName) &&
+        closedEntries.some((e) =>
+          (e.kind === 'opening_group' ? e.storeName : e.report.storeName) === targetName
+        )
+    setViewTab(targetIsClosed ? 'closed' : 'reports')
     setSelectedStoreFilter(targetName || null)
     setSelectedSupervisorFilter(null)
     setSearchQuery('')
@@ -591,12 +690,18 @@ export function CompliancePatrolBoard({
       ? !isPatrolReportArchivedNextDay(
           matchedReport,
           rectifyByReportId.get(matchedReport.id),
-          todayIso
+          todayIso,
+          openingGroupMap
         )
       : scopedAllReports.some(
           (r) =>
             r.storeName === targetName &&
-            !isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+            !isPatrolReportArchivedNextDay(
+              r,
+              rectifyByReportId.get(r.id),
+              todayIso,
+              openingGroupMap
+            )
         )
     if (!hasInActive) {
       setDataMode('all')
@@ -604,16 +709,11 @@ export function CompliancePatrolBoard({
     if (focusStoreTarget.openDrawer && matchedReport) {
       setExpandedId(matchedReport.id)
     }
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        boardRootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }, 40)
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusStoreTarget])
 
   return (
-    <div ref={boardRootRef} className="space-y-4">
+    <div className="space-y-4">
       {/* 头部标题 + 当前数据权限范围 + 搜索栏 */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -632,8 +732,8 @@ export function CompliancePatrolBoard({
                 {
                   key: 'all',
                   label:
-                    scopedAllReports.length > scopedReports.length
-                      ? `全部数据 ${scopedAllReports.length}`
+                    scopedAllDisplayEntries.length > scopedDisplayEntries.length
+                      ? `全部数据 ${scopedAllDisplayEntries.length}`
                       : '全部数据'
                 }
               ] as const
@@ -677,13 +777,13 @@ export function CompliancePatrolBoard({
               {
                 key: 'reports',
                 label: '巡店报告',
-                count: scopedReports.length,
+                count: openDisplayEntries.length,
                 numClass: 'text-[var(--ink)]'
               },
               {
                 key: 'closed',
                 label: '已闭环',
-                count: closedReports.length,
+                count: closedEntries.length,
                 numClass: 'text-[var(--min-mint-ink)]'
               },
               {
@@ -828,13 +928,21 @@ export function CompliancePatrolBoard({
         displayEntries.length === 0 ? (
           <div className="rounded-2xl bg-[var(--neutral-2)] py-12 text-center shadow-[var(--shadow-sm)]">
             <p className="text-[13.5px] font-semibold text-[var(--ink)]">暂无{boardTitle}记录</p>
-            {dataMode === 'active' && scopedAllReports.length > 0 ? (
+            {closedEntries.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setViewTab('closed')}
+                className="mt-3 inline-flex h-8 items-center rounded-full bg-[var(--min-mint-soft)] px-4 text-[12px] font-semibold text-[var(--min-mint-ink)] transition hover:opacity-85 active:scale-95"
+              >
+                查看已闭环（{closedEntries.length}）
+              </button>
+            ) : dataMode === 'active' && scopedAllDisplayEntries.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setDataMode('all')}
                 className="mt-3 inline-flex h-8 items-center rounded-full bg-[var(--primary)]/12 px-4 text-[12px] font-semibold text-[var(--primary)] transition hover:bg-[var(--primary)]/20 active:scale-95"
               >
-                查看全部数据（{scopedAllReports.length}）
+                查看全部数据（{scopedAllDisplayEntries.length}）
               </button>
             ) : null}
           </div>
@@ -1018,13 +1126,24 @@ export function CompliancePatrolBoard({
           </div>
         )
       ) : viewTab === 'closed' ? (
-        visibleClosedReports.length === 0 ? (
+        visibleClosedEntries.length === 0 ? (
           <EmptyCard text="暂无已闭环巡检记录" />
         ) : (
           <div className="space-y-2">
-            {visibleClosedReports
+            {visibleClosedEntries
               .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-              .map((rep) => {
+              .map((entry) => {
+                if (entry.kind === 'opening_group') {
+                  return (
+                    <OpeningStoreTimelineCard
+                      key={entry.id}
+                      group={entry}
+                      canDelete={scope.canDeleteReport}
+                      onDeleteReport={handleDelete}
+                    />
+                  )
+                }
+                const rep = entry.report
                 const expanded = expandedId === rep.id
                 const cat = PATROL_CATEGORY_BY_KEY[rep.category]
                 const rectifyTask = rectifyByReportId.get(rep.id)
@@ -1308,7 +1427,7 @@ export function CompliancePatrolBoard({
           viewTab === 'reports'
             ? displayEntries.length
             : viewTab === 'closed'
-              ? visibleClosedReports.length
+              ? visibleClosedEntries.length
               : viewTab === 'issues'
                 ? visibleIssues.length
                 : viewTab === 'stores'
@@ -1392,14 +1511,13 @@ export function CompliancePatrolBoard({
       })()}
 
       {(() => {
-        const flatReports =
-          viewTab === 'closed'
-            ? visibleClosedReports
-            : displayEntries.flatMap((entry) =>
-                entry.kind === 'opening_group'
-                  ? Object.values(entry.stages).filter((r): r is PatrolReportRecord => Boolean(r))
-                  : [entry.report]
-              )
+        const sourceEntries =
+          viewTab === 'closed' ? visibleClosedEntries : displayEntries
+        const flatReports = sourceEntries.flatMap((entry) =>
+          entry.kind === 'opening_group'
+            ? Object.values(entry.stages).filter((r): r is PatrolReportRecord => Boolean(r))
+            : [entry.report]
+        )
         const activeIdx = expandedId ? flatReports.findIndex((r) => r.id === expandedId) : -1
         const activeDrawerReport =
           activeIdx >= 0

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
 import type {
   OpeningDayKey,
@@ -160,6 +161,8 @@ export function OpeningStoreTimelineCard({
   const spinTimerRef = useRef<number | null>(null)
   const activeReport = modalDay ? group.stages[modalDay] ?? null : null
   const allDone = group.submittedCount >= OPENING_TIMELINE_NODES.length
+  const hasSignature = Boolean(group.stages.wrap?.storeSignatureDataUrl)
+  const isClosed = allDone && hasSignature
 
   useEffect(() => {
     return () => {
@@ -353,7 +356,7 @@ export function OpeningStoreTimelineCard({
                       {activeReport.openingData.planText ? (
                         <div className="space-y-1.5 border-t border-[var(--line-soft)] pt-3">
                           <h4 className="text-[12px] font-bold text-[var(--ink-2)]">
-                            明日下店安排
+                            下店安排
                           </h4>
                           <pre className="whitespace-pre-wrap font-sans text-[12.5px] leading-relaxed text-[var(--ink)]">
                             {activeReport.openingData.planText}
@@ -378,12 +381,26 @@ export function OpeningStoreTimelineCard({
                   </h4>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {activeReport.photos.map((src, idx) => (
-                      <img
+                      <button
                         key={idx}
-                        src={src}
-                        alt={`巡检附件 ${idx + 1}`}
-                        className="aspect-square w-full rounded-xl object-cover"
-                      />
+                        type="button"
+                        onClick={() =>
+                          openGlobalImageLightbox(
+                            activeReport.photos.map((p, i) => ({
+                              src: p,
+                              alt: `巡检附件 ${i + 1}`
+                            })),
+                            idx
+                          )
+                        }
+                        className="group aspect-square w-full cursor-zoom-in overflow-hidden rounded-xl"
+                      >
+                        <img
+                          src={src}
+                          alt={`巡检附件 ${idx + 1}`}
+                          className="h-full w-full object-cover transition group-hover:scale-105"
+                        />
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -401,13 +418,27 @@ export function OpeningStoreTimelineCard({
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex items-center justify-center rounded-2xl bg-[var(--neutral-3)]/70 p-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openGlobalImageLightbox(
+                        [
+                          {
+                            src: activeReport.storeSignatureDataUrl!,
+                            alt: `门店${activeReport.storeSignerRole ?? '店长'}签字确认`
+                          }
+                        ],
+                        0
+                      )
+                    }
+                    className="flex w-full cursor-zoom-in items-center justify-center rounded-2xl bg-[var(--neutral-3)]/70 p-3 transition hover:bg-[var(--neutral-3)]"
+                  >
                     <img
                       src={activeReport.storeSignatureDataUrl}
                       alt="门店签字凭证"
                       className="h-[96px] max-w-full object-contain dark:invert"
                     />
-                  </div>
+                  </button>
                 </div>
               ) : null}
             </div>
@@ -440,108 +471,136 @@ export function OpeningStoreTimelineCard({
     </AnimatePresence>
   )
 
+  const progressStatus = (
+    <>
+      <span
+        className={`shrink-0 font-mono text-[11.5px] font-bold tabular-nums ${
+          isClosed
+            ? 'text-[var(--min-mint-ink)]'
+            : allDone
+              ? 'text-[var(--min-amber-ink)]'
+              : 'text-[var(--primary)]'
+        }`}
+      >
+        {group.submittedCount}/{OPENING_TIMELINE_NODES.length}
+      </span>
+      {isClosed ? (
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
+          已闭环
+        </span>
+      ) : allDone ? (
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-amber-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-amber-ink)]">
+          待签字
+        </span>
+      ) : null}
+    </>
+  )
+
   return (
     <>
-      <article className="rounded-2xl bg-[var(--neutral-2)] px-4 py-3.5 shadow-[var(--shadow-sm)]">
-        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+      <article className="@container overflow-hidden rounded-2xl bg-[var(--neutral-2)] px-4 py-3.5 shadow-[var(--shadow-sm)]">
+        <div className="flex flex-col gap-3 @[880px]:flex-row @[880px]:items-center @[880px]:justify-between @[880px]:gap-5">
           {/* 左侧：干净紧凑的门店信息 */}
-          <div className="min-w-0 lg:max-w-[300px] lg:shrink-0">
-            <div className="flex items-center gap-2">
-              <h3 className="truncate text-[14px] font-bold text-[var(--ink)]">
-                {group.storeName}
-              </h3>
-              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-3)]">
-                {group.patrolDate}
-              </span>
+          <div className="flex min-w-0 items-start justify-between gap-3 @[880px]:max-w-[260px] @[880px]:shrink-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="truncate text-[14px] font-bold text-[var(--ink)]">
+                  {group.storeName}
+                </h3>
+                <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-3)]">
+                  {group.patrolDate}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--ink-3)]">
+                <span>{group.inspectorName}</span>
+                <span>·</span>
+                <span className="truncate">{group.region}</span>
+                <span>·</span>
+                <span>{checkInLabel(group.latestCheckInType)}</span>
+              </div>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--ink-3)]">
-              <span>{group.inspectorName}</span>
-              <span>·</span>
-              <span className="truncate">{group.region}</span>
-              <span>·</span>
-              <span>{checkInLabel(group.latestCheckInType)}</span>
+            <div className="flex shrink-0 items-center gap-1.5 @[880px]:hidden">
+              {progressStatus}
             </div>
           </div>
 
           {/* 右侧：纤细紧凑的一条线 5 节点进度，点击已亮节点弹窗查看 */}
-          <div className="flex min-w-0 flex-1 items-center gap-3 lg:justify-end">
-            <div className="flex w-full max-w-[520px] items-center">
-              {OPENING_TIMELINE_NODES.map((node, idx) => {
-                const rep = group.stages[node.key]
-                const submitted = Boolean(rep)
-                const nextNode = OPENING_TIMELINE_NODES[idx + 1]
-                const nextSubmitted = nextNode ? Boolean(group.stages[nextNode.key]) : false
+          <div className="flex min-w-0 flex-1 items-center gap-3 @[880px]:justify-end">
+            <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @[880px]:w-full @[880px]:max-w-[500px]">
+              <div className="flex min-w-max items-center @[880px]:min-w-0">
+                {OPENING_TIMELINE_NODES.map((node, idx) => {
+                  const rep = group.stages[node.key]
+                  const submitted = Boolean(rep)
+                  const nextNode = OPENING_TIMELINE_NODES[idx + 1]
+                  const nextSubmitted = nextNode ? Boolean(group.stages[nextNode.key]) : false
 
-                return (
-                  <div
-                    key={node.key}
-                    className={`flex items-center ${idx < OPENING_TIMELINE_NODES.length - 1 ? 'flex-1' : 'shrink-0'}`}
-                  >
-                    <button
-                      type="button"
-                      disabled={!submitted}
-                      title={
-                        rep
-                          ? `${node.label} · ${shortTimeLabel(rep.submittedAt)}（点击查看）`
-                          : `${node.label} · 未提交`
-                      }
-                      onClick={() => {
-                        if (submitted) handleOpenNode(node.key)
-                      }}
-                      className={`group flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 transition ${
-                        submitted
-                          ? 'cursor-pointer hover:bg-[var(--neutral-3)]/70 active:scale-[0.97]'
-                          : 'cursor-default'
-                      }`}
+                  return (
+                    <div
+                      key={node.key}
+                      className={`flex items-center ${idx < OPENING_TIMELINE_NODES.length - 1 ? 'flex-1' : 'shrink-0'}`}
                     >
-                      <span
-                        className={`grid h-6 w-6 place-items-center rounded-[7px] transition-colors ${
-                          spinningDay === node.key
-                            ? 'bg-blue-500/10'
-                            : submitted
-                              ? 'bg-emerald-500/[0.09] group-hover:bg-emerald-500/[0.15]'
-                              : ''
+                      <button
+                        type="button"
+                        disabled={!submitted}
+                        title={
+                          rep
+                            ? `${node.label} · ${shortTimeLabel(rep.submittedAt)}（点击查看）`
+                            : `${node.label} · 未提交`
+                        }
+                        onClick={() => {
+                          if (submitted) handleOpenNode(node.key)
+                        }}
+                        className={`group flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-1 transition ${
+                          submitted
+                            ? 'cursor-pointer hover:bg-[var(--neutral-3)]/70 active:scale-[0.97]'
+                            : 'cursor-default'
                         }`}
                       >
-                        <MosaicCheckIndicator
-                          done={submitted}
-                          spinning={spinningDay === node.key}
-                          size={16}
-                        />
-                      </span>
-                      <span
-                        className={`whitespace-nowrap text-[12px] font-semibold transition-colors ${
-                          submitted ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]/70'
-                        }`}
-                      >
-                        {node.label}
-                      </span>
-                    </button>
+                        <span
+                          className={`grid h-6 w-6 place-items-center rounded-[7px] transition-colors ${
+                            spinningDay === node.key
+                              ? 'bg-blue-500/10'
+                              : submitted
+                                ? 'bg-emerald-500/[0.09] group-hover:bg-emerald-500/[0.15]'
+                                : ''
+                          }`}
+                        >
+                          <MosaicCheckIndicator
+                            done={submitted}
+                            spinning={spinningDay === node.key}
+                            size={16}
+                          />
+                        </span>
+                        <span
+                          className={`whitespace-nowrap text-[12px] font-semibold transition-colors ${
+                            submitted ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]/70'
+                          }`}
+                        >
+                          {node.label}
+                        </span>
+                      </button>
 
-                    {idx < OPENING_TIMELINE_NODES.length - 1 ? (
-                      <div
-                        aria-hidden
-                        className={`mx-1 h-[1.5px] min-w-[12px] flex-1 rounded-full transition-colors ${
-                          submitted && nextSubmitted
-                            ? 'bg-[#16a34a]'
-                            : submitted
-                              ? 'bg-[#16a34a]/35'
-                              : 'bg-[var(--neutral-4)] dark:bg-white/10'
-                        }`}
-                      />
-                    ) : null}
-                  </div>
-                )
-              })}
+                      {idx < OPENING_TIMELINE_NODES.length - 1 ? (
+                        <div
+                          aria-hidden
+                          className={`mx-0.5 h-[1.5px] min-w-[8px] flex-1 rounded-full transition-colors ${
+                            submitted && nextSubmitted
+                              ? 'bg-[#16a34a]'
+                              : submitted
+                                ? 'bg-[#16a34a]/35'
+                                : 'bg-[var(--neutral-4)] dark:bg-white/10'
+                          }`}
+                        />
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
 
-            <span
-              className={`shrink-0 font-mono text-[11.5px] font-bold tabular-nums ${
-                allDone ? 'text-[var(--min-mint-ink)]' : 'text-[var(--primary)]'
-              }`}
-            >
-              {group.submittedCount}/{OPENING_TIMELINE_NODES.length}
-            </span>
+            <div className="hidden shrink-0 items-center gap-1.5 @[880px]:flex">
+              {progressStatus}
+            </div>
           </div>
         </div>
       </article>

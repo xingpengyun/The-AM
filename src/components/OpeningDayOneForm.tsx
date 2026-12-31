@@ -251,114 +251,12 @@ export const DEFAULT_WRAP_MGMT_ITEMS: Omit<CheckItem, 'checked' | 'text'>[] = [
 const DEFAULT_WRAP_INFLUENCER_TEXT =
   '达人对接交底：已告知加盟商自主寻找本地探店达人，洽谈合作，整理意向达人名单提交线上运营；线上运营协助筛选本地高核销精准达人。优先纯佣金模式，核销才结算。'
 
-function makeItems(
-  defs: Omit<CheckItem, 'checked' | 'text'>[],
-  defaultCheckedIds: Set<string>
-): CheckItem[] {
+function makeItems(defs: Omit<CheckItem, 'checked' | 'text'>[]): CheckItem[] {
   return defs.map((d) => ({
     ...d,
-    checked: defaultCheckedIds.has(d.id),
-    text: d.defaultText
+    checked: false,
+    text: ''
   }))
-}
-
-function buildTomorrowPlan(opsItems: CheckItem[], mgmtItems: CheckItem[]): string {
-  const pendingOps = opsItems.find((i) => i.id === 'd1-o8')?.text.trim()
-  const pendingMgmt = mgmtItems.find((i) => i.id === 'd1-m7')?.text.trim()
-  const unchecked = [...opsItems, ...mgmtItems]
-    .filter((i) => !i.checked && i.id !== 'd1-o8' && i.id !== 'd1-m7')
-    .map((i) => i.title.replace(/^\d+\.\s*/, ''))
-
-  const notes: string[] = []
-  if (unchecked.length > 0) notes.push(`待补齐项：${unchecked.join('、')}`)
-  if (pendingOps && pendingOps !== '无') notes.push(`经营待解决：${pendingOps}`)
-  if (pendingMgmt && pendingMgmt !== '无') notes.push(`管理待跟进：${pendingMgmt}`)
-
-  return [
-    '【明日计划】',
-    '明日正式开业，重点抓 3 件事：',
-    '1. 出餐效率：开业首日客流集中，提前按商圈预估分配备料，盯高峰出餐节奏，避免等餐过久。',
-    '2. 服务流程：门迎迎客、验券核销、叫号取餐逐环节走顺，首日务必亲自站高峰。',
-    '3. 数据记录：记录当日营业额、客流、团购核销与顾客反馈，晚间复盘当日问题。',
-    '',
-    notes.length > 0
-      ? `需重点跟进：\n${notes.map((n) => `· ${n}`).join('\n')}`
-      : '今日筹备项已基本闭环，明日按上述 3 件事推进。'
-  ].join('\n')
-}
-
-function buildDayTwoPlan(opsItems: CheckItem[], mgmtItems: CheckItem[]): string {
-  const turnoverText = opsItems.find((i) => i.id === 'd2-o1')?.text ?? ''
-  const matchedTurnover = turnoverText.match(/(\d+(?:\.\d+)?)\s*元/)
-  const pendingOps = opsItems.find((i) => i.id === 'd2-o6')?.text.trim()
-  const pendingMgmt = mgmtItems.find((i) => i.id === 'd2-m3')?.text.trim()
-
-  const issues: string[] = []
-  if (pendingOps && pendingOps !== '无') issues.push(`经营问题：${pendingOps}`)
-  if (pendingMgmt && pendingMgmt !== '无') issues.push(`管理待跟进：${pendingMgmt}`)
-
-  return [
-    '【当日追踪】',
-    matchedTurnover
-      ? `营业额：${matchedTurnover[1]} 元，已记录并同步复核经营节奏。`
-      : '营业额：____元，请尽快补填后复核经营节奏。',
-    '',
-    issues.length > 0
-      ? `今日记录问题项：\n${issues.map((x) => `· ${x}`).join('\n')}`
-      : '今日未记录问题项，维持现有标准，明日（开业第2天）继续按此节奏推进。',
-    '',
-    '明日（开业第2天）动作：',
-    '1. 逐项核对今日遗留事项，继续检查辅导，不重复出现同类问题；',
-    '2. 高峰关注各岗位员工独立操作状态，跟进操作标准；',
-    '3. 补全表单与 4D 定位上墙；培训店长使用巡店易开收档流程；',
-    '4. 晚间复盘当日问题，继续巩固客诉处理与食品安全规范。'
-  ].join('\n')
-}
-
-function buildDayThreePlan(opsItems: CheckItem[], mgmtItems: CheckItem[]): string {
-  const turnoverText = opsItems.find((i) => i.id === 'd3-o1')?.text ?? ''
-  const matchedTurnover = turnoverText.match(/(\d+(?:\.\d+)?)\s*元/)
-  const pendingOps = opsItems.find((i) => i.id === 'd3-o4')?.text.trim()
-  const pendingMgmt = mgmtItems.find((i) => i.id === 'd3-m4')?.text.trim()
-
-  const issues: string[] = []
-  if (pendingOps && pendingOps !== '无') issues.push(`经营问题：${pendingOps}`)
-  if (pendingMgmt && pendingMgmt !== '无') issues.push(`管理待跟进：${pendingMgmt}`)
-
-  return [
-    '【当日追踪】',
-    matchedTurnover
-      ? `营业额：${matchedTurnover[1]} 元，已记录并同步复核经营节奏。`
-      : '营业额：____元，请尽快补填后复核经营节奏。',
-    '',
-    issues.length > 0
-      ? `今日记录问题项：\n${issues.map((x) => `· ${x}`).join('\n')}`
-      : '今日未记录问题项，维持现有标准，明日（开业第3天）继续按此节奏推进。',
-    '',
-    '明日（开业第3天）动作：',
-    '1. 检查独立开档后的问题点，做复盘培训；',
-    '2. 和加盟商核算盈亏平衡点，做商圈分析；',
-    '3. 沟通推流与外卖上线时间节点；培训订货流程与二次订货；',
-    '4. 需跟进事项对接区域督导，完成开业报告。'
-  ].join('\n')
-}
-
-function buildWrapPlan(opsItems: CheckItem[], mgmtItems: CheckItem[]): string {
-  const turnoverText = opsItems.find((i) => i.id === 'w-o1')?.text ?? ''
-  const matchedTurnover = turnoverText.match(/(\d+(?:\.\d+)?)\s*元/)
-  const pendingMgmt = mgmtItems.find((i) => i.id === 'w-m3')?.text.trim()
-
-  return [
-    '【扶持期营业复盘】',
-    matchedTurnover
-      ? `· 当日营业额：${matchedTurnover[1]} 元（扶持期最后一天实际数据）。`
-      : '· 当日营业额：____元（扶持期最后一天实际数据）。',
-    pendingMgmt && pendingMgmt !== '无'
-      ? `· 管理待跟进事项：${pendingMgmt}`
-      : '· 扶持期内问题已基本闭环，门店具备独立运营能力。',
-    '',
-    '移交事项：门店管理标准已移交加盟商（订货流程、日常自查）；后续督导与线上运营跟进食品证、达人提报进度。'
-  ].join('\n')
 }
 
 export interface OpeningDayOneFormProps {
@@ -393,49 +291,21 @@ export function OpeningDayOneForm({
       : isDay2
         ? getOpeningSectionItems('day2_mgmt', DEFAULT_DAY2_MGMT_ITEMS)
         : getOpeningSectionItems('day1_mgmt', DEFAULT_MGMT_ITEMS)
-  const defaultOpsChecked = isWrap
-    ? new Set(['w-o1', 'w-o2', 'w-o3', 'w-o4'])
-    : isDay3
-      ? new Set(['d3-o1', 'd3-o2', 'd3-o3'])
-      : isDay2
-        ? new Set(['d2-o1', 'd2-o2', 'd2-o3', 'd2-o4', 'd2-o5'])
-        : new Set(['d1-o1', 'd1-o2', 'd1-o3', 'd1-o4', 'd1-o5', 'd1-o6', 'd1-o7'])
-  const defaultMgmtChecked = isWrap
-    ? new Set(['w-m1', 'w-m2'])
-    : isDay3
-      ? new Set(['d3-m1', 'd3-m2', 'd3-m3'])
-      : isDay2
-        ? new Set(['d2-m1', 'd2-m2'])
-        : new Set(['d1-m1', 'd1-m2', 'd1-m3', 'd1-m4', 'd1-m5', 'd1-m6'])
-  const buildPlan = isWrap
-    ? buildWrapPlan
-    : isDay3
-      ? buildDayThreePlan
-      : isDay2
-        ? buildDayTwoPlan
-        : buildTomorrowPlan
-
   const [bizAreaType, setBizAreaType] = useState('')
   const [marketingBudget, setMarketingBudget] = useState('')
   const [foodLicenseEta, setFoodLicenseEta] = useState('')
-  const [influencerNote, setInfluencerNote] = useState(DEFAULT_WRAP_INFLUENCER_TEXT)
+  const [influencerNote, setInfluencerNote] = useState('')
 
   const [fillDate, setFillDate] = useState(defaultDate)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    () => new Set(['ops', 'photos'])
+    () => new Set(['ops', 'plan', 'photos'])
   )
 
-  const [opsItems, setOpsItems] = useState<CheckItem[]>(() =>
-    makeItems(opsDefs, defaultOpsChecked)
-  )
-  const [mgmtItems, setMgmtItems] = useState<CheckItem[]>(() =>
-    makeItems(mgmtDefs, defaultMgmtChecked)
-  )
-  const [planText, setPlanText] = useState<string>(() =>
-    buildPlan(makeItems(opsDefs, defaultOpsChecked), makeItems(mgmtDefs, defaultMgmtChecked))
-  )
+  const [opsItems, setOpsItems] = useState<CheckItem[]>(() => makeItems(opsDefs))
+  const [mgmtItems, setMgmtItems] = useState<CheckItem[]>(() => makeItems(mgmtDefs))
+  const [planText, setPlanText] = useState<string>('')
   const [photos, setPhotos] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -658,17 +528,29 @@ export function OpeningDayOneForm({
                             className="overflow-hidden"
                           >
                             <div className="px-4 pb-3.5 pt-0.5">
-                              <textarea
-                                rows={Math.min(6, Math.max(2, item.text.split('\n').length))}
-                                value={item.text}
-                                placeholder={item.placeholder}
-                                onChange={(e) =>
-                                  setItems((prev) =>
-                                    prev.map((x) => (x.id === item.id ? { ...x, text: e.target.value } : x))
-                                  )
-                                }
-                                className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40"
-                              />
+                              {(() => {
+                                const hintText =
+                                  item.placeholder ||
+                                  (item.defaultText === '无'
+                                    ? '选填，无则留空或填"无"'
+                                    : item.defaultText)
+                                const displayBasis = item.text || hintText
+                                return (
+                                  <textarea
+                                    rows={Math.min(6, Math.max(2, displayBasis.split('\n').length))}
+                                    value={item.text}
+                                    placeholder={hintText}
+                                    onChange={(e) =>
+                                      setItems((prev) =>
+                                        prev.map((x) =>
+                                          x.id === item.id ? { ...x, text: e.target.value } : x
+                                        )
+                                      )
+                                    }
+                                    className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40"
+                                  />
+                                )
+                              })()}
                             </div>
                           </motion.div>
                         ) : null}
@@ -841,8 +723,9 @@ export function OpeningDayOneForm({
                     <textarea
                       rows={4}
                       value={influencerNote}
+                      placeholder={DEFAULT_WRAP_INFLUENCER_TEXT}
                       onChange={(e) => setInfluencerNote(e.target.value)}
-                      className="w-full resize-none rounded-[12px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] focus:outline-none dark:bg-[#242428] dark:text-white/90"
+                      className="w-full resize-none rounded-[12px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40"
                     />
                   </div>
                 </div>
@@ -852,7 +735,7 @@ export function OpeningDayOneForm({
         </section>
       ) : null}
 
-      {/* 明日自动追踪 / 当日追踪与明日动作 / 扶持期营业复盘 */}
+      {/* 明日追踪与安排 / 当日追踪与明日动作 / 扶持期营业复盘 */}
       <section className="overflow-hidden rounded-[20px] bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]">
         <button
           type="button"
@@ -866,16 +749,10 @@ export function OpeningDayOneForm({
             </span>
             <div className="min-w-0 flex-1">
               <h4 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
-                {isWrap ? '扶持期营业复盘' : isDay2 || isDay3 ? '当日追踪与明日动作' : '明日自动追踪'}
+                {isWrap ? '扶持期营业复盘' : isDay2 || isDay3 ? '当日追踪与明日动作' : '明日追踪与安排'}
               </h4>
-              <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/50">
-                {planOpen
-                  ? '可按当前填写重新生成复盘内容'
-                  : isWrap
-                    ? '已生成扶持期营业复盘与移交说明，点击展开'
-                    : isDay2 || isDay3
-                      ? '已生成当日追踪与明日动作，点击展开编辑'
-                      : '已生成开业首日明日计划，点击展开编辑'}
+              <p className="mt-0.5 truncate text-[11.5px] tabular-nums text-[#6E6A7C] dark:text-white/50">
+                {planText.trim().length > 0 ? `已填写 ${planText.trim().length} 字` : '督导手动填写'}
               </p>
             </div>
           </div>
@@ -901,35 +778,19 @@ export function OpeningDayOneForm({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden border-t border-black/[0.05] dark:border-white/[0.06]"
             >
-              <div className="space-y-2.5 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlanText(buildPlan(opsItems, mgmtItems))}
-                    className="rounded-full bg-[#EDE8FF] px-3 py-1 text-[11.5px] font-semibold text-[#5F33E1] active:scale-95 dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]"
-                  >
-                    按当前填写重新生成
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlanText(
-                        buildPlan(
-                          makeItems(opsDefs, defaultOpsChecked),
-                          makeItems(mgmtDefs, defaultMgmtChecked)
-                        )
-                      )
-                    }
-                    className="text-[11.5px] font-medium text-[#6E6A7C] active:opacity-60 dark:text-white/50"
-                  >
-                    恢复默认
-                  </button>
-                </div>
+              <div className="p-4">
                 <textarea
-                  rows={8}
+                  rows={5}
                   value={planText}
+                  placeholder={
+                    isWrap
+                      ? '请填写扶持期营业复盘与移交说明'
+                      : isDay2 || isDay3
+                        ? '请填写当日追踪与明日动作'
+                        : '请填写明日追踪与工作安排'
+                  }
                   onChange={(e) => setPlanText(e.target.value)}
-                  className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-3 text-[12.5px] leading-[1.68] text-[#24252C] focus:outline-none dark:bg-[#242428] dark:text-white/90"
+                  className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-3 text-[12.5px] leading-[1.68] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40"
                 />
               </div>
             </motion.div>

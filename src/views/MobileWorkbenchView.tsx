@@ -206,8 +206,8 @@ export default function MobileWorkbenchView() {
     },
     {
       cardBg: isDark ? 'bg-[#9260F4]/14' : 'bg-[#EFEAFF]',
-      iconBg: isDark ? 'bg-[#9260F4]/24 text-[#c4b5fd]' : 'bg-[#E2D6FF] text-[#5F33E1]',
-      accentBar: 'bg-[#5F33E1]'
+      iconBg: 'bg-[var(--primary)]/14 text-[var(--primary)]',
+      accentBar: 'bg-[var(--primary)]'
     },
     {
       cardBg: isDark ? 'bg-[#10B981]/14' : 'bg-[#E5F7F0]',
@@ -255,14 +255,14 @@ export default function MobileWorkbenchView() {
               aria-label="空间切换"
               className={cn(
                 'inline-flex items-center rounded-full p-1 text-[12px] font-semibold',
-                isDark ? 'bg-[#1a1a1d]' : 'bg-[#EDE8FF]'
+                isDark ? 'bg-[#1a1a1d]' : 'bg-[var(--primary)]/10'
               )}
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected="true"
-                className="rounded-full bg-[#5F33E1] px-3.5 py-1 text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.52)]"
+                className="rounded-full bg-[var(--primary)] px-3.5 py-1 text-[var(--primary-foreground)] shadow-[0_6px_14px_-4px_rgba(79,70,229,0.42)]"
               >
                 工作台
               </button>
@@ -273,7 +273,7 @@ export default function MobileWorkbenchView() {
                 onClick={() => navigate('/course-manage')}
                 className={cn(
                   'rounded-full px-3.5 py-1 transition-colors active:scale-95',
-                  isDark ? 'text-white/65 hover:text-white' : 'text-[#5F33E1]'
+                  isDark ? 'text-white/65 hover:text-white' : 'text-[var(--primary)]'
                 )}
               >
                 阿蛮学院
@@ -296,7 +296,7 @@ export default function MobileWorkbenchView() {
             className={cn(
               'grid h-10 w-10 shrink-0 place-items-center rounded-full transition-all active:scale-90',
               searchOpen || query
-                ? 'bg-[#5F33E1] text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.58)]'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_8px_18px_-6px_rgba(79,70,229,0.45)]'
                 : isDark
                   ? 'bg-[#1a1a1d] text-white/75'
                   : 'bg-white text-[#24252C] shadow-[0_6px_18px_-8px_rgba(36,37,44,0.16)]'
@@ -316,7 +316,7 @@ export default function MobileWorkbenchView() {
                 : 'bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)]'
             )}
           >
-            <Ico name="search" size={15} className="shrink-0 text-[#5F33E1]" />
+            <Ico name="search" size={15} className="shrink-0 text-[var(--primary)]" />
             <input
               type="search"
               autoFocus
@@ -336,7 +336,7 @@ export default function MobileWorkbenchView() {
         {/* 头像问候行（与阿蛮学院首页完全对称） */}
         <div className="flex items-center justify-between gap-3 px-0.5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#5F33E1] to-[#9260F4] text-[15px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.55)]">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--primary)] text-[15px] font-bold text-[var(--primary-foreground)] shadow-[0_8px_18px_-6px_rgba(79,70,229,0.45)]">
               {displayName.slice(0, 1)}
             </div>
             <div className="min-w-0">
@@ -350,8 +350,8 @@ export default function MobileWorkbenchView() {
           </div>
         </div>
 
-        {/* 主紫工作台总览大卡（与学院首页 #5F33E1 Hero Card 100% 统一风格） */}
-        <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-[24px] bg-[#5F33E1] p-5 text-white shadow-[0_16px_34px_-12px_rgba(95,51,225,0.55)]">
+        {/* 主色工作台总览大卡（统一系统 --primary） */}
+        <div className="relative flex items-center justify-between gap-4 overflow-hidden rounded-[24px] bg-[var(--primary)] p-5 text-[var(--primary-foreground)] shadow-[0_16px_34px_-12px_rgba(79,70,229,0.45)]">
           <div className="relative z-10 flex min-w-0 flex-1 flex-col items-start gap-4">
             <div className="space-y-1">
               <p className="text-[14.5px] font-medium leading-snug text-white/95">
@@ -366,7 +366,7 @@ export default function MobileWorkbenchView() {
               <button
                 type="button"
                 onClick={() => navigate(primaryEntry.to)}
-                className="rounded-[12px] bg-[#EEE9FF] px-4 py-2 text-[13px] font-bold text-[#5F33E1] shadow-sm transition-transform active:scale-95"
+                className="rounded-[12px] bg-white px-4 py-2 text-[13px] font-bold text-[var(--primary)] shadow-sm transition-transform active:scale-95"
               >
                 进入{primaryEntry.label}
               </button>
@@ -404,7 +404,7 @@ export default function MobileWorkbenchView() {
                   <span
                     className={cn(
                       'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-                      isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+                      'bg-[var(--primary)]/12 text-[var(--primary)]'
                     )}
                   >
                     {specialItems.length}
@@ -483,7 +483,7 @@ export default function MobileWorkbenchView() {
                     <span
                       className={cn(
                         'grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums',
-                        isDark ? 'bg-[#5F33E1]/22 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+                        'bg-[var(--primary)]/12 text-[var(--primary)]'
                       )}
                     >
                       {deptItems.length}
@@ -503,10 +503,8 @@ export default function MobileWorkbenchView() {
                           className={cn(
                             'shrink-0 rounded-[10px] px-3.5 py-1.5 text-[12px] font-semibold transition-all active:scale-95',
                             active
-                              ? 'bg-[#5F33E1] text-white shadow-[0_6px_14px_-4px_rgba(95,51,225,0.5)]'
-                              : isDark
-                                ? 'bg-[#5F33E1]/18 text-[#c4b5fd]'
-                                : 'bg-[#EDE8FF] text-[#5F33E1]'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_14px_-4px_rgba(79,70,229,0.42)]'
+                              : 'bg-[var(--primary)]/12 text-[var(--primary)]'
                           )}
                         >
                           {tab.label}
@@ -557,7 +555,7 @@ export default function MobileWorkbenchView() {
                       <span
                         className={cn(
                           'grid h-8 w-8 shrink-0 place-items-center rounded-full',
-                          isDark ? 'bg-[#5F33E1]/20 text-[#c4b5fd]' : 'bg-[#EDE8FF] text-[#5F33E1]'
+                          'bg-[var(--primary)]/12 text-[var(--primary)]'
                         )}
                       >
                         <Ico name="chevron-right" size={15} />

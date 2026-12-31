@@ -2548,10 +2548,14 @@
    elevation, subtle auto-hiding scrollbars, and GPU content-visibility for long lists */
 html,
 body {
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+[data-theme='dark'],
+[data-theme='dark'] body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 button,
@@ -2594,6 +2598,16 @@ textarea {
   }
   [data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.3);
+  }
+  [class*='scrollbar-width:none'],
+  .no-scrollbar {
+    scrollbar-width: none !important;
+  }
+  [class*='webkit-scrollbar'][class*='hidden']::-webkit-scrollbar,
+  .no-scrollbar::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 }
 
@@ -2648,4 +2662,17 @@ body.workspace-active.dark {
 .shell.is-minimal .topbar {
   backdrop-filter: saturate(180%) blur(16px);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
+}
+
+/* 全站图片点击放大光标提示 */
+:where(img:not([data-no-lightbox]):not([aria-hidden='true']):not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow)) {
+  cursor: zoom-in;
+}
+
+button img,
+a img,
+label img,
+.leaflet-container img,
+[data-global-lightbox] img {
+  cursor: inherit;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
+import { refreshCloudStateIfChanged } from '@/api/cloud-sync'
 import WeatherPullRefreshHeader from '@/components/WeatherPullRefreshHeader'
 import { Toaster } from '@/components/ui/toast/Toaster'
 import { PAGE_TRANSITION, PAGE_TRANSITION_VARIANTS } from '@/lib/motion'
@@ -27,7 +28,8 @@ export default function MobileAdminLayout() {
 
   const { pullY, pullState, dragging } = useWeatherPullRefresh({
     enabled: true,
-    threshold: 64
+    threshold: 72,
+    onRefresh: () => refreshCloudStateIfChanged().catch(() => undefined)
   })
 
   useLayoutEffect(() => {
@@ -59,7 +61,7 @@ export default function MobileAdminLayout() {
       <WeatherPullRefreshHeader
         pullY={pullY}
         state={pullState}
-        threshold={64}
+        threshold={72}
         dragging={dragging}
       />
 
@@ -75,7 +77,6 @@ export default function MobileAdminLayout() {
           initial={PAGE_TRANSITION_VARIANTS.initial}
           animate={PAGE_TRANSITION_VARIANTS.animate}
           transition={PAGE_TRANSITION}
-          className="will-change-[transform,opacity]"
         >
           <Outlet />
         </motion.div>

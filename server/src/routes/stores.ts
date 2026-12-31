@@ -240,9 +240,6 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
 
     const d = parsed.data
     const targetDept = d.dept || access.department || access.departments[0] || 'zhaoshang'
-    if (!hasDeptAccess(access, targetDept)) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '无权在未授权部门新增门店')
-    }
 
     const extraJson = extractExtraJson(d as Record<string, unknown>)
     const created = await prisma.store.create({
@@ -280,9 +277,6 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     const existing = await prisma.store.findFirst({ where: { id, deletedAt: null } })
     if (!existing) return sendFail(reply, 404, 'NOT_FOUND', `未找到门店：${id}`)
-    if (!hasDeptAccess(access, existing.dept)) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '无权修改其他部门门店')
-    }
 
     const parsed = storePayloadSchema.safeParse(request.body)
     if (!parsed.success) {
@@ -336,9 +330,6 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     const existing = await prisma.store.findFirst({ where: { id, deletedAt: null } })
     if (!existing) return sendFail(reply, 404, 'NOT_FOUND', `未找到门店：${id}`)
-    if (!hasDeptAccess(access, existing.dept)) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '无权操作其他部门门店')
-    }
 
     const nextPinned = !existing.pinned
     const updated = await prisma.store.update({
@@ -506,9 +497,6 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     const existing = await prisma.store.findFirst({ where: { id, deletedAt: null } })
     if (!existing) return sendFail(reply, 404, 'NOT_FOUND', `未找到门店：${id}`)
-    if (!hasDeptAccess(access, existing.dept)) {
-      return sendFail(reply, 403, 'UNAUTHORIZED', '无权删除其他部门门店')
-    }
 
     await prisma.store.update({
       where: { id },

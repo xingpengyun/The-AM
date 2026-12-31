@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import type { PatrolChecklistItem } from '@/data/patrol-reports'
 
 export interface GroupedChecklistViewerProps {
@@ -51,8 +51,6 @@ function badgeMeta(item: PatrolChecklistItem): { label: string; cls: string } {
 }
 
 export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProps) {
-  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
-
   const { mainGroups, issueItems } = useMemo(() => {
     const map = new Map<
       string,
@@ -227,8 +225,16 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setLightboxPhoto(src)}
-                      className="h-12 w-12 overflow-hidden rounded-lg bg-black/10 transition hover:opacity-90"
+                      onClick={() =>
+                        openGlobalImageLightbox(
+                          (item.photos ?? [src]).map((p, i) => ({
+                            src: p,
+                            alt: `${item.title} 现场照 ${i + 1}`
+                          })),
+                          idx
+                        )
+                      }
+                      className="h-12 w-12 cursor-zoom-in overflow-hidden rounded-lg bg-black/10 transition hover:opacity-90"
                     >
                       <img
                         src={src}
@@ -243,23 +249,6 @@ export function GroupedChecklistViewer({ checklist }: GroupedChecklistViewerProp
           )
         })}
       </div>
-
-      {typeof document !== 'undefined' && lightboxPhoto
-        ? createPortal(
-            <div
-              onClick={() => setLightboxPhoto(null)}
-              className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-            >
-              <img
-                src={lightboxPhoto}
-                alt="现场照片大图"
-                onClick={(e) => e.stopPropagation()}
-                className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
-              />
-            </div>,
-            document.body
-          )
-        : null}
     </div>
   )
 }

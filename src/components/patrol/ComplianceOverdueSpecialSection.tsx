@@ -98,7 +98,7 @@ export function ComplianceOverdueSpecialSection({
   const [resolutionType, setResolutionType] = useState<'rectified' | 'fined' | 'special'>('fined')
   const [specialSupervisor, setSpecialSupervisor] = useState('')
   const [resolutionNote, setResolutionNote] = useState('')
-  const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const lastHandledFocusNonceRef = useRef<number | null>(null)
 
   useEffect(() => {
     setCurrentPage(1)
@@ -178,7 +178,7 @@ export function ComplianceOverdueSpecialSection({
   }, [overdueRows, keyword, scoreBand])
 
   useEffect(() => {
-    if (!focusStoreTarget) return
+    if (!focusStoreTarget || lastHandledFocusNonceRef.current === focusStoreTarget.nonce) return
     const targetName = focusStoreTarget.storeName.trim()
     const targetReportId = focusStoreTarget.reportId?.trim()
     const matched =
@@ -189,27 +189,25 @@ export function ComplianceOverdueSpecialSection({
 
     if (!matched) return
 
+    lastHandledFocusNonceRef.current = focusStoreTarget.nonce
     setKeyword('')
     setScoreBand('all')
     const idx = overdueRows.findIndex((r) => r.task.id === matched.task.id)
-    if (idx >= 0) {
-      setCurrentPage(Math.floor(idx / PAGE_SIZE) + 1)
-    }
+    const targetPage = idx >= 0 ? Math.floor(idx / PAGE_SIZE) + 1 : 1
+    setCurrentPage(targetPage)
     setHighlightedTaskId(matched.task.id)
-    const scrollTimer = window.setTimeout(() => {
-      rowRefs.current.get(matched.task.id)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest'
-      })
-    }, 60)
+    toast(`「${matched.task.storeName}」已在下方超期列表第 ${targetPage} 页高亮`, 'info')
+  }, [focusStoreTarget, overdueRows])
+
+  useEffect(() => {
+    if (!highlightedTaskId) return
     const clearTimer = window.setTimeout(() => {
-      setHighlightedTaskId((prev) => (prev === matched.task.id ? null : prev))
+      setHighlightedTaskId((prev) => (prev === highlightedTaskId ? null : prev))
     }, 3600)
     return () => {
-      window.clearTimeout(scrollTimer)
       window.clearTimeout(clearTimer)
     }
-  }, [focusStoreTarget, overdueRows])
+  }, [highlightedTaskId])
 
   const supervisorOptions = useMemo(() => {
     const names = new Set<string>()
@@ -584,10 +582,6 @@ export function ComplianceOverdueSpecialSection({
                       return (
                         <button
                           key={task.id}
-                          ref={(el) => {
-                            if (el) rowRefs.current.set(task.id, el)
-                            else rowRefs.current.delete(task.id)
-                          }}
                           type="button"
                           onClick={() => openDetail(task.id)}
                           className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:shadow-md active:scale-[0.985] ${

@@ -483,12 +483,23 @@ async function deriveHash(password: string, salt: string, iterations: number): P
   return toBase64(new Uint8Array(bits))
 }
 
+function normalizeAccountRole(role: unknown): AccountRole {
+  if (role === 'admin' || role === 'dept_admin' || role === 'region_admin' || role === 'staff') {
+    return role
+  }
+  return 'staff'
+}
+
 function readAccounts(): StoredAccount[] {
   const raw = localStorage.getItem(ACCOUNT_KEY)
   if (!raw) return []
   try {
     const parsed = JSON.parse(raw) as StoredAccount[]
-    return Array.isArray(parsed) ? parsed : []
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((acc) => ({
+      ...acc,
+      role: normalizeAccountRole(acc.role)
+    }))
   } catch {
     return []
   }
@@ -579,22 +590,23 @@ export function isExternalSession(session?: Session | null): boolean {
 }
 
 function toSummary(account: StoredAccount): AccountSummary {
+  const role = normalizeAccountRole(account.role)
   const departments = resolveAccountDepartments(account)
   return {
     username: account.username,
     displayName: account.displayName,
-    role: account.role,
+    role,
     phone: account.phone,
     department: account.department ?? departments?.[0],
     gender: account.gender,
     permission: permissionOf(account),
     departments,
     taskIds:
-      account.role === 'admin'
+      role === 'admin'
         ? undefined
         : account.taskIds !== undefined
           ? sanitizeTaskIds(account.taskIds, departments)
-          : account.role === 'staff'
+          : role === 'staff'
             ? []
             : undefined,
     modules: resolveAccountModules(account),

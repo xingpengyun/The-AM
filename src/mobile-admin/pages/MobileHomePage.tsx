@@ -26,6 +26,7 @@ import {
 } from '@/data/patrol-rectify'
 import {
   PATROL_CATEGORY_BY_KEY,
+  countGroupedPatrolReports,
   isSelfCheckReport,
   usePatrolAccessScope,
   usePatrolReports
@@ -419,9 +420,9 @@ export default function MobileHomePage() {
     const totalStores = storeRecords.length
     const allowedDeptCount = isFullAccess ? departments.length : (scope?.length ?? 0)
     const primaryDept = isFullAccess ? 'quyu' : (scope?.[0] ?? 'quyu')
-    const scopedPatrolCount = patrolReports.filter(
-      (r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r)
-    ).length
+    const scopedPatrolCount = countGroupedPatrolReports(
+      patrolReports.filter((r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r))
+    )
 
     return {
       totalStores,
@@ -485,7 +486,7 @@ export default function MobileHomePage() {
       key: 'preparing',
       label: '筹备中',
       value: stats.preparingCount,
-      accent: isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]',
+      accent: 'text-[var(--primary)]',
       to: '/m-admin/list'
     },
     {
@@ -523,7 +524,7 @@ export default function MobileHomePage() {
             sub: '开店 / 线下 / 线上巡检打卡',
             value: `${stats.patrolCount} 次`,
             delta: '立即打卡',
-            deltaColor: isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]',
+            deltaColor: 'text-[var(--primary)]',
             to: '/patrol'
           }
         ]
@@ -787,7 +788,7 @@ export default function MobileHomePage() {
         <div className="mt-2.5 flex items-center justify-center gap-5 text-[11.5px] tabular-nums">
           <span className={isDark ? 'text-[#7C88A1]' : 'text-[#64748B]'}>
             {currentMetric.subLeftLabel}:{' '}
-            <b className={cn('font-semibold', isDark ? 'text-[#60A5FA]' : 'text-[#2563EB]')}>
+            <b className="font-semibold text-[var(--primary)]">
               {currentMetric.subLeftValue}
             </b>
           </span>
@@ -817,9 +818,9 @@ export default function MobileHomePage() {
               y2="0"
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor={isDark ? '#38BDF8' : '#60A5FA'} stopOpacity="0.22" />
-              <stop offset="50%" stopColor={isDark ? '#3B82F6' : '#2563EB'} stopOpacity="1" />
-              <stop offset="100%" stopColor={isDark ? '#60A5FA' : '#3B82F6'} stopOpacity="0.95" />
+              <stop offset="0%" stopColor={isDark ? '#818CF8' : '#A5B4FC'} stopOpacity="0.22" />
+              <stop offset="50%" stopColor={isDark ? '#637BFF' : '#4F46E5'} stopOpacity="1" />
+              <stop offset="100%" stopColor={isDark ? '#818CF8' : '#6366F1'} stopOpacity="0.95" />
             </linearGradient>
             <linearGradient
               id="homeRedWave"
@@ -852,7 +853,7 @@ export default function MobileHomePage() {
           {/* 右侧柔和延伸线 */}
           <path
             d="M274 44 C308 52, 344 40, 390 50"
-            stroke={isDark ? '#60A5FA' : '#2563EB'}
+            stroke={isDark ? '#818CF8' : '#4F46E5'}
             strokeOpacity={isDark ? '0.22' : '0.18'}
             strokeWidth="1.2"
           />

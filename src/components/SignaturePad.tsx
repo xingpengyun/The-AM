@@ -217,6 +217,12 @@ export function SignaturePad({
     down.current = false
     clearTimeout(later.current)
     clearTimeout(fold.current)
+    if (strokes.current.length > 0) {
+      const strokeHex = knobs.current.ink === 'Blue' ? '#2446d8' : '#18181b'
+      knobs.current.onSignatureChange?.(
+        serializeStrokesToSvgDataUrl(strokes.current, strokeHex)
+      )
+    }
     fold.current = window.setTimeout(() => {
       if (!down.current && strokes.current.length) setSettled(true)
     }, SOFT_MS)

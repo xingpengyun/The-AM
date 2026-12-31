@@ -99,6 +99,7 @@ export default function AchievementBadgeSvg({
       <img
         src={src}
         alt=""
+        data-no-lightbox="true"
         draggable={false}
         style={{ filter: spec.dropShadow }}
         className="relative z-10 h-full w-full object-contain pointer-events-none"

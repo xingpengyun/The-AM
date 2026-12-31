@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
 import { IS_STANDALONE_LEARNER } from './api/client'
 import { detectStoredSessionScope, initCloudSync } from './api/cloud-sync'
+import { GlobalImageLightbox } from './components/GlobalImageLightbox'
 import { initTheme } from './lib/theme'
 import { initUiScale } from './lib/ui-scale'
 import './styles/tailwind.css'
@@ -18,10 +19,12 @@ initTheme()
 initUiScale()
 
 /* 一次性清空浏览器本地业务缓存与人员账号缓存（严格保留巡检设置、当前登录态与主题偏好） */
-const CLEAN_RESET_FLAG = 'bonbon:clean-reset:20261229-c'
+const CLEAN_RESET_FLAG = 'bonbon:clean-reset:20261231-a'
 const KEEP_LOCAL_KEYS = new Set([
   CLEAN_RESET_FLAG,
   'bonbon:patrol-config:v1',
+  'bonbon.accounts.v1',
+  'bonbon:quyu-supervisors:v2',
   'bonbon.session.v1',
   'bonbon:session',
   'bonbon_session',
@@ -34,6 +37,7 @@ const KEEP_LOCAL_KEYS = new Set([
   'bonbon-sidebar-collapsed',
   'bonbon:sidebar-collapsed',
   'bonbon:ui-scale',
+  'bonbon.ui-scale.v2',
   'bonbon:floating-bot-pos'
 ])
 try {
@@ -71,6 +75,7 @@ async function bootstrap(): Promise<void> {
         <Router>
           <AppRoutes />
         </Router>
+        <GlobalImageLightbox />
       </MotionConfig>
     )
     return
@@ -91,6 +96,7 @@ async function bootstrap(): Promise<void> {
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
+      <GlobalImageLightbox />
     </MotionConfig>
   )
 }

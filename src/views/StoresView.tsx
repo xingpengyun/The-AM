@@ -436,10 +436,7 @@ export default function StoresView() {
   const [searchParams, setSearchParams] = useSearchParams()
   const session = getSession()
   const isRootAdmin = session?.role === 'admin'
-  const canEditStore =
-    session?.role === 'admin' ||
-    session?.role === 'dept_admin' ||
-    session?.role === 'region_admin'
+  const canEditStore = Boolean(session && !session.isExternal)
   const [specialPolicy, setSpecialPolicy] = useState<SpecialInfoPolicy>(readSpecialPolicy)
   const [policyModalOpen, setPolicyModalOpen] = useState(false)
   const [locationPickerOpen, setLocationPickerOpen] = useState(false)
@@ -1021,7 +1018,7 @@ export default function StoresView() {
               <b className="text-[28px] font-bold tracking-tight tabular-nums text-[var(--min-ink)]">
                 {summary.preparingCount}
               </b>
-              <span className="rounded-full bg-[var(--min-lemon-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lemon-ink)]">
+              <span className="rounded-full bg-[var(--min-amber-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-amber-ink)]">
                 筹建推进
               </span>
             </div>
@@ -1220,7 +1217,7 @@ export default function StoresView() {
             </div>
           </div>
         ) : (
-        <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="mb-4 flex flex-col gap-3">
           <div>
             <h2 className="text-[15.5px] font-semibold tracking-tight text-[var(--min-ink)]">门店信息台账</h2>
             <p className="mt-0.5 text-[11.5px] text-[var(--min-ink-3)]">
@@ -1243,8 +1240,8 @@ export default function StoresView() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索店名、地址、加盟商、区域管理..."
-                className="h-8 w-60 rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] pl-8 pr-3 text-[12px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] focus:border-[var(--min-ink-2)] focus:outline-none"
+                placeholder="搜索店名、地址、加盟商或区域管理"
+                className="h-8 w-full rounded-[8px] border border-[var(--min-frosted-border)] bg-[var(--min-pod)] pl-8 pr-3 text-[12px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] focus:border-[var(--min-ink-2)] focus:outline-none sm:w-64 lg:w-[276px]"
               />
             </label>
 
@@ -2718,33 +2715,51 @@ export default function StoresView() {
                 <span className="text-[11px] font-semibold text-[var(--min-mint-ink)]">已开启</span>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
+              <div className="flex items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
                 <span className="font-medium text-[var(--min-ink)]">允许「部门管理」查看特殊信息</span>
-                <input
-                  type="checkbox"
-                  checked={specialPolicy.allowDeptAdmin}
-                  onChange={(e) => {
-                    const next = { ...specialPolicy, allowDeptAdmin: e.target.checked }
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={specialPolicy.allowDeptAdmin}
+                  onClick={() => {
+                    const next = { ...specialPolicy, allowDeptAdmin: !specialPolicy.allowDeptAdmin }
                     setSpecialPolicy(next)
                     saveSpecialPolicy(next)
                   }}
-                  className="h-4 w-4 accent-[var(--min-black)]"
-                />
-              </label>
+                  className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors ${
+                    specialPolicy.allowDeptAdmin ? 'bg-[var(--primary)]' : 'bg-[var(--neutral-4)]'
+                  }`}
+                >
+                  <span
+                    className={`block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                      specialPolicy.allowDeptAdmin ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
+              <div className="flex items-center justify-between rounded-xl bg-[var(--min-pod-soft)] px-3.5 py-2.5 text-[12.5px]">
                 <span className="font-medium text-[var(--min-ink)]">允许「普通员工」查看特殊信息</span>
-                <input
-                  type="checkbox"
-                  checked={specialPolicy.allowStaff}
-                  onChange={(e) => {
-                    const next = { ...specialPolicy, allowStaff: e.target.checked }
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={specialPolicy.allowStaff}
+                  onClick={() => {
+                    const next = { ...specialPolicy, allowStaff: !specialPolicy.allowStaff }
                     setSpecialPolicy(next)
                     saveSpecialPolicy(next)
                   }}
-                  className="h-4 w-4 accent-[var(--min-black)]"
-                />
-              </label>
+                  className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full p-0.5 transition-colors ${
+                    specialPolicy.allowStaff ? 'bg-[var(--primary)]' : 'bg-[var(--neutral-4)]'
+                  }`}
+                >
+                  <span
+                    className={`block h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+                      specialPolicy.allowStaff ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -2778,8 +2793,18 @@ export default function StoresView() {
                             setSpecialPolicy(next)
                             saveSpecialPolicy(next)
                           }}
-                          className="h-4 w-4 accent-[var(--min-coral)]"
+                          className="sr-only"
                         />
+                        <span
+                          aria-hidden="true"
+                          className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition ${
+                            blocked
+                              ? 'bg-[var(--min-coral)] text-white'
+                              : 'bg-[var(--neutral-3)] ring-1 ring-[var(--neutral-7)]'
+                          }`}
+                        >
+                          {blocked ? <Ico name="check" size={11} /> : null}
+                        </span>
                       </label>
                     )
                   })}

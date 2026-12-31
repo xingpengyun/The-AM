@@ -1346,22 +1346,29 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                         <div className="home-card-sub">占在营与筹备总量 {liveHomeStats.topShare}%</div>
                       </div>
                     </div>
-                    <ul className="home-rank-list">
-                      {liveHomeStats.topRows.map((p, i) => (
-                        <li key={p.name}>
-                          <span className="home-rank-idx">{i + 1}</span>
-                          <div className="home-rank-main">
-                            <div className="home-rank-line">
-                              <b>{p.name}</b>
-                              <span>{fmtNum(p.stores)} 家</span>
+                    {liveHomeStats.topRows.length === 0 ? (
+                      <div className="flex flex-1 flex-col items-center justify-center py-10 text-center text-[12px] text-[var(--ink-3)]">
+                        <Ico name="store" size={20} className="mb-2 opacity-40" />
+                        <span>暂无省份门店数据</span>
+                      </div>
+                    ) : (
+                      <ul className="home-rank-list">
+                        {liveHomeStats.topRows.map((p, i) => (
+                          <li key={p.name}>
+                            <span className="home-rank-idx">{i + 1}</span>
+                            <div className="home-rank-main">
+                              <div className="home-rank-line">
+                                <b>{p.name}</b>
+                                <span>{fmtNum(p.stores)} 家</span>
+                              </div>
+                              <div className="home-rank-bar">
+                                <i style={{ width: `${p.pct}%` }}></i>
+                              </div>
                             </div>
-                            <div className="home-rank-bar">
-                              <i style={{ width: `${p.pct}%` }}></i>
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <div className="home-rank-foot">
                       <span>口径：营业中 + 筹备中门店</span>
                     </div>

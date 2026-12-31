@@ -248,8 +248,8 @@ export default function MobileProfilePage() {
                 className={cn(
                   'flex h-12 w-full items-center justify-between rounded-[14px] px-4 text-[14.5px] font-semibold transition-transform active:scale-[0.985]',
                   active
-                    ? 'bg-[#5F33E1] text-white shadow-[0_8px_18px_-6px_rgba(95,51,225,0.6)]'
-                    : 'bg-[#EDE8FF] text-[#5F33E1] dark:bg-[#5F33E1]/18 dark:text-[#c4b5fd]'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_8px_18px_-6px_rgba(79,70,229,0.45)]'
+                    : 'bg-[var(--primary)]/12 text-[var(--primary)]'
                 )}
               >
                 <span>{THEME_LABELS[pref]}</span>

@@ -232,35 +232,9 @@ export default function OverviewView() {
             招商交接 → 建群建档 → 营建图纸 → 运营培训 → 督导开店 → 常态巡检
           </p>
         </div>
-
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <div className="relative flex-1 sm:w-[240px]">
-            <Ico
-              name="search"
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--min-ink-3)]"
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索门店、区域或负责人…"
-              className="h-9 w-full rounded-full border border-[var(--neutral-7)] bg-[var(--surface)] pr-8 pl-8.5 text-[12.5px] text-[var(--min-ink)] transition focus:border-[var(--primary)] focus:outline-none dark:bg-[#1a1a1d]"
-            />
-            {query ? (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[13px] text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-        </div>
       </header>
 
-      {/* 顶部真实业务 6 环节筛选条 */}
+      {/* 顶部真实业务 6 环节筛选条 + 表内轻量筛选 */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line-soft)] pb-3">
         <button
           type="button"
@@ -296,6 +270,30 @@ export default function OverviewView() {
             </button>
           )
         })}
+
+        <div className="relative w-full sm:ml-auto sm:w-[228px]">
+          <Ico
+            name="search"
+            size={13}
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--min-ink-3)]"
+          />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="按门店、区域、负责人筛选…"
+            className="h-8 w-full rounded-lg border-0 bg-[var(--neutral-3)]/75 pr-7 pl-8 text-[12px] text-[var(--min-ink)] placeholder:text-[var(--min-ink-3)] transition focus:bg-[var(--neutral-3)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/40 dark:bg-white/[0.06] dark:focus:bg-white/[0.1]"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="absolute top-1/2 right-2 -translate-y-1/2 text-[13px] text-[var(--min-ink-3)] hover:text-[var(--min-ink)]"
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* 一店一条真实全周期列表 */}

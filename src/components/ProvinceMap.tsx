@@ -188,8 +188,8 @@ function buildEdges(): SupplyEdge[] {
       source: route.from,
       target,
       lineStyle: {
-        color: fadeColor(HUB_COLORS[route.from], 0.5),
-        width: 1,
+        color: fadeColor(HUB_COLORS[route.from], 0.68),
+        width: 1.25,
         opacity: 0.85,
         curveness: 0.12
       }
@@ -241,13 +241,13 @@ function mapInk(theme: Theme): MapInk {
     tooltipShadow: dark ? 'rgba(0,0,0,.7)' : 'rgba(23,24,28,.14)',
     muted: dark ? '#B7B3BE' : '#5B5F6B',
     strong: dark ? '#F2F0F5' : '#17181C',
-    area: dark ? '#0B0D15' : '#F7F8FA',
-    border: dark ? '#262834' : '#E7E8EE',
+    area: dark ? '#0B0D15' : '#EEF2F7',
+    border: dark ? '#2E3244' : '#CBD5E1',
     shadow: dark ? 'rgba(0,0,0,.55)' : 'rgba(23,24,28,.06)',
     emphasisArea: dark ? '#181A25' : '#E8EDFF',
     emphasisBorder: dark ? '#7D96FF' : '#C9D5FF',
     emphasisLabel: dark ? '#C3D0FF' : '#3E63DD',
-    mapLabel: dark ? '#85818D' : '#96969C',
+    mapLabel: dark ? '#94A3B8' : '#64748B',
     nodeBorder: dark ? '#05060E' : '#FFFFFF'
   }
 }
@@ -329,7 +329,7 @@ function buildOption(
       itemStyle: {
         areaColor: ink.area,
         borderColor: ink.border,
-        borderWidth: 0.8,
+        borderWidth: 1,
         shadowColor: ink.shadow,
         shadowBlur: 12
       },
@@ -356,7 +356,7 @@ function buildOption(
             return node.stores > 0 ? `${node.province} ${node.stores}` : ''
           },
           color: dark ? '#E2E8F0' : '#1E293B',
-          fontSize: isCompact ? 8.5 : 9.5,
+          fontSize: isCompact ? 9 : 10.5,
           fontWeight: 600,
           backgroundColor: dark ? 'rgba(15,23,42,0.78)' : 'rgba(255,255,255,0.88)',
           borderRadius: 6,

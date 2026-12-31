@@ -30,8 +30,8 @@ export interface UseWeatherPullRefreshResult {
 export function useWeatherPullRefresh({
   containerRef,
   enabled = true,
-  threshold = 64,
-  activationDistance = 36,
+  threshold = 72,
+  activationDistance = 14,
   damping = 0.45,
   onRefresh
 }: UseWeatherPullRefreshOptions = {}): UseWeatherPullRefreshResult {
@@ -45,6 +45,7 @@ export function useWeatherPullRefresh({
   pullYRef.current = pullY
   const onRefreshRef = useRef(onRefresh)
   onRefreshRef.current = onRefresh
+  const vibratedRef = useRef(false)
 
   useEffect(() => {
     if (!enabled) return
@@ -66,6 +67,7 @@ export function useWeatherPullRefresh({
     const isBlockedTarget = (el: EventTarget | null): boolean => {
       if (!(el instanceof Element)) return false
       if (el.closest('[data-no-pull-refresh="true"]')) return true
+      if (el.closest('[role="dialog"], [aria-modal="true"], [data-global-lightbox="true"]')) return true
       if (el.closest('input, textarea, select, [contenteditable="true"]')) return true
       return false
     }
@@ -114,11 +116,27 @@ export function useWeatherPullRefresh({
         ev.preventDefault()
       }
 
-      const nextPull = Math.min(104, Math.round((dy - activationDistance) * damping))
+      const delta = Math.max(0, dy - activationDistance)
+      const maxPull = 128
+      const resistance = Math.max(110, 160 * (0.45 / Math.max(0.15, damping)))
+      const nextPull = Math.round(maxPull * (1 - Math.exp(-delta / resistance)))
       pullYRef.current = nextPull
       setDragging(true)
       setPullY(nextPull)
-      setPullState(nextPull >= threshold ? 'ready' : 'pulling')
+      const reachedReady = nextPull >= threshold
+      if (reachedReady && !vibratedRef.current) {
+        vibratedRef.current = true
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate(10)
+          } catch {
+            /* ignore unsupported */
+          }
+        }
+      } else if (!reachedReady && vibratedRef.current) {
+        vibratedRef.current = false
+      }
+      setPullState(reachedReady ? 'ready' : 'pulling')
     }
 
     const endGesture = () => {
@@ -127,6 +145,7 @@ export function useWeatherPullRefresh({
       startX = null
       activeMode = null
       gestureLock = 'pending'
+      vibratedRef.current = false
       setDragging(false)
 
       if (pullYRef.current >= threshold) {

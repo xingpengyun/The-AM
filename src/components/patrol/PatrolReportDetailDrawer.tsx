@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
+import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
 import { GroupedChecklistViewer } from '@/components/patrol/GroupedChecklistViewer'
 import {
@@ -129,23 +130,19 @@ export function PatrolReportDetailDrawer({
   onClose
 }: PatrolReportDetailDrawerProps) {
   const session = getSession()
-  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
-
-  useEffect(() => {
-    setLightboxPhoto(null)
-  }, [report?.id])
+  const openPhoto = (src: string, alt = '现场照片') =>
+    openGlobalImageLightbox([{ src, alt }], 0)
 
   useEffect(() => {
     if (!report) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (lightboxPhoto) setLightboxPhoto(null)
-        else onClose()
+        onClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [report, lightboxPhoto, onClose])
+  }, [report, onClose])
 
   const content = (
     <AnimatePresence>
@@ -431,8 +428,16 @@ export function PatrolReportDetailDrawer({
                             <button
                               key={idx}
                               type="button"
-                              onClick={() => setLightboxPhoto(src)}
-                              className="group aspect-square overflow-hidden rounded-xl"
+                              onClick={() =>
+                                openGlobalImageLightbox(
+                                  extraPhotos.map((p, i) => ({
+                                    src: p,
+                                    alt: `巡检附件 ${i + 1}`
+                                  })),
+                                  idx
+                                )
+                              }
+                              className="group aspect-square cursor-zoom-in overflow-hidden rounded-xl"
                             >
                               <img
                                 src={src}
@@ -527,8 +532,8 @@ export function PatrolReportDetailDrawer({
                                           <button
                                             key={pIdx}
                                             type="button"
-                                            onClick={() => setLightboxPhoto(src)}
-                                            className="h-14 w-14 overflow-hidden rounded-lg"
+                                            onClick={() => openPhoto(src, `整改照片 ${pIdx + 1}`)}
+                                            className="h-14 w-14 cursor-zoom-in overflow-hidden rounded-lg"
                                           >
                                             <img
                                               src={src}
@@ -591,8 +596,8 @@ export function PatrolReportDetailDrawer({
                                     <button
                                       key={idx}
                                       type="button"
-                                      onClick={() => setLightboxPhoto(src)}
-                                      className="h-16 w-16 overflow-hidden rounded-lg"
+                                      onClick={() => openPhoto(src, `整改照片 ${idx + 1}`)}
+                                      className="h-16 w-16 cursor-zoom-in overflow-hidden rounded-lg"
                                     >
                                       <img
                                         src={src}
@@ -693,22 +698,6 @@ export function PatrolReportDetailDrawer({
         </motion.div>
       ) : null}
 
-      {lightboxPhoto ? (
-        <motion.div
-          key="patrol-drawer-lightbox"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => setLightboxPhoto(null)}
-          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 p-4"
-        >
-          <img
-            src={lightboxPhoto}
-            alt="放大预览"
-            className="max-h-[90vh] max-w-[94vw] rounded-2xl object-contain"
-          />
-        </motion.div>
-      ) : null}
     </AnimatePresence>
   )
 

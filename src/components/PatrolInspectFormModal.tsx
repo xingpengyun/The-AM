@@ -1,5 +1,6 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import Ico from '@/components/Ico'
 import { OpeningPreForm } from '@/components/OpeningPreForm'
 import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
 import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
@@ -7,8 +8,10 @@ import { SignaturePad } from '@/components/SignaturePad'
 import { buildChecklistFromConfig } from '@/data/patrol-config'
 import { clearOfflinePatrolDraft } from '@/data/patrol-drafts'
 import {
+  isPatrolUnlocked,
   PATROL_CATEGORY_BY_KEY,
   submitPatrolReport,
+  usePatrolReports,
   type OpeningDayKey,
   type OpeningFormSnapshot,
   type PatrolCategory,
@@ -26,6 +29,7 @@ export interface PatrolTargetStore {
   region: string
   address: string
   scheduledDate: string
+  scheduleId?: string
 }
 
 export interface PatrolInspectFormModalProps {
@@ -36,10 +40,18 @@ export interface PatrolInspectFormModalProps {
   inspectorName: string
   inspectorUsername?: string
   checkInRecord?: PatrolCheckInRecord
+  initialOpeningDay?: OpeningDayKey
+  lockOpeningDay?: boolean
   overlayPositionClass: string
+  onQuickCheckIn?: () => void
+  onOpenGpsCheckIn?: () => void
+  onOpenBypassCheckIn?: () => void
+  onApproveBypass?: () => void
   onClose: () => void
   onSubmitted: (report: PatrolReportRecord) => void
 }
+
+const PRIOR_OPENING_DAYS: OpeningDayKey[] = ['pre', 'day1', 'day2', 'day3']
 
 const OPENING_DAYS: Array<{ key: OpeningDayKey; label: string }> = [
   { key: 'pre', label: '前置' },
@@ -57,7 +69,13 @@ export function PatrolInspectFormModal({
   inspectorName,
   inspectorUsername,
   checkInRecord,
+  initialOpeningDay,
+  lockOpeningDay = false,
   overlayPositionClass,
+  onQuickCheckIn,
+  onOpenGpsCheckIn,
+  onOpenBypassCheckIn,
+  onApproveBypass,
   onClose,
   onSubmitted
 }: PatrolInspectFormModalProps) {
@@ -87,21 +105,59 @@ export function PatrolInspectFormModal({
     setOfflineSnap(snap)
   }, [])
 
+  const patrolReports = usePatrolReports()
+  const submittedOpeningDays = useMemo(() => {
+    const set = new Set<OpeningDayKey>()
+    if (!store || category !== 'opening') return set
+    for (const r of patrolReports) {
+      if (r.category !== 'opening') continue
+      if (store.scheduleId) {
+        if (r.openingData?.scheduleId !== store.scheduleId) continue
+      } else if (r.storeId !== store.id && r.storeName !== store.name) {
+        continue
+      }
+      if (r.openingData?.day) set.add(r.openingData.day)
+    }
+    return set
+  }, [patrolReports, store, category])
+  const missingPriorOpeningDays = useMemo(
+    () =>
+      category === 'opening' && openingDay === 'wrap'
+        ? PRIOR_OPENING_DAYS.filter((k) => !submittedOpeningDays.has(k))
+        : [],
+    [category, openingDay, submittedOpeningDays]
+  )
+
+  const openingStageNeedsCheckIn =
+    category === 'opening' && openingDay !== 'pre' && openingDay !== 'day1'
+  const openingStageUnlocked = isPatrolUnlocked(checkInRecord)
+  const openingStageLocked = openingStageNeedsCheckIn && !openingStageUnlocked
   const needsStoreSignature =
     templateMode !== 'self_check' &&
-    (category === 'offline' ||
-      (category === 'opening' && openingDay !== 'pre' && openingDay !== 'day1'))
+    (category === 'offline' || (category === 'opening' && openingDay === 'wrap'))
   const [storeSignerRole, setStoreSignerRole] = useState<'店长' | '老板'>('店长')
   const [storeSignatureDataUrl, setStoreSignatureDataUrl] = useState<string | null>(null)
   const [storeSignedAt, setStoreSignedAt] = useState<string | undefined>(undefined)
   const [sigResetKey, setSigResetKey] = useState(0)
   const [sigStepOpen, setSigStepOpen] = useState(false)
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false)
+  const [focusOpeningPlanNonce, setFocusOpeningPlanNonce] = useState(0)
   const guardActiveRef = useRef(false)
   const sigStepOpenRef = useRef(false)
   const exitConfirmOpenRef = useRef(false)
   sigStepOpenRef.current = sigStepOpen
   exitConfirmOpenRef.current = exitConfirmOpen
+
+  useEffect(() => {
+    if (!open || category !== 'opening' || !store) return
+    if (initialOpeningDay) {
+      setOpeningDay(initialOpeningDay)
+      return
+    }
+    const firstPending = OPENING_DAYS.find((d) => !submittedOpeningDays.has(d.key))
+    setOpeningDay(firstPending ? firstPending.key : 'wrap')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, store?.id, store?.scheduleId, category, initialOpeningDay])
 
   useEffect(() => {
     if (open) {
@@ -111,6 +167,7 @@ export function PatrolInspectFormModal({
       setSigStepOpen(false)
       setExitConfirmOpen(false)
       setFocusOfflineItem(null)
+      setFocusOpeningPlanNonce(0)
     }
   }, [open, store?.id, category, openingDay])
 
@@ -232,7 +289,9 @@ export function PatrolInspectFormModal({
   }
 
   const resolveCheckInType = (): PatrolCheckInType => {
-    if (category === 'online') return 'none_required'
+    if (category === 'online' || (category === 'opening' && !openingStageNeedsCheckIn)) {
+      return 'none_required'
+    }
     if (checkInRecord?.status === 'approved') return 'approved_bypass'
     if (checkInRecord?.checkInMode === 'gps') return 'gps'
     return 'test_quick'
@@ -240,6 +299,25 @@ export function PatrolInspectFormModal({
 
   const handleSubmit = () => {
     if (!store) return
+    if (openingStageLocked) {
+      toast('当前阶段需先到店打卡后再提交', 'warning')
+      return
+    }
+    if (category === 'opening' && openingDay === 'pre') {
+      const planLen = (openingPreSnap?.planText ?? '').trim().length
+      if (planLen < 30) {
+        setFocusOpeningPlanNonce(Date.now())
+        toast(`请填写下店安排（至少 30 字，当前 ${planLen} 字）`, 'error')
+        return
+      }
+    }
+    if (category === 'opening' && openingDay === 'wrap' && missingPriorOpeningDays.length > 0) {
+      const missingLabels = missingPriorOpeningDays
+        .map((k) => OPENING_DAYS.find((d) => d.key === k)?.label ?? k)
+        .join('、')
+      toast(`请先完成「${missingLabels}」，整份开店巡检填完后再签字提交`, 'warning')
+      return
+    }
     if (category === 'offline') {
       const missingPhotos = offlineSnap?.missingPhotoItems ?? []
       if (missingPhotos.length > 0) {
@@ -316,6 +394,7 @@ export function PatrolInspectFormModal({
         summary: openingSummary,
         openingData: {
           ...baseSnap,
+          scheduleId: store.scheduleId,
           day: openingDay,
           dayLabel,
           daySummary: baseSnap.planText || undefined
@@ -435,10 +514,10 @@ export function PatrolInspectFormModal({
             {/* 顶部拉手 + 吸顶导航头（与页面深浅主题完全同源） */}
             <header className="shrink-0 border-b border-[var(--ios-border,var(--line-soft))] bg-[var(--ios-surface,var(--surface))] px-5 pt-3 pb-4">
               <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5">
-                    <h3 className="text-[19px] font-bold tracking-tight text-[var(--ios-ink,var(--min-ink))]">
+                    <h3 className="text-[19px] font-bold leading-tight tracking-tight text-[var(--ios-ink,var(--min-ink))]">
                       {meta.moduleLabel}
                     </h3>
                     {category === 'offline' ? (
@@ -456,7 +535,9 @@ export function PatrolInspectFormModal({
                     ) : null}
                   </div>
                   <p className="mt-1 truncate text-[12.5px] text-[var(--ios-ink-3,var(--min-ink-3))]">
-                    {store.name} · {store.scheduledDate}
+                    {category === 'opening' && lockOpeningDay
+                      ? `${store.name} · ${OPENING_DAYS.find((d) => d.key === openingDay)?.label ?? ''} · ${store.scheduledDate}`
+                      : `${store.name} · ${store.scheduledDate}`}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -473,15 +554,15 @@ export function PatrolInspectFormModal({
                     type="button"
                     onClick={requestClose}
                     aria-label="关闭"
-                    className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[16px] font-normal text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
+                    className="grid h-8.5 w-8.5 shrink-0 place-items-center rounded-full bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))] transition active:scale-90"
                   >
-                    ×
+                    <Ico name="plus" size={16} className="rotate-45" />
                   </button>
                 </div>
               </div>
 
-              {/* 开店巡检 5 阶段分段控制器 */}
-              {category === 'opening' ? (
+              {/* 开店巡检 5 阶段分段控制器（由单卡 5 步流进入时隐藏，聚焦当前步骤） */}
+              {category === 'opening' && !lockOpeningDay ? (
                 <div className="relative mt-3 grid grid-cols-5 rounded-[12px] bg-[var(--ios-surface-2,var(--neutral-3))] p-1">
                   <span
                     aria-hidden="true"
@@ -493,18 +574,26 @@ export function PatrolInspectFormModal({
                   />
                   {OPENING_DAYS.map((d) => {
                     const active = openingDay === d.key
+                    const done = submittedOpeningDays.has(d.key)
+                    const tabLocked =
+                      d.key !== 'pre' && d.key !== 'day1' && !openingStageUnlocked
                     return (
                       <button
                         key={d.key}
                         type="button"
                         onClick={() => setOpeningDay(d.key)}
-                        className={`relative z-10 rounded-[9px] py-1.5 text-[12px] font-semibold transition-colors ${
+                        className={`relative z-10 inline-flex items-center justify-center gap-0.5 rounded-[9px] py-1.5 text-[12px] font-semibold transition-colors ${
                           active
                             ? 'text-[var(--ios-lime-ink,#ffffff)]'
                             : 'text-[var(--ios-ink-2,var(--min-ink-2))] hover:text-[var(--ios-ink,var(--min-ink))]'
                         }`}
                       >
-                        {d.label}
+                        <span>{d.label}</span>
+                        {done ? (
+                          <Ico name="check" size={10} className="shrink-0 opacity-85" />
+                        ) : tabLocked ? (
+                          <Ico name="lock" size={10} className="shrink-0 opacity-70" />
+                        ) : null}
                       </button>
                     )
                   })}
@@ -515,11 +604,67 @@ export function PatrolInspectFormModal({
             {/* 滚动表单内容区 */}
             <div className="flex-1 space-y-5 overflow-y-auto px-4 pt-4 pb-6">
               {category === 'opening' ? (
-                openingDay === 'pre' ? (
+                openingStageLocked ? (
+                  <div className="ios-card flex flex-col items-center justify-center gap-4 rounded-[22px] px-5 py-10 text-center">
+                    <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-2,var(--min-ink-2))]">
+                      <Ico name="lock" size={22} />
+                    </div>
+                    <h4 className="text-[15px] font-bold text-[var(--ios-ink,var(--min-ink))]">
+                      「{OPENING_DAYS.find((d) => d.key === openingDay)?.label ?? ''}」需到店打卡
+                    </h4>
+                    {checkInRecord?.status === 'pending_approval' ? (
+                      <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-500/12 px-3.5 py-2 text-[12px]">
+                        <span className="font-medium text-amber-700 dark:text-amber-300">
+                          免打卡审批中
+                        </span>
+                        {onApproveBypass ? (
+                          <button
+                            type="button"
+                            onClick={onApproveBypass}
+                            className="shrink-0 rounded-full bg-amber-500 px-3 py-1 text-[11px] font-bold text-white active:scale-95"
+                          >
+                            批准
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="flex w-full max-w-[280px] items-center justify-center gap-2">
+                      {onQuickCheckIn ? (
+                        <button
+                          type="button"
+                          onClick={onQuickCheckIn}
+                          className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-[13px] bg-[var(--ios-lime,var(--primary))] px-4 text-[13px] font-bold text-[var(--ios-lime-ink,#ffffff)] transition-transform active:scale-[0.985]"
+                        >
+                          签到
+                        </button>
+                      ) : null}
+                      {onOpenGpsCheckIn ? (
+                        <button
+                          type="button"
+                          onClick={onOpenGpsCheckIn}
+                          aria-label="定位水印签到"
+                          className="inline-flex min-h-[42px] items-center justify-center rounded-[13px] bg-[var(--ios-surface-2,var(--neutral-3))] px-3.5 text-[var(--ios-ink,var(--min-ink))] transition-transform active:scale-[0.985]"
+                        >
+                          <Ico name="pin" size={15} />
+                        </button>
+                      ) : null}
+                      {onOpenBypassCheckIn ? (
+                        <button
+                          type="button"
+                          onClick={onOpenBypassCheckIn}
+                          className="inline-flex min-h-[42px] items-center justify-center rounded-[13px] bg-amber-500/15 px-3.5 text-[12.5px] font-semibold text-amber-600 transition-transform active:scale-[0.985] dark:text-amber-400"
+                        >
+                          申请
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : openingDay === 'pre' ? (
                   <OpeningPreForm
                     storeName={store.name}
                     inspectorName={inspectorName}
                     defaultDate={store.scheduledDate}
+                    focusPlanNonce={focusOpeningPlanNonce}
                     onSnapshotChange={handleOpeningSnap}
                   />
                 ) : (
@@ -716,16 +861,29 @@ export function PatrolInspectFormModal({
                 <button
                   type="button"
                   onClick={requestClose}
-                  className="min-h-[46px] rounded-[15px] bg-[var(--ios-surface-2)] text-[14px] font-semibold text-[var(--ios-ink)] transition-transform active:scale-[0.985]"
+                  className="inline-flex min-h-[46px] items-center justify-center rounded-[15px] bg-[var(--ios-surface-2)] text-[14px] font-semibold leading-none text-[var(--ios-ink)] transition-transform active:scale-[0.985]"
                 >
                   取消
                 </button>
                 <button
                   type="button"
+                  disabled={openingStageLocked}
                   onClick={handleSubmit}
-                  className="min-h-[46px] rounded-[15px] bg-[var(--ios-lime)] text-[14px] font-semibold text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition-transform active:scale-[0.985]"
+                  className={`inline-flex min-h-[46px] items-center justify-center rounded-[15px] text-[14px] font-semibold leading-none transition-transform active:scale-[0.985] ${
+                    openingStageLocked
+                      ? 'cursor-not-allowed bg-[var(--ios-surface-2,var(--neutral-3))] text-[var(--ios-ink-3,var(--min-ink-3))] opacity-70'
+                      : 'bg-[var(--ios-lime)] text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)]'
+                  }`}
                 >
-                  {needsStoreSignature && !storeSignatureDataUrl ? '填写完成 · 去签字' : '提交巡检报告'}
+                  {openingStageLocked
+                    ? '打卡后提交'
+                    : category === 'opening' &&
+                        openingDay === 'wrap' &&
+                        missingPriorOpeningDays.length > 0
+                      ? '请先完成前序阶段'
+                      : needsStoreSignature && !storeSignatureDataUrl
+                        ? '填写完成 · 去签字'
+                        : '提交巡检报告'}
                 </button>
               </div>
             </footer>
@@ -752,56 +910,58 @@ export function PatrolInspectFormModal({
                     style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 0px))' }}
                   >
                     <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <h4 className="text-[15px] font-bold text-[var(--ios-ink)]">
-                        门店签字确认
-                      </h4>
-                      <div className="inline-flex items-center rounded-full bg-[var(--ios-surface-2)] p-0.5 text-[11.5px] font-medium">
-                        {(['店长', '老板'] as const).map((role) => {
-                          const active = storeSignerRole === role
-                          return (
-                            <button
-                              key={role}
-                              type="button"
-                              onClick={() => setStoreSignerRole(role)}
-                              className={`rounded-full px-3 py-1 transition-all active:scale-95 ${
-                                active
-                                  ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
-                                  : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
-                              }`}
-                            >
-                              {role}
-                            </button>
-                          )
-                        })}
+                    <div className="mx-auto w-full max-w-[340px]">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <h4 className="text-[15px] font-bold leading-none text-[var(--ios-ink)]">
+                          门店签字确认
+                        </h4>
+                        <div className="inline-flex items-center rounded-full bg-[var(--ios-surface-2)] p-0.5 text-[11.5px] font-medium">
+                          {(['店长', '老板'] as const).map((role) => {
+                            const active = storeSignerRole === role
+                            return (
+                              <button
+                                key={role}
+                                type="button"
+                                onClick={() => setStoreSignerRole(role)}
+                                className={`inline-flex items-center justify-center rounded-full px-3 py-1 leading-none transition-all active:scale-95 ${
+                                  active
+                                    ? 'bg-[var(--ios-ink)] text-[var(--ios-bg)] shadow-xs'
+                                    : 'text-[var(--ios-ink-3)] hover:text-[var(--ios-ink)]'
+                                }`}
+                              >
+                                {role}
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex justify-center">
-                      <SignaturePad
-                        key={sigResetKey}
-                        hint={`请门店${storeSignerRole}在此签字`}
-                        signedLabel={`${storeSignerRole}已签字`}
-                        clearLabel="重写"
-                        onSignatureChange={handleSignatureChange}
-                      />
-                    </div>
+                      <div className="flex justify-center">
+                        <SignaturePad
+                          key={sigResetKey}
+                          hint={`请门店${storeSignerRole}在此签字`}
+                          signedLabel={`${storeSignerRole}已签字`}
+                          clearLabel="重写"
+                          onSignatureChange={handleSignatureChange}
+                        />
+                      </div>
 
-                    <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setSigStepOpen(false)}
-                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold text-[var(--ios-ink)] transition active:scale-[0.985]"
-                      >
-                        返回检查
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSubmit}
-                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition active:scale-[0.985]"
-                      >
-                        确认签字并提交
-                      </button>
+                      <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setSigStepOpen(false)}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold leading-none text-[var(--ios-ink)] transition active:scale-[0.985]"
+                        >
+                          返回检查
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSubmit}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold leading-none text-[var(--ios-lime-ink,#ffffff)] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22)] transition active:scale-[0.985]"
+                        >
+                          确认签字并提交
+                        </button>
+                      </div>
                     </div>
                   </motion.div>
                 </motion.div>
@@ -829,30 +989,32 @@ export function PatrolInspectFormModal({
                     style={{ paddingBottom: 'max(18px, env(safe-area-inset-bottom, 0px))' }}
                   >
                     <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--ios-ink-3,var(--min-ink-3))]/30" />
-                    <h4 className="text-[16px] font-bold text-[var(--ios-ink)]">
-                      巡检尚未提交
-                    </h4>
-                    <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ios-ink-2)]">
-                      当前填写内容已自动暂存，退出后下次可继续填写。
-                    </p>
-                    <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExitConfirmOpen(false)
-                          closeFormCleanly()
-                        }}
-                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold text-[var(--ios-ink)] transition active:scale-[0.985]"
-                      >
-                        暂存退出
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExitConfirmOpen(false)}
-                        className="min-h-[44px] rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold text-[var(--ios-lime-ink,#ffffff)] transition active:scale-[0.985]"
-                      >
-                        继续填写
-                      </button>
+                    <div className="mx-auto w-full max-w-[340px] text-left">
+                      <h4 className="text-[16px] font-bold leading-snug text-[var(--ios-ink)]">
+                        巡检尚未提交
+                      </h4>
+                      <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--ios-ink-2)]">
+                        当前填写内容已自动暂存，退出后下次可继续填写。
+                      </p>
+                      <div className="mt-4 grid grid-cols-[1fr_1.4fr] gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExitConfirmOpen(false)
+                            closeFormCleanly()
+                          }}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-[14px] bg-[var(--ios-surface-2)] text-[13.5px] font-semibold leading-none text-[var(--ios-ink)] transition active:scale-[0.985]"
+                        >
+                          暂存退出
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExitConfirmOpen(false)}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-[14px] bg-[var(--ios-lime)] text-[13.5px] font-semibold leading-none text-[var(--ios-lime-ink,#ffffff)] transition active:scale-[0.985]"
+                        >
+                          继续填写
+                        </button>
+                      </div>
                     </div>
                   </motion.div>
                 </motion.div>

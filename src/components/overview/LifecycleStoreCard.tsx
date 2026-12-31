@@ -513,7 +513,7 @@ export function LifecycleStoreCard({ item }: { item: LifecycleStoreItem }) {
                 {item.statusLabel}
               </span>
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-[var(--min-ink-3)]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] text-[var(--min-ink-2)]/85">
               <span className="truncate">{item.region}</span>
               {item.ownerName ? (
                 <>
@@ -557,7 +557,7 @@ export function LifecycleStoreCard({ item }: { item: LifecycleStoreItem }) {
                       </span>
                       <span
                         className={`whitespace-nowrap text-[12px] font-semibold ${
-                          done || active ? 'text-[var(--min-ink)]' : 'text-[var(--min-ink-3)]/70'
+                          done || active ? 'text-[var(--min-ink)]' : 'text-[var(--min-ink-3)]'
                         }`}
                       >
                         {st.label}

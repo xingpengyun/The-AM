@@ -458,7 +458,7 @@ export default function MobileCoursePreview({
   const { pullY, pullState, dragging: pullDragging } = useWeatherPullRefresh({
     containerRef: scrollContainerRef,
     enabled: !fullscreenDocItem,
-    threshold: 64,
+    threshold: 72,
     onRefresh: () => syncCloudScope(detectStoredSessionScope())
   })
   const [progressMap, setProgressMap] = useState<Record<string, number>>(readProgressMap)
@@ -820,10 +820,27 @@ export default function MobileCoursePreview({
         </div>
       ) : null}
 
-      {/* 主体内容容器：首页顶部为纯净同色固定顶栏，与 iOS 灵动岛和 Android 状态栏零色差衔接 */}
+      {/* 主体内容容器：顶部弹性下拉刷新置于标题栏上方，下拉时标题栏与内容整体顺滑下移 */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <div
+          className={`pointer-events-none inset-x-0 top-0 z-30 ${
+            mode === 'responsive' ? 'fixed' : 'absolute'
+          }`}
+        >
+          <WeatherPullRefreshHeader
+            pullY={pullY}
+            state={pullState}
+            threshold={72}
+            dragging={pullDragging}
+            safeAreaTop={mode === 'responsive'}
+          />
+        </div>
         {!openedCourse && dockTab === 'home' && !historyOpen && !inboxOpen && !rectifyOpen && !addCourseOpen && !openedCatId ? (
           <header
+            style={{
+              transform: pullY > 0 ? `translate3d(0, ${pullY}px, 0)` : undefined,
+              transition: pullDragging ? 'none' : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+            }}
             className={`inset-x-0 top-0 z-20 border-b border-black/[0.06] bg-white dark:border-white/[0.08] dark:bg-[#09090b] ${
               mode === 'responsive'
                 ? 'fixed pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5'
@@ -938,10 +955,14 @@ export default function MobileCoursePreview({
           </header>
         ) : null}
 
-      {/* 主滚动区域（顶部内置动画天气下拉刷新，支持真机触控与预览框鼠标下拉） */}
+      {/* 主滚动区域（支持真机触控与预览框鼠标下拉，整体随弹性刷新头下移） */}
       <div
         ref={scrollContainerRef}
-        style={{ overscrollBehaviorY: 'contain' }}
+        style={{
+          overscrollBehaviorY: 'contain',
+          transform: pullY > 0 ? `translate3d(0, ${pullY}px, 0)` : undefined,
+          transition: pullDragging ? 'none' : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)'
+        }}
         className={`relative z-10 flex-1 overflow-x-hidden overflow-y-auto no-scrollbar ${
           mode === 'responsive'
             ? `mx-auto w-full max-w-[1160px] px-4 sm:px-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] space-y-4 ${
@@ -960,12 +981,6 @@ export default function MobileCoursePreview({
               }`
         }`}
       >
-        <WeatherPullRefreshHeader
-          pullY={pullY}
-          state={pullState}
-          threshold={64}
-          dragging={pullDragging}
-        />
         {openedCourse ? (
           /* ==================== 课程详情 / 播放器 ==================== */
           <div className="space-y-3.5 pt-1">
@@ -2943,7 +2958,7 @@ export default function MobileCoursePreview({
                       ? { paddingTop: 'max(14px, calc(10px + env(safe-area-inset-top, 0px)))' }
                       : undefined
                   }
-                  className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3.5 pb-2.5 pt-2.5 text-slate-900 shadow-[0_1px_4px_rgba(15,23,42,0.06)]"
+                  className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--surface)] px-3.5 pb-2.5 pt-2.5 text-[var(--ink)] shadow-[0_1px_4px_rgba(15,23,42,0.06)] dark:bg-[#141418]"
                 >
                   <button
                     type="button"
@@ -2960,14 +2975,14 @@ export default function MobileCoursePreview({
                     }}
                     className={`inline-flex shrink-0 items-center justify-center rounded-full transition ${
                       fsLocked
-                        ? 'h-9 cursor-not-allowed gap-1 bg-slate-100 px-3 text-[12px] font-semibold text-slate-500 tabular-nums'
-                        : 'h-9 w-9 bg-slate-100 text-slate-800 hover:bg-slate-200/80 active:scale-90'
+                        ? 'h-9 cursor-not-allowed gap-1 bg-[var(--neutral-3)] px-3 text-[12px] font-semibold text-[var(--ink-3)] tabular-nums'
+                        : 'h-9 w-9 bg-[var(--neutral-3)] text-[var(--ink)] hover:bg-[var(--neutral-4)] active:scale-90'
                     }`}
                   >
                     <Ico name="chevron-left" size={18} />
                     {fsLocked ? <span>{formatCountdown(fsRemaining)}</span> : null}
                   </button>
-                  <span className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-slate-900">
+                  <span className="min-w-0 flex-1 truncate text-center text-[14px] font-semibold text-[var(--ink)]">
                     {fullscreenDocItem.name}
                   </span>
                   <span className={fsLocked ? 'w-16 shrink-0' : 'w-9 shrink-0'} />

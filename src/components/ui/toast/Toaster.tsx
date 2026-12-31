@@ -46,7 +46,7 @@ export function Toaster() {
   const { toasts, dismissToast } = useToast()
 
   return (
-    <div className="pointer-events-none fixed right-4 top-[max(16px,env(safe-area-inset-top))] z-[2200] flex w-[min(360px,calc(100vw-32px))] flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-4 top-[max(16px,env(safe-area-inset-top))] z-[2200] mx-auto flex max-w-[360px] flex-col gap-2 sm:inset-x-auto sm:right-4 sm:mx-0 sm:w-[360px]">
       <AnimatePresence initial={false}>
         {toasts.map((item) => (
           <motion.div
@@ -68,7 +68,7 @@ export function Toaster() {
             >
               <ToastIcon type={item.type} />
             </span>
-            <span className="flex-1 leading-snug">{item.text}</span>
+            <span className="min-w-0 flex-1 break-words text-left text-[13px] leading-[1.45]">{item.text}</span>
             <button
               className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--neutral-3)] hover:text-[var(--ink)] active:scale-95 dark:hover:bg-[var(--neutral-5)]"
               type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import Ico from '@/components/Ico'
 import type { CustomerCase } from '@/data/customer-pipeline'
 import {
   createStoreFromCustomerCase,
@@ -175,8 +176,18 @@ export default function StoreImportModal({
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleKey(field.key)}
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--min-blue-ink)]"
+                        className="sr-only"
                       />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition ${
+                          checked
+                            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                            : 'bg-[var(--neutral-3)] ring-1 ring-[var(--neutral-7)]'
+                        }`}
+                      >
+                        {checked ? <Ico name="check" size={11} /> : null}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-[var(--min-ink)]">{field.label}</div>
                         <div className="mt-0.5 break-words text-[11.5px] text-[var(--min-ink-2)]">

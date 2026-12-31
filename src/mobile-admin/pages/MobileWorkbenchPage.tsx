@@ -11,6 +11,7 @@ import {
   taskStagesOfDepartment
 } from '@/data/org'
 import {
+  countGroupedPatrolReports,
   isSelfCheckReport,
   usePatrolAccessScope,
   usePatrolReports
@@ -150,7 +151,10 @@ export default function MobileWorkbenchPage() {
   const patrolReports = usePatrolReports()
   const patrolScope = usePatrolAccessScope()
   const scopedPatrolCount = useMemo(
-    () => patrolReports.filter((r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r)).length,
+    () =>
+      countGroupedPatrolReports(
+        patrolReports.filter((r) => !isSelfCheckReport(r) && patrolScope.matchesReport(r))
+      ),
     [patrolReports, patrolScope]
   )
   const scope = allowedDepartmentsOf(session)
@@ -395,7 +399,7 @@ export default function MobileWorkbenchPage() {
                       className={cn(
                         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold backdrop-blur-sm transition active:scale-95',
                         isPinnedShortcut
-                          ? 'bg-white text-[#2563EB]'
+                          ? 'bg-white text-[var(--primary)]'
                           : 'bg-black/20 text-white/90 hover:bg-black/30'
                       )}
                     >
@@ -454,9 +458,7 @@ export default function MobileWorkbenchPage() {
                     <span
                       className={cn(
                         'grid h-7 w-7 place-items-center rounded-[9px]',
-                        isDark
-                          ? 'bg-[#2563EB]/20 text-[#93C5FD]'
-                          : 'bg-[#2563EB]/10 text-[#2563EB]'
+                        'bg-[var(--primary)]/12 text-[var(--primary)]'
                       )}
                     >
                       <Ico name={sub.icon} size={14} />
@@ -493,8 +495,8 @@ export default function MobileWorkbenchPage() {
                   'flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[16px] px-3.5 py-2.5 text-left transition active:scale-[0.985]',
                   selected
                     ? isDark
-                      ? 'bg-[#2563EB]/22 text-white ring-1 ring-[#60A5FA]/40'
-                      : 'bg-[#2563EB]/10 text-[#1E293B] ring-1 ring-[#2563EB]/30'
+                      ? 'bg-[var(--primary)]/20 text-white ring-1 ring-[var(--primary)]/45'
+                      : 'bg-[var(--primary)]/10 text-[#1E293B] ring-1 ring-[var(--primary)]/35'
                     : isDark
                       ? 'bg-white/[0.04] text-white/90'
                       : 'bg-slate-100/80 text-[#1E293B]'
@@ -505,10 +507,10 @@ export default function MobileWorkbenchPage() {
                     className={cn(
                       'grid h-9 w-9 shrink-0 place-items-center rounded-full',
                       selected
-                        ? 'bg-[#2563EB] text-white'
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                         : isDark
-                          ? 'bg-white/[0.08] text-[#93C5FD]'
-                          : 'bg-white text-[#2563EB]'
+                          ? 'bg-white/[0.08] text-[var(--primary)]'
+                          : 'bg-white text-[var(--primary)]'
                     )}
                   >
                     <Ico name={opt.icon} size={17} />
@@ -526,7 +528,7 @@ export default function MobileWorkbenchPage() {
                   </div>
                 </div>
                 {selected ? (
-                  <Ico name="check" size={16} className="shrink-0 text-[#2563EB]" />
+                  <Ico name="check" size={16} className="shrink-0 text-[var(--primary)]" />
                 ) : null}
               </button>
             )

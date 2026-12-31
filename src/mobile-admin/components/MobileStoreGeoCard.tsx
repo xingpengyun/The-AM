@@ -178,8 +178,8 @@ export default function MobileStoreGeoCard() {
         max: maxVal,
         inRange: {
           color: isDark
-            ? ['#1A2030', '#1E3A8A', '#2563EB', '#60A5FA']
-            : ['#EBF0F8', '#BFDBFE', '#60A5FA', '#2563EB']
+            ? ['#1A1D2E', '#312E81', '#4F46E5', '#637BFF']
+            : ['#EEF2FF', '#C7D2FE', '#818CF8', '#4F46E5']
         }
       },
       series: [
@@ -211,9 +211,9 @@ export default function MobileStoreGeoCard() {
               fontWeight: 700
             },
             itemStyle: {
-              areaColor: isDark ? '#3B82F6' : '#1D4ED8',
+              areaColor: isDark ? '#637BFF' : '#4338CA',
               shadowBlur: 12,
-              shadowColor: isDark ? 'rgba(59,130,246,0.45)' : 'rgba(37,99,235,0.28)'
+              shadowColor: isDark ? 'rgba(99,123,255,0.45)' : 'rgba(79,70,229,0.28)'
             }
           },
           select: { disabled: true },
@@ -277,7 +277,7 @@ export default function MobileStoreGeoCard() {
                   'cursor-pointer rounded-full px-2.5 py-0.5 transition active:scale-95',
                   active
                     ? isDark
-                      ? 'bg-[#2563EB] text-white'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                       : 'bg-white text-[#0F172A] shadow-xs'
                     : isDark
                       ? 'text-[#94A3B8]'

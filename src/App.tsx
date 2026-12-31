@@ -11,7 +11,7 @@ import Ico from '@/components/Ico'
 import ApiTraceMonitor from '@/components/ApiTraceMonitor'
 import FloatingBotWidget from '@/components/FloatingBotWidget'
 import { Toaster } from '@/components/ui/toast/Toaster'
-import { syncCloudScope } from '@/api/cloud-sync'
+import { refreshCloudStateIfChanged, syncCloudScope } from '@/api/cloud-sync'
 import { departmentByKey, isDepartmentKey, stageOfParam } from '@/data/org'
 import { lastRoute, rememberRoute } from '@/lib/route-memory'
 import { activateWorkspaceTheme, deactivateWorkspaceTheme } from '@/lib/theme'
@@ -79,7 +79,8 @@ export default function AppLayout() {
     dragging: mobilePullDragging
   } = useWeatherPullRefresh({
     enabled: enableShellPullRefresh,
-    threshold: 64
+    threshold: 72,
+    onRefresh: () => refreshCloudStateIfChanged().catch(() => undefined)
   })
   /* 部门概览页把阶段标签放进页头（与标题同排），不再显示顶部独立阶段轴 */
   const isDeptOverview = /^\/dept\/[^/]+\/?$/.test(location.pathname)
@@ -193,6 +194,20 @@ export default function AppLayout() {
             : 'bg-[var(--paper)] text-[var(--ink)]'
         }`}
       >
+        {isTabRoot ? (
+          <div
+            className="w-full shrink-0"
+            style={{ height: 'env(safe-area-inset-top, 0px)' }}
+            aria-hidden="true"
+          />
+        ) : null}
+        <WeatherPullRefreshHeader
+          pullY={mobilePullY}
+          state={mobilePullState}
+          threshold={72}
+          dragging={mobilePullDragging}
+          safeAreaTop={!isTabRoot}
+        />
         {!isTabRoot ? (
           <header
             className="sticky top-0 z-30 flex min-h-11 shrink-0 items-center gap-2 bg-[var(--paper)]/82 px-3 py-1.5 backdrop-blur-[20px] backdrop-saturate-[180%] shadow-[0_1px_0_var(--line-soft)]"
@@ -211,19 +226,7 @@ export default function AppLayout() {
             </div>
             <div className="w-[74px] shrink-0" aria-hidden="true" />
           </header>
-        ) : (
-          <div
-            className="w-full shrink-0"
-            style={{ height: 'env(safe-area-inset-top, 0px)' }}
-            aria-hidden="true"
-          />
-        )}
-        <WeatherPullRefreshHeader
-          pullY={mobilePullY}
-          state={mobilePullState}
-          threshold={64}
-          dragging={mobilePullDragging}
-        />
+        ) : null}
         <main
           className={
             isWorkbench ? 'flex-1' : 'flex-1 pb-[calc(7.5rem+env(safe-area-inset-bottom))]'
@@ -234,7 +237,6 @@ export default function AppLayout() {
             initial={PAGE_TRANSITION_VARIANTS.initial}
             animate={PAGE_TRANSITION_VARIANTS.animate}
             transition={PAGE_TRANSITION}
-            className="will-change-[transform,opacity]"
           >
             <Outlet />
           </motion.div>
@@ -278,7 +280,6 @@ export default function AppLayout() {
             initial={PAGE_TRANSITION_VARIANTS.initial}
             animate={PAGE_TRANSITION_VARIANTS.animate}
             transition={PAGE_TRANSITION}
-            className="will-change-[transform,opacity]"
           >
             <Outlet />
           </motion.div>

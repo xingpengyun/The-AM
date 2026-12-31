@@ -221,7 +221,9 @@ export default function MobileMailCenterSheet({
                 ? '交接'
                 : n.kind === 'store_assigned'
                   ? '门店'
-                  : '通知',
+                  : n.kind === 'schedule_assigned'
+                    ? '排班'
+                    : '通知',
         targetUrl: notificationTargetUrl(n),
         locationReview: linkedReview
       })

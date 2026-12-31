@@ -57,7 +57,7 @@ export default function ProvinceGrowthCard({ stores }: ProvinceGrowthCardProps) 
   const theme = useWorkspaceTheme()
   const isDark = theme === 'dark'
   const [selectedProv, setSelectedProv] = useState<string>('ALL')
-  const [granularity, setGranularity] = useState<'month' | 'year'>('month')
+  const [granularity, setGranularity] = useState<'month' | 'year'>('year')
   const [activeIdx, setActiveIdx] = useState<number | null>(null)
 
   const provinceOptions = useMemo(() => {

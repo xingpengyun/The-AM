@@ -106,6 +106,7 @@ export interface OpeningCheckItemSnapshot {
 }
 
 export interface OpeningFormSnapshot {
+  scheduleId?: string
   day: OpeningDayKey
   dayLabel: string
   fillDate: string
@@ -227,12 +228,98 @@ export function isSelfCheckArchivedNextDay(
   return Boolean(confirmedDate && confirmedDate < todayIso)
 }
 
-/** 已完结的巡检报告（无问题或整改已通过/已核销）在次日起自动归入「全部数据」 */
+export const OPENING_STAGE_ORDER: readonly OpeningDayKey[] = [
+  'pre',
+  'day1',
+  'day2',
+  'day3',
+  'wrap'
+] as const
+
+export function getOpeningGroupKey(rep: PatrolReportRecord): string {
+  const scheduleId = rep.openingData?.scheduleId?.trim()
+  const storeKey = rep.storeId?.trim() || rep.storeName.trim()
+  return scheduleId ? `${storeKey}::${scheduleId}` : storeKey
+}
+
+/** 统计巡检次数：开店巡检同一门店/排班的多阶段合并记为 1 次，线下/线上各记 1 次 */
+export function countGroupedPatrolReports(reports: PatrolReportRecord[]): number {
+  const openingKeys = new Set<string>()
+  let otherCount = 0
+  for (const r of reports) {
+    if (r.category === 'opening') {
+      openingKeys.add(getOpeningGroupKey(r))
+    } else {
+      otherCount += 1
+    }
+  }
+  return openingKeys.size + otherCount
+}
+
+export interface OpeningGroupStatus {
+  key: string
+  stages: Partial<Record<OpeningDayKey, PatrolReportRecord>>
+  submittedCount: number
+  allStagesSubmitted: boolean
+  hasStoreSignature: boolean
+  isClosed: boolean
+  closedAt?: string
+}
+
+export function buildOpeningGroupStatusMap(
+  reports: PatrolReportRecord[]
+): Map<string, OpeningGroupStatus> {
+  const stagesByKey = new Map<string, Partial<Record<OpeningDayKey, PatrolReportRecord>>>()
+  for (const r of reports) {
+    if (r.category !== 'opening' || isSelfCheckReport(r)) continue
+    const key = getOpeningGroupKey(r)
+    const dayKey: OpeningDayKey = r.openingData?.day ?? 'pre'
+    let stages = stagesByKey.get(key)
+    if (!stages) {
+      stages = {}
+      stagesByKey.set(key, stages)
+    }
+    const prev = stages[dayKey]
+    if (!prev || r.submittedAt > prev.submittedAt) {
+      stages[dayKey] = r
+    }
+  }
+  const result = new Map<string, OpeningGroupStatus>()
+  for (const [key, stages] of stagesByKey.entries()) {
+    const submittedCount = OPENING_STAGE_ORDER.filter((d) => Boolean(stages[d])).length
+    const allStagesSubmitted = submittedCount === OPENING_STAGE_ORDER.length
+    const hasStoreSignature = Boolean(stages.wrap?.storeSignatureDataUrl)
+    const isClosed = allStagesSubmitted && hasStoreSignature
+    const closedAt = isClosed
+      ? stages.wrap?.storeSignedAt || stages.wrap?.submittedAt || stages.wrap?.patrolDate
+      : undefined
+    result.set(key, {
+      key,
+      stages,
+      submittedCount,
+      allStagesSubmitted,
+      hasStoreSignature,
+      isClosed,
+      closedAt
+    })
+  }
+  return result
+}
+
+/** 已完结的巡检报告（无问题或整改已通过/已核销；开店报告需 5 阶段齐备且门店签字）在次日起自动归入「全部数据」 */
 export function isPatrolReportArchivedNextDay(
   rep: PatrolReportRecord,
   rectifyTask?: PatrolRectifyTask,
-  todayIso = localTodayIso()
+  todayIso = localTodayIso(),
+  openingGroupMap?: Map<string, OpeningGroupStatus>
 ): boolean {
+  if (rep.category === 'opening') {
+    if (!openingGroupMap) return false
+    const group = openingGroupMap.get(getOpeningGroupKey(rep))
+    if (!group || !group.isClosed) return false
+    const doneDate = extractIsoDatePart(group.closedAt || rep.submittedAt || rep.patrolDate)
+    return Boolean(doneDate && doneDate < todayIso)
+  }
   if (rectifyTask) {
     const eff = getEffectiveRectifyStatus(rectifyTask)
     if (eff !== 'approved' && eff !== 'audit_dismissed') return false
@@ -363,9 +450,12 @@ export function patrolNowTimestamp(withSeconds = false): string {
 export function patrolCheckInKey(
   category: 'opening' | 'offline',
   storeId: string,
-  inspectorKey: string
+  inspectorKey: string,
+  stageScope?: string
 ): string {
-  return `${category}:${storeId}:${inspectorKey.trim().toLowerCase()}`
+  const base = `${category}:${storeId}:${inspectorKey.trim().toLowerCase()}`
+  const scope = stageScope?.trim()
+  return scope ? `${base}:${scope}` : base
 }
 
 function readReports(): PatrolReportRecord[] {
@@ -801,9 +891,10 @@ export function recordQuickTestCheckIn(input: {
   region: string
   inspectorName: string
   inspectorUsername?: string
+  stageScope?: string
 }): PatrolCheckInRecord {
   const inspectorKey = input.inspectorUsername || input.inspectorName
-  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey, input.stageScope)
   const now = patrolNowTimestamp(true)
   const record: PatrolCheckInRecord = {
     key,
@@ -842,9 +933,10 @@ export function recordGpsCheckIn(input: {
   inspectorUsername?: string
   address: string
   photoDataUrl?: string
+  stageScope?: string
 }): PatrolCheckInRecord {
   const inspectorKey = input.inspectorUsername || input.inspectorName
-  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey, input.stageScope)
   const now = patrolNowTimestamp(true)
   const record: PatrolCheckInRecord = {
     key,
@@ -885,9 +977,10 @@ export function recordPatrolCheckOut(input: {
   inspectorName: string
   inspectorUsername?: string
   address?: string
+  stageScope?: string
 }): PatrolVisitLog {
   const inspectorKey = (input.inspectorUsername || input.inspectorName).trim().toLowerCase()
-  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey, input.stageScope)
   const now = patrolNowTimestamp(true)
 
   const currentVisits = getVisitsSnapshot()
@@ -949,9 +1042,10 @@ export function applyCheckInBypass(input: {
   inspectorName: string
   inspectorUsername?: string
   reason: string
+  stageScope?: string
 }): PatrolCheckInRecord {
   const inspectorKey = input.inspectorUsername || input.inspectorName
-  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey)
+  const key = patrolCheckInKey(input.category, input.storeId, inspectorKey, input.stageScope)
   const record: PatrolCheckInRecord = {
     key,
     category: input.category,
@@ -1044,6 +1138,9 @@ export interface PatrolAccessScope {
 export function usePatrolAccessScope(): PatrolAccessScope {
   const stores = useStoresStore()
   const session = getSession()
+  const sessionKey = session
+    ? `${session.username}|${session.displayName}|${session.role}|${session.department ?? ''}|${(session.departments ?? []).join(',')}|${resolveQuyuRole(session) ?? ''}|${session.storeName ?? ''}|${session.isExternal ? '1' : '0'}`
+    : ''
 
   return useMemo(() => {
     const storeById = new Map<string, StoreRecord>()
@@ -1278,7 +1375,8 @@ export function usePatrolAccessScope(): PatrolAccessScope {
         matchSelf(inspectorUsername, inspectorName) ||
         (!inspectorName && !inspectorUsername && storeInSupervisorRegion(storeId, storeName, regionText))
     }
-  }, [session, stores])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionKey, stores])
 }
 
 export function useScopedPatrolReportCounts(
@@ -1290,22 +1388,30 @@ export function useScopedPatrolReportCounts(
   return useMemo(() => {
     const rectifyByReportId = new Map(rectifyTasks.map((t) => [t.reportId, t]))
     const todayIso = localTodayIso()
-    let opening = 0
+    const scoped = reports.filter(
+      (r) => !isSelfCheckReport(r) && scope.matchesReport(r)
+    )
+    const openingGroupMap = buildOpeningGroupStatusMap(scoped)
+    const openingKeys = new Set<string>()
     let offline = 0
     let online = 0
-    for (const r of reports) {
-      if (isSelfCheckReport(r)) continue
-      if (!scope.matchesReport(r)) continue
+    for (const r of scoped) {
       if (
         !includeArchived &&
-        isPatrolReportArchivedNextDay(r, rectifyByReportId.get(r.id), todayIso)
+        isPatrolReportArchivedNextDay(
+          r,
+          rectifyByReportId.get(r.id),
+          todayIso,
+          openingGroupMap
+        )
       ) {
         continue
       }
-      if (r.category === 'opening') opening += 1
+      if (r.category === 'opening') openingKeys.add(getOpeningGroupKey(r))
       else if (r.category === 'offline') offline += 1
       else if (r.category === 'online') online += 1
     }
+    const opening = openingKeys.size
     return { opening, offline, online, total: opening + offline + online }
   }, [reports, rectifyTasks, scope, includeArchived])
 }

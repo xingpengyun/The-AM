@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
 import { BudgetDonut, type BudgetDonutCategory } from '@/components/BudgetDonut'
 import type { RadarAxisItem } from '@/components/patrol/PatrolDimensionRadar'
@@ -264,7 +264,9 @@ export function StorePatrolReportView({
   useEffect(() => {
     if (initialReportId) setSelectedId(initialReportId)
   }, [initialReportId])
-  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
+  const setLightboxPhoto = (src: string | null) => {
+    if (src) openGlobalImageLightbox([{ src, alt: '现场照片大图' }], 0)
+  }
   const [rectifyPhotos, setRectifyPhotos] = useState<string[]>([])
   const [itemDrafts, setItemDrafts] = useState<Record<string, { note: string; photos: string[] }>>({})
   const [cameraTargetItemId, setCameraTargetItemId] = useState<string | null>(null)
@@ -998,23 +1000,6 @@ export function StorePatrolReportView({
             setCameraTargetItemId(null)
           }}
         />
-
-        {typeof document !== 'undefined' && lightboxPhoto
-          ? createPortal(
-              <div
-                onClick={() => setLightboxPhoto(null)}
-                className="fixed inset-0 z-[160] flex items-center justify-center bg-black/82 p-4 backdrop-blur-xs"
-              >
-                <img
-                  src={lightboxPhoto}
-                  alt="现场照片大图"
-                  onClick={(e) => e.stopPropagation()}
-                  className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
-                />
-              </div>,
-              document.body
-            )
-          : null}
       </div>
     )
   }

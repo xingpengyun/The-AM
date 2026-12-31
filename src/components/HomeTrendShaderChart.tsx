@@ -114,9 +114,20 @@ export default function HomeTrendShaderChart({
     if (!hidden.closed) visibleValues.push(...closed)
 
     const rawMax = Math.max(4, ...visibleValues)
+    const rawStep = (rawMax * 1.15) / 4
     const step =
-      rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : rawMax <= 60 ? 10 : rawMax <= 120 ? 20 : 50
-    const computedMax = Math.ceil((rawMax * 1.16) / step) * step
+      rawStep <= 1
+        ? 1
+        : rawStep <= 2
+          ? 2
+          : rawStep <= 5
+            ? 5
+            : rawStep <= 10
+              ? 10
+              : rawStep <= 20
+                ? 20
+                : Math.ceil(rawStep / 10) * 10
+    const computedMax = step * 4
 
     const count = Math.max(1, labels.length)
     const xCoords = labels.map((_, i) =>
@@ -127,9 +138,9 @@ export default function HomeTrendShaderChart({
       y: baseY - (Math.max(0, val) / computedMax) * plotH
     })
 
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((r) => ({
-      val: Math.round(computedMax * r),
-      y: baseY - r * plotH
+    const ticks = [0, 1, 2, 3, 4].map((i) => ({
+      val: step * i,
+      y: baseY - (i / 4) * plotH
     }))
 
     return {

@@ -1247,7 +1247,18 @@ export default function PermissionsView() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleScope(d.key)}
+                          className="sr-only"
                         />
+                        <span
+                          aria-hidden="true"
+                          className={`grid h-[15px] w-[15px] shrink-0 place-items-center rounded-[4px] transition ${
+                            checked
+                              ? 'bg-white/22 text-white'
+                              : 'bg-[var(--neutral-3)] ring-1 ring-[var(--neutral-7)]'
+                          }`}
+                        >
+                          {checked ? <Ico name="check" size={10} /> : null}
+                        </span>
                         <Ico name={d.icon} size={14} className="scope-item-ico" />
                         <span>{d.name}</span>
                       </label>

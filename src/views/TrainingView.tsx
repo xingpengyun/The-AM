@@ -744,12 +744,23 @@ export default function TrainingView() {
                   </div>
                 </div>
 
-                <label className="min-pod flex cursor-pointer items-center gap-2.5 p-3 text-[12px] text-[var(--min-ink)]">
+                <label className="min-pod flex cursor-pointer select-none items-center gap-2.5 p-3 text-[12px] text-[var(--min-ink)]">
                   <input
                     type="checkbox"
                     checked={formCanViewSop}
                     onChange={(e) => setFormCanViewSop(e.target.checked)}
+                    className="sr-only"
                   />
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition ${
+                      formCanViewSop
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                        : 'bg-[var(--neutral-3)] ring-1 ring-[var(--neutral-7)]'
+                    }`}
+                  >
+                    {formCanViewSop ? <Ico name="check" size={11} /> : null}
+                  </span>
                   <span>开通后立即授权查看「加盟商培训」SOP 内容</span>
                 </label>
 

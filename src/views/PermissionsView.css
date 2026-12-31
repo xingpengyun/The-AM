@@ -452,7 +452,7 @@
   color: var(--primary-foreground);
 }
 .scope-item-ico { opacity: 0.75; }
-.scope-item input {
+.scope-item input:not(.sr-only) {
   width: 14px;
   height: 14px;
   accent-color: var(--brand);

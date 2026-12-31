@@ -1047,7 +1047,6 @@ export default function YunamanLineBanner({ deptName }: YunamanLineBannerProps) 
 
             <div className="ym-line-hud-bottom" aria-hidden="true">
               <span>云南生烫牛肉米线 · 只做云南好米线</span>
-              <span>One mark · A field of light · Four line weights</span>
             </div>
           </>
         ) : (

@@ -1132,7 +1132,7 @@
   height: auto;
   min-height: 76px;
   flex: 0 0 auto;
-  padding: 16px 18px;
+  padding: 16px 12px;
   border-radius: 11px;
   display: flex;
   flex-direction: column;
@@ -1421,12 +1421,13 @@
 .min-single-title {
   width: 100%;
   margin-top: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: 0.01em;
   color: var(--min-ink);
   text-align: center;
+  text-wrap: balance;
 }
 .min-single-meta {
   margin-top: 4px;
@@ -1823,7 +1824,7 @@ button.min-task-cell.is-selected .min-task-code {
 /* ============== 阶段内容区：上左时间线 + 上中表单 + 上右日历看板 + 下方全宽客户登记 ============== */
 .min-flow-body.has-store-side {
   display: grid;
-  grid-template-columns: minmax(168px, 0.52fr) minmax(280px, 1.44fr) minmax(264px, 0.86fr);
+  grid-template-columns: minmax(196px, 0.56fr) minmax(280px, 1.44fr) minmax(264px, 0.86fr);
   grid-template-rows: clamp(640px, 76vh, 820px) auto;
   gap: 0;
   row-gap: 20px;
@@ -1834,7 +1835,7 @@ button.min-task-cell.is-selected .min-task-code {
   padding: 18px 28px 28px;
 }
 .min-flow-body.has-store-side.no-right-panel {
-  grid-template-columns: minmax(168px, 0.52fr) minmax(0, 2.3fr);
+  grid-template-columns: minmax(196px, 0.56fr) minmax(0, 2.3fr);
 }
 .min-flow-body.has-store-side.no-right-panel > .dept-stage-side {
   padding-right: 0;
@@ -1850,7 +1851,7 @@ button.min-task-cell.is-selected .min-task-code {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  padding: 0 20px 0 0;
+  padding: 0 16px 0 0;
   border-right: 1px solid var(--min-frosted-border);
 }
 .min-flow-body.has-store-side > .dept-stage-side {

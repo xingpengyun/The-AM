@@ -261,13 +261,23 @@ export default function LoginView() {
             </div>
 
             <div className="flex items-center justify-between px-1 pt-0.5">
-              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-white/70">
+              <label className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-white/70">
                 <input
                   type="checkbox"
                   checked={model.remember}
                   onChange={(e) => setModel((prev) => ({ ...prev, remember: e.target.checked }))}
-                  className="h-4 w-4 rounded accent-[#635bff]"
+                  className="sr-only"
                 />
+                <span
+                  aria-hidden="true"
+                  className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] transition ${
+                    model.remember
+                      ? 'bg-[#635bff] text-white'
+                      : 'bg-white/10 ring-1 ring-white/25'
+                  }`}
+                >
+                  {model.remember ? <Ico name="check" size={11} /> : null}
+                </span>
                 7 天免登录
               </label>
               <span className="text-[12px] text-white/40">忘记密码请联系总部</span>

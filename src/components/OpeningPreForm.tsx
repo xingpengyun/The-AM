@@ -153,62 +153,13 @@ export const DEFAULT_NOTICE_ITEMS: Omit<OpeningPreCheckItem, 'checked' | 'text'>
   }
 ]
 
-function buildDefaultPlan(
-  basic: OpeningPreCheckItem[],
-  materials: OpeningPreCheckItem[],
-  notices: OpeningPreCheckItem[]
-): string {
-  const uncheckedBasic = basic.filter((i) => !i.checked).map((i) => i.title.replace(/^\d+\.\s*/, ''))
-  const missingItem = materials.find((i) => i.id === 'm5')
-  const supportItem = notices.find((i) => i.id === 'n4')
-  const hasMissing =
-    missingItem?.checked &&
-    missingItem.text.trim() !== '' &&
-    missingItem.text.trim() !== missingItem.defaultText &&
-    missingItem.text.trim() !== '无'
-  const hasSupport =
-    supportItem?.checked &&
-    supportItem.text.trim() !== '' &&
-    supportItem.text.trim() !== supportItem.defaultText &&
-    supportItem.text.trim() !== '无'
-
-  const statusLines: string[] = []
-  if (uncheckedBasic.length > 0) {
-    statusLines.push(`⚠️ 待确认基础事项：${uncheckedBasic.join('、')}。`)
-  }
-  if (hasMissing && missingItem) {
-    statusLines.push(`⚠️ 物料缺漏：${missingItem.text.trim()}`)
-  }
-  if (hasSupport && supportItem) {
-    statusLines.push(`⚠️ 待协调事项：${supportItem.text.trim()}`)
-  }
-  const summaryLine =
-    statusLines.length > 0
-      ? statusLines.join('\n')
-      : '✅ 基础事项与物料核对无遗留，明日按上述 4 步推进即可。'
-
-  return [
-    '【明日下店安排】',
-    '督导明日到店，按以下顺序推进：',
-    '1. 复核对货：对照今日核对结果，逐项确认配发物料/设备、自采物料与厨杂工具有无缺漏，缺的当场列清单给到货时间。',
-    '2. 试菜定型：全菜品试菜，校正汤底盐度、米线克重、牛肉切配与出品标准。',
-    '3. 设备复调：收银/叫号/小票、电磁炉与排风逐台复调，确认电压负荷与开锅操作安全。',
-    '4. 培训交底：食品安全、人身安全、仪容仪表专项培训，明确排班、储存与备料标准。',
-    '',
-    summaryLine,
-    '',
-    '提醒：督导下店期间食宿交通由门店承担、人走账清；若需延期驻店，按 600 元/天另计。'
-  ].join('\n')
-}
-
 function makeItems(
-  defs: Omit<OpeningPreCheckItem, 'checked' | 'text'>[],
-  defaultCheckedIds: Set<string>
+  defs: Omit<OpeningPreCheckItem, 'checked' | 'text'>[]
 ): OpeningPreCheckItem[] {
   return defs.map((d) => ({
     ...d,
-    checked: defaultCheckedIds.has(d.id),
-    text: d.defaultText
+    checked: false,
+    text: ''
   }))
 }
 
@@ -216,6 +167,7 @@ interface OpeningPreFormProps {
   storeName: string
   inspectorName: string
   defaultDate: string
+  focusPlanNonce?: number
   onSnapshotChange?: (snapshot: Omit<OpeningFormSnapshot, 'day' | 'dayLabel'>) => void
 }
 
@@ -223,13 +175,14 @@ export function OpeningPreForm({
   storeName,
   inspectorName,
   defaultDate,
+  focusPlanNonce = 0,
   onSnapshotChange
 }: OpeningPreFormProps) {
   const [fillDate, setFillDate] = useState(defaultDate)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    () => new Set(['basic', 'photos'])
+    () => new Set(['basic', 'plan', 'photos'])
   )
   const toggleSection = (key: string) => {
     setExpandedSections((prev) => {
@@ -248,41 +201,42 @@ export function OpeningPreForm({
     })
   }
   const [basicItems, setBasicItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(
-      getOpeningSectionItems('pre_basic', DEFAULT_BASIC_ITEMS),
-      new Set(['b1', 'b3', 'b4', 'b5', 'b6'])
-    )
+    makeItems(getOpeningSectionItems('pre_basic', DEFAULT_BASIC_ITEMS))
   )
   const [materialItems, setMaterialItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(
-      getOpeningSectionItems('pre_material', DEFAULT_MATERIAL_ITEMS),
-      new Set(['m1', 'm2', 'm3', 'm4', 'm5'])
-    )
+    makeItems(getOpeningSectionItems('pre_material', DEFAULT_MATERIAL_ITEMS))
   )
   const [noticeItems, setNoticeItems] = useState<OpeningPreCheckItem[]>(() =>
-    makeItems(
-      getOpeningSectionItems('pre_notice', DEFAULT_NOTICE_ITEMS),
-      new Set(['n1', 'n2', 'n3'])
-    )
+    makeItems(getOpeningSectionItems('pre_notice', DEFAULT_NOTICE_ITEMS))
   )
-  const [planText, setPlanText] = useState<string>(() =>
-    buildDefaultPlan(
-      makeItems(
-        getOpeningSectionItems('pre_basic', DEFAULT_BASIC_ITEMS),
-        new Set(['b1', 'b3', 'b4', 'b5', 'b6'])
-      ),
-      makeItems(
-        getOpeningSectionItems('pre_material', DEFAULT_MATERIAL_ITEMS),
-        new Set(['m1', 'm2', 'm3', 'm4', 'm5'])
-      ),
-      makeItems(
-        getOpeningSectionItems('pre_notice', DEFAULT_NOTICE_ITEMS),
-        new Set(['n1', 'n2', 'n3'])
-      )
-    )
-  )
+  const [planText, setPlanText] = useState<string>('')
+  const [planError, setPlanError] = useState(false)
+  const planTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const [photos, setPhotos] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const trimmedPlanLen = planText.trim().length
+
+  useEffect(() => {
+    if (!focusPlanNonce) return
+    setExpandedSections((prev) => {
+      if (prev.has('plan')) return prev
+      const next = new Set(prev)
+      next.add('plan')
+      return next
+    })
+    setPlanError(true)
+    const timer = window.setTimeout(() => {
+      planTextareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      planTextareaRef.current?.focus()
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [focusPlanNonce])
+
+  useEffect(() => {
+    if (planError && trimmedPlanLen >= 30) {
+      setPlanError(false)
+    }
+  }, [planError, trimmedPlanLen])
 
   useEffect(() => {
     onSnapshotChange?.({
@@ -517,16 +471,28 @@ export function OpeningPreForm({
                               className="overflow-hidden"
                             >
                               <div className="px-4 pb-3.5 pt-0.5">
-                                <textarea
-                                  rows={Math.min(8, Math.max(2, item.text.split('\n').length))}
-                                  value={item.text}
-                                  onChange={(e) =>
-                                    setItems((prev) =>
-                                      prev.map((x) => (x.id === item.id ? { ...x, text: e.target.value } : x))
-                                    )
-                                  }
-                                  className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] focus:outline-none dark:bg-[#242428] dark:text-white/90"
-                                />
+                                {(() => {
+                                  const hintText =
+                                    item.defaultText === '无'
+                                      ? '选填，无则留空或填"无"'
+                                      : item.defaultText
+                                  const displayBasis = item.text || hintText
+                                  return (
+                                    <textarea
+                                      rows={Math.min(8, Math.max(2, displayBasis.split('\n').length))}
+                                      value={item.text}
+                                      placeholder={hintText}
+                                      onChange={(e) =>
+                                        setItems((prev) =>
+                                          prev.map((x) =>
+                                            x.id === item.id ? { ...x, text: e.target.value } : x
+                                          )
+                                        )
+                                      }
+                                      className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-2.5 text-[12.5px] leading-[1.65] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40"
+                                    />
+                                  )
+                                })()}
                               </div>
                             </motion.div>
                           ) : null}
@@ -613,7 +579,7 @@ export function OpeningPreForm({
       {renderSection('material', '物料准备核对', materialItems, setMaterialItems)}
       {renderSection('notice', '督导下店说明', noticeItems, setNoticeItems)}
 
-      {/* 04 明日下店安排：可折叠独立圆角卡（默认收起，拒绝大段文字堆屏） */}
+      {/* 04 下店安排：督导自主填写，最少 30 字 */}
       <section className="overflow-hidden rounded-[20px] bg-white shadow-[0_8px_24px_-12px_rgba(36,37,44,0.08)] dark:bg-[#1A1A1D] dark:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.72)]">
         <button
           type="button"
@@ -627,10 +593,18 @@ export function OpeningPreForm({
             </span>
             <div className="min-w-0 flex-1">
               <h4 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#24252C] dark:text-white">
-                明日下店安排
+                下店安排
               </h4>
-              <p className="mt-0.5 truncate text-[11.5px] text-[#6E6A7C] dark:text-white/50">
-                {planOpen ? '点击编辑或按核对项自动生成' : '已生成明日执行清单，点击展开编辑'}
+              <p
+                className={`mt-0.5 truncate font-mono text-[11.5px] tabular-nums ${
+                  trimmedPlanLen >= 30
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : planError
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : 'text-[#6E6A7C] dark:text-white/50'
+                }`}
+              >
+                {trimmedPlanLen} / 30 字
               </p>
             </div>
           </div>
@@ -656,36 +630,16 @@ export function OpeningPreForm({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden border-t border-black/[0.05] dark:border-white/[0.06]"
             >
-              <div className="space-y-2.5 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlanText(buildDefaultPlan(basicItems, materialItems, noticeItems))}
-                    className="rounded-full bg-[#EDE8FF] px-3 py-1 text-[11.5px] font-semibold text-[#5F33E1] active:scale-95 dark:bg-[#5F33E1]/22 dark:text-[#c4b5fd]"
-                  >
-                    按核对重新生成
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlanText(
-                        buildDefaultPlan(
-                          makeItems(DEFAULT_BASIC_ITEMS, new Set(['b1', 'b3', 'b4', 'b5', 'b6'])),
-                          makeItems(DEFAULT_MATERIAL_ITEMS, new Set(['m1', 'm2', 'm3', 'm4', 'm5'])),
-                          makeItems(DEFAULT_NOTICE_ITEMS, new Set(['n1', 'n2', 'n3']))
-                        )
-                      )
-                    }
-                    className="text-[11.5px] font-medium text-[#6E6A7C] active:opacity-60 dark:text-white/50"
-                  >
-                    恢复模板
-                  </button>
-                </div>
+              <div className="p-4">
                 <textarea
-                  rows={8}
+                  ref={planTextareaRef}
+                  rows={5}
                   value={planText}
+                  placeholder="请填写下店安排（至少 30 字）"
                   onChange={(e) => setPlanText(e.target.value)}
-                  className="w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-3 text-[12.5px] leading-[1.68] text-[#24252C] focus:outline-none dark:bg-[#242428] dark:text-white/90"
+                  className={`w-full resize-none rounded-[14px] bg-[#F5F4FA] px-3.5 py-3 text-[12.5px] leading-[1.68] text-[#24252C] placeholder:text-[#6E6A7C]/70 focus:outline-none dark:bg-[#242428] dark:text-white/90 dark:placeholder:text-white/40 ${
+                    planError && trimmedPlanLen < 30 ? 'ring-1 ring-rose-500/60' : ''
+                  }`}
                 />
               </div>
             </motion.div>

@@ -563,8 +563,8 @@ body.workspace-active {
   position: sticky;
   top: 0;
   z-index: 40;
-  width: 204px;
-  flex: 0 0 204px;
+  width: 222px;
+  flex: 0 0 222px;
   height: 100vh;
   margin: 0;
   padding: 0;
@@ -1053,7 +1053,7 @@ body.workspace-active {
 .shell.is-minimal .side-group.side-group--apps .side-group-title {
   padding: 0 8px 6px;
   margin-bottom: 0;
-  color: rgba(235, 229, 255, 0.68);
+  color: rgba(248, 245, 255, 0.92);
 }
 .shell.is-minimal .side-group.side-group--apps .side-item {
   height: 34px;
@@ -5058,4 +5058,14 @@ body.workspace-active .shell.is-minimal .home-card .home-card {
 [data-theme='dark'] body.workspace-active .shell.is-minimal .home-card .home-card {
   background: var(--neutral-4);
   border-color: var(--line-soft);
+}
+
+/* 内容区纵向撑满，短内容/空态下页脚自然贴底 */
+.shell.is-minimal .content {
+  display: flex;
+  flex-direction: column;
+}
+.shell.is-minimal .content > .foot {
+  margin-top: auto;
+  padding-top: 28px;
 }

@@ -286,15 +286,15 @@ export default function MobileDocumentViewer({
       return (
         <div
           onContextMenu={(e) => e.preventDefault()}
-          className={`relative flex ${heightClass} w-full flex-col overflow-hidden bg-white select-none`}
+          className={`relative flex ${heightClass} w-full flex-col overflow-hidden bg-[var(--surface)] select-none dark:bg-[#141418]`}
         >
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-black/10 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--neutral-2)] px-3 py-1.5 text-[11px] text-[var(--ink-2)] dark:bg-[#1A1A1D]">
             <span className="truncate font-medium">在线文档自适应预览</span>
             {onRequestFullscreen ? (
               <button
                 type="button"
                 onClick={onRequestFullscreen}
-                className="shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-[10.5px] font-semibold text-white active:scale-95"
+                className="shrink-0 rounded-full bg-[var(--primary)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--primary-foreground)] active:scale-95"
               >
                 全屏查看
               </button>
@@ -329,10 +329,10 @@ export default function MobileDocumentViewer({
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className={`relative flex ${heightClass} w-full flex-col overflow-hidden bg-[#eef1f5] select-none`}
+      className={`relative flex ${heightClass} w-full flex-col overflow-hidden bg-[var(--neutral-1)] select-none dark:bg-[#09090B]`}
     >
       {/* 顶部自适应缩放 & 页码工具条 */}
-      <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-black/8 bg-white/95 px-3 py-1.5 text-[11px] text-slate-700 backdrop-blur">
+      <div className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--surface)]/95 px-3 py-1.5 text-[11px] text-[var(--ink-2)] backdrop-blur dark:bg-[#141418]/95">
         <span className="font-semibold tabular-nums">
           {numPages > 0 ? `第 ${currentPage} / ${numPages} 页` : '文档预览'}
         </span>
@@ -341,7 +341,7 @@ export default function MobileDocumentViewer({
             type="button"
             disabled={zoom <= 0.75}
             onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-700 disabled:opacity-35 active:scale-95"
+            className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--neutral-3)] font-bold text-[var(--ink)] disabled:opacity-35 active:scale-95"
             aria-label="缩小"
           >
             −
@@ -349,7 +349,7 @@ export default function MobileDocumentViewer({
           <button
             type="button"
             onClick={() => setZoom(1)}
-            className="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-slate-700 active:scale-95"
+            className="rounded-md bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--ink)] active:scale-95"
             title="点击恢复手机屏幕自适应宽度"
           >
             {zoom === 1 ? '自适应' : `${Math.round(zoom * 100)}%`}
@@ -358,7 +358,7 @@ export default function MobileDocumentViewer({
             type="button"
             disabled={zoom >= 2.5}
             onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-700 disabled:opacity-35 active:scale-95"
+            className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--neutral-3)] font-bold text-[var(--ink)] disabled:opacity-35 active:scale-95"
             aria-label="放大"
           >
             +
@@ -367,7 +367,7 @@ export default function MobileDocumentViewer({
             <button
               type="button"
               onClick={onRequestFullscreen}
-              className="ml-1 rounded-md bg-slate-900 px-2 py-0.5 text-[10.5px] font-semibold text-white active:scale-95"
+              className="ml-1 rounded-md bg-[var(--primary)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--primary-foreground)] active:scale-95"
             >
               全屏
             </button>
@@ -383,8 +383,8 @@ export default function MobileDocumentViewer({
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {loading ? (
-          <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 text-[12px] text-slate-500">
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />
+          <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 text-[12px] text-[var(--ink-3)]">
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--neutral-5)] border-t-[var(--primary)]" />
             <span>正在加载并适配手机屏幕…</span>
           </div>
         ) : errorMsg ? (

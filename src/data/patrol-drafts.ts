@@ -1,4 +1,8 @@
-import type { PatrolCategory, PatrolCheckInRecord } from '@/data/patrol-reports'
+import type {
+  OpeningDayKey,
+  PatrolCategory,
+  PatrolCheckInRecord
+} from '@/data/patrol-reports'
 import type { SelfCheckShift } from '@/data/patrol-config'
 
 export interface OfflineEntryDraft {
@@ -19,7 +23,10 @@ export interface ActivePatrolFormSession {
     region: string
     address: string
     scheduledDate: string
+    scheduleId?: string
   }
+  openingDay?: OpeningDayKey
+  stageScope?: string
   checkIn?: PatrolCheckInRecord
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { HandoverDatePicker } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import {
   BACKDROP_TRANSITION,
@@ -202,26 +203,33 @@ export function PeixunAssessmentModal({
 
               <div className="pxg-field-row">
                 <div className="pxg-field">
-                  <label htmlFor="pxg-assess-start">实际培训开始日期</label>
-                  <input
-                    id="pxg-assess-start"
-                    type="date"
+                  <label>实际培训开始日期</label>
+                  <HandoverDatePicker
+                    format="iso"
+                    size="md"
+                    allowClear={false}
                     value={startDate}
-                    onChange={(e) => {
-                      const next = e.target.value
+                    placeholder="选择开始日期"
+                    onChange={(next) => {
+                      if (!next) return
                       setStartDate(next)
                       if (endDate < next) setEndDate(next)
                     }}
                   />
                 </div>
                 <div className="pxg-field">
-                  <label htmlFor="pxg-assess-end">考核 / 结业日期</label>
-                  <input
-                    id="pxg-assess-end"
-                    type="date"
+                  <label>考核 / 结业日期</label>
+                  <HandoverDatePicker
+                    format="iso"
+                    size="md"
+                    allowClear={false}
                     value={endDate}
-                    min={startDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    minDate={startDate}
+                    placeholder="选择结业日期"
+                    onChange={(next) => {
+                      if (!next) return
+                      setEndDate(next)
+                    }}
                   />
                 </div>
               </div>

@@ -446,9 +446,18 @@ export default function ComplianceIssueFrequencyPanel({
                 <button
                   type="button"
                   onClick={() => setDetailRegionFilter('all')}
-                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)]"
+                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
                 >
-                  显示全部
+                  全部省份
+                </button>
+              ) : null}
+              {isSingleItemMode ? (
+                <button
+                  type="button"
+                  onClick={() => setItemFilter('all')}
+                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
+                >
+                  全部问题
                 </button>
               ) : null}
               <span className="text-[11px] tabular-nums text-[var(--ink-3)]">
@@ -456,39 +465,6 @@ export default function ComplianceIssueFrequencyPanel({
               </span>
             </div>
           </div>
-
-          {!isSingleItemMode && activeItem.topRegions.length > 1 ? (
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <button
-                type="button"
-                onClick={() => setDetailRegionFilter('all')}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums transition ${
-                  detailRegionFilter === 'all'
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                    : 'bg-[var(--neutral-3)]/80 text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                全部 {activeItem.count}
-              </button>
-              {activeItem.topRegions.map((reg) => {
-                const active = detailRegionFilter === reg.name
-                return (
-                  <button
-                    key={reg.name}
-                    type="button"
-                    onClick={() => setDetailRegionFilter(reg.name)}
-                    className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums transition ${
-                      active
-                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                        : 'bg-[var(--neutral-3)]/80 text-[var(--ink-2)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {shortRegionName(reg.name)} {reg.count}
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
 
           <div className="max-h-[150px] space-y-1.5 overflow-y-auto">
             {activeRecords.map((rec, idx) => (

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PatrolDeleteConfirmModal } from '@/components/patrol/PatrolDeleteConfirmModal'
 import { AnimatePresence, motion } from 'motion/react'
+import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
 import { buildSelfCheckChecklistFromConfig } from '@/data/patrol-config'
 import {
@@ -101,7 +102,9 @@ export function ComplianceSelfCheckBoard({
   const PAGE_SIZE = 10
   const [viewingReport, setViewingReport] = useState<PatrolReportRecord | null>(null)
   const [pendingDeleteReport, setPendingDeleteReport] = useState<PatrolReportRecord | null>(null)
-  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null)
+  const setLightboxPhoto = (src: string | null) => {
+    if (src) openGlobalImageLightbox([{ src, alt: '现场照片大图' }], 0)
+  }
 
   const effectiveFilter = filter
   const todayIso = useMemo(() => localTodayIso(), [])
@@ -111,16 +114,15 @@ export function ComplianceSelfCheckBoard({
   }, [effectiveFilter, shiftFilter, dataMode, searchQuery])
 
   useEffect(() => {
-    if (!viewingReport && !lightboxPhoto) return
+    if (!viewingReport) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (lightboxPhoto) setLightboxPhoto(null)
-        else setViewingReport(null)
+        setViewingReport(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [viewingReport, lightboxPhoto])
+  }, [viewingReport])
 
   const selfCheckReports = useMemo(() => {
     const matcher = scopeOverride?.matchesSelfCheck ?? scope.matchesSelfCheck
@@ -806,23 +808,6 @@ export function ComplianceSelfCheckBoard({
           </div>
         ) : null}
       </div>
-
-      {typeof document !== 'undefined' && lightboxPhoto
-        ? createPortal(
-            <div
-              onClick={() => setLightboxPhoto(null)}
-              className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-            >
-              <img
-                src={lightboxPhoto}
-                alt="现场照片大图"
-                onClick={(e) => e.stopPropagation()}
-                className="max-h-[88vh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
-              />
-            </div>,
-            document.body
-          )
-        : null}
 
       {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null}
 

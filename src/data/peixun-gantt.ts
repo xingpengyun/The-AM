@@ -8,8 +8,10 @@
 
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import { pushLeadAssignNotification } from '@/data/notifications'
 import { recordOperationLog } from '@/data/operation-logs'
 import type { StoreRecord } from '@/data/stores'
+import { getSession, listAccounts } from '@/utils/auth'
 
 export type PeixunGanttTone = 'coral' | 'amber' | 'emerald' | 'violet' | 'sky'
 
@@ -554,6 +556,99 @@ export function createGanttScheduleStore(
     }
   }
 
+  const notifyScheduleAssignee = (item: PeixunGanttItem, isUpdate: boolean) => {
+    const isQuyu = config.itemIdPrefix === 'qy'
+    const dept = isQuyu ? 'quyu' : 'peixun'
+    const targetPath = isQuyu ? '/dept/quyu' : '/dept/peixun'
+    const session = getSession()
+    const operatorName = (session?.displayName || '管理员').trim()
+    const operatorUname = session?.username?.trim().toLowerCase() || ''
+
+    const accounts = listAccounts()
+    const lane = cachedLanes.find((l) => l.id === item.trainingStoreId)
+    const recipients = new Map<string, { name: string; username?: string }>()
+
+    const addRecipient = (name?: string, username?: string) => {
+      const cleanName = (name ?? '').trim()
+      const cleanUname = (username ?? '').trim().toLowerCase()
+      if (!cleanName && !cleanUname) return
+      if (operatorUname && cleanUname && cleanUname === operatorUname) return
+      if (operatorName && cleanName && cleanName === operatorName && !cleanUname) return
+      const key = cleanUname || cleanName
+      if (!recipients.has(key)) {
+        recipients.set(key, { name: cleanName || cleanUname, username: cleanUname || undefined })
+      }
+    }
+
+    if (isQuyu) {
+      let matchedUname = lane?.supervisorUsername?.trim() || ''
+      let matchedName = lane?.name?.trim() || ''
+      if (!matchedUname) {
+        const rawId = item.trainingStoreId
+        const stripped = rawId.replace(/^sup-(?:admin-|mgr-)?/, '').trim().toLowerCase()
+        const byId = accounts.find((a) => a.username.toLowerCase() === stripped)
+        if (byId) {
+          matchedUname = byId.username
+          matchedName = byId.displayName
+        } else if (matchedName) {
+          const byName = accounts.find((a) => a.displayName.trim() === matchedName)
+          if (byName) {
+            matchedUname = byName.username
+            matchedName = byName.displayName
+          }
+        }
+      }
+      if (matchedUname || matchedName) {
+        addRecipient(matchedName, matchedUname)
+      }
+      if (recipients.size === 0 && item.assignees?.length) {
+        for (const rawName of item.assignees) {
+          const hit = accounts.find((a) => a.displayName.trim() === rawName.trim())
+          if (hit) addRecipient(hit.displayName, hit.username)
+        }
+      }
+    } else {
+      if (lane?.supervisorUsername) {
+        const hit = accounts.find(
+          (a) => a.username.toLowerCase() === lane.supervisorUsername?.trim().toLowerCase()
+        )
+        addRecipient(hit?.displayName ?? lane.name, lane.supervisorUsername)
+      }
+      for (const rawName of item.assignees ?? []) {
+        const hit = accounts.find((a) => a.displayName.trim() === rawName.trim())
+        if (hit) addRecipient(hit.displayName, hit.username)
+      }
+    }
+
+    if (recipients.size === 0) return
+
+    const dateText =
+      item.startDate === item.endDate ? item.startDate : `${item.startDate} ~ ${item.endDate}`
+    const taskLabel = !isQuyu
+      ? `门店培训${lane?.name ? `（${lane.name}）` : ''}`
+      : item.taskKind === 'special'
+        ? '专项巡检'
+        : item.taskKind === 'inspection'
+          ? '例行巡检'
+          : item.taskKind === 'teaching'
+            ? '门店带教'
+            : '开店督导'
+
+    recipients.forEach((rec) => {
+      pushLeadAssignNotification({
+        recipientName: rec.name,
+        recipientUsername: rec.username,
+        kind: 'schedule_assigned',
+        targetPath,
+        caseId: `sched:${item.id}`,
+        customerTitle: item.storeName || item.title,
+        note: `${isUpdate ? '排班已调整：' : '已为您安排'}${taskLabel}（${dateText}）`,
+        assignedBy: operatorName,
+        dept
+      })
+    })
+  }
+
   const addItem: GanttScheduleStore['addItem'] = (input) => {
     const startDate = input.startDate || formatDateISO(new Date())
     const endDate =
@@ -568,17 +663,20 @@ export function createGanttScheduleStore(
       id: `${config.itemIdPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     }
     persistItems([...cachedItems, item])
+    notifyScheduleAssignee(item, false)
     return item
   }
 
   const updateItem: GanttScheduleStore['updateItem'] = (id, patch) => {
+    const prev = cachedItems.find((it) => it.id === id)
+    let updatedItem: PeixunGanttItem | null = null
     persistItems(
       cachedItems.map((it) => {
         if (it.id !== id) return it
         const nextStart = patch.startDate ?? it.startDate
         const rawEnd = patch.endDate ?? it.endDate
         const nextEnd = rawEnd >= nextStart ? rawEnd : nextStart
-        return {
+        updatedItem = {
           ...it,
           ...patch,
           trainingStoreId:
@@ -591,8 +689,19 @@ export function createGanttScheduleStore(
           startDate: nextStart,
           endDate: nextEnd
         }
+        return updatedItem
       })
     )
+    if (prev && updatedItem) {
+      const next = updatedItem as PeixunGanttItem
+      const changed =
+        next.trainingStoreId !== prev.trainingStoreId ||
+        next.startDate !== prev.startDate ||
+        next.endDate !== prev.endDate
+      if (changed) {
+        notifyScheduleAssignee(next, next.trainingStoreId === prev.trainingStoreId)
+      }
+    }
   }
 
   const deleteItem: GanttScheduleStore['deleteItem'] = (id) => {
@@ -690,6 +799,13 @@ export function createGanttScheduleStore(
         persistItems(
           cachedItems.map((it) => (it.id === existing.id ? updated : it))
         )
+        const changed =
+          updated.trainingStoreId !== existing.trainingStoreId ||
+          updated.startDate !== existing.startDate ||
+          updated.endDate !== existing.endDate
+        if (changed) {
+          notifyScheduleAssignee(updated, updated.trainingStoreId === existing.trainingStoreId)
+        }
         const lane = cachedLanes.find((l) => l.id === trainingStoreId)
         const who = updated.assignees?.[0] || lane?.managerName || lane?.name || ''
         recordOperationLog({
