@@ -58,7 +58,7 @@ export default function TaskFormView() {
               {task.code}
             </span>
             <span className="rounded-full bg-[var(--min-pod)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-ink-2)]">
-              {stage.no} {stage.name}
+              {stage.name}
             </span>
             {!allowed ? <span className="min-locked-pill">无权限 · 已置灰锁定</span> : null}
           </div>

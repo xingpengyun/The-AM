@@ -48,7 +48,7 @@ function titleFor(pathname: string): string {
   const stage = stageOfParam(pathname.match(/^\/dept\/[^/]+\/stage\/([^/]+)/)?.[1])
   const parts = ['云阿蛮']
   if (dept) parts.push(dept.name)
-  if (stage) parts.push(`${stage.no} ${stage.name}`)
+  if (stage) parts.push(stage.name)
   return parts.join(' · ')
 }
 

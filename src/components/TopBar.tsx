@@ -107,14 +107,14 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
         const foundTask = taskOf(dept.key, stage.key, taskCode)
         return [
           { label: dept.name, to: `/dept/${dept.key}` },
-          { label: `${stage.no} ${stage.name}`, to: `/dept/${dept.key}/stage/${stage.key}` },
+          { label: stage.name, to: `/dept/${dept.key}/stage/${stage.key}` },
           { label: foundTask ? `${foundTask.code} ${foundTask.name}` : taskCode }
         ]
       }
       if (stage) {
         return [
           { label: dept.name, to: `/dept/${dept.key}` },
-          { label: `${stage.no} ${stage.name}` }
+          { label: stage.name }
         ]
       }
       return [{ label: dept.name }]

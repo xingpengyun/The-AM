@@ -30,7 +30,10 @@ import { PeixunGanttBoard } from '@/components/PeixunGanttBoard'
 import { PeixunStoreSidebar } from '@/components/PeixunStoreSidebar'
 import { QuyuRoleBar } from '@/components/QuyuRoleBar'
 import DeptSnowDrift from '@/components/DeptSnowDrift'
-import { YunnanOnlineFilingPanel } from '@/components/YunnanOnlineFilingPanel'
+import {
+  YunnanOnlineCompletedFilings,
+  YunnanOnlineFilingPanel
+} from '@/components/YunnanOnlineFilingPanel'
 
 const DeptCustomerCalendar = lazy(() => import('@/components/DeptCustomerCalendar'))
 const ComplianceDailyScoreBoard = lazy(() => import('@/components/ComplianceDailyScoreBoard'))
@@ -1742,8 +1745,34 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                   <Ico name={formExpanded ? 'chevron-right' : 'chevron-left'} size={14} />
                 </button>
                 <section ref={formScrollRef} className="dept-stage-fill" onScroll={syncFormScroll}>
-                  {dept?.key === 'yunnan-online' ? <YunnanOnlineFilingPanel /> : null}
-                  {dept?.key === 'kefu' && focusedStageKey === 's5' ? (
+                  {dept?.key === 'yunnan-online' &&
+                  selectedTask?.id === 'yunnan-online:s5:D7-N3' ? (
+                    <YunnanOnlineFilingPanel
+                      headerRight={
+                        formHasOverflow ? (
+                          <figure className="min-scroll-ring" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 100 100" className="min-scroll-ring-svg">
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-bg"
+                              />
+                              <motion.circle
+                                cx="50"
+                                cy="50"
+                                r="34"
+                                pathLength={1}
+                                className="min-scroll-ring-indicator"
+                                style={{ pathLength: formScrollYProgress }}
+                              />
+                            </svg>
+                          </figure>
+                        ) : null
+                      }
+                    />
+                  ) : dept?.key === 'kefu' && focusedStageKey === 's5' ? (
                     <KefuStoreTaskBoard
                       activeStageName={kefuShowAllStages ? undefined : selectedTask?.name}
                       headerRight={
@@ -1859,7 +1888,7 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                 </section>
               </aside>
 
-              {/* 右栏：合规巡店阶段展示「超期未整改门店」（仅全部/线下视图），其余部门展示已记录客户信息 */}
+              {/* 右栏：合规巡店阶段展示「超期未整改门店」（仅全部/线下视图），美团建档独立闭环不展示通用记录，其余部门展示已记录客户信息 */}
               {isComplianceS8Board ? (
                 compliancePatrolCategory !== 'online' &&
                 compliancePatrolCategory !== 'opening' ? (
@@ -1868,6 +1897,9 @@ export default function DeptOverview({ global = false }: DeptOverviewProps) {
                     focusStoreTarget={focusedPatrolStore}
                   />
                 ) : null
+              ) : dept?.key === 'yunnan-online' &&
+                selectedTask?.id === 'yunnan-online:s5:D7-N3' ? (
+                <YunnanOnlineCompletedFilings />
               ) : selectedTask && dept ? (
                 <DeptPipelineRecords
                   tasks={pipelineTasks}

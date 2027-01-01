@@ -43,12 +43,11 @@ export default function StageAxis({ inline = false }: { inline?: boolean }) {
             className={`stage-chip${isCurrent ? ' on' : ''}${related ? '' : ' dim'}`}
             title={
               related
-                ? `${s.no} ${s.name} · ${s.hint}（${count} 项任务）`
-                : `${s.no} ${s.name} · 该部门暂无相关任务`
+                ? `${s.name} · ${s.hint}（${count} 项任务）`
+                : `${s.name} · 该部门暂无相关任务`
             }
             onClick={() => goStage(s)}
           >
-            <b>{s.no}</b>
             <span>{s.name}</span>
             {count > 0 ? <em className="stage-chip-count">{count}</em> : null}
           </button>

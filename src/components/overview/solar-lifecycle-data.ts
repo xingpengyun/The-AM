@@ -123,7 +123,7 @@ export const SOLAR_NODE_DEFS: SolarNodeDef[] = [
   { id: 'kf-filing', branch: 'kefu', title: '建档资料', short: '建档资料', deptLabel: '客服中心', deptPath: '/dept/kefu' },
   { id: 'kf-ship', branch: 'kefu', title: '发货物料', short: '发货物料', deptLabel: '客服中心', deptPath: '/dept/kefu' },
 
-  { id: 'px-uni', branch: 'peixun', title: '工服培训易', short: '工服培训易', deptLabel: '培训部', deptPath: '/dept/peixun' },
+  { id: 'px-uni', branch: 'peixun', title: '训前准备', short: '训前准备', deptLabel: '培训部', deptPath: '/dept/peixun' },
   { id: 'px-sched', branch: 'peixun', title: '排期培训', short: '排期培训', deptLabel: '培训部', deptPath: '/dept/peixun' },
   { id: 'px-exam', branch: 'peixun', title: '考核补训', short: '考核通关', deptLabel: '培训部', deptPath: '/dept/peixun' },
 
@@ -379,6 +379,7 @@ export function buildSolarLifecycleModel(input: BuildSolarInput): SolarLifecycle
     const baseDays = parseDaysSince(store.signDate || store.openedAt)
     const filing = input.filings[store.id]
     const filingSubmitted = filing?.status === 'submitted'
+    const filingCompleted = filing?.status === 'completed'
     const kefuTasks = input.kefuTasksMap[store.id] ?? []
 
     const storeTrainings = input.trainingItems.filter((it) =>
@@ -609,12 +610,24 @@ export function buildSolarLifecycleModel(input: BuildSolarInput): SolarLifecycle
     if (isOperating) {
       markDone('yn-meituan')
       markDone('yn-ads')
-    } else if (filingSubmitted || yunnanActiveCase) {
+    } else if (filingCompleted || yunnanActiveCase) {
       markDone('yn-meituan')
       pushEntryToNode('yn-ads', entry, {
         nodeId: 'yn-ads',
-        note: '建档已就绪，推进开业线上投流',
+        note: '美团已建档，推进开业线上投流',
         owner: yunnanActiveCase ? assigneeOfCase(yunnanActiveCase) || '云南线上' : '云南线上',
+        stayDays: filing?.completedAt
+          ? parseDaysSince(filing.completedAt)
+          : filing?.submittedAt
+            ? parseDaysSince(filing.submittedAt)
+            : baseDays,
+        overdue: false
+      })
+    } else if (filingSubmitted) {
+      pushEntryToNode('yn-meituan', entry, {
+        nodeId: 'yn-meituan',
+        note: '客服已提交资料，待确认建档',
+        owner: '云南线上',
         stayDays: filing?.submittedAt ? parseDaysSince(filing.submittedAt) : baseDays,
         overdue: false
       })

@@ -1393,6 +1393,18 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                         <span className="truncate text-[13.5px] font-bold tracking-[0.04em] text-[var(--min-ink)]">
                           {store.name}
                         </span>
+                        {filings[store.id]?.status === 'completed' ? (
+                          <span
+                            title={
+                              filings[store.id]?.meituanStoreId
+                                ? `美团门店 ID：${filings[store.id]?.meituanStoreId}`
+                                : undefined
+                            }
+                            className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300"
+                          >
+                            已建档
+                          </span>
+                        ) : null}
                         {storeNotes[store.id]?.trim() ? (
                           <span
                             title={storeNotes[store.id]}
@@ -1508,7 +1520,13 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                             task.stageName === '建档资料' || task.id.endsWith(':profile')
                           const isShippingStep =
                             task.stageName === '发货阶段' || taskRuleKey(task) === 'shipping'
-                          const hasFilingDraft = isFilingStep && filings[store.id]?.status === 'draft'
+                          const filingRec = isFilingStep ? filings[store.id] : undefined
+                          const hasFilingDraft =
+                            isFilingStep && filingRec?.status === 'draft' && !filingRec.returnReason
+                          const hasFilingReturned =
+                            isFilingStep && filingRec?.status === 'draft' && Boolean(filingRec.returnReason)
+                          const hasFilingSubmitted = isFilingStep && filingRec?.status === 'submitted'
+                          const hasFilingCompleted = isFilingStep && filingRec?.status === 'completed'
                           const isCompleting = completingInfo?.taskId === task.id
                           const taskIcon = ruleOfTask(task, rules)?.icon ?? 'profile'
                           const branches = branchesOfTask(task, rules)
@@ -1633,6 +1651,21 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                       {hasFilingDraft ? (
                                         <span className="rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
                                           已暂存
+                                        </span>
+                                      ) : hasFilingReturned ? (
+                                        <span
+                                          title={filingRec?.returnReason}
+                                          className="rounded-md bg-rose-500/12 px-1.5 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-300"
+                                        >
+                                          已退回补充
+                                        </span>
+                                      ) : hasFilingSubmitted ? (
+                                        <span className="rounded-md bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--min-blue-ink)]">
+                                          待线上建档
+                                        </span>
+                                      ) : hasFilingCompleted ? (
+                                        <span className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                          美团已建档
                                         </span>
                                       ) : null}
                                       <span className="text-[10.5px] tabular-nums text-[var(--min-ink-3)]">
@@ -1875,6 +1908,9 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                     {completedTasks.map((task) => {
                                       const nextStyle =
                                         STAGE_STYLE[task.nextStage] ?? STAGE_STYLE['设计阶段']
+                                      const isFilingDone =
+                                        task.stageName === '建档资料' || task.id.endsWith(':profile')
+                                      const filingRec = isFilingDone ? filings[store.id] : undefined
                                       return (
                                         <div
                                           key={task.id}
@@ -1894,6 +1930,22 @@ export function KefuStoreTaskBoard({ activeStageName, headerRight }: KefuStoreTa
                                             <span className="truncate text-[12px] text-[var(--min-ink-2)] line-through">
                                               {task.title}
                                             </span>
+                                            {filingRec?.status === 'completed' ? (
+                                              <span className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                                美团已建档
+                                              </span>
+                                            ) : filingRec?.status === 'submitted' ? (
+                                              <span className="rounded-md bg-[var(--min-blue-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--min-blue-ink)]">
+                                                待线上建档
+                                              </span>
+                                            ) : filingRec?.returnReason ? (
+                                              <span
+                                                title={filingRec.returnReason}
+                                                className="rounded-md bg-rose-500/12 px-1.5 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-300"
+                                              >
+                                                已退回补充
+                                              </span>
+                                            ) : null}
                                           </div>
                                           <button
                                             type="button"

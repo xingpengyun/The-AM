@@ -1701,7 +1701,7 @@ export function DeptPipelineRecords({
                             const text = [dr.b, dr.c].filter(Boolean).join(' · ')
                             return (
                               <div className="dept-rec-step">
-                                <span className="dept-rec-step-code">S5</span>
+                                <span className="dept-rec-step-code">图纸</span>
                                 <span className="dept-rec-step-vals">{text}</span>
                               </div>
                             )

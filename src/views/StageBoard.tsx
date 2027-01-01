@@ -228,11 +228,6 @@ export default function StageBoard() {
       <header className="min-frosted-card p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            {stage ? (
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[var(--min-black)] font-mono text-[14px] font-bold text-[var(--min-black-ink)] shadow-sm">
-                {stage.no}
-              </span>
-            ) : null}
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--min-ink)]">
@@ -253,8 +248,8 @@ export default function StageBoard() {
               <button
                 type="button"
                 className="min-circle-btn"
-                aria-label={`上一阶段：${prevStage.no} ${prevStage.name}`}
-                title={`上一阶段：${prevStage.no} ${prevStage.name}`}
+                aria-label={`上一阶段：${prevStage.name}`}
+                title={`上一阶段：${prevStage.name}`}
                 onClick={() => navigate(`/dept/${dept.key}/stage/${prevStage.key}`)}
               >
                 ‹
@@ -264,8 +259,8 @@ export default function StageBoard() {
               <button
                 type="button"
                 className="min-circle-btn"
-                aria-label={`下一阶段：${nextStage.no} ${nextStage.name}`}
-                title={`下一阶段：${nextStage.no} ${nextStage.name}`}
+                aria-label={`下一阶段：${nextStage.name}`}
+                title={`下一阶段：${nextStage.name}`}
                 onClick={() => navigate(`/dept/${dept.key}/stage/${nextStage.key}`)}
               >
                 ›
@@ -302,7 +297,7 @@ export default function StageBoard() {
             <Ico name="inbox" size={20} />
           </div>
           <h2 className="mt-3 text-[16px] font-bold text-[var(--min-ink)]">
-            {stage ? `${stage.no} ${stage.name}` : '阶段看板'} · 暂无标准任务
+            {stage ? stage.name : '阶段看板'} · 暂无标准任务
           </h2>
           <p className="mx-auto mt-1.5 max-w-[440px] text-[12.5px] text-[var(--min-ink-2)]">
             {dept.name} 在当前阶段未配置标准任务，可在上方悬浮胶囊轴切换至其他有效阶段。

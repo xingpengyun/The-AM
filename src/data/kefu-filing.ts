@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { CLOUD_STATE_HYDRATED_EVENT } from '@/api/cloud-sync'
+import { pushLeadAssignNotification } from '@/data/notifications'
 
 export interface FilingFileItem {
   name: string
@@ -8,12 +9,21 @@ export interface FilingFileItem {
   dataUrl: string
 }
 
+export type StoreFilingStatus = 'draft' | 'submitted' | 'completed'
+
 export interface StoreFilingRecord {
   storeId: string
-  status: 'draft' | 'submitted'
+  status: StoreFilingStatus
   updatedAt: string
   submittedAt?: string
   submittedBy?: string
+  completedAt?: string
+  completedBy?: string
+  meituanStoreId?: string
+  onlineNote?: string
+  returnedAt?: string
+  returnedBy?: string
+  returnReason?: string
   /* 一、基础信息 */
   storeName: string
   address: string
@@ -111,7 +121,92 @@ export function submitStoreFilingToOnline(
     status: 'submitted',
     updatedAt: now,
     submittedAt: now,
-    submittedBy
+    submittedBy,
+    returnReason: undefined,
+    returnedAt: undefined,
+    returnedBy: undefined
   }
   return commit({ ...memoryMap, [record.storeId]: nextRecord })
+}
+
+export function completeStoreFiling(
+  storeId: string,
+  payload?: {
+    meituanStoreId?: string
+    onlineNote?: string
+    completedBy?: string
+  }
+): StoreFilingRecord | null {
+  const existing = memoryMap[storeId]
+  if (!existing) return null
+  const now = new Date().toISOString()
+  const completedBy = payload?.completedBy?.trim() || '云南线上运营部'
+  const meituanStoreId = payload?.meituanStoreId?.trim() || undefined
+  const onlineNote = payload?.onlineNote?.trim() || undefined
+  const nextRecord: StoreFilingRecord = {
+    ...existing,
+    status: 'completed',
+    updatedAt: now,
+    completedAt: now,
+    completedBy,
+    meituanStoreId,
+    onlineNote,
+    returnReason: undefined,
+    returnedAt: undefined,
+    returnedBy: undefined
+  }
+  if (!commit({ ...memoryMap, [storeId]: nextRecord })) return null
+
+  const noteParts = ['美团建档已完成']
+  if (meituanStoreId) noteParts.push(`门店ID：${meituanStoreId}`)
+  if (onlineNote) noteParts.push(onlineNote)
+
+  pushLeadAssignNotification({
+    recipientName: '客服部',
+    targetRole: 'kefu_team',
+    kind: 'kefu_handoff',
+    dept: 'kefu',
+    targetPath: '/dept/kefu?stage=s5',
+    caseId: `filing-done-${storeId}`,
+    customerTitle: existing.storeName,
+    assignedBy: completedBy,
+    note: noteParts.join(' · ')
+  })
+
+  return nextRecord
+}
+
+export function returnStoreFilingToKefu(
+  storeId: string,
+  reason: string,
+  returnedBy?: string
+): StoreFilingRecord | null {
+  const existing = memoryMap[storeId]
+  if (!existing) return null
+  const now = new Date().toISOString()
+  const operator = returnedBy?.trim() || '云南线上运营部'
+  const cleanReason = reason.trim()
+  const nextRecord: StoreFilingRecord = {
+    ...existing,
+    status: 'draft',
+    updatedAt: now,
+    returnedAt: now,
+    returnedBy: operator,
+    returnReason: cleanReason || '资料需补充'
+  }
+  if (!commit({ ...memoryMap, [storeId]: nextRecord })) return null
+
+  pushLeadAssignNotification({
+    recipientName: '客服部',
+    targetRole: 'kefu_team',
+    kind: 'kefu_handoff',
+    dept: 'kefu',
+    targetPath: '/dept/kefu?stage=s5',
+    caseId: `filing-return-${storeId}`,
+    customerTitle: existing.storeName,
+    assignedBy: operator,
+    note: `美团建档资料退回补充：${cleanReason || '请核对资料后重新提交'}`
+  })
+
+  return nextRecord
 }

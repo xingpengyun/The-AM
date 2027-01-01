@@ -391,7 +391,7 @@ export default function LoginView() {
               <span className="auth-point-ico">
                 <Ico name="users" size={14} />
               </span>
-              主责 / 协办分层，S1–S11 全链路协同
+              主责 / 协办分层，全周期链路协同
             </li>
             <li>
               <span className="auth-point-ico">
