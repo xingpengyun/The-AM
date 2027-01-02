@@ -53,7 +53,9 @@ export function useMobilePatrolAlertCount(): number {
       const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
       if (!matched) continue
       const failedCount = (rep.checklist ?? []).filter(
-        (item) => !item.passed && !item.notApplicable
+        (item) =>
+          !item.notApplicable &&
+          (!item.passed || (item.selectedScore !== undefined && item.selectedScore < 0))
       ).length
       const hasAlert = isSelf
         ? isSelfCheckHasIssue(rep)
@@ -70,7 +72,11 @@ export function useMobilePatrolAlertCount(): number {
       const autoClosed = isSelf
         ? Boolean(rep.supervisorConfirmedAt)
         : eff === 'approved' || eff === 'audit_dismissed'
-      if (!autoClosed && !patrolMailState.processedAt[pid]) {
+      /* 线下/线上巡检只要门店尚未整改闭环，必须持续保留在未处理中 */
+      const isProcessed = isSelf
+        ? autoClosed || Boolean(patrolMailState.processedAt[pid])
+        : autoClosed
+      if (!isProcessed) {
         pending += 1
       }
     }
@@ -268,7 +274,9 @@ export default function MobileMailCenterSheet({
         const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
         if (!matched) continue
         const failedCount = (rep.checklist ?? []).filter(
-          (item) => !item.passed && !item.notApplicable
+          (item) =>
+            !item.notApplicable &&
+            (!item.passed || (item.selectedScore !== undefined && item.selectedScore < 0))
         ).length
         const hasAlert = isSelf
           ? isSelfCheckHasIssue(rep)
@@ -288,21 +296,23 @@ export default function MobileMailCenterSheet({
         if (isSelf) selfCheckAlertAdded += 1
         else patrolAlertAdded += 1
         const tabParam = isSelf ? 'selfcheck' : 'patrol'
+        const targetUrl = `/m-admin/list?tab=${tabParam}&q=${encodeURIComponent(rep.storeName)}&reportId=${encodeURIComponent(rep.id)}`
         list.push({
           id: pid,
           source: 'patrol',
           title: isSelf
             ? `${rep.storeName} · ${shiftLabel}异常`
-            : `${rep.storeName} · 巡检不合规预警`,
+            : `${rep.storeName} · 巡检待整改`,
           summary:
             rep.issues?.trim() ||
             `发现 ${Math.max(failedCount, 1)} 项${isSelf ? '自检异常' : '不合规扣分'}${!isSelf && typeof rep.score === 'number' ? `（${rep.score} 分）` : ''}`,
           sender: isSelf ? `门店自检 · ${rep.inspectorName || rep.storeName}` : `督导 · ${rep.inspectorName}`,
           timeIso,
           timeLabel: formatShortTime(timeIso),
-          processed: Boolean(patrolMailState.processedAt[pid]) || autoClosed,
-          tag: isSelf ? '自检异常' : '巡检异常',
-          targetUrl: `/m-admin/list?tab=${tabParam}&q=${encodeURIComponent(rep.storeName)}`
+          /* 线下/线上巡检只要门店未整改通过/核销，绝不因点开查看而提前归入「已处理」 */
+          processed: isSelf ? Boolean(patrolMailState.processedAt[pid]) || autoClosed : autoClosed,
+          tag: isSelf ? '自检异常' : '待整改',
+          targetUrl
         })
       }
     }
@@ -330,9 +340,10 @@ export default function MobileMailCenterSheet({
         markNotificationRead(item.id)
       } else if (item.source === 'location' && item.locationReview) {
         markCaseNotificationsRead(item.locationReview.id)
-      } else if (item.source === 'patrol') {
+      } else if (item.source === 'patrol' && item.id.startsWith('selfcheck-alert-')) {
         markPatrolMailsProcessed([item.id])
       }
+      /* 巡检待整改预警（patrol-alert-*）在门店未整改闭环前不标记为已处理 */
     }
 
     onOpenChange(false)
@@ -345,16 +356,18 @@ export default function MobileMailCenterSheet({
       return
     }
 
-    /* 移动端内打开巡检整改/专项类通知时优先停留在移动壳，避免跳出 PC 布局 */
+    /* 移动端邮件统一留在移动原生「待办」页，并携带 reportId 自动弹出整改详情抽屉 */
     let destUrl = item.targetUrl
     if (destUrl.startsWith('/dept/quyu?stage=patrol_reports') || destUrl.startsWith('/dept/compliance')) {
       const storeMatch = destUrl.match(/[?&]store=([^&]+)/)
-      const storeQuery = storeMatch ? decodeURIComponent(storeMatch[1]) : ''
-      destUrl = storeQuery
-        ? `/m-admin/list?tab=patrol&q=${encodeURIComponent(storeQuery)}`
-        : '/m-admin/list?tab=patrol'
+      const reportMatch = destUrl.match(/[?&]reportId=([^&]+)/)
+      const qs = new URLSearchParams({ tab: 'patrol' })
+      if (storeMatch?.[1]) qs.set('q', decodeURIComponent(storeMatch[1]))
+      if (reportMatch?.[1]) qs.set('reportId', decodeURIComponent(reportMatch[1]))
+      destUrl = `/m-admin/list?${qs.toString()}`
     }
-    navigate(destUrl)
+    const sep = destUrl.includes('?') ? '&' : '?'
+    navigate(`${destUrl}${sep}_focus=${Date.now()}`)
   }
 
   function handleDeleteProcessedItem(item: MobileMailRow): void {

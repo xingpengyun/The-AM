@@ -10,7 +10,12 @@ export type NotificationKind =
   | 'kefu_handoff'
   | 'store_assigned'
   | 'schedule_assigned'
-export type NotificationTargetRole = 'zhaoshang_leader' | 'kefu_team'
+  | 'health_cert_review'
+  | 'staff_inventory_resign'
+export type NotificationTargetRole =
+  | 'zhaoshang_leader'
+  | 'kefu_team'
+  | 'staff_compliance_reviewers'
 
 export interface AppNotification {
   id: string
@@ -138,6 +143,15 @@ export function notificationMatchesSession(
   }
   if (item.targetRole === 'kefu_team') {
     return session.role === 'admin' || session.department === 'kefu'
+  }
+  if (item.targetRole === 'staff_compliance_reviewers') {
+    if (session.role === 'admin') return true
+    const depts = session.departments?.length
+      ? session.departments
+      : session.department
+        ? [session.department]
+        : []
+    return depts.some((d) => d === 'quyu' || d === 'kefu' || d === 'peixun')
   }
   /* 选址评估对话同步给区域运营部/招商中心部门主管可见（排除自己发出的通知） */
   const isLocationDialog =

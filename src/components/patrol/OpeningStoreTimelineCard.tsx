@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
+import { SupervisorRatingBadge } from '@/components/patrol/SupervisorRatingModal'
 import type {
   OpeningDayKey,
   PatrolCheckInType,
@@ -230,9 +231,18 @@ export function OpeningStoreTimelineCard({
             {/* 弹窗头部 */}
             <header className="flex shrink-0 items-start justify-between gap-3 px-6 pt-5 pb-3.5">
               <div className="min-w-0">
-                <h3 className="truncate text-[16px] font-bold tracking-[-0.02em] text-[var(--ink)]">
-                  {group.storeName}
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="truncate text-[16px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                    {group.storeName}
+                  </h3>
+                  <SupervisorRatingBadge
+                    rating={group.stages.wrap?.supervisorRating}
+                    comment={group.stages.wrap?.supervisorRatingComment}
+                    ratedBy={group.stages.wrap?.supervisorRatedBy}
+                    ratedAt={group.stages.wrap?.supervisorRatedAt}
+                    inspectorName={group.inspectorName}
+                  />
+                </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
                   <span>{activeReport.inspectorName}</span>
                   <span>·</span>
@@ -503,10 +513,18 @@ export function OpeningStoreTimelineCard({
           {/* 左侧：干净紧凑的门店信息 */}
           <div className="flex min-w-0 items-start justify-between gap-3 @[880px]:max-w-[260px] @[880px]:shrink-0">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="truncate text-[14px] font-bold text-[var(--ink)]">
                   {group.storeName}
                 </h3>
+                <SupervisorRatingBadge
+                  rating={group.stages.wrap?.supervisorRating}
+                  comment={group.stages.wrap?.supervisorRatingComment}
+                  ratedBy={group.stages.wrap?.supervisorRatedBy}
+                  ratedAt={group.stages.wrap?.supervisorRatedAt}
+                  inspectorName={group.inspectorName}
+                  compact
+                />
                 <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-3)]">
                   {group.patrolDate}
                 </span>

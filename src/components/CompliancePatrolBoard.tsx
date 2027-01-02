@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Ico from '@/components/Ico'
 import { PatrolDeleteConfirmModal } from '@/components/patrol/PatrolDeleteConfirmModal'
 import { PatrolReportDetailDrawer } from '@/components/patrol/PatrolReportDetailDrawer'
+import { SupervisorRatingBadge } from '@/components/patrol/SupervisorRatingModal'
 import {
   OpeningStoreTimelineCard,
   type OpeningStoreGroup
@@ -63,7 +64,7 @@ function isPatrolReportClosed(
     return eff === 'approved' || eff === 'audit_dismissed'
   }
   const failedCount = (rep.checklist ?? []).filter(
-    (c) => !c.passed && !c.notApplicable
+    (c) => !c.notApplicable && (!c.passed || (c.selectedScore !== undefined && c.selectedScore < 0))
   ).length
   return failedCount === 0 && !rep.issues?.trim()
 }
@@ -713,19 +714,49 @@ export function CompliancePatrolBoard({
   }, [focusStoreTarget])
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-3.5 sm:space-y-4">
       {/* 头部标题 + 当前数据权限范围 + 搜索栏 */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="text-[16px] font-bold tracking-tight text-[var(--ink)]">{boardTitle}</h2>
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
-            {scope.label}
-          </span>
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-[16px] font-bold tracking-tight text-[var(--ink)]">{boardTitle}</h2>
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-blue-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--min-blue-ink)]">
+              {scope.label}
+            </span>
+          </div>
+          {/* 移动端把“当前/全部”放在标题同行右侧，释放下方搜索行 */}
+          <div className="inline-flex shrink-0 items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold sm:hidden">
+            {(
+              [
+                { key: 'active', label: '当前' },
+                {
+                  key: 'all',
+                  label:
+                    scopedAllDisplayEntries.length > scopedDisplayEntries.length
+                      ? `全部 ${scopedAllDisplayEntries.length}`
+                      : '全部'
+                }
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setDataMode(opt.key)}
+                className={`whitespace-nowrap rounded-full px-2.5 py-1 tabular-nums transition ${
+                  dataMode === opt.key
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {/* 当前 / 全部数据切换（已完结巡检次日自动归入全部数据） */}
-          <div className="inline-flex shrink-0 items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold">
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
+          {/* 桌面端：当前 / 全部数据切换 */}
+          <div className="hidden shrink-0 items-center rounded-full bg-[var(--neutral-3)] p-0.5 text-[11.5px] font-semibold sm:inline-flex">
             {(
               [
                 { key: 'active', label: '当前' },
@@ -755,54 +786,59 @@ export function CompliancePatrolBoard({
 
           <div className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--ink-3)]">
-              <Ico name="search" size={13} />
+              <Ico name="search" size={14} />
             </span>
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索门店 / 督导 / 问题…"
-              className="h-9 w-full rounded-xl bg-[var(--neutral-3)] pr-3 pl-8 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:h-8 sm:text-[12px]"
+              className="h-10 w-full rounded-xl bg-[var(--neutral-2)] pr-3 pl-9 text-[16px] text-[var(--ink)] placeholder:text-[13.5px] placeholder:text-[var(--ink-3)] shadow-[var(--shadow-sm)] focus:outline-none sm:h-8 sm:bg-[var(--neutral-3)] sm:pl-8 sm:text-[12px] sm:shadow-none sm:placeholder:text-[12px]"
             />
           </div>
           {headerRight}
         </div>
       </div>
 
-      {/* 合一 5 格 KPI 切换卡片（点击即切换视图，消除重复计数栏） */}
+      {/* 合一 5 格 KPI 切换卡片：移动端上 2 下 3 满宽均衡布局，消除 2+2+1 空洞；桌面端 5 列 */}
       <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+        <div className="grid grid-cols-6 gap-2 sm:grid-cols-5 sm:gap-2.5">
           {(
             [
               {
                 key: 'reports',
                 label: '巡店报告',
                 count: openDisplayEntries.length,
-                numClass: 'text-[var(--ink)]'
+                numClass: 'text-[var(--ink)]',
+                mobileSpan: 'col-span-3'
               },
               {
                 key: 'closed',
                 label: '已闭环',
                 count: closedEntries.length,
-                numClass: 'text-[var(--min-mint-ink)]'
+                numClass: 'text-[var(--min-mint-ink)]',
+                mobileSpan: 'col-span-3'
               },
               {
                 key: 'issues',
-                label: '待整改问题点',
+                label: '待整改',
                 count: openIssueCount,
-                numClass: openIssueCount > 0 ? 'text-[var(--min-coral-ink)]' : 'text-[var(--ink)]'
+                numClass: openIssueCount > 0 ? 'text-[var(--min-coral-ink)]' : 'text-[var(--ink)]',
+                mobileSpan: 'col-span-2'
               },
               {
                 key: 'stores',
-                label: '参与门店',
+                label: '门店数',
                 count: storeSummaries.length,
-                numClass: 'text-[var(--primary)]'
+                numClass: 'text-[var(--primary)]',
+                mobileSpan: 'col-span-2'
               },
               {
                 key: 'supervisors',
-                label: '参与督导',
+                label: '督导数',
                 count: supervisorSummaries.length,
-                numClass: 'text-[var(--min-blue-ink)]'
+                numClass: 'text-[var(--min-blue-ink)]',
+                mobileSpan: 'col-span-2'
               }
             ] as const
           ).map((card) => {
@@ -813,20 +849,20 @@ export function CompliancePatrolBoard({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setViewTab(card.key)}
-                className={`cursor-pointer rounded-2xl p-3 text-left transition active:scale-[0.985] ${
+                className={`${card.mobileSpan} sm:col-span-1 cursor-pointer rounded-2xl px-3 py-2.5 text-left transition active:scale-[0.985] sm:p-3 ${
                   active
                     ? 'bg-[var(--primary)]/[0.08] ring-2 ring-[var(--primary)]'
                     : 'bg-[var(--neutral-2)] shadow-[var(--shadow-sm)] hover:bg-[var(--neutral-3)]/55'
                 }`}
               >
                 <div
-                  className={`text-[11px] font-medium ${
+                  className={`truncate text-[11px] font-medium ${
                     active ? 'text-[var(--primary)]' : 'text-[var(--ink-3)]'
                   }`}
                 >
                   {card.label}
                 </div>
-                <div className={`mt-1 font-mono text-[20px] font-bold tabular-nums ${card.numClass}`}>
+                <div className={`mt-1 font-mono text-[19px] font-bold tabular-nums sm:text-[20px] ${card.numClass}`}>
                   {card.count}
                 </div>
               </button>
@@ -1002,66 +1038,86 @@ export function CompliancePatrolBoard({
                 <article
                   key={rep.id}
                   onClick={() => setExpandedId(rep.id)}
-                  className={`group cursor-pointer rounded-2xl bg-[var(--neutral-2)] px-4 py-3 shadow-[var(--shadow-sm)] transition hover:shadow-md ${
+                  className={`group cursor-pointer rounded-[18px] bg-[var(--neutral-2)] px-3.5 py-3 shadow-[var(--shadow-sm)] transition active:scale-[0.99] hover:shadow-md sm:rounded-2xl sm:px-4 ${
                     expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex items-start gap-3 sm:items-center sm:gap-3.5">
                     {score !== undefined ? (
                       <div
-                        className={`flex h-12 w-13 shrink-0 flex-col items-center justify-center rounded-xl ${scoreBlockCls}`}
+                        className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl sm:h-12 sm:w-13 ${scoreBlockCls}`}
                       >
-                        <span className="font-mono text-[20px] leading-none font-bold tabular-nums">
+                        <span className="font-mono text-[18px] leading-none font-bold tabular-nums sm:text-[20px]">
                           {score}
                         </span>
-                        <span className="mt-0.5 text-[10px] font-semibold opacity-75">
+                        <span className="mt-0.5 text-[9.5px] font-semibold opacity-75 sm:text-[10px]">
                           {isRedline ? '红线' : '分'}
                         </span>
                       </div>
                     ) : null}
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-[15px] font-bold tracking-[-0.01em] text-[var(--ink)]">
-                          {rep.storeName}
-                        </h3>
-                        {rep.openingData?.dayLabel ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-md bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
-                            {rep.openingData.dayLabel}
-                          </span>
-                        ) : null}
-                        {isRedline ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
-                            触发企业红线
-                          </span>
-                        ) : failedItems.length > 0 ? (
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
-                            {failedItems.length} 项不合规
-                          </span>
-                        ) : null}
-                        {rectifyBadge ? (
-                          <span
-                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${rectifyBadge.className}`}
-                          >
-                            {rectifyBadge.label}
-                          </span>
-                        ) : null}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                          <h3 className="truncate text-[14.5px] font-bold tracking-[-0.01em] text-[var(--ink)] sm:text-[15px]">
+                            {rep.storeName}
+                          </h3>
+                          <SupervisorRatingBadge
+                            rating={rep.supervisorRating}
+                            comment={rep.supervisorRatingComment}
+                            ratedBy={rep.supervisorRatedBy}
+                            ratedAt={rep.supervisorRatedAt}
+                            inspectorName={rep.inspectorName}
+                            compact
+                          />
+                        </div>
+                        <Ico
+                          name="chevron-right"
+                          size={15}
+                          className="shrink-0 text-[var(--ink-3)] sm:hidden"
+                        />
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
+                      {(rep.openingData?.dayLabel || isRedline || failedItems.length > 0 || rectifyBadge) ? (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {rep.openingData?.dayLabel ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-md bg-[var(--neutral-3)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
+                              {rep.openingData.dayLabel}
+                            </span>
+                          ) : null}
+                          {isRedline ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-coral-ink)]">
+                              触发企业红线
+                            </span>
+                          ) : failedItems.length > 0 ? (
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                              {failedItems.length} 项不合规
+                            </span>
+                          ) : null}
+                          {rectifyBadge ? (
+                            <span
+                              className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${rectifyBadge.className}`}
+                            >
+                              {rectifyBadge.label}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--ink-3)] sm:mt-1 sm:gap-x-2 sm:text-[12px]">
                         <span className="font-medium text-[var(--ink-2)]">{rep.inspectorName}</span>
                         <span>·</span>
                         <span>{rep.region}</span>
                         <span>·</span>
                         <span>{compactTime}</span>
-                        <span>·</span>
-                        <span>{cat.stageName}</span>
-                        <span>·</span>
-                        <span>{checkBadge.label}</span>
+                        <span className="hidden sm:inline">·</span>
+                        <span className="hidden sm:inline">{cat.stageName}</span>
+                        <span className="hidden sm:inline">·</span>
+                        <span className="hidden sm:inline">{checkBadge.label}</span>
                       </div>
 
                       {failedPreview ? (
-                        <div className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                        <div className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--ink-2)] sm:mt-1 sm:line-clamp-1">
                           <span className="font-medium text-[var(--ink-3)]">扣分项：</span>
                           <span>{failedPreview}</span>
                           {failedItems.length > 2 ? (
@@ -1071,14 +1127,14 @@ export function CompliancePatrolBoard({
                           ) : null}
                         </div>
                       ) : !isTemplateSummary && rep.summary ? (
-                        <p className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                        <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--ink-2)] sm:mt-1 sm:line-clamp-1">
                           {rep.summary}
                         </p>
                       ) : null}
                     </div>
 
                     <div
-                      className="flex shrink-0 items-center gap-1.5"
+                      className="hidden shrink-0 items-center gap-1.5 sm:flex"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {canAuditSpecial &&
@@ -1172,45 +1228,60 @@ export function CompliancePatrolBoard({
                       expanded ? 'ring-2 ring-[var(--primary)]/35' : ''
                     }`}
                   >
-                    <div className="flex items-center gap-3.5">
+                    <div className="flex items-start gap-3 sm:items-center sm:gap-3.5">
                       {score !== undefined ? (
                         <div
-                          className={`flex h-12 w-13 shrink-0 flex-col items-center justify-center rounded-xl ${scoreBlockCls}`}
+                          className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl sm:h-12 sm:w-13 ${scoreBlockCls}`}
                         >
-                          <span className="font-mono text-[20px] leading-none font-bold tabular-nums">
+                          <span className="font-mono text-[18px] leading-none font-bold tabular-nums sm:text-[20px]">
                             {score}
                           </span>
-                          <span className="mt-0.5 text-[10px] font-semibold opacity-75">分</span>
+                          <span className="mt-0.5 text-[9.5px] font-semibold opacity-75 sm:text-[10px]">分</span>
                         </div>
                       ) : null}
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-[15px] font-bold tracking-[-0.01em] text-[var(--ink)]">
-                            {rep.storeName}
-                          </h3>
-                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
-                            {closedLabel}
-                          </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+                            <h3 className="truncate text-[14.5px] font-bold tracking-[-0.01em] text-[var(--ink)] sm:text-[15px]">
+                              {rep.storeName}
+                            </h3>
+                            <SupervisorRatingBadge
+                              rating={rep.supervisorRating}
+                              comment={rep.supervisorRatingComment}
+                              ratedBy={rep.supervisorRatedBy}
+                              ratedAt={rep.supervisorRatedAt}
+                              inspectorName={rep.inspectorName}
+                              compact
+                            />
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-mint-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--min-mint-ink)]">
+                              {closedLabel}
+                            </span>
+                          </div>
+                          <Ico
+                            name="chevron-right"
+                            size={15}
+                            className="shrink-0 text-[var(--ink-3)] sm:hidden"
+                          />
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] tabular-nums text-[var(--ink-3)]">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--ink-3)] sm:gap-x-2 sm:text-[12px]">
                           <span className="font-medium text-[var(--ink-2)]">{rep.inspectorName}</span>
                           <span>·</span>
                           <span>{rep.region}</span>
                           <span>·</span>
                           <span>{timeText}</span>
-                          <span>·</span>
-                          <span>{cat.stageName}</span>
+                          <span className="hidden sm:inline">·</span>
+                          <span className="hidden sm:inline">{cat.stageName}</span>
                         </div>
                         {closeNote ? (
-                          <p className="mt-1 truncate text-[12px] text-[var(--ink-2)]">
+                          <p className="mt-1 line-clamp-2 text-[12px] text-[var(--ink-2)] sm:line-clamp-1">
                             {closeNote}
                           </p>
                         ) : null}
                       </div>
 
                       <div
-                        className="flex shrink-0 items-center gap-1.5"
+                        className="hidden shrink-0 items-center gap-1.5 sm:flex"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button

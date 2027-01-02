@@ -66,6 +66,7 @@ const EXTERNAL_ALLOWED_LOCAL_KEYS = new Set([
   'bonbon:learner-active-title-tier',
   'bonbon:mobile-inspection-tasks-v1',
   'bonbon:patrol-config:v1',
+  'bonbon:staff-health-cert:v1',
   'bonbon:patrol-reports:v1',
   'bonbon:patrol-rectify-tasks:v1'
 ])
@@ -78,6 +79,7 @@ const EXTERNAL_SYNC_KEYS = new Set([
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
   'bonbon:patrol-config:v1',
+  'bonbon:staff-health-cert:v1',
   'bonbon.notifications.v1',
   INSPECTION_TRAINING_KEY
 ])
@@ -85,6 +87,7 @@ const EXTERNAL_SYNC_KEYS = new Set([
 const EXTERNAL_PUSH_KEYS = new Set([
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
+  'bonbon:staff-health-cert:v1',
   'bonbon.notifications.v1'
 ])
 

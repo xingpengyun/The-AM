@@ -186,6 +186,14 @@ export interface PatrolReportRecord {
   supervisorConfirmedAt?: string
   /** 确认该条自检的督导姓名 */
   supervisorConfirmedBy?: string
+  /** 加盟商/老板对督导的五星服务评分（1–5 星） */
+  supervisorRating?: number
+  /** 老板评价备注（选填） */
+  supervisorRatingComment?: string
+  /** 老板评分时间 */
+  supervisorRatedAt?: string
+  /** 评分人姓名 */
+  supervisorRatedBy?: string
   photos: string[]
 }
 
@@ -411,7 +419,8 @@ export const DEFAULT_ONLINE_CHECKLIST: PatrolChecklistItem[] = [
 const REPORTS_KEY = 'bonbon:patrol-reports:v1'
 const CHECKINS_KEY = 'bonbon:patrol-checkins:v1'
 const VISITS_KEY = 'bonbon:patrol-visits:v1'
-const REPORTS_PAGE_SIZE = 500
+const REPORTS_PAGE_SIZE = 1000
+const SELF_CHECK_PAGE_SIZE = 300
 
 export interface PatrolReportsMeta {
   total: number
@@ -504,20 +513,25 @@ function mergeReportsById(
 export function refreshPatrolReportsFromServer(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve()
   if (reportsFetchPromise) return reportsFetchPromise
-  const req = fetchPatrolReportsPage({ page: 1, pageSize: REPORTS_PAGE_SIZE })
-    .then((res) => {
-      if (!res) return
+  /* 运营巡检报告与门店每日自检分开拉取，避免海量日常自检挤掉 400+ 店近 60 天巡检数据 */
+  const req = Promise.all([
+    fetchPatrolReportsPage({ page: 1, pageSize: REPORTS_PAGE_SIZE, isSelfCheck: false }),
+    fetchPatrolReportsPage({ page: 1, pageSize: SELF_CHECK_PAGE_SIZE, isSelfCheck: true })
+  ])
+    .then(([opsRes, selfRes]) => {
+      if (!opsRes && !selfRes) return
+      const fresh = mergeReportsById(opsRes?.items ?? [], selfRes?.items ?? [])
       const loadedPages = Math.max(1, reportsMeta.page)
-      if (loadedPages > 1 && reportsCache && reportsCache.length > res.items.length) {
-        reportsCache = mergeReportsById(res.items, reportsCache)
+      if (loadedPages > 1 && reportsCache && reportsCache.length > fresh.length) {
+        reportsCache = mergeReportsById(fresh, reportsCache)
       } else {
-        reportsCache = res.items
+        reportsCache = fresh
       }
       reportsMeta = {
-        total: res.total,
+        total: (opsRes?.total ?? 0) + (selfRes?.total ?? 0),
         page: 1,
-        pageSize: res.pageSize,
-        totalPages: res.totalPages,
+        pageSize: opsRes?.pageSize ?? REPORTS_PAGE_SIZE,
+        totalPages: opsRes?.totalPages ?? 1,
         hydrated: true,
         loadingMore: false
       }
@@ -543,11 +557,15 @@ export async function loadMorePatrolReports(): Promise<void> {
   reportsMeta = { ...reportsMeta, loadingMore: true }
   emitReports()
   try {
-    const res = await fetchPatrolReportsPage({ page: nextPage, pageSize: REPORTS_PAGE_SIZE })
+    const res = await fetchPatrolReportsPage({
+      page: nextPage,
+      pageSize: REPORTS_PAGE_SIZE,
+      isSelfCheck: false
+    })
     if (!res) return
     reportsCache = mergeReportsById(getReportsSnapshot(), res.items)
     reportsMeta = {
-      total: res.total,
+      total: Math.max(reportsMeta.total, res.total),
       page: res.page,
       pageSize: res.pageSize,
       totalPages: res.totalPages,
@@ -738,6 +756,123 @@ export function confirmSelfCheckReport(
     })
     void flushCloudSyncNow()
   }
+  return updatedRecord
+}
+
+export interface PendingBossRatingItem {
+  reportId: string
+  kind: 'opening' | 'offline'
+  storeId: string
+  storeName: string
+  inspectorName: string
+  patrolDate: string
+  signedAt: string
+  signerRole?: '店长' | '老板'
+}
+
+/**
+ * 筛选需要老板/加盟商评分的督导巡检记录：
+ * 1) 开业巡检：5 份开业报告全部提交且结案报告已签字、尚未评分
+ * 2) 线下巡检：报告已签字、尚未评分
+ */
+export function getPendingBossRatings(
+  reports: PatrolReportRecord[],
+  storeName?: string | null
+): PendingBossRatingItem[] {
+  const targetNorm = storeName ? normalizeStoreNameForMatch(storeName) : ''
+  const matchesStore = (name: string) =>
+    !targetNorm || normalizeStoreNameForMatch(name) === targetNorm
+
+  const items: PendingBossRatingItem[] = []
+
+  /* 1. 开业 5 份报告全部提交 + 签字 */
+  const openingMap = buildOpeningGroupStatusMap(reports)
+  for (const group of openingMap.values()) {
+    const wrap = group.stages.wrap
+    if (!group.isClosed || !wrap) continue
+    if (!matchesStore(wrap.storeName)) continue
+    if (typeof wrap.supervisorRating === 'number' && wrap.supervisorRating > 0) continue
+    items.push({
+      reportId: wrap.id,
+      kind: 'opening',
+      storeId: wrap.storeId,
+      storeName: wrap.storeName,
+      inspectorName: wrap.inspectorName,
+      patrolDate: wrap.patrolDate,
+      signedAt: wrap.storeSignedAt || wrap.submittedAt,
+      signerRole: wrap.storeSignerRole
+    })
+  }
+
+  /* 2. 线下巡检已签字 */
+  for (const rep of reports) {
+    if (rep.category !== 'offline' || isSelfCheckReport(rep)) continue
+    if (!rep.storeSignatureDataUrl) continue
+    if (!matchesStore(rep.storeName)) continue
+    if (typeof rep.supervisorRating === 'number' && rep.supervisorRating > 0) continue
+    items.push({
+      reportId: rep.id,
+      kind: 'offline',
+      storeId: rep.storeId,
+      storeName: rep.storeName,
+      inspectorName: rep.inspectorName,
+      patrolDate: rep.patrolDate,
+      signedAt: rep.storeSignedAt || rep.submittedAt,
+      signerRole: rep.storeSignerRole
+    })
+  }
+
+  items.sort((a, b) => b.signedAt.localeCompare(a.signedAt))
+  return items
+}
+
+export function submitSupervisorRating(input: {
+  reportId: string
+  rating: number
+  comment?: string
+  ratedBy?: string
+}): PatrolReportRecord | null {
+  const safeRating = Math.max(1, Math.min(5, Math.round(input.rating)))
+  const safeComment = input.comment?.trim() || undefined
+  const safeRatedBy = input.ratedBy?.trim() || '门店老板'
+  const ratedAt = patrolNowTimestamp(true)
+
+  const list = getReportsSnapshot()
+  let updatedRecord: PatrolReportRecord | null = null
+  const next = list.map((r) => {
+    if (r.id !== input.reportId) return r
+    updatedRecord = {
+      ...r,
+      supervisorRating: safeRating,
+      supervisorRatingComment: safeComment,
+      supervisorRatedAt: ratedAt,
+      supervisorRatedBy: safeRatedBy
+    }
+    return updatedRecord
+  })
+
+  if (updatedRecord) {
+    const savedLocal: PatrolReportRecord = updatedRecord
+    writeReports(next)
+    void patchPatrolReportRemote(savedLocal.id, {
+      supervisorRating: savedLocal.supervisorRating,
+      supervisorRatingComment: savedLocal.supervisorRatingComment,
+      supervisorRatedAt: savedLocal.supervisorRatedAt,
+      supervisorRatedBy: savedLocal.supervisorRatedBy
+    }).then((saved) => {
+      if (!saved) return
+      writeReports(getReportsSnapshot().map((r) => (r.id === saved.id ? saved : r)))
+    })
+    recordOperationLog({
+      module: 'patrol',
+      action: '老板评定督导星级',
+      target: savedLocal.storeName,
+      detail: `${savedLocal.category === 'opening' ? '开业指导(5份)' : '线下巡检'} · 督导 ${savedLocal.inspectorName} · ${safeRating} 星${safeComment ? `（${safeComment}）` : ''}`,
+      level: 'info'
+    })
+    void flushCloudSyncNow()
+  }
+
   return updatedRecord
 }
 

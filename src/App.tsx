@@ -183,7 +183,9 @@ export default function AppLayout() {
     const isWorkbench = location.pathname === '/workbench'
     const shortTitle = location.pathname.startsWith('/patrol')
       ? '现场巡店'
-      : titleFor(location.pathname).replace(/^云阿蛮 · /, '')
+      : titleFor(location.pathname)
+          .replace(/^云阿蛮 · /, '')
+          .replace(/^运营中心/, '')
 
     return (
       <div

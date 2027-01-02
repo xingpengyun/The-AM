@@ -15,7 +15,12 @@ import {
   type PatrolRectifyItemStatus,
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
-import type { PatrolChecklistItem, PatrolReportRecord } from '@/data/patrol-reports'
+import { SupervisorRatingBadge } from '@/components/patrol/SupervisorRatingModal'
+import type {
+  PatrolChecklistItem,
+  PatrolReportRecord,
+  PendingBossRatingItem
+} from '@/data/patrol-reports'
 import { toast } from '@/lib/toast'
 import { getSession } from '@/utils/auth'
 
@@ -101,6 +106,8 @@ function rectifyStatusBadge(effStatus: string, countdownLabel: string): {
 export interface StorePatrolReportViewProps {
   reports: PatrolReportRecord[]
   initialReportId?: string | null
+  pendingBossRatings?: PendingBossRatingItem[]
+  onOpenBossRating?: (item: PendingBossRatingItem) => void
   onBack: () => void
 }
 
@@ -250,6 +257,8 @@ function itemStatusPill(
 export function StorePatrolReportView({
   reports,
   initialReportId,
+  pendingBossRatings = [],
+  onOpenBossRating,
   onBack
 }: StorePatrolReportViewProps) {
   const session = getSession()
@@ -1021,6 +1030,31 @@ export function StorePatrolReportView({
         </span>
       </div>
 
+      {pendingBossRatings.length > 0 && onOpenBossRating ? (
+        <div className="space-y-2">
+          {pendingBossRatings.map((item) => (
+            <button
+              key={item.reportId}
+              type="button"
+              onClick={() => onOpenBossRating(item)}
+              className="ios-card flex w-full items-center justify-between gap-3 rounded-[18px] bg-amber-500/10 px-4 py-3 text-left transition active:scale-[0.985]"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-bold text-[var(--ios-ink)]">
+                  待评督导：{item.inspectorName}
+                </p>
+                <p className="mt-0.5 truncate text-[11.5px] text-[var(--ios-ink-2)]">
+                  {item.kind === 'opening' ? '开业指导 · 5份报告已签字' : '线下巡检 · 已签字'} · {item.patrolDate}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-amber-500 px-3 py-1 text-[11.5px] font-semibold text-white">
+                去评分
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {reports.length === 0 ? (
         <div className="ios-card rounded-[20px] px-5 py-12 text-center text-[13px] text-[var(--ios-ink-3)]">
           暂无督导提交的线下巡检报告
@@ -1049,9 +1083,19 @@ export function StorePatrolReportView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-bold text-[var(--ios-ink)]">
-                      {rep.storeName}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-[14.5px] font-bold text-[var(--ios-ink)]">
+                        {rep.storeName}
+                      </p>
+                      <SupervisorRatingBadge
+                        rating={rep.supervisorRating}
+                        comment={rep.supervisorRatingComment}
+                        ratedBy={rep.supervisorRatedBy}
+                        ratedAt={rep.supervisorRatedAt}
+                        inspectorName={rep.inspectorName}
+                        compact
+                      />
+                    </div>
                     <p className="mt-0.5 text-[11.5px] tabular-nums text-[var(--ios-ink-3)]">
                       督导：{rep.inspectorName} · {rep.patrolDate}
                     </p>

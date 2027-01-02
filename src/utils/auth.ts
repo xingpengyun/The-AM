@@ -446,20 +446,24 @@ function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
   return sha256Bytes(oPad)
 }
 
-function pbkdf2Sha256Fallback(
+async function pbkdf2Sha256Fallback(
   passwordBytes: Uint8Array,
   saltBytes: Uint8Array,
   iterations: number
-): Uint8Array {
+): Promise<Uint8Array> {
   const saltBlock = new Uint8Array(saltBytes.length + 4)
   saltBlock.set(saltBytes)
   saltBlock[saltBytes.length + 3] = 1
   let u = hmacSha256(passwordBytes, saltBlock)
   const out = new Uint8Array(u)
+  const CHUNK_SIZE = 2500
   for (let i = 1; i < iterations; i += 1) {
     u = hmacSha256(passwordBytes, u)
     for (let j = 0; j < 32; j += 1) {
       out[j] ^= u[j]
+    }
+    if (i % CHUNK_SIZE === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
   }
   return out
@@ -470,7 +474,7 @@ async function deriveHash(password: string, salt: string, iterations: number): P
   const saltBytes = Uint8Array.from(atob(salt), (c) => c.charCodeAt(0))
   const passwordBytes = encoder.encode(password)
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    return toBase64(pbkdf2Sha256Fallback(passwordBytes, saltBytes, iterations))
+    return toBase64(await pbkdf2Sha256Fallback(passwordBytes, saltBytes, iterations))
   }
   const baseKey = await crypto.subtle.importKey('raw', passwordBytes, 'PBKDF2', false, [
     'deriveBits'
@@ -724,6 +728,7 @@ export function canAccessModule(mod: AppModuleKey, session?: Session | null): bo
   const s = session === undefined ? getSession() : session
   if (!s) return false
   if (s.role === 'admin') return true
+  if (s.isExternal) return mod === 'course_manage'
   const mods = s.modules ?? defaultModulesFor(s)
   if (mods.includes(mod)) return true
   if (mod === 'patrol' && !s.isExternal) {

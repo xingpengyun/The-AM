@@ -422,28 +422,39 @@ export function PeixunGanttBoard({
     }
   }, [liveLoadMap, trainingStores])
 
-  // 运营部默认第一列为今天；培训部保留前 10 天与中轴视野
+  // 运营部默认第一列为今天；培训部保留前 10 天与中轴视野（限制渲染窗口上限，防止历史排期无限撑宽 DOM）
   const timelineRange = useMemo(() => {
-    let minIso = addDaysISO(todayIso, (isQuyuBoard ? 0 : -10) + anchorOffsetDays)
-    let maxIso = addDaysISO(minIso, 74)
+    const anchorStart = addDaysISO(todayIso, (isQuyuBoard ? 0 : -10) + anchorOffsetDays)
+    const anchorEnd = addDaysISO(anchorStart, 74)
+    const hardMinIso = addDaysISO(anchorStart, -30)
+    const hardMaxIso = addDaysISO(anchorEnd, 60)
+
+    let minIso = anchorStart
+    let maxIso = anchorEnd
 
     const baseItems = selectedStoreId
       ? items.filter((it) => it.storeId === selectedStoreId)
       : items
 
     for (const it of baseItems) {
+      if (it.endDate < hardMinIso || it.startDate > hardMaxIso) continue
       const sPad = addDaysISO(it.startDate, -5)
       const ePad = addDaysISO(it.endDate, 7)
-      if (sPad < minIso) minIso = sPad
-      if (ePad > maxIso) maxIso = ePad
+      if (sPad < minIso) minIso = sPad < hardMinIso ? hardMinIso : sPad
+      if (ePad > maxIso) maxIso = ePad > hardMaxIso ? hardMaxIso : ePad
     }
 
     const activeFocusDate = pendingScrollDate?.date ?? focusDateRequest?.date
     if (activeFocusDate) {
-      const fStart = addDaysISO(activeFocusDate, -5)
-      const fEnd = addDaysISO(activeFocusDate, 14)
-      if (fStart < minIso) minIso = fStart
-      if (fEnd > maxIso) maxIso = fEnd
+      if (activeFocusDate < hardMinIso || activeFocusDate > hardMaxIso) {
+        minIso = addDaysISO(activeFocusDate, -14)
+        maxIso = addDaysISO(activeFocusDate, 65)
+      } else {
+        const fStart = addDaysISO(activeFocusDate, -5)
+        const fEnd = addDaysISO(activeFocusDate, 14)
+        if (fStart < minIso) minIso = fStart
+        if (fEnd > maxIso) maxIso = fEnd
+      }
     }
 
     const totalDays = Math.max(45, diffDaysISO(minIso, maxIso) + 1)
@@ -501,7 +512,7 @@ export function PeixunGanttBoard({
     }
 
     const todayIndex = diffDaysISO(minIso, todayIso)
-    return { startIso: minIso, totalDays, days, monthGroups, todayIndex }
+    return { startIso: minIso, endIso: maxIso, totalDays, days, monthGroups, todayIndex }
   }, [todayIso, anchorOffsetDays, items, selectedStoreId, pendingScrollDate, focusDateRequest])
 
   const requestScrollToDate = (date: string, smooth = true) => {
@@ -1615,11 +1626,14 @@ export function PeixunGanttBoard({
               ) : (
                 displayedLanes.map((ts, laneIdx) => {
                 const fallbackId = trainingStores[0]?.id
-                const laneItems = [...liveAllItems]
+                const laneItems = liveAllItems
                   .filter(
                     (it) =>
-                      it.trainingStoreId === ts.id ||
-                      (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)
+                      (it.trainingStoreId === ts.id ||
+                        (!trainingStoreMap.has(it.trainingStoreId) && ts.id === fallbackId)) &&
+                      (it.id === drag?.id ||
+                        (it.endDate >= timelineRange.startIso &&
+                          it.startDate <= timelineRange.endIso))
                   )
                   .sort((a, b) => a.startDate.localeCompare(b.startDate))
                 const laneDayMap = liveLoadMap.get(ts.id) ?? new Map<string, number>()
@@ -2619,10 +2633,12 @@ export function PeixunGanttBoard({
                               value={modal.storeId}
                               placeholder="选择筹备中门店"
                               searchPlaceholder="搜索门店名称…"
-                              options={stores.map((s) => ({
-                                value: s.id,
-                                label: s.name
-                              }))}
+                              options={stores
+                                .filter((s) => s.status === '筹备中')
+                                .map((s) => ({
+                                  value: s.id,
+                                  label: s.name
+                                }))}
                               onChange={(next) =>
                                 setModal({
                                   ...modal,

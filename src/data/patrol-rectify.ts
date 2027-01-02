@@ -108,6 +108,8 @@ export interface PatrolRectifyTask {
   auditBy?: string
   auditAt?: string
   auditNote?: string
+  /** 是否由合规稽核部门直接手动下发的专项巡检（非超期整改自动流转） */
+  isManualSpecial?: boolean
   /** 专项巡检排班关联（未排班时留在「专项任务」卡等待分配） */
   specialAssignedLaneId?: string
   specialAssignedSupervisorName?: string
@@ -750,6 +752,119 @@ export function rejectRectifyTask(
     level: 'warning'
   })
   return updated
+}
+
+/** 合规稽核手动下发专项巡检（针对任意营业中门店，无需超期前置） */
+export function createManualSpecialPatrolTask(input: {
+  storeId: string
+  storeName: string
+  region: string
+  issues: string[]
+  auditorName: string
+  supervisorName?: string
+  supervisorUsername?: string
+  note?: string
+}): PatrolRectifyTask {
+  const nowIso = new Date().toISOString()
+  const rand = Math.random().toString(36).slice(2, 6)
+  const cleanIssues = input.issues.map((s) => s.trim()).filter(Boolean)
+  const created: PatrolRectifyTask = {
+    id: `special-${Date.now()}-${rand}`,
+    reportId: `manual-special-${Date.now()}-${rand}`,
+    storeId: input.storeId,
+    storeName: input.storeName,
+    region: input.region,
+    inspectorName: input.supervisorName?.trim() || '待分配督导',
+    inspectorUsername: input.supervisorUsername?.trim() || undefined,
+    categoryLabel: '专项巡检',
+    issues: cleanIssues.length > 0 ? cleanIssues : ['稽核专项巡检'],
+    rectifyHours: 24,
+    deadlineAt: nowIso,
+    status: 'escalated_special',
+    isManualSpecial: true,
+    auditBy: input.auditorName,
+    auditAt: nowIso,
+    auditNote: input.note?.trim() || '合规稽核手动下发专项巡检',
+    specialAssignedSupervisorName: input.supervisorName?.trim() || undefined,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  }
+  writeAll([created, ...readAll()])
+  persistTaskRemote(created)
+  recordOperationLog({
+    module: 'rectify',
+    action: '稽核手动下发专项巡检',
+    target: created.storeName,
+    detail: `${created.issues.slice(0, 2).join('、')}${created.specialAssignedSupervisorName ? ` · 指派 ${created.specialAssignedSupervisorName}` : ''}`,
+    level: 'warning'
+  })
+  void flushCloudSyncNow()
+
+  if (created.specialAssignedSupervisorName) {
+    pushLeadAssignNotification({
+      recipientName: created.specialAssignedSupervisorName,
+      kind: 'lead_assign',
+      targetPath: '/dept/quyu',
+      caseId: created.id,
+      customerTitle: `${created.storeName} · 稽核专项巡检`,
+      note: `${input.auditorName}下发专项巡检：${created.issues.slice(0, 2).join('、')}`,
+      assignedBy: input.auditorName,
+      dept: 'quyu'
+    })
+  }
+  return created
+}
+
+/** 合规稽核撤销/删除专项巡检：手动下发专项直接删除；超期转专项则退回待稽核并清理甘特图排班 */
+export function cancelSpecialPatrolTask(
+  taskId: string,
+  operatorName: string
+): 'deleted' | 'reverted' | null {
+  const current = readAll()
+  const target = current.find((t) => t.id === taskId)
+  if (!target || target.status !== 'escalated_special') return null
+
+  cleanupSpecialGanttItem(target)
+  removeNotificationsByCaseIds([target.id])
+
+  if (target.isManualSpecial) {
+    writeAll(current.filter((t) => t.id !== target.id))
+    void deleteRectifyTasksByReportRemote(target.reportId)
+    recordOperationLog({
+      module: 'rectify',
+      action: '删除手动专项巡检',
+      target: target.storeName,
+      detail: `${operatorName}已撤销该门店专项巡检`,
+      level: 'info'
+    })
+    void flushCloudSyncNow()
+    return 'deleted'
+  }
+
+  const nowIso = new Date().toISOString()
+  const reverted: PatrolRectifyTask = {
+    ...target,
+    status: 'pending',
+    specialAssignedLaneId: undefined,
+    specialAssignedSupervisorName: undefined,
+    specialAssignedDate: undefined,
+    specialGanttItemId: undefined,
+    auditBy: operatorName,
+    auditAt: nowIso,
+    auditNote: `${operatorName}已取消专项巡检指派`,
+    updatedAt: nowIso
+  }
+  writeAll(current.map((t) => (t.id === reverted.id ? reverted : t)))
+  persistTaskRemote(reverted)
+  recordOperationLog({
+    module: 'rectify',
+    action: '取消超期专项指派',
+    target: reverted.storeName,
+    detail: `${operatorName}已取消该门店专项巡检并清理排班`,
+    level: 'info'
+  })
+  void flushCloudSyncNow()
+  return 'reverted'
 }
 
 /** 合规稽核确认：超期未整改正式转入「专项应用」（可选同时写入排班甘特图） */

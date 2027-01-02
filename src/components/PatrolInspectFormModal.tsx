@@ -4,6 +4,10 @@ import Ico from '@/components/Ico'
 import { OpeningPreForm } from '@/components/OpeningPreForm'
 import { OpeningDayOneForm } from '@/components/OpeningDayOneForm'
 import { OfflinePatrolForm, type OfflinePatrolSnapshot } from '@/components/OfflinePatrolForm'
+import {
+  PreviousPatrolDeductionsCard,
+  usePreviousOfflineDeductions
+} from '@/components/patrol/PreviousPatrolDeductionsCard'
 import { SignaturePad } from '@/components/SignaturePad'
 import { buildChecklistFromConfig } from '@/data/patrol-config'
 import { clearOfflinePatrolDraft } from '@/data/patrol-drafts'
@@ -106,6 +110,10 @@ export function PatrolInspectFormModal({
   }, [])
 
   const patrolReports = usePatrolReports()
+  const prevOfflineDeductions = usePreviousOfflineDeductions(
+    open && templateMode !== 'self_check' && category === 'online' ? store?.id : undefined,
+    open && templateMode !== 'self_check' && category === 'online' ? store?.name : undefined
+  )
   const submittedOpeningDays = useMemo(() => {
     const set = new Set<OpeningDayKey>()
     if (!store || category !== 'opening') return set
@@ -681,6 +689,7 @@ export function PatrolInspectFormModal({
                 <OfflinePatrolForm
                   storeId={store.id}
                   storeName={store.name}
+                  storeRegion={store.region}
                   patrolDate={store.scheduledDate}
                   quickFillSeed={offlineQuickFillSeed}
                   focusItemTarget={focusOfflineItem}
@@ -688,6 +697,13 @@ export function PatrolInspectFormModal({
                 />
               ) : (
                 <>
+                  {templateMode !== 'self_check' && category === 'online' && prevOfflineDeductions ? (
+                    <PreviousPatrolDeductionsCard
+                      info={prevOfflineDeductions}
+                      title="上次线下巡检丢分项"
+                    />
+                  ) : null}
+
                   {/* 线下 / 线上检查清单：分类与状态同一行，正文满宽排版杜绝单字换行 */}
                   <section className="space-y-3">
                     <div className="flex items-center justify-between px-1">

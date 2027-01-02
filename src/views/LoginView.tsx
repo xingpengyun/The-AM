@@ -37,6 +37,7 @@ export default function LoginView() {
   const [holoReady, setHoloReady] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [loadingStage, setLoadingStage] = useState('正在登录…')
   const [errorText, setErrorText] = useState('')
   const [lockRemainingMs, setLockRemainingMs] = useState(0)
 
@@ -106,6 +107,15 @@ export default function LoginView() {
     }
 
     setLoading(true)
+    setLoadingStage('正在校验账号…')
+    /* 先让浏览器完成一帧绘制，确保移动端点击瞬间立刻出现“登录中”提示，不卡死按钮 */
+    await new Promise<void>((resolve) => {
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => window.setTimeout(resolve, 0))
+      } else {
+        setTimeout(resolve, 0)
+      }
+    })
     try {
       /* 本地校验：PBKDF2-SHA256 + 每账号独立 salt，见 utils/auth.ts 顶部说明 */
       let session
@@ -117,22 +127,26 @@ export default function LoginView() {
           throw firstErr
         }
         /* 首次失败时拉取一次最新云端账号名录再重试，避免跨设备或刚开通时尚未同步完成 */
+        setLoadingStage('正在同步账号名录…')
         await syncCloudScope(IS_STANDALONE_LEARNER ? 'external' : 'auth').catch(() => undefined)
         if (!IS_STANDALONE_LEARNER) {
           await ensureSeeded().catch(() => undefined)
         }
         try {
+          setLoadingStage('正在验证身份…')
           session = await login(model.account, model.password, model.remember)
         } catch {
           throw firstErr
         }
       }
+      setLoadingStage('正在同步业务数据…')
       if (IS_STANDALONE_LEARNER || session.isExternal) {
         await syncCloudScope('external').catch(() => undefined)
       } else {
         await syncCloudScope('full').catch(() => undefined)
         await initTaskRecords().catch(() => undefined)
       }
+      setLoadingStage('即将进入工作台…')
       toast(`欢迎回来，${session.displayName}`, 'success')
       const isMobile =
         isMobileOrTabletViewport() || (typeof window !== 'undefined' && window.innerWidth < 768)
@@ -292,9 +306,19 @@ export default function LoginView() {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 flex h-[52px] w-full items-center justify-center rounded-2xl bg-[#635bff] text-[15.5px] font-semibold text-white shadow-[0_12px_28px_-10px_rgba(99,91,255,0.7)] transition active:scale-[0.985] disabled:opacity-60"
+              className="mt-2 flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#635bff] text-[15.5px] font-semibold text-white shadow-[0_12px_28px_-10px_rgba(99,91,255,0.7)] transition active:scale-[0.985] disabled:opacity-75"
             >
-              {loading ? '正在登录…' : '立即登录'}
+              {loading ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+                  />
+                  <span>{loadingStage}</span>
+                </>
+              ) : (
+                '立即登录'
+              )}
             </button>
           </form>
         </div>
@@ -302,6 +326,22 @@ export default function LoginView() {
         <p className="pt-6 text-center text-[11.5px] text-white/30">
           云阿蛮门店内部培训系统 · 仅供授权门店学习使用
         </p>
+
+        {loading ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-6 backdrop-blur-[3px]"
+          >
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-[#151828]/95 px-7 py-5 text-white shadow-[0_20px_50px_-14px_rgba(0,0,0,0.7)]">
+              <span
+                aria-hidden="true"
+                className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-white/20 border-t-[#7c93ff]"
+              />
+              <span className="text-[13.5px] font-semibold tracking-wide">{loadingStage}</span>
+            </div>
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -506,9 +546,25 @@ export default function LoginView() {
             ) : null}
 
             <Button type="submit" size="lg" block className="auth-submit" loading={loading}>
-              {loading ? '登录中…' : '登录'}
+              {loading ? loadingStage : '登录'}
             </Button>
           </form>
+
+          {loading ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-6 backdrop-blur-[2px] sm:bg-black/20"
+            >
+              <div className="flex items-center gap-3 rounded-2xl bg-[var(--surface)] px-5 py-3.5 text-[var(--ink)] shadow-[0_20px_48px_-16px_rgba(15,23,42,0.35)] dark:bg-[#1a1a1d] dark:text-white">
+                <span
+                  aria-hidden="true"
+                  className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[var(--primary)]/25 border-t-[var(--primary)]"
+                />
+                <span className="text-[13.5px] font-semibold">{loadingStage}</span>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11.5px] text-muted-foreground">
             <button

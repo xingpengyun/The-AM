@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { openGlobalImageLightbox } from '@/components/GlobalImageLightbox'
 import Ico from '@/components/Ico'
+import { SupervisorRatingBadge } from '@/components/patrol/SupervisorRatingModal'
 import { GroupedChecklistViewer } from '@/components/patrol/GroupedChecklistViewer'
 import {
   approveRectifyTask,
@@ -204,6 +205,13 @@ export function PatrolReportDetailDrawer({
                           <h3 className="truncate text-[16.5px] font-bold text-[var(--ink)]">
                             {report.storeName}
                           </h3>
+                          <SupervisorRatingBadge
+                            rating={report.supervisorRating}
+                            comment={report.supervisorRatingComment}
+                            ratedBy={report.supervisorRatedBy}
+                            ratedAt={report.supervisorRatedAt}
+                            inspectorName={report.inspectorName}
+                          />
                           {report.score !== undefined ? (
                             <span
                               className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11.5px] font-bold tabular-nums ${
@@ -662,6 +670,36 @@ export function PatrolReportDetailDrawer({
                             className="h-[88px] max-w-[260px] object-contain dark:invert"
                           />
                         </div>
+                      </div>
+                    ) : null}
+
+                    {typeof report.supervisorRating === 'number' && report.supervisorRating > 0 ? (
+                      <div className="space-y-1.5 rounded-2xl bg-[var(--neutral-3)]/55 px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[12px] font-bold text-[var(--ink)]">
+                              老板评定督导服务
+                            </span>
+                            <SupervisorRatingBadge
+                              rating={report.supervisorRating}
+                              comment={report.supervisorRatingComment}
+                              ratedBy={report.supervisorRatedBy}
+                              ratedAt={report.supervisorRatedAt}
+                              inspectorName={report.inspectorName}
+                            />
+                          </div>
+                          {report.supervisorRatedAt ? (
+                            <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                              {report.supervisorRatedBy ? `${report.supervisorRatedBy} · ` : ''}
+                              {report.supervisorRatedAt}
+                            </span>
+                          ) : null}
+                        </div>
+                        {report.supervisorRatingComment ? (
+                          <p className="text-[12.5px] leading-relaxed text-[var(--ink-2)]">
+                            {report.supervisorRatingComment}
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>

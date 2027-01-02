@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Ico from '@/components/Ico'
 import { resolveItemSubCategory } from '@/components/patrol/SelfCheckConfigEditor'
 import {
+  formatPreviousDeductionBadge,
+  PreviousPatrolDeductionsCard,
+  usePreviousOfflineDeductions,
+  type PreviousDeductionItem
+} from '@/components/patrol/PreviousPatrolDeductionsCard'
+import {
   formatWatermarkTimestamp,
   WatermarkCameraModal
 } from '@/components/patrol/WatermarkCameraModal'
@@ -16,6 +22,11 @@ import {
   loadOfflinePatrolDraft,
   saveOfflinePatrolDraft
 } from '@/data/patrol-drafts'
+import {
+  getActiveFocusTasksForStore,
+  usePatrolFocusTasks,
+  type PatrolFocusTask
+} from '@/data/patrol-focus-tasks'
 import type { PatrolChecklistItem } from '@/data/patrol-reports'
 
 export type OfflinePatrolTab = string
@@ -37,6 +48,7 @@ export interface OfflinePatrolSnapshot {
 export interface OfflinePatrolFormProps {
   storeId?: string
   storeName: string
+  storeRegion?: string
   patrolDate: string
   quickFillSeed?: number
   focusItemTarget?: { id: string; reason?: 'photo' | 'note'; nonce: number } | null
@@ -158,6 +170,7 @@ function makeDemoWatermarkPhoto(storeName: string, label: string): string {
 export function OfflinePatrolForm({
   storeId,
   storeName,
+  storeRegion,
   patrolDate,
   quickFillSeed = 0,
   focusItemTarget = null,
@@ -165,8 +178,33 @@ export function OfflinePatrolForm({
 }: OfflinePatrolFormProps) {
   const patrolConfig = usePatrolConfig()
   const showSpecialTab = isSpecialDishVisibleForStore(patrolConfig, storeId, storeName)
+  const prevDeductions = usePreviousOfflineDeductions(storeId, storeName)
+  const allFocusTasks = usePatrolFocusTasks()
+  const storeFocusTasks = useMemo(
+    () =>
+      getActiveFocusTasksForStore(allFocusTasks, {
+        name: storeName,
+        region: storeRegion
+      }),
+    [allFocusTasks, storeName, storeRegion]
+  )
+  const focusTaskByItemId = useMemo(() => {
+    const map = new Map<string, PatrolFocusTask>()
+    for (const ft of storeFocusTasks) {
+      if (ft.itemId) map.set(ft.itemId, ft)
+    }
+    return map
+  }, [storeFocusTasks])
+  const focusTaskByTitle = useMemo(() => {
+    const map = new Map<string, PatrolFocusTask>()
+    for (const ft of storeFocusTasks) {
+      map.set(ft.itemTitle.trim(), ft)
+    }
+    return map
+  }, [storeFocusTasks])
 
   const [keyword, setKeyword] = useState('')
+  const [onlyPreviousLost, setOnlyPreviousLost] = useState(false)
   const [entries, setEntries] = useState<Record<string, ItemEntryState>>(
     () => loadOfflinePatrolDraft(storeId, storeName, patrolDate) ?? {}
   )
@@ -175,7 +213,7 @@ export function OfflinePatrolForm({
     replaceIndex?: number
   } | null>(null)
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null)
-  const [highlightedReason, setHighlightedReason] = useState<'photo' | 'note'>('photo')
+  const [highlightedReason, setHighlightedReason] = useState<'photo' | 'note' | 'previous'>('photo')
   const draftKeyRef = useRef(`${storeId ?? ''}|${storeName}|${patrolDate}`)
   const skipNextSaveRef = useRef(false)
 
@@ -184,6 +222,7 @@ export function OfflinePatrolForm({
     if (!focusItemTarget?.id) return
     const targetId = focusItemTarget.id
     setKeyword('')
+    setOnlyPreviousLost(false)
     setHighlightedReason(focusItemTarget.reason ?? 'photo')
     setHighlightedItemId(targetId)
     if (typeof window !== 'undefined') {
@@ -201,6 +240,7 @@ export function OfflinePatrolForm({
     if (draftKeyRef.current !== nextKey) {
       draftKeyRef.current = nextKey
       skipNextSaveRef.current = true
+      setOnlyPreviousLost(false)
       setEntries(loadOfflinePatrolDraft(storeId, storeName, patrolDate) ?? {})
     }
   }, [storeId, storeName, patrolDate])
@@ -435,7 +475,7 @@ export function OfflinePatrolForm({
       return { ...prev, [item.id]: { ...curr, ...patch } }
     })
     if (highlightedItemId === item.id) {
-      if (patch.notApplicable) {
+      if (patch.notApplicable || highlightedReason === 'previous') {
         setHighlightedItemId(null)
       } else if (
         highlightedReason === 'note' &&
@@ -581,9 +621,17 @@ export function OfflinePatrolForm({
 
   const groupedSections = useMemo(() => {
     const q = keyword.trim().toLowerCase()
+    const baseItems =
+      onlyPreviousLost && prevDeductions
+        ? allItems.filter(
+            (item) =>
+              prevDeductions.byId.has(item.id) ||
+              prevDeductions.byTitle.has(item.name.trim())
+          )
+        : allItems
     const filtered = !q
-      ? allItems
-      : allItems.filter(
+      ? baseItems
+      : baseItems.filter(
           (item) =>
             item.name.toLowerCase().includes(q) ||
             item.standard.toLowerCase().includes(q) ||
@@ -677,7 +725,42 @@ export function OfflinePatrolForm({
     }
 
     return out
-  }, [allItems, tabs, keyword, qscCategories, patrolConfig.offlineSubCategories])
+  }, [allItems, tabs, keyword, qscCategories, patrolConfig.offlineSubCategories, onlyPreviousLost, prevDeductions])
+
+  const handleJumpToPreviousItem = (prevItem: PreviousDeductionItem) => {
+    const matched =
+      allItems.find((it) => it.id === prevItem.id) ??
+      allItems.find((it) => it.name.trim() === prevItem.title.trim())
+    if (!matched) return
+    setKeyword('')
+    setHighlightedReason('previous')
+    setHighlightedItemId(matched.id)
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        document
+          .getElementById(`offline-patrol-item-${matched.id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 60)
+    }
+  }
+
+  const handleJumpToFocusTask = (task: PatrolFocusTask) => {
+    const matched =
+      (task.itemId ? allItems.find((it) => it.id === task.itemId) : undefined) ??
+      allItems.find((it) => it.name.trim() === task.itemTitle.trim())
+    if (!matched) return
+    setKeyword('')
+    setOnlyPreviousLost(false)
+    setHighlightedReason('previous')
+    setHighlightedItemId(matched.id)
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        document
+          .getElementById(`offline-patrol-item-${matched.id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 60)
+    }
+  }
 
   const handlePhotoCaptured = (dataUrl: string) => {
     if (!cameraTarget) return
@@ -753,6 +836,61 @@ export function OfflinePatrolForm({
           {sectionProgress.totalDone}/{sectionProgress.total}
         </span>
       </div>
+
+      {/* 已下发的本次重点巡检任务卡（仅当前门店命中时展示） */}
+      {storeFocusTasks.length > 0 ? (
+        <section className="ios-card rounded-[18px] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Ico
+                name="thumbtack"
+                size={13}
+                className="shrink-0 text-[var(--primary,#4f46e5)] dark:text-[#9BB0FF]"
+              />
+              <h4 className="text-[13.5px] font-bold text-[var(--ios-ink,var(--min-ink))]">
+                本次重点巡检任务
+              </h4>
+            </div>
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--primary,#4f46e5)]/12 px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-[var(--primary,#4f46e5)] dark:bg-[#637BFF]/18 dark:text-[#9BB0FF]">
+              {storeFocusTasks.length} 项
+            </span>
+          </div>
+          <div className="mt-2.5 space-y-1.5">
+            {storeFocusTasks.map((ft) => (
+              <button
+                key={ft.id}
+                type="button"
+                onClick={() => handleJumpToFocusTask(ft)}
+                className="block w-full rounded-[12px] bg-[var(--primary,#4f46e5)]/[0.08] px-3 py-2 text-left transition active:scale-[0.985] dark:bg-[#637BFF]/14"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[13px] font-bold text-[var(--primary,#4f46e5)] dark:text-[#9BB0FF]">
+                    重点 · {ft.itemTitle}
+                  </span>
+                  <span className="shrink-0 text-[10.5px] text-[var(--ios-ink-3,var(--min-ink-3))]">
+                    {ft.itemGroup}
+                  </span>
+                </div>
+                {ft.note ? (
+                  <p className="mt-1 line-clamp-2 text-[11.5px] leading-[1.45] text-[var(--ios-ink-2,var(--min-ink-2))]">
+                    {ft.note}
+                  </p>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 上次巡检丢分项复查卡（仅该门店存在上次线下巡检丢分项时展示） */}
+      {prevDeductions ? (
+        <PreviousPatrolDeductionsCard
+          info={prevDeductions}
+          onlyPreviousActive={onlyPreviousLost}
+          onToggleOnlyPrevious={() => setOnlyPreviousLost((v) => !v)}
+          onJumpToItem={handleJumpToPreviousItem}
+        />
+      ) : null}
 
       {/* 触发企业红线时的总分归零告警条（仅真正触发违规时展示） */}
       {redlineViolationCount > 0 ? (
@@ -832,6 +970,12 @@ export function OfflinePatrolForm({
                                   ((maxPosItem > 0 && st.selectedScore < maxPosItem) || st.selectedScore < 0)))
                           const noteMissing = isItemFailed && st.note.trim().length < 3
                           const isHighlighted = highlightedItemId === item.id
+                          const prevLost =
+                            prevDeductions?.byId.get(item.id) ??
+                            prevDeductions?.byTitle.get(item.name.trim())
+                          const focusTask =
+                            focusTaskByItemId.get(item.id) ??
+                            focusTaskByTitle.get(item.name.trim())
                           return (
                             <div
                               key={item.id}
@@ -848,11 +992,23 @@ export function OfflinePatrolForm({
                                   </span>
                                   {item.name}
                                 </h4>
-                                {isHighlighted ? (
-                                  <span className="shrink-0 whitespace-nowrap rounded-full bg-rose-500 px-2 py-0.5 text-[10.5px] font-bold text-white">
-                                    {photoMissing ? '缺照片' : noteMissing ? '至少3字' : '待完善'}
-                                  </span>
-                                ) : null}
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  {focusTask ? (
+                                    <span className="whitespace-nowrap rounded-full bg-[var(--primary,#4f46e5)]/14 px-2 py-0.5 text-[10.5px] font-bold text-[var(--primary,#4f46e5)] dark:bg-[#637BFF]/20 dark:text-[#9BB0FF]">
+                                      本次重点
+                                    </span>
+                                  ) : null}
+                                  {prevLost ? (
+                                    <span className="whitespace-nowrap rounded-full bg-amber-500/14 px-2 py-0.5 text-[10.5px] font-bold text-amber-600 dark:text-amber-300">
+                                      上次丢分
+                                    </span>
+                                  ) : null}
+                                  {isHighlighted && highlightedReason !== 'previous' ? (
+                                    <span className="whitespace-nowrap rounded-full bg-rose-500 px-2 py-0.5 text-[10.5px] font-bold text-white">
+                                      {photoMissing ? '缺照片' : noteMissing ? '至少3字' : '待完善'}
+                                    </span>
+                                  ) : null}
+                                </div>
                               </div>
 
                 {/* 第三行：独立检查标准说明 */}
@@ -860,6 +1016,23 @@ export function OfflinePatrolForm({
                   <p className="whitespace-pre-line text-[12px] leading-[1.55] text-[var(--ios-ink-3,var(--min-ink-3))]">
                     {item.standard}
                   </p>
+                ) : null}
+
+                {/* 本次重点巡检要求（仅命中重点下发且填写了说明时展示） */}
+                {focusTask?.note ? (
+                  <div className="rounded-[11px] bg-[var(--primary,#4f46e5)]/[0.08] px-3 py-2 text-[11.5px] leading-[1.45] text-[var(--primary,#4f46e5)] dark:bg-[#637BFF]/14 dark:text-[#9BB0FF]">
+                    <span className="font-semibold">重点要求</span> · {focusTask.note}
+                  </div>
+                ) : null}
+
+                {/* 上次巡检该项丢分记录（仅上次丢分时展示） */}
+                {prevLost ? (
+                  <div className="rounded-[11px] bg-amber-500/[0.09] px-3 py-2 text-[11.5px] leading-[1.45] text-amber-700 dark:text-amber-200">
+                    <span className="font-mono font-bold tabular-nums">
+                      上次 {formatPreviousDeductionBadge(prevLost)}
+                    </span>
+                    {prevLost.note ? <span> · {prevLost.note}</span> : null}
+                  </div>
                 ) : null}
 
                 {/* 第四行：评分选择按钮（企业红线为 合规 / 违规归零 / 不适用；其余板块按后台分值配置） */}

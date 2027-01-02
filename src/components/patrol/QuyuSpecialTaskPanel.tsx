@@ -4,6 +4,7 @@ import { HandoverDatePicker } from '@/components/HandoverPickers'
 import { SelectField } from '@/components/ui/SelectField'
 import {
   assignSpecialTaskSchedule,
+  cancelSpecialPatrolTask,
   usePatrolRectifyTasks,
   type PatrolRectifyTask
 } from '@/data/patrol-rectify'
@@ -15,7 +16,7 @@ import {
   type PeixunTrainingStore
 } from '@/data/peixun-gantt'
 import { toast } from '@/lib/toast'
-import type { QuyuRole } from '@/utils/auth'
+import { getSession, type QuyuRole } from '@/utils/auth'
 
 export interface QuyuSpecialTaskPanelProps {
   allItems: PeixunGanttItem[]
@@ -49,7 +50,10 @@ export function QuyuSpecialTaskPanel({
   const rectifyTasks = usePatrolRectifyTasks()
   const [draft, setDraft] = useState<SpecialDraft | null>(null)
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null)
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null)
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
+  const session = getSession()
+  const operatorName = session?.displayName || session?.username || '合规稽核'
 
   const canAssignOthers = effectiveRole === 'gm' || effectiveRole === 'regional_manager'
 
@@ -214,8 +218,14 @@ export function QuyuSpecialTaskPanel({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-rose-500/14 px-2 py-0.5 text-[10.5px] font-semibold text-rose-600 dark:bg-rose-500/20 dark:text-rose-300">
-                    超期专项
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                      task.isManualSpecial
+                        ? 'bg-[var(--primary)]/12 text-[var(--primary)]'
+                        : 'bg-rose-500/14 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300'
+                    }`}
+                  >
+                    {task.isManualSpecial ? '稽核专项' : '超期专项'}
                   </span>
                   <span className="truncate text-[13.5px] font-bold text-[var(--min-ink)]">
                     {task.storeName}
@@ -227,13 +237,56 @@ export function QuyuSpecialTaskPanel({
                   </p>
                 ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => openEditor(task)}
-                className="shrink-0 cursor-pointer rounded-xl bg-[var(--primary)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--primary-foreground)] transition active:scale-95"
-              >
-                {isEditing ? '收起' : '排班'}
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {patrolScope.canAuditCompliance ? (
+                  confirmCancelId === task.id ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = cancelSpecialPatrolTask(task.id, operatorName)
+                          setConfirmCancelId(null)
+                          if (res) {
+                            toast(
+                              res === 'deleted'
+                                ? `已删除「${task.storeName}」专项巡检`
+                                : `已取消「${task.storeName}」专项指派`,
+                              'info'
+                            )
+                          }
+                        }}
+                        className="cursor-pointer rounded-lg bg-rose-500 px-2 py-1 text-[11px] font-semibold text-white active:scale-95"
+                      >
+                        确认
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelId(null)}
+                        className="cursor-pointer rounded-lg bg-[var(--neutral-3)] px-2 py-1 text-[11px] font-medium text-[var(--min-ink-2)]"
+                      >
+                        返回
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={task.isManualSpecial ? '删除专项' : '取消专项'}
+                      title={task.isManualSpecial ? '删除专项' : '取消专项'}
+                      onClick={() => setConfirmCancelId(task.id)}
+                      className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-[var(--min-ink-3)] transition hover:bg-rose-500/12 hover:text-rose-500 active:scale-95"
+                    >
+                      <Ico name="trash" size={13} />
+                    </button>
+                  )
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => openEditor(task)}
+                  className="cursor-pointer rounded-xl bg-[var(--primary)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--primary-foreground)] transition active:scale-95"
+                >
+                  {isEditing ? '收起' : '排班'}
+                </button>
+              </div>
             </div>
 
             {previewIssues.length > 0 ? (
@@ -245,7 +298,7 @@ export function QuyuSpecialTaskPanel({
                 ))}
                 {task.issues.length > previewIssues.length ? (
                   <p className="text-[11px] text-[var(--min-ink-3)]">
-                    等共 {task.issues.length} 项未整改问题
+                    等共 {task.issues.length} 项{task.isManualSpecial ? '专项重点' : '未整改问题'}
                   </p>
                 ) : null}
               </div>

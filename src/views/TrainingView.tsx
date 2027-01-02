@@ -4,6 +4,7 @@ import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
 import { StaffEditModal } from '@/components/StaffEditModal'
 import ExamBankManagePanel from '@/components/training/ExamBankManagePanel'
+import { StaffCardComplianceFooter } from '@/components/training/StaffCardComplianceFooter'
 import VideoQuizEditorModal from '@/components/training/VideoQuizEditorModal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,11 @@ import {
   setStoreStaffStatus,
   useInspectionTrainingStore
 } from '@/data/inspection-training'
+import {
+  canReviewHealthCert,
+  resolveStaffResignReport,
+  useStaffHealthCompliance
+} from '@/data/staff-health-cert'
 import { departmentName } from '@/data/org'
 import { useStoresStore } from '@/data/stores'
 import { toast } from '@/lib/toast'
@@ -53,6 +59,9 @@ export default function TrainingView() {
   const operatorName = session?.displayName ? `${session.displayName}（总部管理员）` : '总部管理员'
 
   const { staffAccounts } = useInspectionTrainingStore()
+  const healthState = useStaffHealthCompliance()
+  const canReviewCert = canReviewHealthCert(session)
+  const reviewerShortName = session?.displayName || session?.username || '总部人员'
   const stores = useStoresStore()
   const ganttItems = usePeixunGanttStore()
 
@@ -62,6 +71,7 @@ export default function TrainingView() {
   const [staffKeyword, setStaffKeyword] = useState('')
   const [staffStatusFilter, setStaffStatusFilter] = useState<StaffFilterStatus>('all')
   const [staffStoreFilter, setStaffStoreFilter] = useState<string>('all')
+  const [staffVisibleCount, setStaffVisibleCount] = useState(30)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
   const editingStaff = useMemo(
     () => (editingStaffId ? staffAccounts.find((s) => s.id === editingStaffId) ?? null : null),
@@ -514,16 +524,17 @@ export default function TrainingView() {
                 </div>
               </div>
 
-              <div className="mt-4 space-y-3">
+              <div className="mt-4 space-y-2.5">
                 {filteredStaff.length === 0 ? (
                   <div className="min-pod p-6 text-center text-[12.5px] text-[var(--min-ink-3)]">
                     暂无匹配的门店员工记录，可在右侧录入手机号直接开通
                   </div>
                 ) : (
-                  filteredStaff.map((staff) => {
-                    const stBadge = staffStatusBadge(staff.status)
-                    return (
-                      <div key={staff.id} className="min-pod p-4">
+                  <>
+                    {filteredStaff.slice(0, staffVisibleCount).map((staff) => {
+                      const stBadge = staffStatusBadge(staff.status)
+                      return (
+                        <div key={staff.id} className="min-pod px-4 py-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
@@ -567,9 +578,48 @@ export default function TrainingView() {
                             </button>
                           </div>
                         </div>
-                      </div>
-                    )
-                  })
+
+                        {staff.storeId !== COMPANY_STAFF_STORE_ID ? (
+                          <StaffCardComplianceFooter
+                            staff={staff}
+                            healthState={healthState}
+                            canReview={canReviewCert}
+                            reviewerName={reviewerShortName}
+                            onDisableStaff={(target, resignReportId) => {
+                              setStoreStaffStatus(target.id, 'disabled')
+                              resolveStaffResignReport({
+                                reportId: resignReportId,
+                                resolution: 'disabled',
+                                handledBy: reviewerShortName
+                              })
+                              void flushCloudSyncNow()
+                              toast(`已关闭「${target.name}」账号权限`, 'success')
+                            }}
+                            onDeleteStaff={(target, resignReportId) => {
+                              deleteStoreStaffAccount(target.id)
+                              resolveStaffResignReport({
+                                reportId: resignReportId,
+                                resolution: 'deleted',
+                                handledBy: reviewerShortName
+                              })
+                              void flushCloudSyncNow()
+                              toast(`已删除离职员工「${target.name}」账号`, 'success')
+                            }}
+                          />
+                        ) : null}
+                        </div>
+                      )
+                    })}
+                    {filteredStaff.length > staffVisibleCount ? (
+                      <button
+                        type="button"
+                        onClick={() => setStaffVisibleCount((n) => n + 30)}
+                        className="w-full cursor-pointer rounded-xl bg-[var(--neutral-3)]/65 py-2.5 text-[12.5px] font-semibold text-[var(--min-ink-2)] transition hover:text-[var(--min-ink)] active:scale-[0.99]"
+                      >
+                        加载更多账号（剩余 {filteredStaff.length - staffVisibleCount} 人）
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </div>
             </section>

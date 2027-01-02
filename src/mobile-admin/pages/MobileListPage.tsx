@@ -26,7 +26,7 @@ import {
 import { useWorkspaceTheme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
-import { getSession } from '@/utils/auth'
+import { allowedDepartmentsOf, getSession } from '@/utils/auth'
 import MobileBottomSheet from '../components/MobileBottomSheet'
 
 type TodoTabKey = 'all' | 'patrol' | 'self_check'
@@ -78,6 +78,14 @@ export default function MobileListPage() {
     () => new URLSearchParams(location.search).get('q') ?? '',
     [location.search]
   )
+  const initialReportId = useMemo(
+    () => new URLSearchParams(location.search).get('reportId') ?? '',
+    [location.search]
+  )
+  const focusNonce = useMemo(
+    () => new URLSearchParams(location.search).get('_focus') ?? '',
+    [location.search]
+  )
   const initialTab = useMemo<TodoTabKey | null>(() => {
     const raw = new URLSearchParams(location.search).get('tab')
     if (raw === 'patrol') return 'patrol'
@@ -92,6 +100,15 @@ export default function MobileListPage() {
     if (initialTab) setTab(initialTab)
   }, [initialQuery, initialTab])
   const [activeReport, setActiveReport] = useState<PatrolReportRecord | null>(null)
+
+  /* 从邮件推送携带 reportId 跳转过来时，自动定位并弹出对应门店的整改详情抽屉 */
+  useEffect(() => {
+    if (!initialReportId) return
+    const matched = allReports.find((r) => r.id === initialReportId)
+    if (matched) {
+      setActiveReport(matched)
+    }
+  }, [initialReportId, focusNonce, allReports])
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
 
@@ -420,15 +437,26 @@ export default function MobileListPage() {
               <button
                 type="button"
                 onClick={() => {
+                  const encodedStore = encodeURIComponent(activeReport.storeName)
+                  const encodedId = encodeURIComponent(activeReport.id)
+                  const allowedDepts = allowedDepartmentsOf(session)
+                  const canOpenQuyu = Boolean(
+                    session &&
+                      (session.role === 'admin' ||
+                        allowedDepts === null ||
+                        allowedDepts.includes('quyu'))
+                  )
                   const target = isSelfCheckReport(activeReport)
-                    ? '/dept/quyu?stage=self_check'
-                    : '/patrol'
+                    ? `/dept/quyu?stage=self_check&store=${encodedStore}&reportId=${encodedId}&_focus=${Date.now()}`
+                    : canOpenQuyu
+                      ? `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedId}&_focus=${Date.now()}`
+                      : `/dept/compliance?stage=s8&store=${encodedStore}&reportId=${encodedId}&_focus=${Date.now()}`
                   setActiveReport(null)
                   navigate(target)
                 }}
                 className="h-11 rounded-[14px] bg-[var(--primary)] text-[13.5px] font-semibold text-white transition-transform active:scale-95"
               >
-                {isSelfCheckReport(activeReport) ? '前往自检看板' : '前往现场巡店'}
+                {isSelfCheckReport(activeReport) ? '查看自检报告' : '查看运营部报告'}
               </button>
             </div>
           ) : null

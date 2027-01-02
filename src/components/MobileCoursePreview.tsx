@@ -10,7 +10,29 @@ import { FloatingPillTabBar } from '@/components/FloatingPillTabBar'
 import MobileDocumentViewer from '@/components/MobileDocumentViewer'
 import MobileInboxView, { useMobileInboxUnreadCount } from '@/components/MobileInboxView'
 import { StorePatrolReportView } from '@/components/patrol/StorePatrolReportView'
-import { isSelfCheckReport, usePatrolReports } from '@/data/patrol-reports'
+import { SupervisorRatingModal } from '@/components/patrol/SupervisorRatingModal'
+import {
+  getPendingBossRatings,
+  isSelfCheckReport,
+  normalizeStoreNameForMatch,
+  submitSupervisorRating,
+  usePatrolReports,
+  type PendingBossRatingItem
+} from '@/data/patrol-reports'
+import {
+  HealthCertUploadSheet,
+  InitialHealthCertGate,
+  MonthlyHealthCertPromptModal,
+  MonthlyStaffInventoryModal
+} from '@/components/training/StoreHealthCertModals'
+import {
+  findMyHealthCert,
+  getCurrentYearMonth,
+  needsInitialHealthCertGate,
+  shouldPromptMonthlyHealthCert,
+  shouldPromptMonthlyInventory,
+  useStaffHealthCompliance
+} from '@/data/staff-health-cert'
 import MobileExamTabView from '@/components/training/MobileExamTabView'
 import MobileVideoQuizModal from '@/components/training/MobileVideoQuizModal'
 import { useTrainingExamStore } from '@/data/training-exam'
@@ -31,7 +53,7 @@ import {
   type ThemePreference
 } from '@/lib/theme'
 import { toast } from '@/lib/toast'
-import { findStoreStaffByPhone } from '@/data/inspection-training'
+import { findStoreStaffByPhone, useInspectionTrainingStore } from '@/data/inspection-training'
 import { changeMyPassword, getSession, type Session } from '@/utils/auth'
 import type { CourseCategory, CoursewareItem, CoursewareType } from '@/types/domain'
 
@@ -405,6 +427,135 @@ export default function MobileCoursePreview({
   const [, setInboxReadTick] = useState(0)
   const inboxUnreadCount = useMobileInboxUnreadCount(session?.storeName)
   const allPatrolReports = usePatrolReports()
+  const { staffAccounts } = useInspectionTrainingStore()
+  const healthState = useStaffHealthCompliance()
+
+  const sessionUsername = session?.username ?? ''
+  const sessionDisplayName = session?.displayName ?? ''
+  const sessionStoreName = session?.storeName ?? ''
+  const sessionRole = session?.role ?? ''
+  const sessionIsExternal = Boolean(session?.isExternal)
+  const sessionExternalRole = session?.externalRole ?? ''
+
+  const liveStaffAccount = useMemo(
+    () =>
+      sessionIsExternal
+        ? staffAccounts.find((a) => a.phone.trim() === sessionUsername.trim()) ?? null
+        : undefined,
+    [sessionIsExternal, sessionUsername, staffAccounts]
+  )
+
+  const currentStaffProfile = useMemo(() => {
+    if (!sessionUsername) return null
+    return {
+      staffId: liveStaffAccount?.id,
+      name: liveStaffAccount?.name || sessionDisplayName || sessionUsername,
+      phone: liveStaffAccount?.phone || sessionUsername,
+      storeId: liveStaffAccount?.storeId || sessionStoreName || '',
+      storeName: liveStaffAccount?.storeName || sessionStoreName || '当前门店',
+      region: liveStaffAccount?.region || ''
+    }
+  }, [sessionUsername, sessionDisplayName, sessionStoreName, liveStaffAccount])
+
+  const isStoreManagerOrBoss = useMemo(() => {
+    if (!sessionUsername) return false
+    if (sessionRole === 'admin') return true
+    if (sessionIsExternal) {
+      const effectiveRole = liveStaffAccount?.role ?? sessionExternalRole
+      return effectiveRole === '加盟商' || effectiveRole === '老板' || effectiveRole === '店长'
+    }
+    return false
+  }, [sessionUsername, sessionRole, sessionIsExternal, sessionExternalRole, liveStaffAccount])
+
+  const sameStoreStaff = useMemo(() => {
+    const targetNorm = normalizeStoreNameForMatch(currentStaffProfile?.storeName)
+    if (!targetNorm) {
+      return sessionRole === 'admin' ? staffAccounts.filter((s) => s.accountType !== 'company') : []
+    }
+    return staffAccounts.filter(
+      (s) =>
+        s.accountType !== 'company' &&
+        normalizeStoreNameForMatch(s.storeName) === targetNorm
+    )
+  }, [staffAccounts, currentStaffProfile?.storeName, sessionRole])
+
+  const myHealthCert = useMemo(
+    () =>
+      currentStaffProfile
+        ? findMyHealthCert(healthState.certs, {
+            staffId: currentStaffProfile.staffId,
+            phone: currentStaffProfile.phone
+          })
+        : undefined,
+    [healthState.certs, currentStaffProfile]
+  )
+
+  const needsInitialGate = Boolean(
+    mode === 'responsive' &&
+      session?.isExternal &&
+      currentStaffProfile &&
+      needsInitialHealthCertGate(myHealthCert)
+  )
+
+  const [healthUploadMode, setHealthUploadMode] = useState<'self' | 'other' | 'renewal' | null>(null)
+  const [inventoryModalOpen, setInventoryModalOpen] = useState(false)
+  const [dismissedMonthlyCert, setDismissedMonthlyCert] = useState(false)
+  const [dismissedMonthlyInv, setDismissedMonthlyInv] = useState(false)
+
+  const showMonthlyCertAutoPrompt = Boolean(
+    !needsInitialGate &&
+      mode === 'responsive' &&
+      session?.isExternal &&
+      !dismissedMonthlyCert &&
+      shouldPromptMonthlyHealthCert(myHealthCert)
+  )
+
+  const showMonthlyInvAutoPrompt = Boolean(
+    !needsInitialGate &&
+      !showMonthlyCertAutoPrompt &&
+      mode === 'responsive' &&
+      session?.isExternal &&
+      isStoreManagerOrBoss &&
+      !dismissedMonthlyInv &&
+      shouldPromptMonthlyInventory(healthState.inventoryLogs, currentStaffProfile?.storeName)
+  )
+
+  const currentMonthInventoryDone = useMemo(() => {
+    const ym = getCurrentYearMonth()
+    const norm = normalizeStoreNameForMatch(currentStaffProfile?.storeName)
+    if (!norm) return false
+    return healthState.inventoryLogs.some(
+      (l) => l.month === ym && normalizeStoreNameForMatch(l.storeName) === norm
+    )
+  }, [healthState.inventoryLogs, currentStaffProfile?.storeName])
+
+  const canRateSupervisor = useMemo(() => {
+    if (!session) return false
+    if (session.role === 'admin') return true
+    if (session.isExternal) {
+      const liveStaff = findStoreStaffByPhone(session.username)
+      const effectiveRole = liveStaff?.role ?? session.externalRole ?? ''
+      return effectiveRole === '加盟商' || effectiveRole === '老板'
+    }
+    return false
+  }, [session])
+
+  const pendingBossRatings = useMemo(() => {
+    if (!canRateSupervisor) return []
+    if (!session?.storeName) {
+      return session?.role === 'admin' ? getPendingBossRatings(allPatrolReports).slice(0, 10) : []
+    }
+    return getPendingBossRatings(allPatrolReports, session.storeName)
+  }, [allPatrolReports, canRateSupervisor, session?.storeName, session?.role])
+
+  const [dismissedRatingIds, setDismissedRatingIds] = useState<string[]>([])
+  const [manualRatingItem, setManualRatingItem] = useState<PendingBossRatingItem | null>(null)
+  const activeBossRating = useMemo<PendingBossRatingItem | null>(() => {
+    if (manualRatingItem) return manualRatingItem
+    if (!canRateSupervisor || mode !== 'responsive') return null
+    return pendingBossRatings.find((it) => !dismissedRatingIds.includes(it.reportId)) ?? null
+  }, [manualRatingItem, canRateSupervisor, mode, pendingBossRatings, dismissedRatingIds])
+
   const storePatrolReports = useMemo(() => {
     const storeFacing = allPatrolReports.filter(
       (r) => !isSelfCheckReport(r) && (r.category === 'offline' || r.category === 'online')
@@ -726,6 +877,21 @@ export default function MobileCoursePreview({
       totalStudySeconds
     })
   }, [courses, progressMap, elapsedMap, checkedDays.length, effectiveStudySeconds, effectiveItemStudyMap])
+
+  if (needsInitialGate && currentStaffProfile) {
+    return (
+      <InitialHealthCertGate
+        cert={myHealthCert}
+        currentStaff={currentStaffProfile}
+        onRefreshStatus={() => {
+          void syncCloudScope('external')
+            .then(() => toast('已刷新健康证审核状态', 'info'))
+            .catch(() => undefined)
+        }}
+        onLogout={onLogout}
+      />
+    )
+  }
 
   const screenBody = (
     <div
@@ -1127,6 +1293,8 @@ export default function MobileCoursePreview({
           <StorePatrolReportView
             reports={storePatrolReports}
             initialReportId={activeRectifyTaskId}
+            pendingBossRatings={pendingBossRatings}
+            onOpenBossRating={(item) => setManualRatingItem(item)}
             onBack={() => {
               setRectifyOpen(false)
               setActiveRectifyTaskId(null)
@@ -2693,6 +2861,93 @@ export default function MobileCoursePreview({
               </div>
             </div>
 
+            {/* 健康证与门店人员管理（我的健康证 + 店长/加盟商专属他人上传与月底人员盘点） */}
+            {currentStaffProfile ? (
+              <div className="ios-card divide-y divide-[var(--ios-border)] rounded-[22px] px-4">
+                <button
+                  type="button"
+                  onClick={() => setHealthUploadMode('self')}
+                  className="flex min-h-[54px] w-full items-center justify-between gap-3 py-3 text-left text-[13px] transition active:scale-[0.99]"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-[var(--ios-ink)]">我的健康证</p>
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--ios-ink-3)]">
+                      {myHealthCert?.certNo
+                        ? `编号：${myHealthCert.certNo}`
+                        : myHealthCert
+                          ? `提交于 ${myHealthCert.submittedAt}`
+                          : '支持上传正反面照片或填写编号'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        myHealthCert?.status === 'approved'
+                          ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                          : myHealthCert?.status === 'pending_review'
+                            ? 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                            : myHealthCert?.status === 'rejected'
+                              ? 'bg-[var(--min-coral-soft)] text-[var(--min-coral-ink)]'
+                              : 'bg-black/[0.06] text-[var(--ios-ink-3)] dark:bg-white/10'
+                      }`}
+                    >
+                      {myHealthCert?.status === 'approved'
+                        ? '已确认'
+                        : myHealthCert?.status === 'pending_review'
+                          ? '待审核'
+                          : myHealthCert?.status === 'rejected'
+                            ? '已退回'
+                            : '未上传'}
+                    </span>
+                    <Ico name="chevron-right" size={16} className="text-[var(--ios-ink-3)]" />
+                  </div>
+                </button>
+
+                {isStoreManagerOrBoss ? (
+                  <button
+                    type="button"
+                    onClick={() => setHealthUploadMode('other')}
+                    className="flex min-h-[54px] w-full items-center justify-between gap-3 py-3 text-left text-[13px] transition active:scale-[0.99]"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--ios-ink)]">上传他人健康证</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--ios-ink-3)]">
+                        代本店其他员工提交正反面或编号
+                      </p>
+                    </div>
+                    <Ico name="chevron-right" size={16} className="shrink-0 text-[var(--ios-ink-3)]" />
+                  </button>
+                ) : null}
+
+                {isStoreManagerOrBoss ? (
+                  <button
+                    type="button"
+                    onClick={() => setInventoryModalOpen(true)}
+                    className="flex min-h-[54px] w-full items-center justify-between gap-3 py-3 text-left text-[13px] transition active:scale-[0.99]"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--ios-ink)]">门店人员盘点</p>
+                      <p className="mt-0.5 text-[11px] text-[var(--ios-ink-3)]">
+                        本店已注册 {sameStoreStaff.length} 人 · 离职一键提报总部
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          currentMonthInventoryDone
+                            ? 'bg-[var(--min-mint-soft)] text-[var(--min-mint-ink)]'
+                            : 'bg-[var(--min-amber-soft)] text-[var(--min-amber-ink)]'
+                        }`}
+                      >
+                        {currentMonthInventoryDone ? '本月已盘' : '待盘点'}
+                      </span>
+                      <Ico name="chevron-right" size={16} className="text-[var(--ios-ink-3)]" />
+                    </div>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             <button
               type="button"
               onClick={openPwdModal}
@@ -2916,6 +3171,73 @@ export default function MobileCoursePreview({
           }}
         />
       </div>
+
+      {currentStaffProfile ? (
+        <>
+          <HealthCertUploadSheet
+            open={healthUploadMode !== null}
+            mode={healthUploadMode ?? 'self'}
+            existingCert={myHealthCert}
+            currentStaff={currentStaffProfile}
+            storePeers={sameStoreStaff}
+            onClose={() => setHealthUploadMode(null)}
+          />
+
+          <MonthlyHealthCertPromptModal
+            cert={showMonthlyCertAutoPrompt ? myHealthCert ?? null : null}
+            onUploadNew={() => {
+              setDismissedMonthlyCert(true)
+              setHealthUploadMode('renewal')
+            }}
+            onClose={() => setDismissedMonthlyCert(true)}
+          />
+
+          <MonthlyStaffInventoryModal
+            open={inventoryModalOpen || showMonthlyInvAutoPrompt}
+            storeId={currentStaffProfile.storeId}
+            storeName={currentStaffProfile.storeName}
+            operatorName={currentStaffProfile.name}
+            operatorPhone={currentStaffProfile.phone}
+            storeStaff={sameStoreStaff}
+            onClose={() => {
+              setInventoryModalOpen(false)
+              setDismissedMonthlyInv(true)
+            }}
+          />
+        </>
+      ) : null}
+
+      <SupervisorRatingModal
+        item={activeBossRating}
+        totalPending={pendingBossRatings.length}
+        onDismiss={() => {
+          if (manualRatingItem) {
+            setManualRatingItem(null)
+            return
+          }
+          if (activeBossRating) {
+            setDismissedRatingIds((prev) =>
+              prev.includes(activeBossRating.reportId)
+                ? prev
+                : [...prev, activeBossRating.reportId]
+            )
+          }
+        }}
+        onSubmit={({ reportId, rating, comment }) => {
+          const saved = submitSupervisorRating({
+            reportId,
+            rating,
+            comment,
+            ratedBy: session?.displayName || session?.username || '门店老板'
+          })
+          if (saved) {
+            toast(`已提交 ${rating} 星评价，结果已同步至合规管理部`, 'success')
+          }
+          if (manualRatingItem?.reportId === reportId) {
+            setManualRatingItem(null)
+          }
+        }}
+      />
 
       {pendingVideoQuiz ? (
         <MobileVideoQuizModal

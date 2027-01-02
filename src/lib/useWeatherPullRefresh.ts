@@ -31,7 +31,7 @@ export function useWeatherPullRefresh({
   containerRef,
   enabled = true,
   threshold = 72,
-  activationDistance = 14,
+  activationDistance = 24,
   damping = 0.45,
   onRefresh
 }: UseWeatherPullRefreshOptions = {}): UseWeatherPullRefreshResult {
@@ -54,14 +54,35 @@ export function useWeatherPullRefresh({
 
     let startY: number | null = null
     let startX: number | null = null
+    let startTarget: EventTarget | null = null
     let activeMode: 'touch' | 'mouse' | null = null
     let gestureLock: 'pending' | 'pull' | 'rejected' = 'pending'
 
-    const getScrollTop = (): number => {
+    const getRootScrollTop = (): number => {
       if (containerRef?.current) {
         return containerRef.current.scrollTop
       }
-      return Math.max(window.scrollY, document.documentElement.scrollTop, document.body.scrollTop)
+      const rootEl = document.getElementById('root')
+      return Math.max(
+        window.scrollY || 0,
+        document.scrollingElement?.scrollTop || 0,
+        document.documentElement.scrollTop || 0,
+        document.body.scrollTop || 0,
+        rootEl?.scrollTop || 0
+      )
+    }
+
+    /** 检查从触摸点向上所有祖先（含内部滚动列表/甘特图/弹窗等）是否已有滚动位移 */
+    const hasAnyScrolledContainer = (el: EventTarget | null): boolean => {
+      if (getRootScrollTop() > 1) return true
+      if (!(el instanceof Element)) return false
+      const boundary = containerRef?.current ?? null
+      let cur: Element | null = el
+      while (cur && cur !== boundary) {
+        if (cur.scrollTop > 1) return true
+        cur = cur.parentElement
+      }
+      return false
     }
 
     const isBlockedTarget = (el: EventTarget | null): boolean => {
@@ -75,9 +96,10 @@ export function useWeatherPullRefresh({
     const startGesture = (clientX: number, clientY: number, mode: 'touch' | 'mouse', el: EventTarget | null) => {
       if (stateRef.current === 'refreshing' || stateRef.current === 'done') return
       if (isBlockedTarget(el)) return
-      if (getScrollTop() > 2) return
+      if (hasAnyScrolledContainer(el)) return
       startX = clientX
       startY = clientY
+      startTarget = el
       activeMode = mode
       gestureLock = 'pending'
     }
@@ -88,14 +110,14 @@ export function useWeatherPullRefresh({
       const dx = Math.abs(clientX - startX)
 
       if (gestureLock === 'pending') {
-        if (getScrollTop() > 2 || dy < -8 || (dx > 12 && dy < dx * 1.5)) {
+        if (hasAnyScrolledContainer(startTarget) || dy < -4 || (dx > 10 && dy < dx * 1.8)) {
           gestureLock = 'rejected'
           return
         }
         if (dy < activationDistance) {
           return
         }
-        if (dy < dx * 1.5) {
+        if (dy < dx * 1.8) {
           gestureLock = 'rejected'
           return
         }
@@ -143,6 +165,7 @@ export function useWeatherPullRefresh({
       if (startY === null) return
       startY = null
       startX = null
+      startTarget = null
       activeMode = null
       gestureLock = 'pending'
       vibratedRef.current = false
@@ -173,16 +196,29 @@ export function useWeatherPullRefresh({
       }
     }
 
+    const onAnyScroll = () => {
+      /* 任意容器发生真实滚动时，立即拒绝当前未锁定的下拉手势，避免在底部往上拉回滚时误触发刷新 */
+      if (gestureLock === 'pending') {
+        gestureLock = 'rejected'
+      }
+    }
+
     const onTouchStart = (e: Event) => {
       const te = e as TouchEvent
-      if (te.touches.length !== 1) return
+      if (te.touches.length !== 1) {
+        gestureLock = 'rejected'
+        return
+      }
       startGesture(te.touches[0].clientX, te.touches[0].clientY, 'touch', te.target)
     }
 
     const onTouchMove = (e: Event) => {
       if (activeMode !== 'touch') return
       const te = e as TouchEvent
-      if (te.touches.length !== 1) return
+      if (te.touches.length !== 1) {
+        gestureLock = 'rejected'
+        return
+      }
       moveGesture(te.touches[0].clientX, te.touches[0].clientY, te)
     }
 
@@ -217,6 +253,7 @@ export function useWeatherPullRefresh({
     target.addEventListener('touchend', onTouchEnd, { passive: true })
     target.addEventListener('touchcancel', onTouchEnd, { passive: true })
     target.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('scroll', onAnyScroll, true)
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mouseup', onMouseUp)
 
@@ -226,6 +263,7 @@ export function useWeatherPullRefresh({
       target.removeEventListener('touchend', onTouchEnd)
       target.removeEventListener('touchcancel', onTouchEnd)
       target.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('scroll', onAnyScroll, true)
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('mouseup', onMouseUp)
     }

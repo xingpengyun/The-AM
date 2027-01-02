@@ -104,7 +104,7 @@ export function parsePageQuery(raw: { page?: unknown; pageSize?: unknown }): {
   const rawSize = Number(raw.pageSize)
   const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1
   const pageSize =
-    Number.isFinite(rawSize) && rawSize >= 1 ? Math.min(200, Math.floor(rawSize)) : 20
+    Number.isFinite(rawSize) && rawSize >= 1 ? Math.min(500, Math.floor(rawSize)) : 20
   return {
     page,
     pageSize,

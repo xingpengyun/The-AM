@@ -13,6 +13,11 @@ import {
   useOnlinePatrolTasks
 } from '@/data/online-patrol-tasks'
 import {
+  getActiveFocusTasksForStore,
+  usePatrolFocusTasks
+} from '@/data/patrol-focus-tasks'
+import { usePatrolRectifyTasks } from '@/data/patrol-rectify'
+import {
   clearActivePatrolFormSession,
   hasOfflinePatrolDraft,
   loadActivePatrolFormSession,
@@ -236,9 +241,18 @@ function buildPatrolGroupSummary(rep: PatrolReportRecord): string {
       const notePart = item.note?.trim() ? `：${item.note.trim()}` : ''
       lines.push(`${idx + 1}. [${item.group}] ${item.title}（${scoreTag}）${notePart}`)
     })
-    lines.push('', '请店长对照以上明细及时整改落实，完成后在群内拍照反馈，辛苦配合！')
+    lines.push(
+      '',
+      '请店长对照以上明细及时落实整改，直接打开阿蛮学院首页右上角「收件箱」点击对应报告进行整改上传，辛苦配合！'
+    )
   } else if (rep.issues?.trim()) {
-    lines.push('', '待整改明细：', rep.issues.trim(), '', '请店长及时跟进整改并在群内反馈！')
+    lines.push(
+      '',
+      '待整改明细：',
+      rep.issues.trim(),
+      '',
+      '请店长及时跟进整改，直接打开阿蛮学院首页右上角「收件箱」点击对应报告进行整改上传，辛苦配合！'
+    )
   } else {
     lines.push('', '本次巡检各项标准执行良好，无扣分项，请继续保持！')
   }
@@ -298,6 +312,8 @@ export default function MobileInspectionPanel({
   const patrolReports = usePatrolReports()
   const patrolVisits = usePatrolVisits()
   const onlinePatrolTasks = useOnlinePatrolTasks()
+  const patrolFocusTasks = usePatrolFocusTasks()
+  const patrolRectifyTasks = usePatrolRectifyTasks()
 
   const [activeModule, setActiveModule] = useState<PatrolCategory>('opening')
   const [viewMode, setViewMode] = useState<'work' | 'reports'>('work')
@@ -387,11 +403,13 @@ export default function MobileInspectionPanel({
     for (const item of ganttItems) {
       if (item.taskKind === 'inspection' || item.taskKind === 'teaching' || item.taskKind === 'special') continue
       if (!itemBelongsToMe(item)) continue
+      const s = storeById.get(item.storeId)
+      /* 筹备中的门店才有开店任务，已开业或闭店门店不再出现在开店任务中 */
+      if (s && s.status !== '筹备中') continue
       const groupKey = `${(item.storeId || item.storeName).trim()}::${item.id.trim()}`
       if (openingGroupStatusMap.get(groupKey)?.isClosed) continue
       if (seen.has(item.storeId)) continue
       seen.add(item.storeId)
-      const s = storeById.get(item.storeId)
       const region = s
         ? [s.province, s.city].filter(Boolean).join(' · ') || s.warehouse || '未分区'
         : '筹备中'
@@ -423,12 +441,13 @@ export default function MobileInspectionPanel({
     for (const item of ganttItems) {
       if (item.taskKind !== 'inspection' && item.taskKind !== 'special') continue
       if (!itemBelongsToMe(item)) continue
+      const s = storeById.get(item.storeId)
+      /* 仅已开业（营业中）门店才有巡检任务，筹备中与闭店门店不出现 */
+      if (!s || s.status !== '营业中') continue
       if (seen.has(item.storeId)) continue
       seen.add(item.storeId)
-      const s = storeById.get(item.storeId)
-      const region = s
-        ? [s.province, s.city].filter(Boolean).join(' · ') || s.warehouse || '未分区'
-        : '营业中'
+      const region =
+        [s.province, s.city].filter(Boolean).join(' · ') || s.warehouse || '未分区'
       list.push({
         id: item.storeId,
         scheduleId: item.id,
@@ -483,6 +502,8 @@ export default function MobileInspectionPanel({
     for (const task of onlinePatrolTasks) {
       if (getEffectiveOnlineTaskStatus(task) !== 'ready') continue
       const s = storeById.get(task.storeId)
+      /* 仅已开业（营业中）门店才有线上巡检任务 */
+      if (s && s.status !== '营业中') continue
       const matchInspector =
         isFullScope ||
         (uname && task.inspectorUsername?.trim().toLowerCase() === uname) ||
@@ -560,7 +581,9 @@ export default function MobileInspectionPanel({
             checkInRadius?: number
             regionalManager?: string
           }>
-        }>(`/api/stores?keyword=${encodeURIComponent(kw)}&page=1&pageSize=20`)
+        }>(
+          `/api/stores?status=${encodeURIComponent('营业中')}&keyword=${encodeURIComponent(kw)}&page=1&pageSize=100`
+        )
         if (cancelled) return
         if (res?.ok && Array.isArray(res.data?.items)) {
           const {
@@ -571,7 +594,8 @@ export default function MobileInspectionPanel({
             inspectorName: latestInspectorName
           } = searchDepsRef.current
           const mapped: PatrolStoreCardItem[] = res.data.items
-            .filter((s) => s.status !== '闭店')
+            /* 线下巡检仅针对已开业（营业中）门店，筹备中门店仅有开店任务 */
+            .filter((s) => s.status === '营业中')
             .filter((s) => {
               if (latestIsFullScope) return true
               const localMatch = latestStoreById.get(s.id)
@@ -626,9 +650,42 @@ export default function MobileInspectionPanel({
     }
   }, [activeModule, searchKeyword])
 
+  const priorityOfflineStores = useMemo(() => {
+    const specialStoreIds = new Set<string>()
+    const specialStoreNames = new Set<string>()
+    for (const t of patrolRectifyTasks) {
+      if (t.status !== 'escalated_special') continue
+      if (t.storeId) specialStoreIds.add(t.storeId)
+      if (t.storeName) specialStoreNames.add(t.storeName.trim())
+    }
+    return offlineStores.filter(
+      (s) =>
+        Boolean(s.scheduleId) ||
+        specialStoreIds.has(s.id) ||
+        specialStoreNames.has(s.name.trim())
+    )
+  }, [offlineStores, patrolRectifyTasks])
+
   const currentList = useMemo(() => {
     if (activeModule === 'offline') {
-      return remoteSearchStores
+      const q = searchKeyword.trim().toLowerCase()
+      if (!q) return priorityOfflineStores
+      const localMatches = offlineStores.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.region.toLowerCase().includes(q) ||
+          s.address.toLowerCase().includes(q)
+      )
+      if (remoteSearchStores.length === 0) return localMatches
+      const seen = new Set(localMatches.map((s) => s.id))
+      const merged = [...localMatches]
+      for (const rs of remoteSearchStores) {
+        if (!seen.has(rs.id)) {
+          seen.add(rs.id)
+          merged.push(rs)
+        }
+      }
+      return merged
     }
     const base = activeModule === 'online' ? onlineStores : openingStores
     const q = searchKeyword.trim().toLowerCase()
@@ -639,7 +696,15 @@ export default function MobileInspectionPanel({
         s.region.toLowerCase().includes(q) ||
         s.address.toLowerCase().includes(q)
     )
-  }, [activeModule, openingStores, onlineStores, remoteSearchStores, searchKeyword])
+  }, [
+    activeModule,
+    openingStores,
+    onlineStores,
+    offlineStores,
+    priorityOfflineStores,
+    remoteSearchStores,
+    searchKeyword
+  ])
 
   /* 移动端「已提交」仅展示当前账号本人提交的巡检记录 */
   const myReports = useMemo(() => {
@@ -1150,7 +1215,7 @@ export default function MobileInspectionPanel({
           ) : null}
 
           {/* 门店任务列表 */}
-          {activeModule === 'offline' && !searchKeyword.trim() ? (
+          {activeModule === 'offline' && !searchKeyword.trim() && currentList.length === 0 ? (
             <div className="ios-card flex min-h-[200px] flex-col items-center justify-center rounded-[22px] px-6 py-10 text-center">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--ios-surface-2)] text-[var(--ios-orange)]">
                 <Ico name="search" size={20} />
@@ -1252,6 +1317,22 @@ export default function MobileInspectionPanel({
                     )
                   : []
                 const latestVisit = storeVisits[0]
+                const storeFocusTasks =
+                  activeModule === 'offline'
+                    ? getActiveFocusTasksForStore(patrolFocusTasks, {
+                        name: store.name,
+                        region: store.region
+                      })
+                    : []
+                const storeSpecialTasks =
+                  activeModule === 'offline'
+                    ? patrolRectifyTasks.filter(
+                        (t) =>
+                          t.status === 'escalated_special' &&
+                          ((t.storeId && t.storeId === store.id) ||
+                            t.storeName.trim() === store.name.trim())
+                      )
+                    : []
 
                 return (
                   <div key={`${activeModule}-${store.id}`} className="ios-card rounded-[22px] p-3.5 space-y-3">
@@ -1301,6 +1382,31 @@ export default function MobileInspectionPanel({
                         )}
                       </div>
                     </div>
+
+                    {storeFocusTasks.length > 0 || storeSpecialTasks.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {storeSpecialTasks.map((st) => (
+                          <span
+                            key={st.id}
+                            className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600 dark:bg-rose-500/18 dark:text-rose-300"
+                          >
+                            <span>
+                              {st.isManualSpecial ? '稽核专项' : '专项巡检'}
+                              {st.issues[0] ? ` · ${st.issues[0]}` : ''}
+                            </span>
+                          </span>
+                        ))}
+                        {storeFocusTasks.map((ft) => (
+                          <span
+                            key={ft.id}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--primary,#4f46e5)]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--primary,#4f46e5)] dark:bg-[#637BFF]/18 dark:text-[#9BB0FF]"
+                          >
+                            <Ico name="thumbtack" size={10} />
+                            <span>重点 · {ft.itemTitle}</span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular-nums text-[var(--ios-ink-3)]">
                       {store.scheduleRange ? (

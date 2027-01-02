@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
 import GlobalSearchModal from '@/components/GlobalSearchModal'
+import HelpCenterModal from '@/components/HelpCenterModal'
 import TopBarCalendarPopover from '@/components/TopBarCalendarPopover'
 import TopBarMailPopover from '@/components/TopBarMailPopover'
 import PixelThemeToggle from '@/components/PixelThemeToggle'
 import { Tooltip } from '@/components/ui/tooltip'
-import { toast } from '@/lib/toast'
 import { toggleWorkspaceTheme, useWorkspaceTheme } from '@/lib/theme'
 import { departmentOfParam, stageOfParam } from '@/data/org'
 import { taskOf } from '@/data/tasks'
@@ -43,6 +43,7 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
   const isExternal = isExternalSession(session)
   const scope = allowedDepartmentsOf(session)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const searchTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
@@ -121,10 +122,6 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
     }
     return [{ label: '工作台' }]
   })()
-
-  function notify(text: string): void {
-    toast(text)
-  }
 
   const parentCrumbTarget = crumbs.length >= 2 ? crumbs[crumbs.length - 2]?.to : undefined
   const showMobileBack = location.pathname !== rootTarget
@@ -218,15 +215,19 @@ export default function TopBar({ sidebarCollapsed, onToggleSidebar }: TopBarProp
       </div>
 
       <div className="top-actions">
-        <Tooltip content="帮助中心" side="bottom">
+        <Tooltip content="帮助中心 · 页面引导" side="bottom">
           <button
-            className="top-icon"
+            type="button"
+            className={`top-icon${helpOpen ? ' is-active' : ''}`}
             aria-label="帮助中心"
-            onClick={() => notify('提示：点击左上角图标可收起或展开整个导航栏')}
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((prev) => !prev)}
           >
             <Ico name="help" size={16} />
           </button>
         </Tooltip>
+
+        <HelpCenterModal open={helpOpen} onClose={() => setHelpOpen(false)} />
 
         <TopBarMailPopover session={session} />
 

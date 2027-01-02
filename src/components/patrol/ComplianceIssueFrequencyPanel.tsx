@@ -2,10 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ContextMeter } from '@/components/ContextMeter'
 import Ico from '@/components/Ico'
 import {
+  FocusPatrolDispatchModal,
+  type FocusPatrolDispatchTarget
+} from '@/components/patrol/FocusPatrolDispatchModal'
+import {
+  cancelPatrolFocusTask,
+  dispatchPatrolFocusTask,
+  formatFocusTaskScopeLabel,
+  usePatrolFocusTasks
+} from '@/data/patrol-focus-tasks'
+import {
   isSelfCheckReport,
   usePatrolAccessScope,
   usePatrolReports
 } from '@/data/patrol-reports'
+import { toast } from '@/lib/toast'
+import { getSession } from '@/utils/auth'
 
 export type IssueRangeOption = '7d' | '30d' | '90d'
 
@@ -123,6 +135,7 @@ function shortAxisLabel(title: string): string {
 }
 
 interface AggregatedIssueItem {
+  itemId?: string
   title: string
   group: string
   majorGroup: string
@@ -160,10 +173,16 @@ export default function ComplianceIssueFrequencyPanel({
 }) {
   const scope = usePatrolAccessScope()
   const patrolReports = usePatrolReports()
+  const patrolFocusTasks = usePatrolFocusTasks()
+  const activeFocusTasks = useMemo(
+    () => patrolFocusTasks.filter((t) => t.active),
+    [patrolFocusTasks]
+  )
   const [regionFilter, setRegionFilter] = useState<string>('all')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [itemFilter, setItemFilter] = useState<string>('all')
   const [detailRegionFilter, setDetailRegionFilter] = useState<string>('all')
+  const [dispatchTarget, setDispatchTarget] = useState<FocusPatrolDispatchTarget | null>(null)
 
   const rangeDays = range === '7d' ? 7 : range === '90d' ? 90 : 30
 
@@ -216,6 +235,7 @@ export default function ComplianceIssueFrequencyPanel({
         filteredRegionHits.set(province, (filteredRegionHits.get(province) ?? 0) + 1)
 
         const existing = aggMap.get(title) ?? {
+          itemId: item.id || undefined,
           title,
           group: (item.group ?? '').trim() || major,
           majorGroup: major,
@@ -225,6 +245,7 @@ export default function ComplianceIssueFrequencyPanel({
           topRegions: [],
           records: []
         }
+        if (!existing.itemId && item.id) existing.itemId = item.id
         existing.count += 1
         existing.stores.add(rep.storeName)
         existing.regionCounts.set(province, (existing.regionCounts.get(province) ?? 0) + 1)
@@ -391,6 +412,39 @@ export default function ComplianceIssueFrequencyPanel({
         </div>
       </div>
 
+      {/* 已下发的下次巡检重点任务条（仅存在生效任务时展示） */}
+      {activeFocusTasks.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line-soft)] px-4 py-2">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--ink-3)]">
+            <Ico name="thumbtack" size={11} className="text-[var(--primary)]" />
+            <span>已设重点</span>
+          </span>
+          {activeFocusTasks.map((task) => (
+            <span
+              key={task.id}
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--neutral-3)]/85 py-0.5 pr-1 pl-2 text-[11px] font-medium text-[var(--ink-2)]"
+            >
+              <span>
+                {task.itemTitle} · {formatFocusTaskScopeLabel(task)}
+              </span>
+              {scope.canAuditCompliance ? (
+                <button
+                  type="button"
+                  aria-label={`取消重点巡检 ${task.itemTitle}`}
+                  onClick={() => {
+                    cancelPatrolFocusTask(task.id)
+                    toast(`已取消「${task.itemTitle}」重点巡检标签`, 'info')
+                  }}
+                  className="grid h-4 w-4 cursor-pointer place-items-center rounded-md text-[var(--ink-3)] transition hover:bg-[var(--neutral-4)] hover:text-[var(--ink)] active:scale-90"
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       {/* ContextMeter 风格：滚轮大数字 + 分段占比条 / 点阵 + 联动标签 */}
       <div className="relative p-3">
         {chartNodes.length === 0 ? (
@@ -438,15 +492,20 @@ export default function ComplianceIssueFrequencyPanel({
       {activeItem ? (
         <div className="space-y-2 border-t border-[var(--line-soft)] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[12px] font-bold text-[var(--ink)]">
-              「{activeItem.title}」涉及门店
-            </span>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate text-[12px] font-bold text-[var(--ink)]">
+                「{activeItem.title}」涉及门店
+              </span>
+              <span className="shrink-0 text-[11px] tabular-nums text-[var(--ink-3)]">
+                {activeRecords.length}/{activeItem.count}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
               {isSingleItemMode && detailRegionFilter !== 'all' ? (
                 <button
                   type="button"
                   onClick={() => setDetailRegionFilter('all')}
-                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
+                  className="cursor-pointer rounded-lg bg-[var(--neutral-3)] px-2 py-1 text-[11px] font-medium text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
                 >
                   全部省份
                 </button>
@@ -455,14 +514,53 @@ export default function ComplianceIssueFrequencyPanel({
                 <button
                   type="button"
                   onClick={() => setItemFilter('all')}
-                  className="cursor-pointer rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
+                  className="cursor-pointer rounded-lg bg-[var(--neutral-3)] px-2 py-1 text-[11px] font-medium text-[var(--ink-2)] transition hover:text-[var(--ink)] active:scale-[0.985]"
                 >
                   全部问题
                 </button>
               ) : null}
-              <span className="text-[11px] tabular-nums text-[var(--ink-3)]">
-                {activeRecords.length} 条 / {activeItem.count} 次
-              </span>
+              {scope.canAuditCompliance
+                ? (() => {
+                    const alreadyDispatched = activeFocusTasks.some(
+                      (t) => t.itemTitle.trim() === activeItem.title.trim()
+                    )
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const chosenRegion =
+                            detailRegionFilter !== 'all'
+                              ? detailRegionFilter
+                              : regionFilter !== 'all'
+                                ? regionFilter
+                                : undefined
+                          const targetStores = Array.from(
+                            new Set(activeRecords.map((r) => r.storeName).filter(Boolean))
+                          )
+                          setDispatchTarget({
+                            itemTitle: activeItem.title,
+                            itemGroup: activeItem.group,
+                            itemId: activeItem.itemId,
+                            hitCount: activeRecords.length,
+                            storeNames:
+                              targetStores.length > 0
+                                ? targetStores
+                                : Array.from(activeItem.stores),
+                            regionName: chosenRegion
+                          })
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition active:scale-[0.985] ${
+                          alreadyDispatched
+                            ? 'bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/15'
+                            : 'bg-[var(--neutral-3)] text-[var(--ink-2)] hover:bg-[var(--primary)]/10 hover:text-[var(--primary)]'
+                        }`}
+                      >
+                        <Ico name="thumbtack" size={11} />
+                        <span>{alreadyDispatched ? '已设重点' : '下发重点'}</span>
+                      </button>
+                    )
+                  })()
+                : null}
             </div>
           </div>
 
@@ -532,6 +630,29 @@ export default function ComplianceIssueFrequencyPanel({
           </div>
         </div>
       </div>
+
+      <FocusPatrolDispatchModal
+        target={dispatchTarget}
+        onClose={() => setDispatchTarget(null)}
+        onConfirm={({ scopeType, targetRegion, targetStoreNames, note }) => {
+          if (!dispatchTarget) return
+          const session = getSession()
+          const task = dispatchPatrolFocusTask({
+            itemTitle: dispatchTarget.itemTitle,
+            itemGroup: dispatchTarget.itemGroup,
+            itemId: dispatchTarget.itemId,
+            scopeType,
+            targetRegion,
+            targetStoreNames,
+            note,
+            dispatchedBy: session?.displayName || session?.username || '合规管理部'
+          })
+          toast(
+            `已下发重点巡检「${task.itemTitle}」（${formatFocusTaskScopeLabel(task)}）`,
+            'success'
+          )
+        }}
+      />
     </div>
   )
 }

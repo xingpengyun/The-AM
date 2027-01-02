@@ -126,7 +126,11 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
                   ? '门店'
                   : n.kind === 'schedule_assigned'
                     ? '排班'
-                    : '通知',
+                    : n.kind === 'health_cert_review'
+                      ? '健康证'
+                      : n.kind === 'staff_inventory_resign'
+                        ? '人员盘点'
+                        : '通知',
         targetUrl: notificationTargetUrl(n),
         locationReview: linkedReview
       })
@@ -155,7 +159,9 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
         const matched = isSelf ? patrolScope.matchesSelfCheck(rep) : patrolScope.matchesReport(rep)
         if (!matched) continue
         const failedCount = (rep.checklist ?? []).filter(
-          (item) => !item.passed && !item.notApplicable
+          (item) =>
+            !item.notApplicable &&
+            (!item.passed || (item.selectedScore !== undefined && item.selectedScore < 0))
         ).length
         const hasAlert = isSelf
           ? isSelfCheckHasIssue(rep)
@@ -174,11 +180,17 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
         const shiftLabel = rep.selfCheckShift === 'close' ? '周清' : '自检表'
         const encodedStore = encodeURIComponent(rep.storeName)
         const encodedReportId = encodeURIComponent(rep.id)
+        const canOpenQuyuBoard = Boolean(
+          session &&
+            (session.role === 'admin' || allowedDepts === null || allowedDepts.includes('quyu'))
+        )
         const targetUrl = isSelf
           ? `/dept/quyu?stage=self_check&store=${encodedStore}&reportId=${encodedReportId}`
-          : canOpenComplianceBoard
-            ? `/dept/compliance?stage=s8&store=${encodedStore}&reportId=${encodedReportId}`
-            : `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedReportId}`
+          : canOpenQuyuBoard
+            ? `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedReportId}`
+            : canOpenComplianceBoard
+              ? `/dept/compliance?stage=s8&store=${encodedStore}&reportId=${encodedReportId}`
+              : `/dept/quyu?stage=patrol_reports&store=${encodedStore}&reportId=${encodedReportId}`
         if (isSelf) selfCheckAlertAdded += 1
         else patrolAlertAdded += 1
         list.push({
@@ -186,15 +198,16 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
           source: 'patrol',
           title: isSelf
             ? `${rep.storeName} · ${shiftLabel}异常`
-            : `${rep.storeName} · 巡检不合规预警`,
+            : `${rep.storeName} · 巡检待整改`,
           summary:
             rep.issues?.trim() ||
             `发现 ${Math.max(failedCount, 1)} 项${isSelf ? '自检异常' : '不合规扣分'}${!isSelf && typeof rep.score === 'number' ? `（${rep.score} 分）` : ''}`,
           sender: isSelf ? `门店自检 · ${rep.inspectorName || rep.storeName}` : `督导 · ${rep.inspectorName}`,
           timeIso,
           timeLabel: formatShortTime(timeIso),
-          processed: autoClosed || Boolean(patrolMailState.processedAt[pid]),
-          tag: isSelf ? '自检异常' : '巡检异常',
+          /* 线下/线上巡检只要门店尚未整改闭环，必须持续停留在未处理，不因查看而归入已处理 */
+          processed: isSelf ? autoClosed || Boolean(patrolMailState.processedAt[pid]) : autoClosed,
+          tag: isSelf ? '自检异常' : '待整改',
           targetUrl
         })
       }
@@ -229,9 +242,10 @@ export default function TopBarMailPopover({ session }: TopBarMailPopoverProps) {
     if (!item.processed) {
       if (item.source === 'notification') {
         markNotificationRead(item.id)
-      } else {
+      } else if (item.id.startsWith('selfcheck-alert-')) {
         markPatrolMailsProcessed([item.id])
       }
+      /* 巡检待整改预警在门店整改闭环前不标记为已处理 */
     }
     setOpen(false)
     if (item.locationReview) {

@@ -1,13 +1,24 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Ico from '@/components/Ico'
-import type { IconName } from '@/data/icons'
 import {
   SOLAR_NODE_BY_ID,
   type SolarLifecycleModel,
   type SolarNodeId,
   type SolarStoreEntry
 } from '@/components/overview/solar-lifecycle-data'
+import {
+  BRANCH_EDGES,
+  BRANCH_LABELS,
+  BRANCH_PALETTES,
+  HUB_X,
+  HUB_Y,
+  NODE_PLACEMENTS,
+  POS_BY_ID,
+  VIEW_H,
+  VIEW_W,
+  curveBetween
+} from '@/components/overview/solar-galaxy-config'
 import { useTheme } from '@/lib/theme'
 
 export interface SolarLifecycleTreeProps {
@@ -16,100 +27,6 @@ export interface SolarLifecycleTreeProps {
   onSelectNode: (id: SolarNodeId) => void
   tracedStoreId: string | null
   onTraceStore: (storeId: string | null) => void
-}
-
-const VIEW_W = 1060
-const VIEW_H = 610
-const HUB_X = 294
-const HUB_Y = 305
-
-interface SolarPillPlacement {
-  id: SolarNodeId
-  x: number
-  y: number
-  label: string
-  icon: IconName
-}
-
-const NODE_PLACEMENTS: SolarPillPlacement[] = [
-  /* 入口主干：招商中心 */
-  { id: 'zs-site', x: 74, y: 305, label: '点位踏勘', icon: 'pin' },
-  { id: 'zs-handover', x: 184, y: 305, label: '签约移交', icon: 'briefcase' },
-
-  /* 分支 1：营建设计 */
-  { id: 'yj-draw', x: 516, y: 98, label: '图纸抄送', icon: 'ruler' },
-
-  /* 分支 2：客服中心 */
-  { id: 'kf-design', x: 448, y: 196, label: '设计确认', icon: 'layers' },
-  { id: 'kf-first', x: 560, y: 196, label: '首批下单', icon: 'box' },
-  { id: 'kf-filing', x: 672, y: 196, label: '建档资料', icon: 'file' },
-  { id: 'kf-ship', x: 784, y: 196, label: '发货物料', icon: 'clipboard' },
-
-  /* 分支 3：培训部 */
-  { id: 'px-uni', x: 484, y: 305, label: '训前准备', icon: 'users' },
-  { id: 'px-sched', x: 616, y: 305, label: '排期培训', icon: 'book' },
-  { id: 'px-exam', x: 748, y: 305, label: '考核通关', icon: 'graduation' },
-
-  /* 分支 4：区域运营 */
-  { id: 'qy-assign', x: 470, y: 414, label: '指派督导', icon: 'compass' },
-  { id: 'qy-review', x: 588, y: 414, label: '图纸审核', icon: 'search' },
-  { id: 'qy-open', x: 706, y: 414, label: '开业带教', icon: 'store' },
-
-  /* 分支 5：云南线上 */
-  { id: 'yn-meituan', x: 500, y: 516, label: '美团建档', icon: 'globe' },
-  { id: 'yn-ads', x: 644, y: 516, label: '开业投流', icon: 'megaphone' },
-
-  /* 独立外环：营业中 · 合规管理 */
-  { id: 'cp-offline', x: 938, y: 184, label: '线下巡检', icon: 'camera' },
-  { id: 'cp-rectify', x: 962, y: 305, label: '待整改', icon: 'shield' },
-  { id: 'cp-online', x: 938, y: 426, label: '线上复检', icon: 'pulse' }
-]
-
-const POS_BY_ID: Record<SolarNodeId, { x: number; y: number }> = {
-  hub: { x: HUB_X, y: HUB_Y },
-  ...Object.fromEntries(NODE_PLACEMENTS.map((p) => [p.id, { x: p.x, y: p.y }]))
-} as Record<SolarNodeId, { x: number; y: number }>
-
-const BRANCH_EDGES: Array<{ from: SolarNodeId; to: SolarNodeId; delay: number; duration: number }> = [
-  /* 入口 */
-  { from: 'zs-site', to: 'zs-handover', delay: 0.0, duration: 2.1 },
-  { from: 'zs-handover', to: 'hub', delay: 0.35, duration: 2.1 },
-
-  /* 5 条从中心枢纽辐射的神经支路 */
-  { from: 'hub', to: 'yj-draw', delay: 0.2, duration: 2.6 },
-
-  { from: 'hub', to: 'kf-design', delay: 0.45, duration: 2.5 },
-  { from: 'kf-design', to: 'kf-first', delay: 0.75, duration: 2.0 },
-  { from: 'kf-first', to: 'kf-filing', delay: 1.05, duration: 2.0 },
-  { from: 'kf-filing', to: 'kf-ship', delay: 1.35, duration: 2.0 },
-
-  { from: 'hub', to: 'px-uni', delay: 0.15, duration: 2.4 },
-  { from: 'px-uni', to: 'px-sched', delay: 0.65, duration: 2.1 },
-  { from: 'px-sched', to: 'px-exam', delay: 1.15, duration: 2.1 },
-
-  { from: 'hub', to: 'qy-assign', delay: 0.55, duration: 2.5 },
-  { from: 'qy-assign', to: 'qy-review', delay: 0.95, duration: 2.1 },
-  { from: 'qy-review', to: 'qy-open', delay: 1.35, duration: 2.1 },
-
-  { from: 'hub', to: 'yn-meituan', delay: 0.3, duration: 2.7 },
-  { from: 'yn-meituan', to: 'yn-ads', delay: 0.9, duration: 2.2 }
-]
-
-const BRANCH_LABELS: Array<{ x: number; y: number; text: string }> = [
-  { x: 74, y: 268, text: '招商中心' },
-  { x: 516, y: 72, text: '营建设计' },
-  { x: 446, y: 164, text: '客服中心' },
-  { x: 486, y: 272, text: '培训部' },
-  { x: 472, y: 380, text: '区域运营' },
-  { x: 500, y: 480, text: '云南线上' }
-]
-
-function curveBetween(a: { x: number; y: number }, b: { x: number; y: number }): string {
-  if (Math.abs(a.y - b.y) < 4) {
-    return `M ${a.x} ${a.y} L ${b.x} ${b.y}`
-  }
-  const dx = (b.x - a.x) * 0.54
-  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`
 }
 
 const PAGE_SIZE = 24
@@ -132,6 +49,27 @@ export function SolarLifecycleTree({
   const [panelQuery, setPanelQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [openRegions, setOpenRegions] = useState<Record<string, boolean>>({})
+  const [panelExpanded, setPanelExpanded] = useState(true)
+
+  const stageHostRef = useRef<HTMLDivElement | null>(null)
+  const [stageScale, setStageScale] = useState(0.86)
+
+  useEffect(() => {
+    const el = stageHostRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const padX = 20
+      const padY = 16
+      const next = Math.min((rect.width - padX) / VIEW_W, (rect.height - padY) / VIEW_H)
+      setStageScale(Math.max(0.45, Math.min(1.45, next)))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [panelExpanded])
 
   const regions = useMemo(() => {
     const map = new Map<string, number>()
@@ -207,13 +145,6 @@ export function SolarLifecycleTree({
       .sort((a, b) => b.overdue - a.overdue || b.items.length - a.items.length)
   }, [filteredItems])
 
-  const dotGridStyle = {
-    backgroundImage: isDark
-      ? 'radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px)'
-      : 'radial-gradient(rgba(24,24,27,0.11) 1px, transparent 1px)',
-    backgroundSize: '20px 20px'
-  }
-
   const uid = useId().replace(/:/g, '')
   const reducedMotion = useMemo(
     () =>
@@ -227,7 +158,7 @@ export function SolarLifecycleTree({
     return new Set<SolarNodeId>([...tracedStore.doneNodes, ...tracedStore.activeNodes])
   }, [tracedStore])
 
-  const edgeToneOf = (from: SolarNodeId, to: SolarNodeId): 'normal' | 'active' | 'overdue' => {
+  const edgeStateOf = (from: SolarNodeId, to: SolarNodeId): 'normal' | 'active' | 'overdue' => {
     if (tracedStore) {
       const hitFrom = from === 'hub' || Boolean(reachedSet?.has(from))
       const hitTo = to === 'hub' || Boolean(reachedSet?.has(to))
@@ -249,33 +180,23 @@ export function SolarLifecycleTree({
   }
 
   return (
-    <div className="grid min-h-[560px] grid-cols-1 gap-4 xl:h-[calc(100dvh-146px)] xl:grid-cols-[minmax(0,1fr)_328px]">
-      {/* 左侧：克制黑白星系枢纽 + 神经元脉冲传导画布 */}
-      <section
-        className={`relative flex min-w-0 flex-col overflow-hidden rounded-[20px] ${
-          isDark
-            ? 'bg-[#0B0C0F] text-zinc-100'
-            : 'bg-[#F8F9FA] text-zinc-900 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.12)]'
-        }`}
-      >
-        {/* 顶部极简工具条（大区筛选 + 仅看超期） */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 ${
-            isDark ? 'border-white/[0.08] bg-[#0F1014]' : 'border-zinc-900/[0.07] bg-white'
-          }`}
-        >
+    <div
+      className={`grid min-h-[680px] grid-cols-1 gap-4 xl:h-[calc(100dvh-124px)] xl:min-h-[680px] ${
+        panelExpanded ? 'xl:grid-cols-[minmax(0,1fr)_300px]' : 'xl:grid-cols-1'
+      }`}
+    >
+      {/* 左侧：深邃星系神经网络主画布 */}
+      <section className="relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-[#060912] text-slate-100 shadow-[0_24px_60px_-24px_rgba(2,6,23,0.65)]">
+        {/* 顶部极简大区筛选 + 仅看超期 + 宽屏展开 */}
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0A101E]/85 px-4 py-2.5 backdrop-blur-md">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               onClick={() => setSelectedRegion(null)}
-              className={`shrink-0 cursor-pointer rounded-lg border-0 px-2.5 py-1 font-mono text-[11px] font-semibold outline-none transition ${
+              className={`shrink-0 cursor-pointer rounded-lg border-0 px-2.5 py-1 font-mono text-[11.5px] font-semibold outline-none transition ${
                 selectedRegion === null
-                  ? isDark
-                    ? 'bg-white text-zinc-950'
-                    : 'bg-zinc-900 text-white'
-                  : isDark
-                    ? 'bg-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
-                    : 'bg-transparent text-zinc-500 hover:bg-zinc-900/[0.05] hover:text-zinc-900'
+                  ? 'bg-cyan-400/20 text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.45)]'
+                  : 'bg-transparent text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'
               }`}
             >
               全部 {model.stores.length}
@@ -288,14 +209,10 @@ export function SolarLifecycleTree({
                   key={reg.name}
                   type="button"
                   onClick={() => setSelectedRegion(active ? null : reg.name)}
-                  className={`shrink-0 cursor-pointer rounded-lg border-0 px-2.5 py-1 font-mono text-[11px] font-medium outline-none transition ${
+                  className={`shrink-0 cursor-pointer rounded-lg border-0 px-2.5 py-1 font-mono text-[11.5px] font-medium outline-none transition ${
                     active
-                      ? isDark
-                        ? 'bg-white text-zinc-950 font-semibold'
-                        : 'bg-zinc-900 text-white font-semibold'
-                      : isDark
-                        ? 'bg-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
-                        : 'bg-transparent text-zinc-500 hover:bg-zinc-900/[0.05] hover:text-zinc-900'
+                      ? 'bg-cyan-400/20 font-semibold text-cyan-200 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.45)]'
+                      : 'bg-transparent text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'
                   }`}
                 >
                   {shortName} {reg.count}
@@ -304,133 +221,163 @@ export function SolarLifecycleTree({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOnlyOverdue((v) => !v)}
-            className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold outline-none transition ${
-              onlyOverdue
-                ? isDark
-                  ? 'border-0 bg-[#FF6B4A] text-white'
-                  : 'border-0 bg-rose-600 text-white'
-                : isDark
-                  ? 'border border-white/12 bg-transparent text-zinc-300 hover:border-white/30'
-                  : 'border border-zinc-900/12 bg-transparent text-zinc-700 hover:border-zinc-900/35'
-            }`}
-          >
-            仅看超期 {model.blockedCount}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyOverdue((v) => !v)}
+              className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11.5px] font-semibold outline-none transition ${
+                onlyOverdue
+                  ? 'border-0 bg-amber-500 text-slate-950 shadow-[0_0_16px_rgba(245,158,11,0.45)]'
+                  : 'border border-white/12 bg-white/[0.03] text-slate-300 hover:border-white/30 hover:text-white'
+              }`}
+            >
+              仅看超期 {model.blockedCount}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPanelExpanded((v) => !v)}
+              className="hidden shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-white/12 bg-white/[0.03] px-2.5 py-1 text-[11.5px] font-medium text-slate-300 outline-none transition hover:border-cyan-400/40 hover:text-cyan-200 xl:inline-flex"
+            >
+              <Ico name={panelExpanded ? 'maximize' : 'layers'} size={12} />
+              <span>{panelExpanded ? '宽幅星图' : '显示清单'}</span>
+            </button>
+          </div>
         </div>
 
         {/* 单店追踪轻提示 */}
         {tracedStore ? (
-          <div
-            className={`flex items-center justify-between border-b px-4 py-1.5 font-mono text-[11px] ${
-              isDark
-                ? 'border-white/[0.08] bg-white/[0.04] text-zinc-200'
-                : 'border-zinc-900/[0.07] bg-zinc-900/[0.04] text-zinc-800'
-            }`}
-          >
+          <div className="relative z-20 flex items-center justify-between border-b border-cyan-400/20 bg-cyan-950/40 px-4 py-1.5 font-mono text-[11.5px] text-cyan-100">
             <span>
               单店路径：{tracedStore.name}（{tracedStore.region} · {tracedStore.statusLabel}）
             </span>
             <button
               type="button"
               onClick={() => onTraceStore(null)}
-              className="cursor-pointer border-0 bg-transparent font-semibold underline underline-offset-2 outline-none hover:opacity-75"
+              className="cursor-pointer border-0 bg-transparent font-semibold text-cyan-300 underline underline-offset-2 outline-none hover:text-white"
             >
               退出
             </button>
           </div>
         ) : null}
 
-        {/* 星系神经主画布：底层精确 SVG 轨道 + 光子脉冲，顶层高精度 HTML 实体节点 */}
+        {/* 星系神经主舞台：等比精确缩放容器，彻底杜绝任何分辨率下的胶囊重叠 */}
         <div
+          ref={stageHostRef}
+          className="relative flex min-h-[560px] flex-1 items-center justify-center overflow-hidden"
           style={{
-            ...dotGridStyle,
-            backgroundColor: isDark ? '#090A0D' : '#F5F6F8'
+            background:
+              'radial-gradient(960px 640px at 30% 50%, rgba(28, 56, 114, 0.36) 0%, rgba(11, 18, 36, 0.94) 55%, #060912 100%)'
           }}
-          className="relative flex flex-1 items-center justify-center overflow-hidden p-3 sm:p-5"
         >
-          {/* 中心柔和舞台聚光（极轻中性光晕，提升空间层次） */}
+          {/* 深空微星云叠加氛围 */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              background: isDark
-                ? 'radial-gradient(520px 380px at 30% 50%, rgba(255,255,255,0.045), transparent 70%)'
-                : 'radial-gradient(520px 380px at 30% 50%, rgba(255,255,255,0.92), transparent 72%)'
+              background:
+                'radial-gradient(520px 360px at 78% 28%, rgba(34, 211, 238, 0.08), transparent 72%), radial-gradient(480px 340px at 76% 74%, rgba(168, 85, 247, 0.08), transparent 72%)'
             }}
           />
 
-          {/* 固定 1060:610 比例的响应式舞台容器，保证 SVG 曲线与 HTML 节点像素级对齐 */}
+          {/* 固定 1360×720 逻辑舞台，由 ResizeObserver 动态等比缩放 */}
           <div
-            className="relative w-full max-w-[1060px]"
-            style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}`, maxHeight: '100%' }}
+            style={{
+              width: `${VIEW_W}px`,
+              height: `${VIEW_H}px`,
+              transform: `scale(${stageScale})`,
+              transformOrigin: 'center center'
+            }}
+            className="relative shrink-0"
           >
-            {/* 1. 底层 SVG：星环刻度轨 + 贝塞尔神经通路 + 真实沿曲线滑行的光子突触脉冲 */}
+            {/* 1. 底层 SVG：宇宙星环 + 中心量子旋涡 + 多股彩色发光神经通路 + 光子脉冲 */}
             <svg
               viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible select-none"
+              width={VIEW_W}
+              height={VIEW_H}
+              className="pointer-events-none absolute inset-0 overflow-visible select-none"
               aria-hidden="true"
             >
               <defs>
-                <filter id={`spark-glow-${uid}`} x="-120%" y="-120%" width="340%" height="340%">
-                  <feGaussianBlur stdDeviation="2.6" result="blur" />
+                <filter id={`glow-soft-${uid}`} x="-80%" y="-80%" width="260%" height="260%">
+                  <feGaussianBlur stdDeviation="4.5" result="blur" />
                   <feMerge>
                     <feMergeNode in="blur" />
                     <feMergeNode in="SourceGraphic" />
                   </feMerge>
                 </filter>
 
-                {/* 注册每条神经通路用于 animateMotion 精准贴合曲线 */}
+                <filter id={`spark-glow-${uid}`} x="-160%" y="-160%" width="420%" height="420%">
+                  <feGaussianBlur stdDeviation="2.8" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+
+                <radialGradient id={`hub-aura-${uid}`} cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.22" />
+                  <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.06" />
+                  <stop offset="100%" stopColor="#0B1224" stopOpacity="0" />
+                </radialGradient>
+
+                {/* 注册每条神经通路主线 */}
                 {BRANCH_EDGES.map((edge, idx) => {
                   const a = POS_BY_ID[edge.from]
                   const b = POS_BY_ID[edge.to]
-                  return (
-                    <path
-                      key={`def-${idx}`}
-                      id={`npath-${uid}-${idx}`}
-                      d={curveBetween(a, b)}
-                    />
-                  )
+                  return <path key={`def-${idx}`} id={`npath-${uid}-${idx}`} d={curveBetween(a, b, 0)} />
                 })}
-                <path id={`patrol-arc-1-${uid}`} d="M 938 202 Q 966 245 962 287" />
-                <path id={`patrol-arc-2-${uid}`} d="M 962 323 Q 966 368 938 408" />
+                <path id={`patrol-arc-1-${uid}`} d="M 1244 238 Q 1276 296 1266 336" />
+                <path id={`patrol-arc-2-${uid}`} d="M 1266 384 Q 1276 442 1244 482" />
               </defs>
 
-              {/* 精密同心星环轨道 */}
+              {/* 精密同心星环虚线轨道 + 右侧营业外环弧 */}
               <g fill="none">
                 <circle
                   cx={HUB_X}
                   cy={HUB_Y}
-                  r={118}
-                  stroke={isDark ? 'rgba(255,255,255,0.065)' : 'rgba(24,24,27,0.065)'}
-                  strokeWidth={1}
-                />
-                <circle
-                  cx={HUB_X}
-                  cy={HUB_Y}
-                  r={236}
-                  stroke={isDark ? 'rgba(255,255,255,0.055)' : 'rgba(24,24,27,0.055)'}
+                  r={148}
+                  stroke="rgba(148, 197, 255, 0.1)"
                   strokeDasharray="2 6"
                   strokeWidth={1}
                 />
                 <circle
                   cx={HUB_X}
                   cy={HUB_Y}
-                  r={362}
-                  stroke={isDark ? 'rgba(255,255,255,0.045)' : 'rgba(24,24,27,0.045)'}
-                  strokeDasharray="1.5 7"
+                  r={294}
+                  stroke="rgba(148, 197, 255, 0.08)"
+                  strokeDasharray="2 7"
                   strokeWidth={1}
                 />
-                {/* 中心枢纽外围精密刻度环 */}
                 <circle
                   cx={HUB_X}
                   cy={HUB_Y}
-                  r={49}
-                  stroke={isDark ? 'rgba(255,255,255,0.16)' : 'rgba(24,24,27,0.16)'}
-                  strokeDasharray="1.5 6.5"
-                  strokeWidth={1.2}
+                  r={456}
+                  stroke="rgba(148, 197, 255, 0.06)"
+                  strokeDasharray="2 8"
+                  strokeWidth={1}
+                />
+
+                {/* 右侧大圆弧边界（营业中常态巡检弧） */}
+                <path
+                  d="M 1118 28 A 610 610 0 0 1 1118 692"
+                  stroke="rgba(148, 197, 255, 0.16)"
+                  strokeWidth={1.1}
+                  strokeDasharray="3 6"
+                />
+              </g>
+
+              {/* 筹备枢纽周围克制精密双环 */}
+              <g>
+                <circle cx={HUB_X} cy={HUB_Y} r={140} fill={`url(#hub-aura-${uid})`} />
+                <circle
+                  cx={HUB_X}
+                  cy={HUB_Y}
+                  r={66}
+                  fill="none"
+                  stroke="rgba(148, 197, 255, 0.24)"
+                  strokeWidth={1}
+                  strokeDasharray="2 6"
                 >
                   {!reducedMotion ? (
                     <animateTransform
@@ -438,74 +385,62 @@ export function SolarLifecycleTree({
                       type="rotate"
                       from={`0 ${HUB_X} ${HUB_Y}`}
                       to={`360 ${HUB_X} ${HUB_Y}`}
-                      dur="42s"
+                      dur="48s"
                       repeatCount="indefinite"
                     />
                   ) : null}
                 </circle>
-
-                {/* 右侧独立「营业中 · 合规常态巡检」外弧 */}
-                <path
-                  d="M 866 72 A 472 472 0 0 1 866 538"
-                  stroke={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(24,24,27,0.14)'}
-                  strokeWidth={1.15}
-                  strokeDasharray="3 5"
+                <circle
+                  cx={HUB_X}
+                  cy={HUB_Y}
+                  r={84}
+                  fill="none"
+                  stroke="rgba(56, 189, 248, 0.14)"
+                  strokeWidth={1}
                 />
               </g>
 
-              {/* 神经元支路底线 + 实时沿曲线奔跑的光子脉冲 */}
+              {/* 极简分色发光神经通路 + 单粒子微脉冲 */}
               <g fill="none">
                 {BRANCH_EDGES.map((edge, idx) => {
                   const pathId = `npath-${uid}-${idx}`
-                  const tone = edgeToneOf(edge.from, edge.to)
-                  const isActive = tone === 'active'
-                  const isOverdue = tone === 'overdue'
+                  const palette = BRANCH_PALETTES[edge.tone]
+                  const state = edgeStateOf(edge.from, edge.to)
+                  const isActive = state === 'active'
+                  const isOverdue = state === 'overdue'
 
-                  const baseStroke = isOverdue
-                    ? isDark
-                      ? 'rgba(255,107,74,0.34)'
-                      : 'rgba(225,29,72,0.28)'
-                    : isActive
-                      ? isDark
-                        ? 'rgba(255,255,255,0.24)'
-                        : 'rgba(24,24,27,0.22)'
-                      : isDark
-                        ? 'rgba(255,255,255,0.09)'
-                        : 'rgba(24,24,27,0.09)'
-
-                  const sparkColor = isOverdue
-                    ? isDark
-                      ? '#FF7E62'
-                      : '#E11D48'
-                    : isDark
-                      ? '#FFFFFF'
-                      : '#18181B'
+                  const mainStroke = isOverdue ? '#FB923C' : palette.line
+                  const sparkColor = isOverdue ? '#FDE68A' : palette.particle
+                  const baseOpacity = isActive || isOverdue ? 0.68 : 0.28
 
                   return (
                     <g key={pathId}>
-                      {/* 柔和底层发光轨（仅活跃/超期路径） */}
+                      {/* 极轻底晕（仅活跃/超期） */}
                       {isActive || isOverdue ? (
                         <use
                           href={`#${pathId}`}
-                          stroke={isOverdue ? 'rgba(255,107,74,0.12)' : isDark ? 'rgba(255,255,255,0.06)' : 'rgba(24,24,27,0.05)'}
-                          strokeWidth={4.5}
+                          stroke={isOverdue ? 'rgba(251, 146, 60, 0.32)' : palette.glow}
+                          strokeWidth={4}
                           strokeLinecap="round"
+                          opacity={0.32}
                         />
                       ) : null}
 
-                      {/* 精准主神经线 */}
+                      {/* 干净利落的核心细线（跨部门对接用虚线区分） */}
                       <use
                         href={`#${pathId}`}
-                        stroke={baseStroke}
-                        strokeWidth={isActive || isOverdue ? 1.35 : 1}
+                        stroke={mainStroke}
+                        strokeWidth={isActive || isOverdue ? 1.6 : 1.15}
+                        strokeDasharray={edge.crossDept ? '4 4' : undefined}
                         strokeLinecap="round"
+                        opacity={baseOpacity}
                       />
 
-                      {/* 沿贝塞尔曲线实时传导的神经元光子脉冲 */}
+                      {/* 克制单粒光子脉冲 */}
                       {!reducedMotion ? (
-                        <g opacity={isActive || isOverdue ? 0.95 : 0.42}>
+                        <g opacity={isActive || isOverdue ? 0.92 : 0.42}>
                           <circle
-                            r={isActive || isOverdue ? 2.5 : 1.8}
+                            r={isActive || isOverdue ? 2.3 : 1.7}
                             fill={sparkColor}
                             filter={`url(#spark-glow-${uid})`}
                           >
@@ -527,30 +462,27 @@ export function SolarLifecycleTree({
                   )
                 })}
 
-                {/* 营业中合规外弧内部连线 + 微脉冲 */}
+                {/* 营业中合规外环内部连线 */}
                 {[
-                  { id: `patrol-arc-1-${uid}`, dur: '2.6s', begin: '0s' },
-                  { id: `patrol-arc-2-${uid}`, dur: '2.6s', begin: '1.1s' }
+                  { id: `patrol-arc-1-${uid}`, dur: '2.8s', begin: '0s', color: '#67E8F9' },
+                  { id: `patrol-arc-2-${uid}`, dur: '2.8s', begin: '1.2s', color: '#FBBF24' }
                 ].map((arc) => (
                   <g key={arc.id}>
                     <use
                       href={`#${arc.id}`}
-                      stroke={isDark ? 'rgba(255,255,255,0.18)' : 'rgba(24,24,27,0.16)'}
-                      strokeWidth={1.15}
-                      strokeDasharray="3 4"
+                      stroke={arc.color}
+                      strokeWidth={1.35}
+                      opacity={0.38}
+                      strokeDasharray="3 5"
                     />
                     {!reducedMotion ? (
                       <circle
-                        r={1.9}
-                        fill={isDark ? '#E4E4E7' : '#27272A'}
-                        opacity={0.75}
+                        r={2.1}
+                        fill={arc.color}
+                        opacity={0.85}
                         filter={`url(#spark-glow-${uid})`}
                       >
-                        <animateMotion
-                          dur={arc.dur}
-                          begin={arc.begin}
-                          repeatCount="indefinite"
-                        >
+                        <animateMotion dur={arc.dur} begin={arc.begin} repeatCount="indefinite">
                           <mpath href={`#${arc.id}`} />
                         </animateMotion>
                       </circle>
@@ -560,73 +492,70 @@ export function SolarLifecycleTree({
               </g>
             </svg>
 
-            {/* 2. 部门支路微标题（高清 HTML 字体） */}
-            {BRANCH_LABELS.map((lbl) => (
-              <div
-                key={lbl.text}
-                style={{
-                  left: `${(lbl.x / VIEW_W) * 100}%`,
-                  top: `${(lbl.y / VIEW_H) * 100}%`
-                }}
-                className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[10.5px] font-semibold tracking-[0.06em] whitespace-nowrap select-none ${
-                  isDark ? 'text-zinc-500' : 'text-zinc-400'
-                }`}
-              >
-                {lbl.text}
-              </div>
-            ))}
+            {/* 2. 部门支路标题（清晰克制） */}
+            {BRANCH_LABELS.map((lbl) => {
+              const palette = BRANCH_PALETTES[lbl.tone]
+              return (
+                <div
+                  key={lbl.text}
+                  style={{
+                    left: `${lbl.x}px`,
+                    top: `${lbl.y}px`,
+                    color: palette.labelColor
+                  }}
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-[12.5px] font-semibold tracking-[0.08em] whitespace-nowrap select-none"
+                >
+                  {lbl.text}
+                </div>
+              )
+            })}
 
             {/* 右侧营业外环标题 */}
             <div
               style={{
-                left: `${(938 / VIEW_W) * 100}%`,
-                top: `${(134 / VIEW_H) * 100}%`
+                left: '1244px',
+                top: '132px'
               }}
               className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-center whitespace-nowrap select-none"
             >
-              <div
-                className={`font-mono text-[10.5px] font-semibold tracking-[0.06em] ${
-                  isDark ? 'text-zinc-300' : 'text-zinc-700'
-                }`}
-              >
+              <div className="font-mono text-[14.5px] font-bold tracking-[0.04em] text-slate-100">
                 营业中 · {model.operatingCount} 店
               </div>
-              <div className={`text-[9.5px] ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+              <div className="mt-0.5 text-[11px] tracking-[0.08em] text-slate-400">
                 合规常态巡检
               </div>
             </div>
 
-            {/* 3. 中心星核（高精度 HTML 质感枢纽） */}
+            {/* 3. 中心星核（筹备枢纽） */}
             <div
               style={{
-                left: `${(HUB_X / VIEW_W) * 100}%`,
-                top: `${(HUB_Y / VIEW_H) * 100}%`
+                left: `${HUB_X}px`,
+                top: `${HUB_Y}px`
               }}
               className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 select-none"
             >
               <div
-                className={`flex h-[74px] w-[74px] flex-col items-center justify-center rounded-full ${
-                  isDark
-                    ? 'bg-gradient-to-b from-white to-zinc-200 text-zinc-950 shadow-[0_12px_34px_-8px_rgba(255,255,255,0.34),inset_0_1px_0_rgba(255,255,255,0.9)]'
-                    : 'bg-gradient-to-b from-zinc-800 to-zinc-950 text-white shadow-[0_14px_32px_-10px_rgba(24,24,27,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]'
-                }`}
+                className="flex h-[106px] w-[106px] flex-col items-center justify-center rounded-full text-white"
+                style={{
+                  background:
+                    'radial-gradient(circle at 35% 28%, #283550 0%, #151E32 58%, #0D1322 100%)',
+                  boxShadow:
+                    '0 0 36px rgba(56, 189, 248, 0.35), 0 0 0 1.5px rgba(148, 197, 255, 0.42), inset 0 2px 6px rgba(255, 255, 255, 0.22)'
+                }}
               >
-                <span className="font-mono text-[19px] leading-none font-bold tabular-nums">
+                <span className="font-mono text-[28px] leading-none font-bold tabular-nums text-white drop-shadow-[0_0_10px_rgba(186,230,253,0.45)]">
                   {model.totalActiveCount}
                 </span>
-                <span
-                  className={`mt-1 text-[9px] font-medium tracking-[0.08em] ${
-                    isDark ? 'text-zinc-600' : 'text-zinc-300'
-                  }`}
-                >
+                <span className="mt-1.5 text-[11px] font-medium tracking-[0.1em] text-slate-300">
                   筹备枢纽
                 </span>
               </div>
             </div>
 
-            {/* 4. 18 个高精度实体触感节点（真 HTML + 图标 + 抗锯齿字体 + 立体微阴影） */}
+            {/* 4. 18 个深空发光胶囊节点（固定逻辑尺寸 + 充足间距，永不重叠） */}
             {NODE_PLACEMENTS.map((node) => {
               const stats = nodeView[node.id] ?? { items: [], count: 0, overdueCount: 0 }
+              const palette = BRANCH_PALETTES[node.tone]
               const isSelected = !tracedStore && selectedNodeId === node.id
               const isDoneTrace = Boolean(tracedStore && tracedStore.doneNodes.includes(node.id))
               const isActiveTrace = Boolean(tracedStore && tracedStore.activeNodes.includes(node.id))
@@ -634,8 +563,7 @@ export function SolarLifecycleTree({
               const dimmed = Boolean(
                 (tracedStore && !isDoneTrace && !isActiveTrace) || (onlyOverdue && stats.count === 0)
               )
-              const isInverted = isSelected || isActiveTrace
-              const hasStores = stats.count > 0
+              const isHighlighted = isSelected || isActiveTrace
               const hasOverdue = isOverdueTrace || stats.overdueCount > 0
 
               return (
@@ -647,65 +575,47 @@ export function SolarLifecycleTree({
                     onSelectNode(node.id)
                   }}
                   style={{
-                    left: `${(node.x / VIEW_W) * 100}%`,
-                    top: `${(node.y / VIEW_H) * 100}%`,
-                    opacity: dimmed ? 0.24 : 1
+                    left: `${node.x}px`,
+                    top: `${node.y}px`,
+                    opacity: dimmed ? 0.24 : 1,
+                    background: isHighlighted ? palette.pillBgActive : palette.pillBg,
+                    boxShadow: isHighlighted
+                      ? `${palette.pillShadowActive}, 0 0 0 1.25px ${palette.pillBorderActive}`
+                      : `${palette.pillShadow}, 0 0 0 1px ${palette.pillBorder}`
                   }}
                   aria-label={`${node.label}，${stats.count} 家门店`}
-                  className={`group absolute z-10 inline-flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 py-1.5 whitespace-nowrap outline-none transition-all duration-150 hover:-translate-y-[calc(50%+2px)] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[var(--primary)]/35 ${
-                    isInverted
-                      ? isDark
-                        ? 'bg-white text-zinc-950 shadow-[0_10px_28px_-8px_rgba(255,255,255,0.34)]'
-                        : 'bg-zinc-900 text-white shadow-[0_10px_24px_-8px_rgba(24,24,27,0.38)]'
-                      : hasStores
-                        ? isDark
-                          ? 'bg-[#16181F]/95 text-zinc-100 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md hover:bg-[#1D202A]'
-                          : 'bg-white/95 text-zinc-900 shadow-[0_6px_18px_-8px_rgba(15,23,42,0.14),0_1px_2px_rgba(15,23,42,0.06)] backdrop-blur-md hover:bg-white'
-                        : isDark
-                          ? 'bg-[#111217]/80 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-sm hover:bg-[#171921] hover:text-zinc-200'
-                          : 'bg-white/72 text-zinc-500 shadow-[0_1px_3px_rgba(15,23,42,0.05)] backdrop-blur-sm hover:bg-white hover:text-zinc-800'
-                  }`}
+                  className="group absolute z-10 inline-flex h-[42px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-2 rounded-full border-0 px-3.5 whitespace-nowrap text-slate-100 backdrop-blur-md outline-none transition-all duration-150 hover:z-20 hover:-translate-y-[calc(50%+1.5px)] hover:brightness-110 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-cyan-400/50"
                 >
                   <span
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${
-                      isInverted
-                        ? isDark
-                          ? 'bg-zinc-900/10 text-zinc-950'
-                          : 'bg-white/15 text-white'
-                        : hasStores
-                          ? isDark
-                            ? 'bg-white/[0.08] text-zinc-200'
-                            : 'bg-zinc-900/[0.06] text-zinc-800'
-                          : isDark
-                            ? 'bg-white/[0.04] text-zinc-500'
-                            : 'bg-zinc-900/[0.04] text-zinc-400'
-                    }`}
+                    style={{
+                      backgroundColor: isHighlighted ? palette.line : palette.iconBg,
+                      color: isHighlighted ? '#080D18' : palette.iconColor
+                    }}
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded-full transition-colors duration-150"
                   >
-                    <Ico name={node.icon} size={11} />
+                    <Ico name={node.icon} size={13} />
                   </span>
 
-                  <span className="text-[11.5px] font-semibold tracking-[-0.01em]">
+                  <span
+                    className={`text-[13px] font-semibold tracking-[0.01em] transition-colors ${
+                      isHighlighted ? 'text-white' : 'text-slate-200 group-hover:text-white'
+                    }`}
+                  >
                     {node.label}
                   </span>
 
                   <span
-                    className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1 py-0.5 font-mono text-[10px] leading-none font-bold tabular-nums ${
-                      isInverted
-                        ? isDark
-                          ? 'bg-zinc-900/12 text-zinc-950'
-                          : 'bg-white/18 text-white'
-                        : hasOverdue
-                          ? isDark
-                            ? 'bg-[#FF6B4A]/20 text-[#FF8569]'
-                            : 'bg-rose-500/12 text-rose-600'
-                          : hasStores
-                            ? isDark
-                              ? 'bg-white/[0.1] text-zinc-100'
-                              : 'bg-zinc-900/[0.07] text-zinc-900'
-                            : isDark
-                              ? 'text-zinc-600'
-                              : 'text-zinc-400'
-                    }`}
+                    style={
+                      hasOverdue
+                        ? { backgroundColor: 'rgba(245, 158, 11, 0.24)', color: '#FDE68A' }
+                        : {
+                            backgroundColor: isHighlighted
+                              ? 'rgba(255, 255, 255, 0.16)'
+                              : palette.badgeBg,
+                            color: isHighlighted ? '#FFFFFF' : palette.badgeText
+                          }
+                    }
+                    className="inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-bold tabular-nums"
                   >
                     {isDoneTrace ? '✓' : stats.count}
                   </span>
@@ -716,14 +626,15 @@ export function SolarLifecycleTree({
         </div>
       </section>
 
-      {/* 右侧极简黑白详情面板（支持 500–600 店大区分组、超期筛选与分页） */}
-      <aside
-        className={`flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-[20px] ${
-          isDark
-            ? 'bg-[#0F1014] text-zinc-100'
-            : 'bg-white text-zinc-900 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.12)]'
-        }`}
-      >
+      {/* 右侧极简详情面板（支持 500–600 店大区分组、超期筛选与分页） */}
+      {panelExpanded ? (
+        <aside
+          className={`flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-[20px] ${
+            isDark
+              ? 'bg-[#0F1014] text-zinc-100'
+              : 'bg-white text-zinc-900 shadow-[0_12px_36px_-22px_rgba(15,23,42,0.12)]'
+          }`}
+        >
         {tracedStore ? (
           <>
             <div
@@ -1091,7 +1002,8 @@ export function SolarLifecycleTree({
             </div>
           </>
         )}
-      </aside>
+        </aside>
+      ) : null}
     </div>
   )
 }

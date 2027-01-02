@@ -3,10 +3,13 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { HandoverSelect } from '@/components/HandoverPickers'
 import Ico from '@/components/Ico'
+import { ManualSpecialPatrolModal } from '@/components/patrol/ManualSpecialPatrolModal'
 import {
   auditConfirmEscalateToSpecial,
   buildOverdueFineNoticeScript,
+  cancelSpecialPatrolTask,
   completeOverdueRectifyTask,
+  createManualSpecialPatrolTask,
   formatDeadlineCountdown,
   getEffectiveRectifyStatus,
   usePatrolRectifyTasks,
@@ -98,6 +101,8 @@ export function ComplianceOverdueSpecialSection({
   const [resolutionType, setResolutionType] = useState<'rectified' | 'fined' | 'special'>('fined')
   const [specialSupervisor, setSpecialSupervisor] = useState('')
   const [resolutionNote, setResolutionNote] = useState('')
+  const [manualSpecialOpen, setManualSpecialOpen] = useState(false)
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null)
   const lastHandledFocusNonceRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -251,6 +256,7 @@ export function ComplianceOverdueSpecialSection({
 
   const openDetail = (taskId: string) => {
     const row = overdueRows.find((r) => r.task.id === taskId)
+    setConfirmCancelId(null)
     setSelectedTaskId(taskId)
     setResolutionType(row?.task.status === 'escalated_special' ? 'special' : 'fined')
     setSpecialSupervisor(
@@ -269,6 +275,19 @@ export function ComplianceOverdueSpecialSection({
     })
     const ok = await copyText(script)
     toast(ok ? '已复制话术，可直接粘贴发送' : '复制失败，请手动复制', ok ? 'success' : 'warning')
+  }
+
+  const handleCancelSpecial = (task: PatrolRectifyTask) => {
+    const result = cancelSpecialPatrolTask(task.id, operatorName)
+    if (!result) return
+    setConfirmCancelId(null)
+    if (selectedTaskId === task.id) setSelectedTaskId(null)
+    toast(
+      result === 'deleted'
+        ? `已删除「${task.storeName}」专项巡检`
+        : `已取消「${task.storeName}」专项指派并清理排班`,
+      'info'
+    )
   }
 
   const handleComplete = () => {
@@ -353,9 +372,15 @@ export function ComplianceOverdueSpecialSection({
                       {selectedRow.report.score} 分
                     </span>
                   ) : null}
-                  <span className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
-                    {formatDeadlineCountdown(selectedRow.task.deadlineAt).label}
-                  </span>
+                  {selectedRow.task.isManualSpecial ? (
+                    <span className="rounded-full bg-[var(--min-lavender-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                      稽核专项
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-[var(--min-coral-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                      {formatDeadlineCountdown(selectedRow.task.deadlineAt).label}
+                    </span>
+                  )}
                   {selectedRow.task.status === 'escalated_special' ? (
                     <span className="rounded-full bg-[var(--min-lavender-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
                       {selectedRow.task.specialAssignedSupervisorName
@@ -465,25 +490,58 @@ export function ComplianceOverdueSpecialSection({
             </div>
 
             <footer
-              className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--line-soft)] px-5 pt-3"
+              className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] px-5 pt-3"
               style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom, 0px))' }}
             >
-              <button
-                type="button"
-                onClick={() => setSelectedTaskId(null)}
-                className="h-9 rounded-full bg-[var(--neutral-3)] px-4 text-[12.5px] font-semibold text-[var(--ink)] transition hover:opacity-90"
-              >
-                关闭
-              </button>
-              {canAudit ? (
+              <div>
+                {canAudit && selectedRow.task.status === 'escalated_special' ? (
+                  confirmCancelId === selectedRow.task.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCancelSpecial(selectedRow.task)}
+                        className="h-9 cursor-pointer rounded-full bg-rose-500 px-3.5 text-[12px] font-semibold text-white transition active:scale-[0.985]"
+                      >
+                        {selectedRow.task.isManualSpecial ? '确认删除' : '确认取消'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelId(null)}
+                        className="h-9 cursor-pointer rounded-full bg-[var(--neutral-3)] px-3 text-[12px] font-medium text-[var(--ink-2)]"
+                      >
+                        返回
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelId(selectedRow.task.id)}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full bg-rose-500/10 px-3.5 text-[12px] font-semibold text-rose-600 transition hover:bg-rose-500/16 active:scale-[0.985] dark:text-rose-300"
+                    >
+                      <Ico name="trash" size={13} />
+                      <span>{selectedRow.task.isManualSpecial ? '删除专项' : '取消专项'}</span>
+                    </button>
+                  )
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleComplete}
-                  className="h-9 cursor-pointer rounded-full bg-[var(--primary)] px-5 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-[0.985]"
+                  onClick={() => setSelectedTaskId(null)}
+                  className="h-9 cursor-pointer rounded-full bg-[var(--neutral-3)] px-4 text-[12.5px] font-semibold text-[var(--ink)] transition hover:opacity-90"
                 >
-                  {resolutionType === 'special' ? '确认指派专项' : '完成闭环'}
+                  关闭
                 </button>
-              ) : null}
+                {canAudit ? (
+                  <button
+                    type="button"
+                    onClick={handleComplete}
+                    className="h-9 cursor-pointer rounded-full bg-[var(--primary)] px-5 text-[12.5px] font-semibold text-[var(--primary-foreground)] transition hover:opacity-90 active:scale-[0.985]"
+                  >
+                    {resolutionType === 'special' ? '确认指派专项' : '完成闭环'}
+                  </button>
+                ) : null}
+              </div>
             </footer>
           </motion.div>
         </motion.div>
@@ -493,14 +551,24 @@ export function ComplianceOverdueSpecialSection({
 
   return (
     <>
-      <aside className={className} aria-label="超期未整改门店">
+      <aside className={className} aria-label="超期与专项巡检">
         <div className="dept-rec-head">
           <div>
-            <span className="dept-info-kicker">超期未整改门店</span>
+            <span className="dept-info-kicker">超期与专项巡检</span>
             <div className="dept-rec-sub">
-              {overdueRows.length === 0 ? '暂无超期未整改门店' : `共 ${overdueRows.length} 家`}
+              {overdueRows.length === 0 ? '暂无待跟进门店' : `共 ${overdueRows.length} 家`}
             </div>
           </div>
+          {canAudit ? (
+            <button
+              type="button"
+              onClick={() => setManualSpecialOpen(true)}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[var(--neutral-3)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-2)] transition hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] active:scale-[0.985]"
+            >
+              <Ico name="plus" size={12} />
+              <span>下发专项</span>
+            </button>
+          ) : null}
         </div>
 
         <div className="mt-3 mb-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -580,11 +648,18 @@ export function ComplianceOverdueSpecialSection({
                       const isHighlighted = highlightedTaskId === task.id
                       const score = report?.score
                       return (
-                        <button
+                        <div
                           key={task.id}
-                          type="button"
                           onClick={() => openDetail(task.id)}
-                          className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:shadow-md active:scale-[0.985] ${
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              openDetail(task.id)
+                            }
+                          }}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:shadow-md active:scale-[0.99] ${
                             isHighlighted
                               ? 'bg-[var(--min-blue-soft)] shadow-[var(--shadow-md)]'
                               : 'bg-[var(--neutral-2)] shadow-[var(--shadow-sm)]'
@@ -608,17 +683,23 @@ export function ComplianceOverdueSpecialSection({
                                   {score} 分
                                 </span>
                               ) : null}
-                              <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
-                                {countdown.label}
-                              </span>
+                              {task.isManualSpecial ? (
+                                <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
+                                  稽核专项
+                                </span>
+                              ) : (
+                                <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-coral-soft)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--min-coral-ink)]">
+                                  {countdown.label}
+                                </span>
+                              )}
                               <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--neutral-3)] px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[var(--ink-2)]">
-                                {Math.max(task.issues.length, 1)} 项未改
+                                {Math.max(task.issues.length, 1)} {task.isManualSpecial ? '项重点' : '项未改'}
                               </span>
                               {task.status === 'escalated_special' ? (
                                 <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--min-lavender-soft)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--min-lavender-ink)]">
                                   {task.specialAssignedSupervisorName
                                     ? `专项 · ${task.specialAssignedSupervisorName}`
-                                    : '已派专项'}
+                                    : '待排班'}
                                 </span>
                               ) : null}
                             </div>
@@ -629,11 +710,50 @@ export function ComplianceOverdueSpecialSection({
                             </div>
                           </div>
 
-                          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[var(--ink-3)]">
-                            <span>详情</span>
-                            <Ico name="chevron-right" size={14} />
-                          </span>
-                        </button>
+                          <div
+                            className="flex shrink-0 items-center gap-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {canAudit && task.status === 'escalated_special' ? (
+                              confirmCancelId === task.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCancelSpecial(task)}
+                                    className="cursor-pointer rounded-lg bg-rose-500 px-2 py-1 text-[11px] font-semibold text-white active:scale-95"
+                                  >
+                                    {task.isManualSpecial ? '确认删' : '确认撤'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelId(null)}
+                                    className="cursor-pointer rounded-lg bg-[var(--neutral-3)] px-2 py-1 text-[11px] font-medium text-[var(--ink-2)]"
+                                  >
+                                    取消
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-label={task.isManualSpecial ? '删除专项巡检' : '取消专项巡检'}
+                                  title={task.isManualSpecial ? '删除专项' : '取消专项'}
+                                  onClick={() => setConfirmCancelId(task.id)}
+                                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-[var(--ink-3)] transition hover:bg-rose-500/12 hover:text-rose-500 active:scale-95"
+                                >
+                                  <Ico name="trash" size={13} />
+                                </button>
+                              )
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => openDetail(task.id)}
+                              className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-[var(--ink-3)] hover:text-[var(--ink)]"
+                            >
+                              <span>详情</span>
+                              <Ico name="chevron-right" size={14} />
+                            </button>
+                          </div>
+                        </div>
                       )
                     })
                 })()}
@@ -706,6 +826,30 @@ export function ComplianceOverdueSpecialSection({
       </aside>
 
       {typeof document !== 'undefined' ? createPortal(detailModal, document.body) : null}
+      <ManualSpecialPatrolModal
+        open={manualSpecialOpen}
+        onClose={() => setManualSpecialOpen(false)}
+        onConfirm={({ store, issues, supervisorName, supervisorUsername, note }) => {
+          const region =
+            [store.province, store.city].filter(Boolean).join(' · ') || store.warehouse || '未分区'
+          const created = createManualSpecialPatrolTask({
+            storeId: store.id,
+            storeName: store.name,
+            region,
+            issues,
+            auditorName: operatorName,
+            supervisorName,
+            supervisorUsername,
+            note
+          })
+          toast(
+            created.specialAssignedSupervisorName
+              ? `已下发「${created.storeName}」专项巡检并指派 ${created.specialAssignedSupervisorName}`
+              : `已下发「${created.storeName}」专项巡检至区域运营待排班`,
+            'success'
+          )
+        }}
+      />
     </>
   )
 }

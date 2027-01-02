@@ -15,7 +15,9 @@ import { SPRING_PILL } from '@/lib/motion'
 import { normalizeProvinceName } from '@/data/china-regions'
 import { useInspectionTrainingStore } from '@/data/inspection-training'
 import { usePatrolRectifyTasks } from '@/data/patrol-rectify'
+import { usePatrolReports } from '@/data/patrol-reports'
 import {
+  isActiveCycleInspectionSchedule,
   isStoreInMyRegion,
   isStoreInspectedInCurrentCycle,
   useQuyuInspectionPolicy
@@ -150,6 +152,7 @@ export function PeixunStoreSidebar({
   const todayIso = useMemo(() => formatDateISO(new Date()), [])
   const session = getSession()
   const { staffAccounts, inspections } = useInspectionTrainingStore()
+  const patrolReports = usePatrolReports()
   const rectifyTasks = usePatrolRectifyTasks()
   const inspectionPolicy = useQuyuInspectionPolicy()
 
@@ -181,23 +184,37 @@ export function PeixunStoreSidebar({
     }).length
   }, [openingScheduleMode, sourceScheduleItems, rectifyTasks])
 
-  const scheduledInspectionStoreIdSet = useMemo(() => {
-    const set = new Set<string>()
-    for (const it of sourceScheduleItems) {
-      if (it.taskKind === 'inspection' && it.storeId) set.add(it.storeId)
-    }
-    return set
-  }, [sourceScheduleItems])
-
   const pendingInspectionCount = useMemo(() => {
     if (!openingScheduleMode) return 0
-    return operatingStores.filter(
-      (s) =>
-        s.status === '营业中' &&
-        !scheduledInspectionStoreIdSet.has(s.id) &&
-        !isStoreInspectedInCurrentCycle(s, inspections, inspectionPolicy).inspected
-    ).length
-  }, [openingScheduleMode, operatingStores, scheduledInspectionStoreIdSet, inspections, inspectionPolicy])
+    const inspectionItemsByStore = new Map<string, PeixunGanttItem[]>()
+    for (const it of sourceScheduleItems) {
+      if (it.taskKind !== 'inspection' || !it.storeId) continue
+      const arr = inspectionItemsByStore.get(it.storeId) ?? []
+      arr.push(it)
+      inspectionItemsByStore.set(it.storeId, arr)
+    }
+    return operatingStores.filter((s) => {
+      if (s.status !== '营业中') return false
+      const check = isStoreInspectedInCurrentCycle(
+        s,
+        inspections,
+        inspectionPolicy,
+        patrolReports
+      )
+      if (check.inspected) return false
+      const hasActiveSchedule = (inspectionItemsByStore.get(s.id) ?? []).some((it) =>
+        isActiveCycleInspectionSchedule(it, check.cycleMonths)
+      )
+      return !hasActiveSchedule
+    }).length
+  }, [
+    openingScheduleMode,
+    operatingStores,
+    sourceScheduleItems,
+    inspections,
+    patrolReports,
+    inspectionPolicy
+  ])
 
   const { scheduledStoreIdSet, completedOnlyStoreIdSet } = useMemo(() => {
     const activeSet = new Set<string>()

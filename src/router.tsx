@@ -181,7 +181,7 @@ function DeptGuard({ children }: { children: ReactNode }) {
 function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode }) {
   const session = getSession()
   const external = isExternalSession(session)
-  const denied = !canAccessModule(mod, session)
+  const denied = !external && !canAccessModule(mod, session)
   const notified = useRef(false)
   useEffect(() => {
     if (denied && !notified.current) {
@@ -191,8 +191,10 @@ function ModuleGuard({ mod, children }: { mod: AppModuleKey; children: ReactNode
       toast(`当前账号未开通「${label}」权限`, 'warning')
     }
   }, [denied, mod])
-  if (external && mod !== 'course_manage') return <Navigate to="/course-manage" replace />
-  if (denied) return <Navigate to={external ? '/course-manage' : '/home'} replace />
+  if (external) {
+    return mod === 'course_manage' ? <>{children}</> : <Navigate to="/course-manage" replace />
+  }
+  if (denied) return <Navigate to="/home" replace />
   return <>{children}</>
 }
 
@@ -224,11 +226,11 @@ function RedirectLegacyStage() {
 
 class RouteErrorBoundary extends Component<
   { children: ReactNode },
-  { error: Error | null }
+  { error: Error | null; componentStack: string }
 > {
   constructor(props: { children: ReactNode }) {
     super(props)
-    this.state = { error: null }
+    this.state = { error: null, componentStack: '' }
   }
 
   static getDerivedStateFromError(error: Error): { error: Error } {
@@ -237,6 +239,13 @@ class RouteErrorBoundary extends Component<
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[RouteErrorBoundary]', error, info)
+    const stackLines = (info.componentStack || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 5)
+      .join('\n')
+    this.setState({ componentStack: stackLines })
   }
 
   override render(): ReactNode {
@@ -249,6 +258,12 @@ class RouteErrorBoundary extends Component<
           <p className="mt-2 break-words text-[12.5px] leading-relaxed text-[var(--ink-3,#71717a)]">
             {message}
           </p>
+          {this.state.componentStack || this.state.error.stack ? (
+            <pre className="mt-2 max-h-28 overflow-auto rounded-xl bg-black/[0.04] p-2 text-left font-mono text-[10px] leading-snug text-[var(--ink-3,#71717a)]">
+              {this.state.componentStack ||
+                (this.state.error.stack || '').split('\n').slice(0, 6).join('\n')}
+            </pre>
+          ) : null}
           <div className="mt-5 flex gap-2.5">
             <button
               type="button"

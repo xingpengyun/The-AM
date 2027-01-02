@@ -218,11 +218,41 @@ function commit(next: StoreRecord[]): void {
 }
 
 export async function hydrateStoresFromBackend(): Promise<void> {
-  const res = await backendRequest<PageResult<StoreRecord>>('/api/stores?page=1&pageSize=200')
-  if (res && res.ok && Array.isArray(res.data.items)) {
-    if (inFlightStoreWrites > 0) return
-    commit(res.data.items)
+  const PAGE_SIZE = 500
+  const MAX_PAGES = 20
+  const first = await backendRequest<PageResult<StoreRecord>>(
+    `/api/stores?page=1&pageSize=${PAGE_SIZE}`
+  )
+  if (!first || !first.ok || !Array.isArray(first.data.items)) return
+
+  const merged: StoreRecord[] = [...first.data.items]
+  const seen = new Set(merged.map((s) => s.id))
+  const totalPages = Math.min(
+    MAX_PAGES,
+    Math.max(1, Number(first.data.totalPages) || 1)
+  )
+
+  if (totalPages > 1) {
+    const restPages = await Promise.all(
+      Array.from({ length: totalPages - 1 }, (_, i) =>
+        backendRequest<PageResult<StoreRecord>>(
+          `/api/stores?page=${i + 2}&pageSize=${PAGE_SIZE}`
+        )
+      )
+    )
+    for (const res of restPages) {
+      if (!res || !res.ok || !Array.isArray(res.data.items)) continue
+      for (const item of res.data.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id)
+          merged.push(item)
+        }
+      }
+    }
   }
+
+  if (inFlightStoreWrites > 0) return
+  commit(merged)
 }
 
 function subscribe(listener: () => void): () => void {

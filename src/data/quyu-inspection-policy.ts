@@ -5,10 +5,12 @@ import {
   CHINA_REGIONS,
   normalizeProvinceName
 } from '@/data/china-regions'
-import type {
-  PatrolCheckInRecord,
-  PatrolReportRecord,
-  PatrolVisitLog
+import {
+  isSelfCheckReport,
+  normalizeStoreNameForMatch,
+  type PatrolCheckInRecord,
+  type PatrolReportRecord,
+  type PatrolVisitLog
 } from '@/data/patrol-reports'
 import type { StoreRecord } from '@/data/stores'
 import type { InspectionRecord } from '@/types/domain'
@@ -241,14 +243,15 @@ function parseDateTimeMs(raw?: string): number | null {
 }
 
 /**
- * 判断某家已开业门店在当前巡检周期内是否已经完成巡店。
- * - cycleMonths === 1：近 30 天内有巡检记录即视为本周期已巡店
- * - cycleMonths === 2：近 60 天内有巡检记录即视为本周期已巡店
+ * 判断某家已开业门店在当前巡检周期内是否已经完成巡店（以手机端提交的线下巡检报告为准，同时兼容历史巡店记录）。
+ * - cycleMonths === 1：近 30 天内有线下巡检报告即视为本周期已巡店
+ * - cycleMonths === 2：近 60 天内有线下巡检报告即视为本周期已巡店
  */
 export function isStoreInspectedInCurrentCycle(
   store: StoreRecord,
   inspections: InspectionRecord[],
   policy: QuyuInspectionPolicy,
+  patrolReports: PatrolReportRecord[] = [],
   nowMs: number = Date.now()
 ): {
   inspected: boolean
@@ -257,14 +260,31 @@ export function isStoreInspectedInCurrentCycle(
 } {
   const cycleMonths = getProvinceInspectionCycle(store.province, policy)
   const windowMs = cycleMonths * 30 * 24 * 60 * 60 * 1000
+  const storeNameNorm = normalizeStoreNameForMatch(store.name)
 
   let latestMs: number | null = null
   let latestText: string | undefined
 
+  /* 1. 优先以移动端/系统提交的「线下巡检报告」为准（排除门店自检） */
+  for (const rep of patrolReports) {
+    if (rep.category !== 'offline' || isSelfCheckReport(rep)) continue
+    const matched =
+      (rep.storeId && rep.storeId === store.id) ||
+      (storeNameNorm && normalizeStoreNameForMatch(rep.storeName) === storeNameNorm)
+    if (!matched) continue
+    const rawTime = rep.submittedAt || rep.patrolDate
+    const ms = parseDateTimeMs(rawTime)
+    if (ms !== null && (latestMs === null || ms > latestMs)) {
+      latestMs = ms
+      latestText = rep.patrolDate || rawTime
+    }
+  }
+
+  /* 2. 兼容历史旧版巡店记录 */
   for (const rec of inspections) {
     const matched =
       (rec.storeId && rec.storeId === store.id) ||
-      (rec.storeName && rec.storeName.trim() === store.name.trim())
+      (rec.storeName && normalizeStoreNameForMatch(rec.storeName) === storeNameNorm)
     if (!matched) continue
     const ms = parseDateTimeMs(rec.inspectedAt)
     if (ms !== null && (latestMs === null || ms > latestMs)) {
@@ -279,6 +299,23 @@ export function isStoreInspectedInCurrentCycle(
     cycleMonths,
     lastInspectedAt: latestText
   }
+}
+
+/**
+ * 判断甘特图上的某条例行巡检排期是否仍属于当前未过期排期（过期上一周期或已完成的排期不阻挡下一周期重新进入「待巡检」）。
+ */
+export function isActiveCycleInspectionSchedule(
+  item: { taskKind?: string; storeId?: string; completed?: boolean; startDate?: string; endDate?: string },
+  cycleMonths: InspectionCycleMonths,
+  nowMs: number = Date.now()
+): boolean {
+  if (item.taskKind !== 'inspection' || !item.storeId) return false
+  if (item.completed) return false
+  const refDate = item.endDate || item.startDate
+  const ms = parseDateTimeMs(refDate)
+  if (ms === null) return true
+  const windowMs = cycleMonths * 30 * 24 * 60 * 60 * 1000
+  return nowMs - ms <= windowMs
 }
 
 /**

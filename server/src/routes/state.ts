@@ -35,6 +35,7 @@ const EXTERNAL_SCOPE_KEYS = new Set([
   'bonbon:course-study-seconds',
   'bonbon:item-study-seconds',
   'bonbon:patrol-config:v1',
+  'bonbon:staff-health-cert:v1',
   INSPECTION_TRAINING_KEY
 ])
 

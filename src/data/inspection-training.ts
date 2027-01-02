@@ -756,32 +756,43 @@ function defaultState(): InspectionTrainingState {
   }
 }
 
+let cachedRaw: string | null | undefined = undefined
+let cachedState: InspectionTrainingState = defaultState()
+
 function readState(): InspectionTrainingState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return defaultState()
+    if (cachedRaw !== undefined && raw === cachedRaw) return cachedState
+    cachedRaw = raw
+    if (!raw) {
+      cachedState = defaultState()
+      return cachedState
+    }
     const parsed = JSON.parse(raw) as Partial<InspectionTrainingState>
     if (!parsed || !Array.isArray(parsed.stores) || !Array.isArray(parsed.inspections)) {
-      return defaultState()
+      cachedState = defaultState()
+      return cachedState
     }
-    return {
+    cachedState = {
       stores: parsed.stores,
       inspections: parsed.inspections,
       rectifications: Array.isArray(parsed.rectifications) ? parsed.rectifications : [],
       assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
       staffAccounts: Array.isArray(parsed.staffAccounts) ? parsed.staffAccounts : []
     }
+    return cachedState
   } catch {
-    return defaultState()
+    return cachedState
   }
 }
 
-let cachedState: InspectionTrainingState = readState()
+readState()
 const listeners = new Set<() => void>()
 
 if (typeof window !== 'undefined') {
   window.addEventListener(CLOUD_STATE_HYDRATED_EVENT, () => {
-    cachedState = readState()
+    cachedRaw = undefined
+    readState()
     listeners.forEach((fn) => fn())
   })
 }
@@ -789,7 +800,9 @@ if (typeof window !== 'undefined') {
 function commitState(next: InspectionTrainingState): void {
   cachedState = next
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    const raw = JSON.stringify(next)
+    cachedRaw = raw
+    window.localStorage.setItem(STORAGE_KEY, raw)
   } catch {
     /* 忽略本地存储空间限制 */
   }
@@ -1328,13 +1341,13 @@ export function deleteStoreStaffAccount(staffId: string): boolean {
 export function findStoreStaffByPhone(phone: string): StoreStaffAccount | null {
   const clean = phone.trim()
   if (!clean) return null
-  cachedState = readState()
-  return cachedState.staffAccounts.find((a) => a.phone === clean) ?? null
+  const state = readState()
+  return state.staffAccounts.find((a) => a.phone === clean) ?? null
 }
 
 export function listActiveSopStaffAccounts(): StoreStaffAccount[] {
-  cachedState = readState()
-  return cachedState.staffAccounts.filter((a) => a.status === 'active' && a.canViewSop)
+  const state = readState()
+  return state.staffAccounts.filter((a) => a.status === 'active' && a.canViewSop)
 }
 
 export function resetInspectionTrainingDemo(): void {

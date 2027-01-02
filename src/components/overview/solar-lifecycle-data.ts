@@ -119,8 +119,8 @@ export const SOLAR_NODE_DEFS: SolarNodeDef[] = [
   { id: 'yj-draw', branch: 'yingjian', title: '图纸抄送', short: '图纸抄送', deptLabel: '营建设计', deptPath: '/dept/yingjian' },
 
   { id: 'kf-design', branch: 'kefu', title: '设计确认', short: '设计确认', deptLabel: '客服中心', deptPath: '/dept/kefu' },
-  { id: 'kf-first', branch: 'kefu', title: '首批下单', short: '首批下单', deptLabel: '客服中心', deptPath: '/dept/kefu' },
   { id: 'kf-filing', branch: 'kefu', title: '建档资料', short: '建档资料', deptLabel: '客服中心', deptPath: '/dept/kefu' },
+  { id: 'kf-first', branch: 'kefu', title: '首批下单', short: '首批下单', deptLabel: '客服中心', deptPath: '/dept/kefu' },
   { id: 'kf-ship', branch: 'kefu', title: '发货物料', short: '发货物料', deptLabel: '客服中心', deptPath: '/dept/kefu' },
 
   { id: 'px-uni', branch: 'peixun', title: '训前准备', short: '训前准备', deptLabel: '培训部', deptPath: '/dept/peixun' },
@@ -489,27 +489,27 @@ export function buildSolarLifecycleModel(input: BuildSolarInput): SolarLifecycle
         })
       } else {
         markDone('kf-design')
-        if (!firstDone) {
-          pushEntryToNode('kf-first', entry, {
-            nodeId: 'kf-first',
-            note: '待确认首批物料设备下单',
+        if (!filingDone) {
+          const fDays = filing?.updatedAt ? parseDaysSince(filing.updatedAt) : baseDays
+          pushEntryToNode('kf-filing', entry, {
+            nodeId: 'kf-filing',
+            note: filing ? '建档资料填写中，待提交' : '已建群，待完善营业执照与结算资料',
             owner: '客服部',
-            stayDays: baseDays,
-            overdue: isKefuStageOverdue('首批阶段')
+            stayDays: fDays,
+            overdue: isKefuStageOverdue('建档资料') || fDays >= 5
           })
         } else {
-          markDone('kf-first')
-          if (!filingDone) {
-            const fDays = filing?.updatedAt ? parseDaysSince(filing.updatedAt) : baseDays
-            pushEntryToNode('kf-filing', entry, {
-              nodeId: 'kf-filing',
-              note: filing ? '建档资料填写中，待提交' : '已建群，待完善营业执照与结算资料',
+          markDone('kf-filing')
+          if (!firstDone) {
+            pushEntryToNode('kf-first', entry, {
+              nodeId: 'kf-first',
+              note: '待确认首批物料设备下单',
               owner: '客服部',
-              stayDays: fDays,
-              overdue: isKefuStageOverdue('建档资料') || fDays >= 5
+              stayDays: baseDays,
+              overdue: isKefuStageOverdue('首批阶段')
             })
           } else {
-            markDone('kf-filing')
+            markDone('kf-first')
             if (!shipDone) {
               pushEntryToNode('kf-ship', entry, {
                 nodeId: 'kf-ship',
